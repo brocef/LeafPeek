@@ -550,6 +550,8 @@ The kit's function for tests runs them in Node. Numbers are compared as numbers,
 
 **A whole number written with .0** is the other difference that is allowed, and only in answers that are named one by one (added on 30 December 2026, when Party Quester was written in TypeScript). Rust tells `60.0` from `60`, and Party Quester refuses the first where a page hands it over. `JSON.parse` makes 60 of both, so in JavaScript the plugin takes it. A page in JavaScript never writes a number so.
 
+**Which letters are shown in names** goes by the version of Unicode that the browser or Node has, and by version 16 in Rust (added on 30 December 2026). With Unicode 17 in Node, 4,803 letters differ. JavaScript shows each of them and Rust hides it, never the other way round. None of them is invisible or turns the direction of writing, and no number depends on a name. So this difference is accepted, and the plugin has no table of letters of its own. No answer in the books shows it.
+
 - **In `quester.jsonl` these are the lines 1754, 1763 and 2333.** `plugins/test/quester-otherwise.json` holds the plugin's whole answer to each. The test fails when one agrees with the book again or becomes a third answer, and compares the messages after them as before.
 - **A number with a real fraction, such as 60.5, is refused as before.** A test holds that with the same lines.
 - **The books of the plugins that move later can hold such numbers too.** Whoever moves one names each answer that differs, with its line, and makes no general rule.
