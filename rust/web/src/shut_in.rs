@@ -15,12 +15,17 @@
 //! **Whether a plugin hangs** is found by its guard, the small worker beside it, which the page's worker asks once a second. Each answer of the guard while the plugin itself
 //! owes one counts, and ten in a row are a hang. Whether the guard itself is silent is the page's worker's to find out. What follows from an end is decided in
 //! `blame.rs` of the host.
+//!
+//! **Its files** lie in LeafPeek's folder like any other (`own_files.rs`). It may ask for them before it is ready and while it ends.
+
+mod own_files;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
+use files::Memory;
 use host::driven::Outside;
 use host::given::{Clock, PluginLog};
 use host::plugins::{End, Intake, LONGEST, MOST_SHARE, Manifest, PATIENCE, Run, Start, Starts};
@@ -173,6 +178,8 @@ type ToDo = Arc<Mutex<Vec<Json>>>;
 pub struct ShutIn {
     /// Which of the page's files each plugin is, by its name.
     files: BTreeMap<String, i64>,
+    /// Where everything of LeafPeek lies, and so each plugin's own files.
+    held: Arc<Memory>,
     clock: Clock,
     runs: Mutex<BTreeMap<i64, Arc<Shut>>>,
     last: Mutex<i64>,
@@ -181,9 +188,9 @@ pub struct ShutIn {
 }
 
 impl ShutIn {
-    pub fn new(files: BTreeMap<String, i64>, clock: Clock) -> Self {
+    pub fn new(files: BTreeMap<String, i64>, held: Arc<Memory>, clock: Clock) -> Self {
         let view = Mutex::new(View { waits: Waits::No, may_come_again: true });
-        Self { files, clock, runs: Mutex::default(), last: Mutex::new(0), to_do: ToDo::default(), view }
+        Self { files, held, clock, runs: Mutex::default(), last: Mutex::new(0), to_do: ToDo::default(), view }
     }
 
     /// Those that run or are ending. Nothing is locked afterwards.
@@ -196,6 +203,20 @@ impl ShutIn {
         let run = locked(&self.runs).get(&channel).cloned();
         let came = run.map_or(Came::Nothing, |run| run.heard(text));
         self.then(came)
+    }
+
+    /// What the plugin of this channel wants of its files, with the bytes that came beside it. The page's worker is told what came of it.
+    pub fn file_heard(&self, channel: i64, text: &[u8], bytes: &[u8]) -> Then {
+        let run = locked(&self.runs).get(&channel).cloned();
+        if let Some(run) = run {
+            run.wants_of_its_files(text, bytes);
+        }
+        self.then(Came::Nothing)
+    }
+
+    /// LeafPeek is about to end: each plugin has `PATIENCE` seconds to save. How long that is, is the page's worker's to keep.
+    pub fn goodbye(&self) {
+        self.all().iter().for_each(|run| run.ask_to_end());
     }
 
     /// The guard of this channel has answered since it was last asked. Called once a second at most.
@@ -260,13 +281,20 @@ impl Starts for ShutIn {
         let local = settings.iter().filter(|setting| setting.local).map(|setting| setting.name.as_str()).collect();
         let its = Object::new().with("events", list(manifest.events.iter().map(String::as_str).collect())).with("reads", reads).with("localSettings", list(local));
         let tables = manifest.package.iter().flat_map(|package| &package.tables).map(String::as_str).collect();
-        let asks = Object::new().with("start", channel).with("file", file).with("name", manifest.name.as_str()).with("manifest", its).with("tables", list(tables));
+        let asks = Object::new()
+            .with("start", channel)
+            .with("file", file)
+            .with("name", manifest.name.as_str())
+            .with("manifest", its)
+            .with("tables", list(tables))
+            .with("room", own_files::ROOM as i64);
         locked(&self.to_do).push(asks.into());
         (start.started)();
         let last_answer = (start.clock)();
         let run = Arc::new(Shut {
             channel,
             name: manifest.name.clone(),
+            files: own_files::Folder { files: self.held.clone(), path: start.data_folder.to_path_buf() },
             intake: Intake::new(manifest, start.on_collect, start.hide, start.core_log, start.clock.clone()),
             log: Mutex::new(start.log),
             room: Mutex::new(Room::new()),
@@ -380,6 +408,7 @@ impl State {
 struct Shut {
     channel: i64,
     name: String,
+    files: own_files::Folder,
     intake: Intake,
     /// None once the run is silenced, and where there is no log.
     log: Mutex<Option<Arc<dyn PluginLog>>>,
@@ -436,6 +465,23 @@ impl Shut {
         self.pass_on(&mut state);
         state.behind &= state.owes();
         came
+    }
+
+    fn wants_of_its_files(&self, text: &[u8], bytes: &[u8]) {
+        {
+            let mut state = locked(&self.state);
+            if state.over.is_some() {
+                return;
+            }
+            state.last_answer = (self.clock)();
+        }
+        let own_files::Came { told, read } = self.files.does(text, bytes);
+        let mut answer = Object::new().with("answers", self.channel).with("text", told.written());
+        if let Some((path, size)) = read {
+            answer.set("read", path.to_string_lossy().into_owned());
+            answer.set("size", size as i64);
+        }
+        locked(&self.to_do).push(answer.into());
     }
 
     /// Its guard lives. When the plugin itself still owes an answer, that counts against it. A state that it takes and never draws for is such an answer too: the next state waits for that, so the plugin

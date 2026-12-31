@@ -180,6 +180,12 @@ pub extern "C" fn page_heard(channel: u32) -> usize {
     answered(with_the_room(|text| PAGE.with(|page| page.borrow().heard(channel.into(), text))).map(String::into_bytes))
 }
 
+/// What such a plugin wants of its files (`Page::file_heard`): in the room stands its text, `length` bytes long, and then what is to be written, at most 1 MB.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_file_heard(channel: u32, length: usize) -> usize {
+    answered(with_the_room(|given| PAGE.with(|page| page.borrow().file_heard(channel.into(), given, length))).map(String::into_bytes))
+}
+
 /// A step with the picture that stands in the room.
 #[unsafe(no_mangle)]
 pub extern "C" fn page_picture(width: usize, height: usize) -> usize {
