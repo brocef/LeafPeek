@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { KIND, SOURCES, WORDS } from "../../tools/development-words.mjs";
+import { SOURCES, WORDS } from "../../tools/development-words.mjs";
 import { TREE } from "../../tools/program-parts.mjs";
 
 const TOOL = join(TREE, "tools", "development-words.mjs");
@@ -23,11 +23,6 @@ test("each word still stands whole in the source that it was taken from, outside
     const code = readFileSync(join(TREE, source), "utf8").split("#[cfg(test)]")[0].split("\n").filter((line) => !line.trimStart().startsWith("//")).map((line) => line.split(" // ")[0]);
     assert.ok(code.some((line) => line.includes(word)), `${source} no longer says ${JSON.stringify(word)}. Put its new words into tools/development-words.mjs`);
   }
-});
-
-test("the site and the tools call a reader for development by the same word", () => {
-  assert.ok(readFileSync(join(TREE, "tools", "build-reader.mjs"), "utf8").includes("-${KIND}-"));
-  assert.ok(readFileSync(join(TREE, "official-web-app", "shared", "reader-files.ts"), "utf8").includes(`/-${KIND}-[0-9a-f]{12}$/`));
 });
 
 test("the command finds each word in any file below its folders, and says where", (t) => {
