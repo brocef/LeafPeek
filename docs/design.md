@@ -267,7 +267,7 @@ platform layer and, if the game's system-drawn text looks different there, addin
 ## 5. Platform layer
 
 The core talks to the operating system only through these interfaces, defined in the package `rust/system/`, which calls no system itself. Each operating system has a package that fulfils them: `rust/mac/`
-and `rust/windows/`. What a player's overlay must not hold is in two packages for developers beside them, `rust/mac-dev/` and `rust/windows-dev/`: taking pictures, its permission, https and starting programs. Only these four may have `unsafe` code, besides the two files that a web page calls. The program `leafpeek` picks the one for the system that it was built for.
+and `rust/windows/`. What a player's overlay must not hold is in two packages for developers beside them, `rust/mac-dev/` and `rust/windows-dev/`: taking pictures, its permission, https and starting programs in general. Only these four may have `unsafe` code, besides the two files that a web page calls. The program `leafpeek` picks the one for the system that it was built for.
 
 ```rust
 pub trait WindowFinder {
@@ -439,6 +439,9 @@ assume the picture is clean.
   on its own thread and `grab()` waits for the result up to its timeout. Apple has deprecated the older call the
   reference project uses (`CGWindowListCreateImage`). Milestone 0 found that it still works on macOS 26, but ScreenCaptureKit
   works too, so it is not used.
+- **Opening an address** in the player's browser, for the overlay: `open_address` (`rust/mac/src/open.rs`, 2026-12-30) starts `/usr/bin/open` with the address as its
+  only word and no shell between, and gives back the first line that it printed when it failed. It is the only program that `rust/mac` starts. A word that begins with "-" is refused, since `open`
+  would take it for an option, and some options start any program. Which addresses may be opened is for the overlay's program to decide.
 - **Permissions**: macOS requires Screen Recording permission, given to the application that starts LeafPeek. That is the terminal application, not LeafPeek itself. `Permissions.missing()` says so in plain
   words and names the exact System Settings page. How recent macOS versions repeat the permission reminder is not recorded yet.
 - **Hotkeys**: deferred. Not needed for the first milestones.

@@ -1,5 +1,5 @@
 //! Being asked to stop, and a few small questions about files and the system, on macOS and Linux. Follows `leafpeek/platform/posix.py`, and `handle_once` in
-//! `base.py`. Programs are started in the package `mac-dev` alone.
+//! `base.py`. Programs are started in the package `mac-dev`, but for the one of open.rs.
 
 use std::fs::File;
 use std::io;
