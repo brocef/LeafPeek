@@ -172,6 +172,7 @@
   "web/library/test/reader/made-up-store.ts": "c34308ebf64312ee10df3d0b862736d40f0a5984daba535995986689eef05aef",
   "web/library/test/reader/pair.test.ts": "8ebaf641a699314be6ecdd10a306230d78080c9deaf8a600da8af282e5019382",
   "web/library/test/reader/pixels.test.ts": "340ecd1173ef9b3fd9872f11a6dd4b129ec7fe004bd90b21e5f9690f25f1da14",
+  "web/library/test/reader/plugin-files.test.ts": "db4017969eb48fa8243abc8e9289190383bf33b586bc01b8aff84fdabaff7061",
   "web/library/test/reader/plugins.test.ts": "7a73593676e0d2fb64d2d38a2a76c6e6ce9abf9f90ccafa0d775cccdf97faa15",
   "web/library/test/reader/reader.test.ts": "d31980793d46db29bc29a7f98974a7078a5fb76ebba89ffc046ab4d708d94550",
   "web/library/test/reader/reading.test.ts": "4811acc67104a5afe0d04ccb103f3f7c60ed8197a0607b40c5d3f3c7eddea022",
