@@ -47,6 +47,10 @@ export class Front {
   reader: string | undefined;
   /** Makes another policy of the reader's own, as when a change of it comes with an update. */
   tighter = (policy: string): string => policy;
+  /** The same of a page's own. */
+  ofPages = (policy: string): string => policy;
+  /** Is given each request at the server's own address first, and says whether it answers it: for what only a test's page asks for. */
+  takes: (from: IncomingMessage, to: ServerResponse) => boolean = () => false;
   /** Set to Supabase's address on the internet, the site is one that uses it there, and Discord asks the player nothing: it sends the browser straight on to
    * Supabase, by redirects alone. The app under test asks a program on this computer, so its policy gets the address here. */
   supabase: string | undefined;
@@ -92,6 +96,7 @@ export class Front {
       to.writeHead(200, { "content-type": "text/html", "set-cookie": this.neighbour.cookies }).end(`<!doctype html><h1>Neighbour</h1>${this.neighbour.html}`);
     } else {
       if (headers.host !== ofSupabase) this.#note(from);
+      if (this.takes(from, to)) return;
       const reader = readerAnswer(this.reader, from);
       if (reader) {
         const policy = reader.headers["content-security-policy"];
@@ -109,6 +114,7 @@ export class Front {
         await this.holds(`${method} ${url}`);
         const policy = answer.headers["content-security-policy"];
         if (this.supabase && typeof policy === "string") answer.headers["content-security-policy"] = policy.replace(/form-action.*/, policyFor("", false, this.supabase).match(/form-action.*/)![0]);
+        if (typeof policy === "string") answer.headers["content-security-policy"] = this.ofPages(answer.headers["content-security-policy"] as string);
         to.writeHead(answer.statusCode!, answer.headers);
         answer.pipe(to);
       }).on("error", () => (to.headersSent ? to.destroy() : to.writeHead(502).end())));

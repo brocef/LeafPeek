@@ -106,6 +106,10 @@ The checksum is that of the one script in the file (in the measurement `'unsafe-
 
 **The site's own policy** (`official-web-app/shared/policy.ts`) gets one entry: `frame-src <host>/reader/<version>/plugin-frame.html`. Today no frame is allowed at all. `'self'` would be too wide: a frame could then lead itself to any address of the site, with data in it. That was tried, and the request arrived, in WebKit with the site's cookie. With the narrow entry the frame loaded and that request did not arrive, in Chromium and in WebKit, over http and over https. The rules for the reader's files are made in `shared/reader-files.ts` and a second time in the Caddyfile. Both have to give this one file its own policy **in place of** the one for the reader's files. A browser applies two policies both, and the older one forbids the frame's script. Tried: with both, the script did not run.
 
+**What the narrow entry does not stop** (found in the review of step 4c, 30 December 2026): what stands behind a `?` does not count for `frame-src`. The frame's document can load `plugin-frame.html?…` again, and that request reaches the site. Only the script in that document could do it, which is LeafPeek's. A plugin runs in a worker, which can lead nothing to another address. A test shows that the request arrives.
+
+**The site's header says `'unsafe-inline'` where the checksum stands above** (corrected in step 4c, 30 December 2026). Caddy cannot work out a checksum, and its volume can hold two versions whose scripts differ. The file itself holds a policy with the checksum, and the browser holds to both, so still no other script runs there. A test puts another script into the file and sees that it does not run. The file's own policy has to stand before every script, since one before it would run; a test holds the built file to that. The library's own server sends the checksum as before.
+
 **Why a worker inside the frame, and not the frame alone.** Four reasons:
 
 - **WebRTC,** a way for browsers to talk directly, gets out of the frame's document in spite of the policy. Measured in Chromium and in WebKit: packets arrived. In the worker it does not exist.
@@ -326,9 +330,9 @@ There are two steps, and the kit has a word for each:
 |---|---|
 | An error in one of its functions | The kit writes it into the plugin's log and goes on. One in `draw` stands in its panel. As today |
 | An error while it starts | The plugin is off, and its page says why |
-| It leaves 10 questions in a row unanswered, one second apart, that its guard answered | It hangs. The guard ends its worker, and it is started anew. The number is the one that programs have today |
+| It owes an answer, and its guard has meanwhile answered 10 questions in a row, one second apart | It hangs. The reader has its frame removed, which ends the guard and the worker, and it is started anew. The number is the one that programs have today. See "What counts as hanging" |
 | Its guard does not answer two questions in a row, one second apart | It is suspected to have ended. A new guard decides. See "When a guard is silent" |
-| A plugin from a file ends or is ended 5 times in 10 minutes | It is turned off. As today (`running.rs`, `CRASHES`) |
+| A plugin from a file ends or is ended 3 times in 10 minutes | It is turned off. After each end before that it waits 45 seconds. See "When all end at once" |
 | One of ours is ended by its guard 5 times in 10 minutes for what it sent | It is turned off |
 | One of ours is silent or hangs, however often | It is started again, never turned off. See "When all end at once" |
 | It sends more than 200 messages or 4,000,000 letters a second, counted over 10 seconds by the guard and over 20 by the reader, also before it has said that it is ready. Files and their announcements are not among the 200 | The guard ends it |
@@ -342,6 +346,16 @@ There are two steps, and the kit has a word for each:
 
 **Who watches:** the reader's worker. It counts questions without an answer and not seconds, so that a computer that slept should end nothing. (Tried by stopping the browser's processes, not yet with real sleep.) The browser itself gives no sign: the channel's `close` event did not come when the process ended (tried in Chromium 159).
 
+#### What counts as hanging
+
+*Written while step 3c was built, from the review of step 3b.*
+
+**A plugin hangs when it owes something:** the drawing for a state, or the word that it is ready. The questions alone would not do. Only one state is on its way to a plugin at a time, so one that takes a state and never draws for it would get no further one for good, though it lives and its guard answers.
+
+- **A plugin that owes nothing is never asked for a sign of life.** It is idle, and the next state shows whether it lives.
+- **A drawing that nobody asked for counts as the answer to a state.** The kit never sends one, and a hostile plugin harms only what is shown of itself.
+- **What a click changes is shown at once.** After a click, a typed text, a page of a table or something handed over, a drawing gets a view of its own, also when the one late view of that step is used up. There are at most as many such views as there were clicks.
+
 #### What the channel takes
 
 Hostile code can go around the kit and send anything that a browser can send. So neither the reader nor the guard relies on the kit.
@@ -352,7 +366,9 @@ Hostile code can go around the kit and send anything that a browser can send. So
 - **The pace is counted over several seconds,** because the guard and the reader can stand still, and what an honest plugin said meanwhile comes all at once. With one second in the guard a pause of 1.3 seconds ended a plugin that only wrote a log. The numbers follow from the kit's limit of 100 lines a second and from standstills of 5 seconds (T1 saw answers after 4.5). `allowed.ts` works them out: 25 drawings a second are left beside the lines, and LeafPeek asks for 5 at most.
 - **What a flood can cost for that:** up to 2,000 messages with 40,000,000 letters reach the reader before the plugin is ended, where it was a tenth of it. Measured without the core, which does not look into them yet: the reader was held up for 12 ms at most, in Chromium, Firefox and WebKit, 9 floods each.
 - **Files have a budget over time.** In any 10 seconds a plugin may hand over at most three times the room that it was given, also when it writes the same file again and again. A file counts at least as 64 KB. Files count against this budget alone and not among the 200 messages: a plugin that writes 200 small files one after the other does nothing wrong, and was ended for it in the trial. The next one goes over only when the reader has taken the last.
-- **The reader checks all of that once more,** and then the form, the names and the amounts, with the core's strict check. A text that is nested deeper than 900 is refused (`types/src/json_reader.rs:13`).
+- **The reader checks all of that once more,** and then the form, the names and the amounts, with the core's strict check. A text that is nested deeper than 900 is refused (`types/src/json_reader.rs:13`). The kind, the length and the pace are checked in the reader's TypeScript (`channels.ts`), before a text is copied into the core's memory; the rest is checked in the core.
+- **Of drawings that take long to read, only one is looked into between two steps.** The heaviest text that is taken needs some 30 ms on this Mac, and two could otherwise follow each other at once. The newest one waits and is not lost.
+- **Of one plugin at most 8,000,000 letters are copied into the core between two steps** (added while step 3c was built). Of the drawings beyond that the newest waits for the next step, and lines are only counted. 2,000 drawings of 20,000 Korean letters took up to 93 ms without this, and 22 with it.
 - **Before the plugin has said that it is ready,** only that one message is taken.
 
 **The budget fits the Market Analyzer:** its kit hands the database over at most every 5 seconds, so at most three times in any 10. For plugins from files it comes to at most 150 MB in 10 seconds for all together, since their rooms together are 50 MB. Handing over 100 MB took 16 ms, so that is far from holding up the reader (criterion 5 measures it).
@@ -376,10 +392,16 @@ The flood then fills only the plugins' process, and what happens there is the ne
 **So a new guard decides:**
 
 1. A guard leaves two questions in a row unanswered. The reader has the page start one empty guard, without a plugin, beside the silent ones.
-2. The reader asks the new one and the silent ones at the same time, three times.
+2. The reader asks the new one and the silent ones at the same time, three times, a second apart. (Until the review of step 3c the questions followed each other at once. An old guard that is slow by itself, beside a quick new one, had no time then.)
 3. If the new one answers all three, each old one that is still silent has ended. If all the silent ones answer first, the new one is taken away and nothing has happened.
 
 A plugin whose guard has not spoken since its start is treated in the same way.
+
+**A new guard that does not answer is replaced** (added while step 3c was built): after 3 looks, then 6, 12, 24 and from there on 30, and after 30 seconds in any case, however late the looks are. One that cannot be loaded uses up the same time, so that the site is not asked every second. The shared process can end when the new guard is already in it. Without this nobody would ever judge, and all plugins would stay silent for good.
+
+**When no new guard answers either,** nobody can tell what has ended. The plugin then counts as one that could not be loaded, which is no fault of its own. Its page says so, with the advice to load the page anew if a new try does not help. That is after five new guards, more than a minute, for a plugin whose guard has never answered or when the new ones cannot be loaded, and else after ten, about four minutes. In T1 one check took up to four minutes under a very heavy load.
+
+**Loading has an end too.** Each file has 60 seconds. The frame's file is asked for at each start, since the site's new version takes the old one's files away and the frame itself would say nothing. The tries come after 10, 20, 40, 80 and then always 160 seconds.
 
 **A look that comes late does not count.** When the reader itself stood still and asks more than half a second late, it leaves that look out. The count goes on afterwards and does not begin anew. **After 30 seconds without an answer the new guard is started in any case,** however late the looks are. That ends nothing by itself: the new guard has to answer three times while the old one does not.
 
@@ -393,9 +415,11 @@ All plugins' frames share a process, so one can end all.
 
 - **With a pause that grows:** none after the first end, then 5, 15 and 30 seconds, and then always one minute. After five minutes without an end the next pause is none again.
 - **Without a pause while a plugin from a file runs, or if one stopped less than a minute before.** Such an end does not lengthen the next pause either.
-- **One that hangs while its guard answers** is treated the same. The log keeps it apart from silence.
+- **One that hangs while its guard answers** has the same pauses, and is never turned off for it either. But it blames nobody: plugins from files go on, and it waits for its pause also beside them. The log keeps it apart from silence.
+  - *Changed on 2026-12-31, after the review of step 3c.* No way is known by which a plugin from a file makes ours hang while the guard answers. The answering guard shows that the process that all share lives, and each plugin has a worker of its own in it.
+  - *A known limit:* a stranger could take so much processor time that ours needs more than ten seconds for a drawing. On the Mac with 18 cores, 200 busy workers of a stranger's plugin, at a load of 225, did not come near it: a harmless plugin drew 120 times in a minute as before. A computer with few cores was not tried.
 
-**When one of ours ends or hangs while a plugin from a file runs:**
+**When one of ours ends with its guard while a plugin from a file runs:**
 
 1. All plugins from files are stopped first.
 2. Then ours that ended start again, at once.
@@ -405,7 +429,11 @@ This can stop a plugin from a file that did nothing wrong. The player can start 
 
 **What turns off one of ours** is only what is proved to be its own fault: an error while it starts, or five ends in 10 minutes that its guard made because of what it sent.
 
-**A plugin from a file** that ends or hangs alone is started again and counted: five in 10 minutes, and it is off. When its guard is silent too, and the new guard has confirmed it, it stays off at once.
+"Its worker broke" counts as such an end. The kit catches every error of a plugin, so this one comes only where the kit itself does not run or was gone around. No other plugin can cause it, and one of ours whose kit does not run would do the same at every start.
+
+**What a new run gets** (after the review of step 3c): the events of the pause, up to the limits of any subscription, and what the page handed the plugin last, such as a party. None of these events was sent to the run before, so nothing is counted twice. What was on its way to the old run when it ended is lost.
+
+**A plugin from a file** that ends or hangs alone is started again after 45 seconds and counted: at the third end in 10 minutes it is off. *(Decided on 2026-12-30; until then it was the fifth, with the pauses of ours.)* In Chromium one that was ended inside a single long call of the browser's own kept a processor core busy for up to 40 seconds more, so 45 seconds let the old one be gone first. It waits as long when LeafPeek itself begins anew after a fault of its own. When its guard is silent too, and the new guard has confirmed it, it stays off at once.
 
 **The page says how often** a plugin was started again since the reader began: "Started again 6 times." The log says why each time: silent, hanging, or what the guard ended it for. Without this nobody would learn of a real fault, since silence turns off none of ours.
 
@@ -585,7 +613,7 @@ This is too much for one item. The plan stage should make an item of each step. 
 
 1. In a real browser, with the site's own policy, a hostile plugin tries every way listed in `tests/browser/` for this: at least `fetch`, `XMLHttpRequest`, WebSocket to the site and to port 8773, EventSource, WebTransport, WebRTC, `import` and `importScripts` of an address, a worker of the site, IndexedDB, caches, the site's private files, cookies, locks, `eval`, and a message channel by name. Each is refused, and nothing reaches the test's servers, one of which listens for the packets of WebRTC and WebTransport. A second test puts a script into the frame's document that leads it to another address of the site: no request arrives.
 2. The test of number 1 runs in Chromium, over http and over https. It is run by hand in Firefox and in WebKit before step 8, with the result in `docs/compatibility.md`.
-3. A plugin with an endless loop: the other plugins' drawings and the reading go on, and it is started anew within 15 seconds.
+3. One of LeafPeek's own with an endless loop (one from a file waits 45 seconds, section 7): the other plugins' drawings and the reading go on, and it is started anew within 15 seconds.
 4. A plugin from a file that fills its memory, in a whole Chromium, with all of ours running: the page and the reader go on. Within 10 seconds all of ours draw again. After the player has started it five times more within 10 minutes, ours are still on, and none had to wait for a pause. The plugin from the file is off after each time. The same with ends that are made to lie apart: one of ours ends, and others of ours 5 and 30 seconds after it. None waits for a pause, the plugin from the file is stopped at the first, and ours run again after each. An end 59 seconds after the last plugin from a file has stopped does not lengthen the pause, also when it is noticed after the minute. From 61 seconds on the pauses are none, 5, 15, 30 and 60 seconds, then 60 again, and none after five minutes without an end. Ten such ends do not turn that plugin of ours off, and its page says how often it was started again. The 10 seconds hold on a computer whose load average is below the number of its cores. The test looks at what the page tells the test's server and not at the browser's own report, which names the page wrongly.
 5. **Plugins that go around the kit** and speak to the channel directly. One each sends: small texts without a pause, also before it is ready; a text of 500 million letters; an object; an object with a channel handed along; bytes that it did not announce; bytes of another length than announced; a text nested 10,000 deep; a file named `../x`; drawings without a pause; a file as large as its room, announced rightly, again and again without a pause; and 1,000 small files, again and again. An honest plugin that writes 200 files of 1 KB, each after the last was taken, is not ended. Each of the others is ended or refused as section 7 says, and the reader is never held up for more than 100 ms. A stand-in with the Market Analyzer's room, and a store of 120 MB that is handed over every 5 seconds for 10 minutes, is not ended. The reader's own checks are tested once more without the guard, with all of these but the first two.
 6. The example in plain JavaScript is loaded as it lies in the repository and draws.

@@ -15,13 +15,14 @@ const PAGE_HEADERS = {
 };
 
 /** The policy of an answer with its random text replaced, which must be another one each time, and without the address of a
- * sign-in program on this computer: in Docker there is none in it (test/plain/policy.test.ts). */
+ * sign-in program on this computer: in Docker there is none in it (test/plain/policy.test.ts). Nor with the frame for plugins, which only a site with a reader has: the one file, and nothing else. */
 const policies = new Set<string>();
 function policyWithoutRandom(response: Response): string {
   const policy = response.headers.get("content-security-policy") ?? "";
   expect(policies.has(policy), `a policy came twice: ${policy}`).toBe(false);
   policies.add(policy);
-  return policy.replace(/'nonce-[A-Za-z0-9+/]{24}'/, "'nonce-once'").replace(/ http:\/\/localhost:\d+$/, "");
+  return policy.replace(/'nonce-[A-Za-z0-9+/]{24}'/, "'nonce-once'").replace(/ http:\/\/localhost:\d+$/, "")
+    .replace(/ frame-src [\w.:-]+\/reader\/[\w.-]+\/plugin-frame\.html;/, "");
 }
 
 const ENTITIES: Record<string, string> = { "&#x27;": "'", "&quot;": '"', "&lt;": "<", "&gt;": ">", "&amp;": "&" };

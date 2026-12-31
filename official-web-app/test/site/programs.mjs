@@ -28,9 +28,9 @@ function sendUp() {
   for (const path of Object.values(filePathMap)) copyFileSync(path, join(place, "up", basename(path)));
 }
 
-const POLICY = { "content-security-policy": "frame-ancestors 'none'", "cache-control": "no-store" };
+const policy = (reader) => ({ "content-security-policy": `${reader && `frame-src leafpeek.app/reader/${reader}/plugin-frame.html; `}frame-ancestors 'none'`, "cache-control": "no-store" });
 /** The sign-in page with the time from which on accounts are asked to agree, or without one. */
-const signIn = (since) => ({ status: 200, headers: POLICY, body: `<p class="lp-card-text"${since ? ` data-agreement-since="${since}"` : ""}>page</p>` });
+const signIn = (since, reader = "v1") => ({ status: 200, headers: policy(reader), body: `<p class="lp-card-text"${since ? ` data-agreement-since="${since}"` : ""}>page</p>` });
 /** An official text, with words about whom to write to as the lawyer's drafts have them. */
 const agreement = (number) => ({ status: 200, body: `<nav aria-label="Contents" data-version="${number}"></nav><h2>14. Contact</h2><p><a href="mailto:privacy@example.org" data-contact="true">privacy@example.org</a></p>` });
 
@@ -49,7 +49,7 @@ function answer(address) {
   if (path === "/privacy" || path === "/terms") return agreement(plan.numbers ?? 0);
   if (path === "/robots.txt") return { status: 200, body: ROBOTS };
   if (path === "/llms.txt") return { status: 200, body: LLMS };
-  if (path === "/sign-in") return signIn(readFileSync(join(place, "since"), "utf8"));
+  if (path === "/sign-in") return signIn(readFileSync(join(place, "since"), "utf8"), readFileSync(join(place, "reader"), "utf8"));
   const { status, headers, file } = readerAnswer("public/reader", { url: path, headers: { host: "leafpeek.app" } });
   // Vercel names the letters' encoding for JSON too, though our rule does not.
   const type = headers["content-type"] === "application/json" && { "content-type": "application/json; charset=utf-8" };
@@ -74,6 +74,7 @@ const does = {
   deploy: () => {
     sendUp();
     writeFileSync(join(place, "version"), args.find((one) => one.startsWith("LEAFPEEK_VERSION=")).split("=")[1]);
+    writeFileSync(join(place, "reader"), args.find((one) => one.startsWith("LEAFPEEK_READER_VERSION="))?.split("=")[1] ?? "");
     writeFileSync(join(place, "since"), args.find((one) => one.startsWith("LEAFPEEK_AGREEMENT_SINCE="))?.split("=")[1] ?? "");
     console.log(JSON.stringify({ url: "https://new-one.vercel.app", inspectorUrl: "https://vercel.com/x" }));
   },

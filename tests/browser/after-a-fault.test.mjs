@@ -144,10 +144,16 @@ test("in Node its files can be read wherever the browser gives it no more memory
   const told = await inItsOwnNode(folder, "full.mjs", { picture: raw(folder, "shop"), files: kept, windows, rooms: [700], steps });
   for (const name of ["windows", "full"]) {
     const broke = told[name].filter(({ fault }) => fault);
-    assert.ok(broke.length >= 40, `${name}: ${broke.length}`);
+    // How many are tried hangs on how the files happen to fill the memory, so it changes with the program: 96 to 100 with files. Some 40 in 100 of those break
+    assert.ok(told[name].length >= 60 && broke.length >= told[name].length / 3, `${name}: ${broke.length} of ${told[name].length}`);
     assert.deepEqual([...new Set(broke.map(({ fault }) => fault))], ["Broke: LeafPeek broke (unreachable)."]);
     assert.deepEqual(broke.filter(({ lost, count }) => lost || count <= kept.length), []);
     if (name === "windows") assert.deepEqual(broke.filter(({ anew }) => anew), []); // where the files themselves leave room for LeafPeek, it goes on with them
   }
   assert.deepEqual([...new Set(told.full.filter(({ fault }) => fault).map(({ step }) => step))].sort(), [...steps].sort());
+});
+
+test("in Node, when it breaks between two pieces of a file, the old file is whole in it and in the next program", { skip: inNode }, async (t) => {
+  const told = await inItsOwnNode(folderFor(t), "between-pieces.mjs", {}), whole = (is) => ({ files: [["plugin-data/a_plugin/large.bin", 1_500_000]], is });
+  assert.deepEqual(told, { fault: "Broke", broken: whole("old"), after: whole("old"), goesOn: "Error", again: whole("new") });
 });

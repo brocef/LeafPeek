@@ -89,7 +89,7 @@ try {
   const { reader: third } = await begun();
   await breaks({ inside: "page_files", at: 0, times: 1, how: "stack" }); // over the next save
   seen.save = await goesOn(third, 1);
-  await breaks({ inside: "page_file", at: 0, times: 1, how: "stack" });
+  await breaks({ inside: "page_piece", at: 0, times: 1, how: "stack" });
   await set(third, 28);
   seen.saveOfAFile = await goesOn(third, 2);
   await breaks({ inside: "page_call", at: 1, times: 1, atItsEnd: true });

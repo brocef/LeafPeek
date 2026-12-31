@@ -22,6 +22,8 @@ export type ToPlugin =
   | { type: "page"; id: string; offset: number }
   | { type: "handed"; data: unknown }
   | { type: "settings"; settings: Settings }
+  /** Why its drawing was refused. Only to a plugin in a web page, once for the same words. */
+  | { type: "refused"; why: string }
   | { type: "goodbye" };
 
 /** From a plugin in a web page. A program says the others by its end, and by what it writes beside its messages. */

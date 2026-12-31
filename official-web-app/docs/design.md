@@ -168,6 +168,11 @@ Decided by the owner on 2026-12-23: LeafPeek's overlay, a program on the player'
 **The browser itself holds a page to its own site** (`shared/policy.ts`, the header `Content-Security-Policy`). A script that came in from elsewhere could otherwise send away what is read.
 
 - **Scripts, styles, workers and connections come from the site alone,** but for one address: `ws://127.0.0.1:8773`, where the overlay listens on the player's own computer. No other port and no other address of it is open. Pictures may also stand in the page itself (`data:`).
+- **One file may stand in a frame,** the one in which a plugin runs shut in: `frame-src <host>/reader/<version>/plugin-frame.html`, with the version that the page is told to load. A page shows no other frame, and nobody shows ours.
+  - **It is not `'self'`:** a frame could then lead itself to any address of the site, with something in it.
+  - **What stands behind a `?` does not count for the browser.** So the frame's document could load its own file again with something there, and that request would reach the site. Only the script in that document could do it, which is ours: a plugin runs in a worker, and a worker can lead nothing to another address. `test/browser/plugin-ways-out.test.ts` shows that it is possible.
+  - **The host is that of `LEAFPEEK_ADDRESS`,** and never the one that a request names. A site without a reader allows no frame at all.
+  - **Every page has it,** since the policy is the same for all of them. It gives nothing to a page that makes no frame.
 - **An inline script runs only with the random text of that one answer.** So the policy cannot stand in `next.config.mjs`, and `proxy.ts` puts it on each answer. Next.js writes the text on its own scripts.
 - **The page for unknown addresses is drawn for each request,** since one made at the build could not have that text.
 - **`npm run dev` also allows `'unsafe-eval'` and inline styles,** which Next.js's development tools need. A build never does.
@@ -231,7 +236,10 @@ LeafPeek's reader runs in the player's browser, as a worker. The site gives out 
 **What the worker may do**
 
 - Its policy lets it load and run its own version's files, and nothing else: no page, no session, no other version, no other site and no WebSocket.
-- **The policy comes with `worker.js`,** so the browser asks for that file each time. A tighter policy then reaches it without a new version. No other file may be started as a worker.
+- **The policy comes with `worker.js`,** so the browser asks for that file each time. The same holds for `plugin-frame.html`. A tighter policy then reaches it without a new version. No other file may be started as a worker.
+- **`plugin-frame.html` has another policy in the place of that one** (`policyOf` in `shared/reader-files.ts`, and the `Caddyfile`): it runs the script that stands in it and what it is handed as text, and connects to nothing. With both policies its script would not run. [How a plugin is shut in](../../docs/browser-reader.md#how-a-plugin-is-shut-in) says the rest.
+  - **The checksum of its script stands in the file and not in our header.** Caddy cannot work one out, and its volume can hold two versions with different ones. The browser holds to both, so no other script runs there.
+  - **`test/browser/plugin-ways-out.test.ts`** has a hostile plugin try every known way out on a signed-in player's page, and makes the policies too open on purpose, to show that it would notice.
 - **An address with `%2f` or `%5c` in it is refused on the whole site.** Caddy reads `%2f` as a slash and the browser's policy does not, so the worker could else reach `/sign-out`.
 - Under `/reader/`, all that is not exactly the address of a file gets a 404 that no browser keeps, and never reaches Next.js.
 

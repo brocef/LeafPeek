@@ -211,18 +211,23 @@ Built on what T1 and T2 found.
 - **New:** `rust/host/src/plugins/blame.rs`: the rule of the spec, as one function without a clock or a browser: what runs, what ended and when, and why, to what is started, after which pause, stopped and counted. Its times are those of the last answer.
 - **Changed:**
   - `rust/host/src/plugins/running.rs`: asks that function, where today it counts to five; keeps how often each was started again, for the plugin's page, and writes the reason of each end into the log
-  - `web/library/src/reader/plugins/channels.ts`: asks each guard once a second, counts questions and not seconds, and leaves out a look at which it was itself late; after two without an answer, and after 30 seconds in any case, it has the new guard started and compares
+  - `web/library/src/reader/plugins/watch.ts` (new, used by `channels.ts`): asks each guard once a second, counts questions and not seconds, and leaves out a look at which it was itself late; after two without an answer, and after 30 seconds in any case, it has the new guard started and compares. A new guard that does not answer is replaced
   - `web/library/src/reader/plugins/frames.ts`: starts and removes the guard without a plugin
-  - `web/plugin-kit/src/guard.ts`: the pace, the size, and what is taken before the plugin is ready
-  - `rust/web/src/shut_in.rs`: the same limits once more, without trust in the guard; the message `refused`
+  - `web/plugin-kit/src/shut-in/`: an error of hundreds of millions of letters is cut before it is sent, and `refused` goes to the browser's console. The guard already had the pace, the size, and what is taken before the plugin is ready, since 3b
+  - `rust/web/src/shut_in.rs`: when a plugin hangs, a view of its own after a click, one heavy drawing between two steps, and the message `refused`. The limits without trust in the guard are in `channels.ts`, since a text must not reach the core's memory first
   - `docs/design.md` (section on plugins)
 - **"From a file"** is known here by the field that exists, `own`, until O 4a brings `from`.
 - **Tests:**
   - `rust/host/tests/blame.rs`: the whole table of the spec's section 7; ends 0, 5, 30, 59 and 61 seconds after a plugin from a file; the pauses, and that they go back after five minutes; ten silent ends that do not turn one of ours off; five ends by its guard that do, in spite of a plugin from a file
   - `tests/browser/plugin-goes-wrong.test.mjs`: criterion 3; criterion 4 with ours played by copies of the example; criterion 5 but for the files; the repeatable part of criterion 25, on the Mac, since the test stops a process by a signal that Windows does not have. It looks at what the page tells the test's server
-  - `rust/web/src/shut_in.rs` (its own tests): everything of criterion 5 without a guard
+  - `tests/browser/plugin-goes-wrong.test.mjs`, a second time with a guard that lets everything through: criterion 5 without a guard. It is not in the tests of `shut_in.rs`, since the kind and the amount are checked before the core
+  - `tests/browser/measure/hidden-under-load.mjs`: the part of criterion 25 under load, by hand
 - **The full test of memory** takes a whole Chromium and much memory. It is one test that runs in the full run and not in the quick one, and never twice at the same time.
-- **Before this step is accepted:** the other two parts of criterion 25, on the Mac and on Windows, with a plugin from a file running. The result, with the reason for each end, is a comment on this item. The part with a page that really records needs a person who allows the browser to record a window.
+- **Before this step is accepted:** the part of criterion 25 under load, on the Mac and on Windows, with a plugin from a file running. The result, with the reason for each end, is a comment on this item. The part with a page that really records is a condition of 4d, since no page runs such a plugin before that (decided on 2026-12-31).
+- **For 7a and 7b,** from the review of this step, before a player can load a file:
+  - A plugin from a file that was stopped comes back without the player when the core is made anew or the page is loaded again (`Running::new` and `Plugins::rest` in `running.rs`), though its page and the documents say that it stays off. So the stop has to be kept.
+  - When the player turns such a plugin off and on, it skips the 45 seconds (`turn` in `running.rs`).
+- **Left to 7a:** at each start ours come first, and those from files once ours have drawn or after 5 seconds. No page can load a file before that.
 - **Meets:** criteria 3, 4, 5 and 25, but for what 5a adds.
 
 ## 4. Party Quester, and the gate
@@ -253,7 +258,8 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 
 **This comes before 4d and not with the spec's step 8.** Once Party Quester changes over, the site itself needs a frame for it. What waits for step 8 is only the loading of strangers' files.
 
-- **Changed in `official-web-app/`:** `shared/reader-files.ts` (one policy for `plugin-frame.html`, in place of that for the other files), `shared/policy.ts` (`frame-src` with that one file), `Caddyfile` (both, in the same words).
+- **Changed in `official-web-app/`:** `shared/reader-files.ts` (one policy for `plugin-frame.html`, in place of that for the other files), `shared/policy.ts` (`frame-src` with that one file), `Caddyfile` (both, in the same words). Also `proxy.ts`, which knows the version and the address, and `shared/version.ts`, so that open pages learn of a changed policy.
+- **Corrected while building:** the header has `'unsafe-inline'` in the place of the checksum, which stands in the file itself (the spec's section 1 says why).
 - **Tests there:** `test/plain/reader-files.test.ts`, `test/plain/policy.test.ts`, `test/container/compose.test.ts` and `test/two-builds/site.test.ts` (one policy and not two), and new `test/browser/plugin-ways-out.test.ts`, which runs the hostile plugin of 3a under the site's real policy with a signed-in player.
 - **By hand, by an agent:** the same hostile plugin in Firefox and in WebKit, with the result in `docs/compatibility.md`. The spec asks for it before step 8. It is done here, because from 4d on our own plugin needs the frame in every browser that a player uses.
 - **If a browser fails to shut it in or to run it:** the site says there that plugins do not run, and this goes to the owner before a deployment.
@@ -268,6 +274,8 @@ Measured before the change-over, so that nothing has to be taken back when a lim
   - `rust/Cargo.toml`, `rust/web/Cargo.toml`, `rust/leafpeek/Cargo.toml`, `rust/dev/Cargo.toml`: without `quester`
 - **Deleted:** `rust/quester/` and `leafpeek/plugins/party_quester/`. The book stays.
 - **Tests:** `tests/browser/built-as-a-strangers.test.mjs`: the built file under another name draws the same as the built-in one. `official-web-app/test/browser/party.test.ts` passes unchanged.
+- **A page that is older than the site** tells the player when it cannot start a plugin: built in 3c (found in the review of 4c).
+- **Before it goes online: criterion 25 on a page that really records,** on the Mac and on Windows (decided on 2026-12-31, when 3c was accepted without it). It needs a person who allows the browser to record a window. The steps are in the comment `20261231T040357Z`.
 - **After B 12,** so that no player of a new version runs it outside the browser and would need Node.
 - **Meets:** criterion 7 whole, for Party Quester.
 
