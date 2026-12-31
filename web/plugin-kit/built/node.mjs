@@ -13,7 +13,7 @@
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
-// 57eaf734a0c2d7169242db714429c38853d0dfb2cda01ccf81e2112245874529 web/plugin-kit/src/files-on-disk.ts
+// 53cffc260db08e3e02493a1b2fdbf40534de49bfb3fe59d8f1d97b1571859ac9 web/plugin-kit/src/files-on-disk.ts
 // dbddbb5d8603f6415c38d574376522414d152b4b8a6b4ff1e62a29d5cf601a66 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
@@ -46,7 +46,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// 9deb16e79d4fa5d6dccaf93198c6646ff7601c196cd299a7d8e7febc89eb7f06 the rest of this file
+// 9ebfcd9b7243e020a0ef4c3f9647ec817924f1ccb671a365d9f08fc94cabb8fe the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -449,6 +449,21 @@ function onDisk({ fs, path }, folder, after) {
 			await new Promise((over) => after(over, PAUSE));
 		}
 	}
+	const isFolder = (name) => {
+		try {
+			return fs.lstatSync(at(name)).isDirectory();
+		} catch {
+			return false;
+		}
+	};
+	/** Windows says of a folder in the way what it says of a file that somebody holds, and no waiting helps there. */
+	const rename = (from, to) => patiently(() => {
+		try {
+			fs.renameSync(at(from), at(to));
+		} catch (error) {
+			throw isFolder(to) ? Object.assign(/* @__PURE__ */ new Error("a folder has this name"), { code: "EISDIR" }) : error;
+		}
+	});
 	/** What a program left that was ended in the middle of a write. */
 	function clear() {
 		try {
@@ -463,7 +478,7 @@ function onDisk({ fs, path }, folder, after) {
 				flag: "wx",
 				flush: true
 			});
-			await patiently(() => fs.renameSync(at(name + NEW), at(name)));
+			await rename(name + NEW, name);
 		} catch (error) {
 			fs.rmSync(at(name + NEW), { force: true });
 			throw error;
@@ -491,7 +506,7 @@ function onDisk({ fs, path }, folder, after) {
 					break;
 				}
 				case "move":
-					await patiently(() => fs.renameSync(at(wanted.name), at(wanted.to)));
+					await rename(wanted.name, wanted.to);
 					break;
 				case "remove": if (there.some(({ name }) => name === wanted.name)) await patiently(() => fs.rmSync(at(wanted.name), { force: true }));
 			}
