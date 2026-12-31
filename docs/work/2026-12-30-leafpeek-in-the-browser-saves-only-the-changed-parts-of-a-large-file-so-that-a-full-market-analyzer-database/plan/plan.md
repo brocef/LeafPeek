@@ -138,6 +138,9 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - The special sequences of the criterion come in a fixed order, and changes by chance with a set start between them.
   - One of them is there for the boundary, so that both faults are noticed for certain. Parts P and Q are changed, Q last, and saved: Q has the number N of that save. Then P alone is changed, which gets N + 1, and saved with nothing in between. Exactly P is put. "Greater or equal" puts Q too, and one number too far leaves P out.
   - The worker counts what is put, and measures each handing over (criterion 13).
+  - **The program with `tried` is built in a folder of its own,** `rust/target/tried`. Cargo gives both programs the same name, and several files of tests build and read the reader at the same time, so one could get the other's.
+  - **A file that takes the place of another counts as changed only where the bytes differ,** as Design, 4 says of a rename. The worker's own account does the same.
+- **The line about this item in `tools/no-release-yet.txt`** (branch `overlay-alone-12`) says that no version may be given out between steps 2 and 4. It goes with this step. Whichever of the two branches comes into main second deletes it.
 - **Done when:** `npm test` passes, and the reader's browser tests (`whole-chain`, `reader`, `after-a-fault`, `deleting`) pass and were not skipped. The site's tests of step 2 pass again. Planted faults that must be noticed: the counter taken at the end of the save (criterion 16); in `changed_since` "greater or equal", and one number too far (criterion 18).
 
 ## 5. In a real browser
