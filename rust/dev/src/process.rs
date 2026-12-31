@@ -15,7 +15,7 @@ use host::core::{Host, Options};
 use host::driven::Steps;
 use host::given::{Clock, Log, Pause};
 use host::joining::{CoreLogs, Places, Prints, Reader, Sentences, for_engine};
-use host::plugins::{Programs, Starts, find};
+use host::plugins::{Manifest, Programs, Starts, find};
 use host::process::{Process, With};
 use system::StopRequests;
 use telling::logs::Moment;
@@ -75,10 +75,13 @@ fn in_rust(name: &str) -> Result<Option<Vec<std::ffi::OsString>>, String> {
     Ok(Some(vec![program.into(), "plugin".into(), name.into()]))
 }
 
-/// Whether a plugin's folder is one of LeafPeek's own, by its place and not by the order in which the folders are looked through.
-fn is_ours(folder: &Path) -> bool {
-    let ours = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek/plugins").canonicalize();
-    ours.is_ok_and(|ours| folder.canonicalize().is_ok_and(|folder| folder.parent() == Some(&*ours)))
+/// The plugins that come with LeafPeek, in the order of their names: those with a folder, and those that are a built file.
+pub fn own_manifests(log: &Log) -> Vec<Manifest> {
+    let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut all = find(&Disk, &[top.join("leafpeek/plugins"), top.join("plugins/built")], Path::new("python"), log);
+    all.iter_mut().for_each(|one| one.own = true);
+    all.sort_by(|one, other| one.name.cmp(&other.name));
+    all
 }
 
 /// Where the lines go that LeafPeek prints: warnings and worse.
@@ -89,7 +92,6 @@ fn on_error() -> Printed {
 }
 
 fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dyn Write + Send>, printed: Printed) -> Result<Made, String> {
-    let own_plugins = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek/plugins");
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let now = || Moment { seconds: SystemTime::UNIX_EPOCH.elapsed().map_or(0.0, |since| since.as_secs_f64()), offset: 0 };
     let places = Places {
@@ -104,7 +106,9 @@ fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dy
     let logs = CoreLogs::new(places, Prints::OnError(printed));
     let log: Log = logs.clone();
     let folder = std::path::absolute(&words.folder).map_err(|error| error.to_string())?;
-    let folders: Vec<PathBuf> = std::iter::once(own_plugins).chain(words.plugins).collect();
+    let mut manifests = own_manifests(&log);
+    let others = find(&Disk, &words.plugins, Path::new("python"), &log).into_iter().filter(|other| manifests.iter().all(|one| one.name != other.name));
+    manifests.extend(others.collect::<Vec<_>>());
     let input = Arc::new(PushInput::new(clock.clone(), MOST_WAITING, None));
     let asking = words.less.then(|| Arc::new(Asking::default()));
     let reader: Arc<Mutex<Option<Arc<Reader<PushInput>>>>> = Arc::default();
@@ -120,7 +124,7 @@ fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dy
     let options = Options {
         settings_folder: None,
         home: home.unwrap_or_default(),
-        manifests: find(&Disk, &folders, Path::new("python"), &log).into_iter().map(|one| host::plugins::Manifest { own: is_ours(&one.folder), ..one }).collect(),
+        manifests,
         development: None,
         browser: words.browser,
         local: false,
@@ -140,7 +144,7 @@ fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dy
                 files: Arc::new(Disk),
                 environment,
                 own: Arc::new(|manifest| in_rust(&manifest.name)),
-                barred: Arc::new(|_| None),
+                barred: Arc::new(|manifest| manifest.package.as_ref().map(|_| "it is a file for Node, which only `leafpeek run` starts".to_owned())),
                 ready: Arc::new(|_| true),
             })
         }),

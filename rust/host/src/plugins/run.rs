@@ -92,6 +92,10 @@ pub trait Run: Send + Sync {
     fn why_not_started(&self) -> Option<String> {
         None
     }
+    /// Whether it wanted to keep a file and was refused, since there is no room, and there still is none.
+    fn no_room(&self) -> bool {
+        false
+    }
     /// Messages on their way to it.
     fn waiting(&self) -> usize;
     fn send(&self, message: &Json);

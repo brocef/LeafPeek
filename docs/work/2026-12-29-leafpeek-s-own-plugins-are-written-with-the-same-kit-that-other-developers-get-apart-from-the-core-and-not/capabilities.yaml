@@ -6,6 +6,7 @@ changed:
   - leafpeek.capabilities/host/manage-apps
   - leafpeek.capabilities/apps/reader-in-browser
   - leafpeek.capabilities/apps/displays
+  - leafpeek.capabilities/official-web-app/kept-between-visits
   - leafpeek.capabilities/official-web-app/plugin-pages
   - leafpeek.capabilities/plugins/market-analyzer
   - leafpeek.capabilities/plugins/party-quester

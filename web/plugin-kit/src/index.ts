@@ -5,6 +5,7 @@ export type { Drawn, DrawnPart, DrawnShape, Explains, ListOf, Room, WithActions 
 export type * from "./elements.js";
 export type { EquipmentRecord, EquipmentTable, ScrollRecord, SharedName, Stats } from "./equipment.js";
 export type { AnnouncedValue, CaptureReason, ChangedValues, EventKind, Events, KindOfEvent } from "./events.js";
+export type { FileRecord, PluginFiles } from "./own-files.js";
 export type { Formats } from "./format.js";
 export type { PluginConsole } from "./globals.js";
 export type * from "./helpers/types.js";

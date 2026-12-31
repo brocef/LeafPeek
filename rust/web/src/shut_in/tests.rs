@@ -222,7 +222,10 @@ fn what_the_page_gets_to_start_one_is_what_its_manifest_says() {
     let played = Played::of(&["no plugin at all".to_owned(), file("one", more), file("two", "").replace("reads: []", "reads: all")]);
     let told = played.step();
     let asks: Vec<&Json> = told.plugins.iter().filter(|one| one.get("start").is_some()).collect();
-    assert_eq!(asks[0].written(), r#"{"start": 1, "file": 1, "name": "one", "manifest": {"events": ["died"], "reads": [], "localSettings": ["b"]}, "tables": ["items"]}"#);
+    assert_eq!(
+        asks[0].written(),
+        r#"{"start": 1, "file": 1, "name": "one", "manifest": {"events": ["died"], "reads": [], "localSettings": ["b"]}, "tables": ["items"], "room": 5000000, "most": 1000000}"#
+    );
     assert_eq!(
         (asks[1].get("file"), asks[1].get("manifest").unwrap().get("reads").and_then(Json::list).map(<[Json]>::len)),
         (Some(&Json::Whole(2)), Some(host::plugins::PANELS.len()))
@@ -329,7 +332,8 @@ fn alone_with(clock: Clock, writes: Option<Arc<dyn PluginLog>>) -> (ShutIn, Arc<
     held.make_folders(Path::new("/files")).unwrap();
     held.write(Path::new("/files/0.js"), file("one", "").as_bytes()).unwrap();
     let manifest = host::plugins::find(&held, &["/files".into()], Path::new("python"), &log).remove(0);
-    let shut_in = ShutIn::new([("one".to_owned(), 0)].into(), clock.clone());
+    let files = Arc::new(Memory::new(|| 0.0));
+    let shut_in = ShutIn::new([("one".to_owned(), 0)].into(), files.clone(), Arc::new(AllRoom::new(files, Path::new("/"))), clock.clone());
     let start = Start {
         manifest: &manifest,
         data_folder: Path::new("/data"),
@@ -781,17 +785,92 @@ fn a_new_run_gets_what_the_page_handed_the_last_one_and_what_came_in_the_pause()
     assert_eq!(handed(&played.turns("one", true), 4), [""; 0]);
 }
 
+/// A page hands the same thing once. What came while the plugin was behind would be missing until something changes, as it never was for a plugin inside the program.
+#[test]
+fn what_a_page_hands_a_plugin_that_is_behind_reaches_it_later() {
+    let played = running(&["one"]);
+    let hands = |number: usize| played.call(vec!["hand".into(), "one".into(), number.to_string().into()]);
+    let handed = |told: &Told| -> Vec<String> {
+        let sent = told.plugins.iter().filter_map(|one| Json::parse(one.get("text")?.text()?).ok());
+        sent.filter(|one| one.get("type").and_then(Json::text) == Some("handed")).map(|one| one.get("data").unwrap().written()).collect()
+    };
+    (0..30).for_each(|number| assert_eq!(hands(number), "true"));
+    let first = handed(&played.step());
+    assert!(first.len() < 30 && !first.contains(&"29".to_owned()), "it was not behind: {first:?}");
+    let later: Vec<String> = (0..first.len() + 3).flat_map(|_| [handed(&played.draws(1, "behind")), handed(&played.step())].concat()).collect();
+    assert_eq!(later, ["29"], "the newest, and once");
+}
+
+/// Both go to it by the same way. What is handed over waits only where a plugin has too much before it, and an answer about a file never does.
+#[test]
+fn what_waits_for_a_busy_plugin_and_an_answer_about_a_file_both_arrive() {
+    let played = running(&["one"]);
+    let is_handed = |one: &Json, number: &str| one.get("text").and_then(Json::text).is_some_and(|text| text.contains("handed") && text.contains(number));
+    (0..30).for_each(|number| assert_eq!(played.call(vec!["hand".into(), "one".into(), (1000 + number).to_string().into()]), "true"));
+    assert!(!played.step().plugins.iter().any(|one| is_handed(one, "1029")), "it was not behind");
+    assert_eq!(played.refuses(&wanted("write", "a.txt", Some(4)), b"kept"), "");
+    assert_eq!(played.wants(1, &wanted("read", "a.txt", None), b"").1.as_deref(), Some(&b"kept"[..]));
+    let later: Vec<Json> = (0..40).flat_map(|_| [played.draws(1, "behind").plugins, played.step().plugins].concat()).collect();
+    assert_eq!(later.iter().filter(|one| is_handed(one, "1029")).count(), 1, "the newest, and once");
+}
+
+/// The page's worker hands it over with those of LeafPeek's (`web/library/src/reader/plugins/own.ts`).
+const PARTY_QUESTER: &str = include_str!("../../../../plugins/built/party_quester.js");
+
+/// Each plugin in the view's order: its name, its title and where it comes from.
+fn listed(played: &Played) -> Vec<[String; 3]> {
+    let view = played.view.borrow();
+    let plugins = view.get("plugins").and_then(Json::list).unwrap();
+    plugins.iter().map(|one| ["name", "title", "from"].map(|name| one.get(name).and_then(Json::text).unwrap().to_owned())).collect()
+}
+
+fn own(name: &str, title: &str) -> [String; 3] {
+    [name, title, "leafpeek"].map(str::to_owned)
+}
+
+/// Whoever looks at the page or the overlay sees LeafPeek's plugins as before, in the same order, with one sign for all.
+#[test]
+fn an_own_plugin_that_is_a_file_stands_among_the_others_and_is_no_stranger() {
+    let played = Played::with(&[PARTY_QUESTER.to_owned(), file("other", "")], 1, false);
+    let mut starting = starts(&played.step());
+    starting.sort();
+    assert_eq!(starting.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["other", "party_quester"]);
+    let others = ["other", "Title of other", "file"].map(str::to_owned);
+    assert_eq!(
+        listed(&played),
+        [own("debugger", "Debugger"), own("market_analyzer", "Market Analyzer"), own("party_quester", "Party Quester"), own("progression_tracker", "Progression Tracker"), others]
+    );
+    let view = played.view.borrow();
+    let its = view.get("plugins").and_then(Json::list).unwrap().get(2).unwrap();
+    assert_eq!((its.get("short_title").and_then(Json::text), its.get("on")), (Some("Party"), Some(&Json::Bool(true))));
+}
+
+/// It keeps none yet. When it does, they lie where those of LeafPeek's other plugins do.
+#[test]
+fn an_own_plugin_that_is_a_file_has_its_files_in_its_own_folder() {
+    let played = Played::with(&[PARTY_QUESTER.to_owned()], 1, false);
+    assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1)]);
+    assert_eq!(played.refuses(&wanted("write", "a.txt", Some(4)), b"kept"), "");
+    assert_eq!(played.files.read(Path::new("/leafpeek-data/plugin-data/party_quester/a.txt")).unwrap(), b"kept");
+}
+
 #[test]
 fn a_file_with_the_name_of_an_own_plugin_takes_its_place() {
-    let played = Played::of(&[file("party_quester", ""), file("other", "").replace("Title of other", "Debugger")]);
-    assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1)]);
-    let view = played.view.borrow();
-    let names: Vec<_> =
-        view.get("plugins").and_then(Json::list).unwrap().iter().map(|one| ["name", "title", "from"].map(|name| one.get(name).and_then(Json::text).unwrap())).collect();
-    let own = |name, title| [name, title, "leafpeek"];
+    let played =
+        Played::with(&[PARTY_QUESTER.to_owned(), file("party_quester", ""), file("debugger", "on: false\n"), file("other", "").replace("Title of other", "Debugger")], 1, false);
+    let started = played.step();
+    assert_eq!(starts(&started), [("party_quester".to_owned(), 1)], "one of the two runs");
+    let file = started.plugins.iter().find_map(|one| one.get("file")?.whole());
+    assert_eq!(file, Some(1), "the stranger's");
+    let stranger = |name: &str, title: &str| [name, title, "file"].map(str::to_owned);
     assert_eq!(
-        names,
-        [own("debugger", "Debugger"), own("market_analyzer", "Market Analyzer"), ["party_quester", "Party Quester", "file"], own("progression_tracker", "Progression Tracker")]
+        listed(&played),
+        [
+            stranger("debugger", "Debugger"),
+            own("market_analyzer", "Market Analyzer"),
+            stranger("party_quester", "Party Quester"),
+            own("progression_tracker", "Progression Tracker")
+        ]
     );
 }
 
@@ -979,4 +1058,400 @@ fn a_step_has_more_lines_read_only_within_a_fifth_of_the_time() {
     run.stepped(5000.0);
     writes(1);
     assert_eq!(locked(&lines.0).get(1000..).unwrap(), ["LeafPeek: 2 more lines were left out: it wrote more at once than is read", "| x"]);
+}
+
+/// What a plugin's folder is here: it comes from a file.
+const ITS: &str = "loaded/one/data";
+
+impl Played {
+    /// A plugin wants something of its files. What it is told, and the bytes of a file that is read.
+    fn wants(&self, channel: i64, text: &str, bytes: &[u8]) -> (Json, Option<Vec<u8>>) {
+        let given = [text.as_bytes(), bytes].concat();
+        let answer = self.page.borrow().file_heard(channel, &given, text.len()).unwrap();
+        let told = self.told(&answer);
+        let came = told.plugins.iter().find(|one| one.get("answers") == Some(&Json::Whole(channel))).unwrap_or_else(|| panic!("{text}: {answer}"));
+        let read = came.get("read").and_then(Json::text).map(|path| {
+            let whole = self.files.read(Path::new(path)).unwrap();
+            assert_eq!(came.get("size").and_then(Json::whole), Some(whole.len() as i64));
+            whole
+        });
+        (Json::parse(came.get("text").and_then(Json::text).unwrap()).unwrap(), read)
+    }
+
+    fn refuses(&self, text: &str, bytes: &[u8]) -> String {
+        self.wants(1, text, bytes).0.get("refused").and_then(Json::text).unwrap_or_default().to_owned()
+    }
+
+    /// Why this plugin may not write so many bytes, or nothing.
+    fn refuses_of(&self, channel: i64, does: &str, name: &str, size: usize) -> String {
+        self.wants(channel, &wanted(does, name, Some(size)), &vec![0; size]).0.get("refused").and_then(Json::text).unwrap_or_default().to_owned()
+    }
+
+    fn lies(&self) -> Vec<(String, usize)> {
+        self.files.walk(&Path::new("/leafpeek-data").join(ITS)).into_iter().map(|file| (file.path, file.size as usize)).collect()
+    }
+}
+
+fn wanted(does: &str, name: &str, bytes: Option<usize>) -> String {
+    let mut wanted = Object::new().with("type", "file").with("does", does).with("name", name);
+    if let Some(bytes) = bytes {
+        wanted.set("bytes", bytes as i64);
+    }
+    Json::from(wanted).written()
+}
+
+fn cases() -> Json {
+    Json::parse(include_str!("../../../../tests/plugin-files.json")).unwrap()
+}
+
+#[test]
+fn the_limits_and_the_names_of_files_are_those_of_the_kit() {
+    let cases = cases();
+    assert_eq!([cases.get("largest"), cases.get("room")], [Some(&Json::Whole(1_000_000)), Some(&Json::Whole(own_files::ROOM as i64))]);
+    let played = running(&["one"]);
+    let names = |of: &str| cases.get("names").unwrap().get(of).and_then(Json::list).unwrap().iter().filter_map(|name| name.text().map(str::to_owned)).collect::<Vec<_>>();
+    for (kind, refused) in [("taken", ""), ("no name", "no name"), ("name of Windows", "name of Windows")] {
+        assert!(names(kind).len() > 5);
+        for name in names(kind) {
+            for (does, bytes) in [("write", Some(1)), ("append", Some(1)), ("read", None), ("remove", None)] {
+                assert_eq!(played.refuses(&wanted(does, &name, bytes), &b"x"[..bytes.unwrap_or(0)]), refused, "{does} {name:?}");
+            }
+        }
+    }
+    assert_eq!(played.lies(), []);
+    for no_text in [r#"{"type":"file","does":"read"}"#, r#"{"type":"file","does":"read","name":["a.txt"]}"#] {
+        assert_eq!(played.refuses(no_text, b""), "no name");
+    }
+}
+
+#[test]
+fn what_comes_of_a_file_is_what_the_kit_says() {
+    let cases = cases();
+    for run in cases.get("runs").and_then(Json::list).unwrap() {
+        let what = run.get("what").and_then(Json::text).unwrap();
+        let sizes = |of: &str| -> Vec<(String, usize)> {
+            run.get(of).and_then(Json::object).unwrap().iter().map(|(name, size)| (name.to_owned(), size.whole().unwrap() as usize)).collect()
+        };
+        let played = running(&["one"]);
+        for (name, size) in sizes("there") {
+            assert_eq!(played.refuses(&wanted("write", &name, Some(size)), &vec![b'x'; size]), "");
+        }
+        for step in run.get("steps").and_then(Json::list).unwrap() {
+            let does = step.get("does").and_then(Json::text).unwrap();
+            let size = step.get("size").and_then(Json::whole).map(|size| size as usize);
+            let mut asks = Object::new().with("type", "file").with("does", does);
+            for field in ["name", "to"] {
+                if let Some(name) = step.get(field) {
+                    asks.set(field, name.clone());
+                }
+            }
+            if let Some(size) = size {
+                asks.set("bytes", size as i64);
+            }
+            // As `rust.ts` does it: what is too large does not come over
+            let bytes = vec![b'x'; size.filter(|size| *size <= 1_000_000).unwrap_or(0)];
+            let (told, read) = played.wants(1, &Json::from(asks).written(), &bytes);
+            let came = match (told.get("refused"), told.get("files"), told.get("there")) {
+                (Some(why), ..) => why.clone(),
+                (_, Some(files), _) => files.clone(),
+                (.., Some(there)) => {
+                    assert_eq!(there, &Json::Bool(read.is_some()));
+                    read.map_or(Json::Null, |bytes| (bytes.len() as i64).into())
+                }
+                _ => true.into(),
+            };
+            assert_eq!(Some(&came), step.get("came"), "{what}: {step:?}");
+        }
+        assert_eq!(played.lies(), sizes("left"), "{what}");
+    }
+}
+
+#[test]
+fn a_plugin_has_200_files_at_most() {
+    let played = running(&["one"]);
+    for number in 0..200 {
+        assert_eq!(played.refuses(&wanted("write", &format!("{number}.txt"), Some(1)), b"x"), "");
+    }
+    assert_eq!(played.refuses(&wanted("write", "another.txt", Some(1)), b"x"), "too many");
+    assert_eq!(played.refuses(&wanted("write", "7.txt", Some(2)), b"xx"), "");
+    assert_eq!(played.refuses(&wanted("remove", "8.txt", None), b""), "");
+    assert_eq!(played.refuses(&wanted("append", "another.txt", Some(1)), b"x"), "");
+}
+
+#[test]
+fn what_the_kit_never_sends_changes_no_file() {
+    let played = running(&["one"]);
+    assert_eq!(played.refuses(&wanted("write", "a.txt", Some(3)), b"old"), "");
+    // Other bytes than announced, none announced, and what cannot be read
+    for (text, bytes) in [
+        (wanted("write", "a.txt", Some(4)), &b"new"[..]),
+        (wanted("write", "a.txt", Some(2)), b"new"),
+        (wanted("append", "a.txt", None), b"new"),
+        (wanted("write", "a.txt", Some(3)).replace('3', "-3"), b"new"),
+        (wanted("write", "a.txt", Some(3)).replace('3', "3.5"), b"new"),
+        (wanted("empty", "a.txt", Some(3)), b"new"),
+        ("{".to_owned(), b"new"),
+        (String::new(), b"new"),
+        ("[".repeat(990), b""),
+    ] {
+        assert_eq!(played.refuses(&text, bytes), "failed", "{text}");
+    }
+    assert_eq!(played.wants(1, &wanted("read", "a.txt", None), b"").1.as_deref(), Some(&b"old"[..]));
+    assert!(played.page.borrow().file_heard(1, b"{}", 3).is_err());
+}
+
+#[test]
+fn each_plugin_has_a_folder_of_its_own_by_its_channel() {
+    let played = running(&["one", "two"]);
+    played.wants(1, &wanted("write", "a.txt", Some(3)), b"one");
+    let (told, read) = played.wants(2, r#"{"type":"file","does":"read","name":"a.txt","plugin":"one","channel":1}"#, b"");
+    assert_eq!((told.get("there"), read), (Some(&Json::Bool(false)), None));
+    played.wants(2, &wanted("write", "a.txt", Some(3)), b"two");
+    assert_eq!(played.wants(1, &wanted("read", "a.txt", None), b"").1.as_deref(), Some(&b"one"[..]));
+    // What still comes on a channel that is over is dropped
+    played.gone(1, "ended", "made up", &[]);
+    let late = wanted("write", "a.txt", Some(3));
+    assert!(!played.page.borrow().file_heard(1, format!("{late}bad").as_bytes(), late.len()).unwrap().contains("answers"));
+    assert_eq!(played.files.read(&Path::new("/leafpeek-data").join(ITS).join("a.txt")).unwrap(), b"one");
+}
+
+#[test]
+fn a_plugin_from_a_file_has_a_place_apart_from_leafpeek_s_own() {
+    let played = running_with(&["market_analyzer_two", "one"], 1);
+    played.wants(1, &wanted("write", "a.txt", Some(3)), b"own");
+    played.wants(2, &wanted("write", "a.txt", Some(4)), b"file");
+    let there = |path: &str| played.files.read(&Path::new("/leafpeek-data").join(path)).unwrap();
+    assert_eq!([there("plugin-data/market_analyzer_two/a.txt"), there("loaded/one/data/a.txt")], [b"own".to_vec(), b"file".to_vec()]);
+}
+
+const STORE: &str = "/leafpeek-data/plugin-data/market_analyzer/scans.sqlite3";
+
+/// The Market Analyzer's store gets the size with which all files that are kept have so many bytes.
+fn fills(played: &Played, bytes: u64) {
+    let rest: u64 =
+        played.files.walk(Path::new("/leafpeek-data")).iter().filter(|file| !file.path.starts_with("logs/") && !STORE.ends_with(&file.path)).map(|file| file.size).sum();
+    played.files.make_folders(Path::new(STORE).parent().unwrap()).unwrap();
+    played.files.write(Path::new(STORE), &vec![0; (bytes - rest) as usize]).unwrap();
+}
+
+/// The first plugin comes with LeafPeek, the second from a file, and all files together have so many bytes.
+fn beside_a_store(bytes: u64) -> Played {
+    let played = running_with(&["own", "one"], 1);
+    fills(&played, bytes);
+    played
+}
+
+#[test]
+fn when_all_of_leafpeek_is_full_a_plugin_from_a_file_is_refused_its_page_says_so_and_all_else_goes_on() {
+    let played = beside_a_store(180_000_000 - 1000);
+    let no_room = |name: &str| played.entry(name).get("no_room") == Some(&Json::Bool(true));
+    assert_eq!(played.refuses_of(2, "write", "a.txt", 900), "");
+    assert_eq!(played.refuses_of(2, "write", "a.txt", 1100), "no room");
+    assert_eq!(played.lies(), [("a.txt".to_owned(), 900)], "nothing of it was touched");
+    assert_eq!(played.refuses_of(2, "write", "b.txt", 101), "no room");
+    assert_eq!(played.refuses_of(1, "write", "session.json", 900_000), "", "LeafPeek's own small files still have room");
+    let shows = || {
+        played.step();
+        for channel in [1, 2] {
+            played.draws(channel, "x");
+        }
+        [no_room("own"), no_room("one")]
+    };
+    assert_eq!(shows(), [false, true]);
+    // What it takes away itself has room, and the page still says so, since the file that it wanted has none
+    assert_eq!(played.refuses_of(2, "write", "a.txt", 800), "");
+    assert_eq!(shows(), [false, true]);
+    // By itself, once there is room, and before the plugin asks again
+    played.files.write(Path::new(STORE), &[0; 10]).unwrap();
+    assert_eq!(shows(), [false, false]);
+    assert_eq!(played.refuses_of(2, "write", "b.txt", 101), "");
+}
+
+#[test]
+fn a_plugin_that_goes_on_with_what_has_room_is_no_longer_said_to_have_none() {
+    let played = beside_a_store(180_000_000 - 1000);
+    let shows = || {
+        played.step();
+        for channel in [1, 2] {
+            played.draws(channel, "x");
+        }
+        played.entry("one").get("no_room").is_some()
+    };
+    let does = |what: &str| played.wants(2, what, b"").0.get("refused").is_none();
+    let is_refused = |name: &str| {
+        assert_eq!(played.refuses_of(2, "write", name, 900_000), "no room");
+        assert!(shows());
+    };
+    is_refused("list.json");
+    assert_eq!(played.refuses_of(2, "write", "other.json", 1), "");
+    assert!(shows(), "another file says nothing of this one");
+    assert_eq!(played.refuses_of(2, "write", "list.json", 300), "");
+    assert!(!shows());
+    is_refused("list.json");
+    assert!(does(r#"{"type":"file","does":"read","name":"list.json"}"#) && shows());
+    assert!(does(r#"{"type":"file","does":"remove","name":"list.json"}"#) && !shows());
+    is_refused("list.json");
+    assert!(does(r#"{"type":"file","does":"move","name":"other.json","to":"list.json"}"#) && !shows());
+}
+
+/// Where records have taken all the room that strangers' files may grow into, LeafPeek's own small files go on. What counts is where a plugin comes from, and not its name.
+#[test]
+fn party_quester_has_room_as_leafpeek_s_own_and_a_stranger_s_file_in_its_place_has_not() {
+    for (files, refused, lies) in [
+        (vec![PARTY_QUESTER.to_owned()], "", "plugin-data/party_quester/a.txt"),
+        (vec![PARTY_QUESTER.to_owned(), file("party_quester", "")], "no room", "loaded/party_quester/data/a.txt"),
+    ] {
+        let played = Played::with(&files, 1, false);
+        assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1)]);
+        assert_eq!(played.refuses_of(1, "write", "a.txt", 10), "");
+        fills(&played, 180_000_000);
+        assert_eq!(played.refuses_of(1, "write", "a.txt", 900_000), refused);
+        let its: Vec<_> = played
+            .files
+            .walk(Path::new("/leafpeek-data"))
+            .into_iter()
+            .map(|file| file.path)
+            .filter(|path| path.contains("party_quester/"))
+            .filter(|path| !path.starts_with("logs/"))
+            .collect();
+        assert_eq!(its, [lies]);
+        played.step();
+        assert_eq!(played.entry("party_quester").get("no_room").is_some(), !refused.is_empty());
+    }
+}
+
+/// What one plugin may have and what all of LeafPeek may have both hold, and the reason is that of the one that is met first.
+#[test]
+fn the_smaller_of_a_plugin_s_own_limit_and_leafpeek_s_decides() {
+    // LeafPeek has room for much more, but the plugin has had its 5 MB
+    let played = running_with(&["own", "one"], 1);
+    for channel in [1, 2] {
+        (0..5).for_each(|number| assert_eq!(played.refuses_of(channel, "write", &format!("{number}.txt"), 1_000_000), ""));
+        assert_eq!(played.refuses_of(channel, "write", "more.txt", 1), "no room");
+    }
+    // The plugin has nothing, but LeafPeek is full
+    let played = beside_a_store(220_000_000 - 1000);
+    assert_eq!([played.refuses_of(1, "write", "a.txt", 1001), played.refuses_of(1, "write", "a.txt", 1000)], ["no room", ""]);
+    // The plugin has as many files as it may, and all strangers' have so together: the first is told its own limit, and the second that there is no room, since it has no files that count
+    let played = running(&["one", "two"]);
+    (0..200).for_each(|number| assert_eq!(played.refuses_of(1, "write", &format!("{number}.txt"), 1), ""));
+    assert_eq!([played.refuses_of(1, "write", "more.txt", 1), played.refuses_of(2, "write", "more.txt", 1)], ["too many", "no room"]);
+}
+
+#[test]
+fn a_store_that_the_page_holds_back_counts_as_it_is_kept() {
+    let played = beside_a_store(230_000_000);
+    assert_eq!(played.refuses_of(1, "write", "session.json", 100), "no room");
+    let holds = |kept: Json| played.call(vec!["hold_back".into(), Json::from(vec![Json::from("plugin-data/market_analyzer/scans.sqlite3"), kept])]);
+    let rest = 230_000_000 - played.files.walk(Path::new("/leafpeek-data")).iter().find(|file| STORE.ends_with(&file.path)).unwrap().size;
+    assert_eq!(holds(((179_000_000 - rest) as i64).into()), "");
+    assert_eq!([played.refuses_of(1, "write", "session.json", 100), played.refuses_of(2, "write", "a.txt", 999_900)], ["", ""]);
+    assert_eq!(played.refuses_of(2, "write", "b.txt", 1), "no room");
+    holds(Json::Null);
+    assert_eq!(played.refuses_of(2, "write", "b.txt", 1), "");
+}
+
+#[test]
+fn the_guard_is_told_how_much_has_room_and_may_ask_before_it_hands_over_more() {
+    let played = Played::with(&[file("own", ""), file("one", "")], 1, false);
+    let begun = played.step();
+    let most: Vec<_> = begun.plugins.iter().filter_map(|one| one.get("most").and_then(Json::whole)).collect();
+    assert_eq!(most, [1_000_000, 1_000_000]);
+    let most = |channel: i64, name: &str, size: usize| {
+        let text = wanted("write", name, Some(size));
+        let told = played.told(&played.page.borrow().file_heard(channel, &[text.as_bytes(), &vec![0; size]].concat(), text.len()).unwrap());
+        told.plugins.iter().find_map(|one| one.get("most").and_then(Json::whole)).unwrap()
+    };
+    fills(&played, 180_000_000 - 1000);
+    // 600 of the 1,000 are left then, and a write can also take the place of the 400
+    assert_eq!([most(2, "a.txt", 400), most(1, "a.txt", 400)], [1000, 1_000_000]);
+    let asks = |does: &str, name: &str, size: usize| {
+        let told = played.told(&played.call(vec!["room_asked".into(), 2.into(), wanted(does, name, Some(size)).into()]));
+        told.plugins.iter().map(|one| one.get("text").and_then(Json::text).map_or_else(|| format!("{one:?}"), str::to_owned)).collect::<Vec<_>>()
+    };
+    let may = [format!("{:?}", Json::from(Object::new().with("hand_over", 2)))];
+    assert_eq!(asks("write", "a.txt", 600), may); // 400 of the own plugin's lie there too
+    assert_eq!(asks("append", "a.txt", 201), [r#"{"refused": "no room"}"#]);
+    assert_eq!(asks("write", "a.txt", 1_000_001), [r#"{"refused": "too large"}"#]);
+    assert_eq!(asks("write", "../a.txt", 1), [r#"{"refused": "no name"}"#]);
+    assert_eq!(played.lies(), [("a.txt".to_owned(), 400)]);
+    // A channel that is over is told nothing
+    played.gone(2, "ended", "made up", &[]);
+    assert_eq!(asks("write", "a.txt", 1), [""; 0]);
+}
+
+/// Each of them may have as many by itself. All of them together would end the saving of everybody's files.
+#[test]
+fn ten_plugins_that_want_200_files_each_do_not_end_the_saving() {
+    let names: Vec<String> = ('a'..='j').map(|letter| format!("p_{letter}")).collect();
+    let played = running(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    let mut answers = Vec::new();
+    for channel in 1..=10 {
+        answers.extend((0..200).map(|number| played.refuses_of(channel, "write", &format!("{number}.txt"), 1)));
+    }
+    let (taken, refused): (Vec<_>, Vec<_>) = answers.iter().partition(|why| why.is_empty());
+    assert_eq!((taken.len(), refused.len(), refused.iter().all(|why| *why == "no room")), (200, 1800, true));
+    let kept = played.files.walk(Path::new("/leafpeek-data")).len();
+    assert!(kept < 300, "{kept} files, and at 2,200 nothing is saved any more");
+}
+
+#[test]
+fn what_is_added_to_a_file_changes_only_its_last_parts() {
+    let played = running(&["one"]);
+    played.wants(1, &wanted("write", "a.txt", Some(900_000)), &vec![b'x'; 900_000]);
+    let path = Path::new("/leafpeek-data").join(ITS).join("a.txt");
+    let version = played.files.state(Path::new("/")).0;
+    played.wants(1, &wanted("append", "a.txt", Some(10)), b"0123456789");
+    let changed = played.files.changed_since(&path, version).unwrap();
+    assert_eq!((changed.all, changed.parts), (false, vec![900_000 / 4096]));
+}
+
+#[test]
+fn files_can_be_had_before_a_plugin_is_ready_and_while_it_ends() {
+    let played = Played::of(&[file("one", "")]);
+    played.step();
+    assert_eq!(played.refuses(&wanted("write", "a.txt", Some(5)), b"early"), "");
+    played.says(1, READY);
+    played.draws(1, "x");
+    let told = played.told(&played.call(vec!["goodbye".into()]));
+    assert_eq!(sent(&told, 1).last().map(String::as_str), Some("goodbye"));
+    assert_eq!(played.refuses(&wanted("write", "a.txt", Some(4)), b"last"), "");
+    assert_eq!(ends(&played.says(1, BYE)), [1]);
+    played.call(vec!["close".into()]);
+    assert_eq!(played.files.read(&Path::new("/leafpeek-data").join(ITS).join("a.txt")).unwrap(), b"last");
+}
+
+#[test]
+fn an_answer_about_a_file_holds_up_no_view_and_is_no_drawing() {
+    let played = running(&["one"]);
+    played.step();
+    played.wants(1, &wanted("list", "", None), b"");
+    assert!(played.waits(), "it still owes its drawing");
+    assert!(played.draws(1, "now").view && !played.waits());
+}
+
+/// Neither while it owes a drawing, nor before it is ready.
+#[test]
+fn one_that_goes_on_asking_for_its_files_and_does_nothing_else_hangs_all_the_same() {
+    for ready in [true, false] {
+        let played = if ready { running(&["one"]) } else { Played::of(&[file("one", "")]) };
+        played.step();
+        let mut ended = Vec::new();
+        for _ in 0..10 {
+            assert_eq!(ended, [0; 0]);
+            played.wants(1, r#"{"type":"file","does":"list"}"#, b"");
+            ended.extend(ends(&Told { view: false, plugins: played.guard_answers(1, 1) }));
+        }
+        assert_eq!(ended, [1]);
+    }
+}
+
+#[test]
+fn of_those_that_were_told_goodbye_only_one_that_did_not_end_counts_as_ended_forcibly() {
+    let played = running(&["ends", "stays"]);
+    played.call(vec!["goodbye".into()]);
+    assert_eq!(ends(&played.says(1, BYE)), [1]);
+    played.call(vec!["close".into()]);
+    let forced = |of: &str| played.log(of).contains("ended forcibly; it did not end within 2 seconds");
+    assert_eq!([forced("plugins/ends"), forced("plugins/stays")], [false, true]);
 }

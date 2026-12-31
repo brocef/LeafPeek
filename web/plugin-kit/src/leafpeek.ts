@@ -2,6 +2,7 @@ import type { Clock } from "./clock.js";
 import type { Drawn, DrawnPart, ListOf, Room } from "./drawn.js";
 import type { Limits } from "./elements.js";
 import type { EquipmentTable } from "./equipment.js";
+import type { PluginFiles } from "./own-files.js";
 import type { Formats } from "./format.js";
 import type { Helpers } from "./helpers/index.js";
 import type { ItemsTable } from "./items.js";
@@ -10,7 +11,7 @@ import type { MapsTable } from "./maps.js";
 import type { EventKind } from "./events.js";
 import type { Event, Settings, State } from "./messages.js";
 
-/** What a plugin uses of LeafPeek. Give it your functions while the plugin's own function runs, and not later; each of `draw`, `webPanel` and the like takes one. */
+/** What a plugin uses of LeafPeek. Give it your functions while the plugin's own function runs, or until the promise that it gives is kept, and not later; each of `draw`, `webPanel` and the like takes one. */
 export interface LeafPeek {
   /**
    * Calls the function at each event of this kind, such as "exp_received". `Events` says what the `data` of each hold. The manifest has to name the kind under `events`.
@@ -37,7 +38,9 @@ export interface LeafPeek {
   handed(does: (data: unknown) => void): void;
   /** Called for a click on something that is drawn now, and has an `id` and no `action`. */
   clicked(does: (id: string) => void): void;
-  /** Called when the plugin ends. A promise that it gives is waited for, 2 seconds at most. It is a last chance and no promise: when the tab closes, the browser may stop everything at once. So save as you go. */
+  /** The plugin's own few files, which are still there the next time. */
+  readonly files: PluginFiles;
+  /** Called when the plugin ends. A promise that it gives is waited for, and so are files that are still being written, 2 seconds at most. It is a last chance and no promise: when the tab closes, the browser may stop everything at once. So save as you go. */
   end(does: () => void | Promise<void>): void;
 
   /** Whether the plugin runs in a web page or, for development, in a program on the computer. */
@@ -67,5 +70,9 @@ export interface LeafPeek {
   log(text: string): void;
 }
 
-/** What a plugin's file gives as its `default`. It is called once, when the plugin starts, and cannot be `async`. */
-export type Plugin = (leafpeek: LeafPeek) => void;
+/**
+ * What a plugin's file gives as its `default`. It is called once, when the plugin starts.
+ *
+ * It may be `async`, such as to read its files first. LeafPeek waits for it, 10 seconds at most, and meanwhile tells the plugin of no event and asks it for no drawing. What happened meanwhile comes afterwards.
+ */
+export type Plugin = (leafpeek: LeafPeek) => void | Promise<void>;

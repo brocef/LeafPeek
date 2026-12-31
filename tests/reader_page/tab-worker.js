@@ -28,6 +28,7 @@ const folder = isOld ? { walk: found, read: (path) => files.get(path).bytes.slic
     if (at + bytes.length === size) write(path, coming);
   },
   letGo() {},
+  holdBack() {},
   clear: () => files.clear(),
 };
 

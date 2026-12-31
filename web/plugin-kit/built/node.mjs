@@ -2,6 +2,7 @@
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // c02d722d08975d94e39fdc542d56e8e57c02cc8283e376775ee58e5a1a9185d9 web/library/src/read/decimal.ts
 // 0ff2d841795f31245e1089b55856a2ea321aee6f630935ae3dd440cd8eba3238 web/library/src/read/formats.ts
+// 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // 016c3304ba8002e921aa302572aedf851c8855e9f115c1c72f9c1b9453bc88c0 web/plugin-kit/src/actions.ts
 // b5061d66275f8323df7d7dc44cda9a5cfd04799e7e66ae7ddc933b6201e6f110 web/plugin-kit/src/clocks.ts
@@ -12,6 +13,8 @@
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
+// 53cffc260db08e3e02493a1b2fdbf40534de49bfb3fe59d8f1d97b1571859ac9 web/plugin-kit/src/files-on-disk.ts
+// d61b5394b91acb43c3402837ea247cf598be293b46dbfa64b967360e32ad1245 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
 // bd12549e3047343fd95860a7f34a56325c7806f22a9697ba099f7c2eb7b99143 web/plugin-kit/src/helpers/covered.ts
@@ -27,15 +30,15 @@
 // b1f059675fcb0837a2da86989f30bc728173189605734e37e96d4ac7b86978f1 web/plugin-kit/src/helpers/whereabouts.ts
 // 7e7f9b0650558f2be80f756c8e82c3891212054a1e155cec44dd16363f7d3a49 web/plugin-kit/src/in-words.ts
 // 16c5fac377b6345f75ac232b25bad96dc3f68e75de94542962251183db17bda5 web/plugin-kit/src/items.ts
-// 93abe93bbdd09477f392678552663b0e785b83957d7c5042abeee823c9e4a0af web/plugin-kit/src/kit.ts
+// a58dc7b1eaecd3a17ad525ce045b2c152f26bba565540083fae45bc2214b6a18 web/plugin-kit/src/kit.ts
 // 00ea350f2908653b245b5c76dfa65644dd16f52b3fc8456ac355275fa9106651 web/plugin-kit/src/language.ts
 // 9adc655c64759991841327b3a387ccb994a82b9939f31aa022d0bf10873aa139 web/plugin-kit/src/limits.ts
 // f7c011069996879a474a9a34084a57fe0255bd4090a876f0c2d44eb79b91710f web/plugin-kit/src/loading.ts
 // bfe270748b99b4cd317d98b3c82befaa035646b217d2ae0adcb0e67d563b214b web/plugin-kit/src/look.ts
-// 92d0c4a15d85882e03c0834be07cac1a5212f9089f99718371d7d515d7587da1 web/plugin-kit/src/manifest.ts
+// 66209f531e9105edae7b4483ac74bf759e80a5b85c7a6f82053709e276ee3723 web/plugin-kit/src/manifest.ts
 // 93b762fbffc6238189f7f944f77a658f1a83079a1fde53cf6cd330eacc0779fc web/plugin-kit/src/maps.ts
 // feb825cb5f2190803243f9941aa66621562839495d25ce5d406038282a61e1e0 web/plugin-kit/src/missing.ts
-// 4e78146839aeb568e9ff3fe4a017d7c20c65acbb6b95b180090d8c76d3d5c6ca web/plugin-kit/src/node.ts
+// 13fa8430c1486e5925f87054f7b98c6c00cc7b9fafca62fbd510d64847e8f0ab web/plugin-kit/src/node.ts
 // 52f0158d5fade7bd3c4863441152b14d6d889401703a2c5a96df95c032b04009 web/plugin-kit/src/panels.ts
 // e2cc42af4ad97a3ddfafc143f0ab843f0bdf2db288ac4c58f2d813dd84fa8680 web/plugin-kit/src/place.ts
 // 31e15be3f913f7e346f74a20a1446c3ee3ba04a57b7b57d402850bf29e2eb985 web/plugin-kit/src/room.ts
@@ -43,7 +46,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// 2d498a416077ead78ede9c7312eb5f37f1cba7047c230cbb6d1e867d40c8b6ba the rest of this file
+// e298dfd0eb066c119adc4504aaa0c0a5f8f24e3070e0b1cf99485b32c76e10ee the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -60,12 +63,12 @@ var COMPUTERS_CLOCK = {
 };
 // src/in-words.ts
 /** Letters of one such text that are looked at. A plugin's own error can hold hundreds of millions, and going through those would hold it up, or fill the memory that all plugins share. */
-var MOST = 1e5;
+var MOST$1 = 1e5;
 var SILENT = "something that cannot be made into text";
 /** As much of it as is looked at. */
-var cut = (text) => text.slice(0, MOST);
+var cut = (text) => text.slice(0, MOST$1);
 /** Where an error comes from, as the browser has it, or nothing. The browser makes this text only when it is asked for, with the whole message in it once more. So for a message that is cut in any case it is not asked. */
-var traceOf = (error) => error.message.length > MOST ? "" : error.stack || "";
+var traceOf = (error) => error.message.length > MOST$1 ? "" : error.stack || "";
 /** What `words` gives, or `otherwise` when the thing itself fails over being looked at, or gives no text. No more of it than `MOST`. */
 function textOr(words, otherwise = SILENT) {
 	try {
@@ -258,6 +261,262 @@ var Errors = class {
 		for (const its of this.#all.values()) its.flush();
 	}
 };
+// src/manifest.ts
+/** The names that Windows takes for devices, also with an ending. @internal */
+var OF_WINDOWS = /^(con|prn|aux|nul|(com|lpt)[1-9])$/;
+/** How many bytes a plugin's file may have. */
+var LONGEST_FILE = 2e6;
+/** The text of the manifest, or null where the file does not begin with one. LeafPeek alone checks what it says, before any of the plugin's code runs. */
+function manifestOf(file) {
+	return /^\uFEFF?\s*\/\*[ \t]*leafpeek-plugin[ \t]*\r?\n([\s\S]*?)\*\//.exec(file)?.[1] ?? null;
+}
+/** Whether a plugin with these events is told of this kind. "value_changed:map" is a part of "value_changed", and somebody who named only the part is told of that part. @internal */
+function isTold(events, kind) {
+	const [of] = kind.split(":");
+	return events.some((named) => named === kind || of === "value_changed" && (named === of || kind === of && named.startsWith(`${of}:`)));
+}
+/** The panels among these that the manifest does not name. @internal */
+var notNamed = (panels, { reads }) => reads === "all" ? [] : panels.filter((panel) => !reads.includes(panel));
+// src/files.ts
+/** Why nothing came of it. LeafPeek's core has the same words. */
+var WHY = {
+	"no name": "a file's name is one word with an ending, such as \"list.json\": it has the letters a to z, digits, _ and -, begins with a letter or a digit, and has at most 100 letters. It has no capital letters, since Windows and a Mac take \"List.json\" and \"list.json\" for one file, and no folder",
+	"name of Windows": "Windows keeps this name for itself, also with an ending, as con, nul and com1",
+	"too large": "a file has at most 1,000,000 bytes, and this one would have more. The old one is still there",
+	"no room": "there is no room for it: a plugin's files have at most 5,000,000 bytes together, and all that LeafPeek keeps in a browser has a limit too. Remove what is no longer needed. Nothing has changed",
+	"too many": "a plugin has at most 200 files, and there is no room for another. Remove what is no longer needed",
+	"not there": "there is no file of this name",
+	"there already": "there is a file of the new name already, and it stays as it is",
+	"other capitals": "there is a file already whose name differs from this one only in capital letters, which Windows and a Mac take for the same. Nothing has changed",
+	"at the end": "it was given up: LeafPeek ends, and the plugin has saved as much as LeafPeek takes in 10 seconds. Nothing has changed",
+	"failed": "LeafPeek could not do it. Nothing has changed"
+};
+/** Bytes of one file, and files of one plugin. */
+var LARGEST = 1e6;
+var MOST = 200;
+var LONGEST_NAME = 100;
+/** Why this can be no name of a file, or null. */
+function wrongName(name) {
+	if (typeof name !== "string" || name.length > LONGEST_NAME || !/^[a-z0-9][a-z0-9_-]*(\.[a-z0-9_-]+)+$/.test(name)) return "no name";
+	return OF_WINDOWS.test(name.slice(0, name.indexOf("."))) ? "name of Windows" : null;
+}
+/** Why nothing may come of this beside the files that are there, or null. What only becomes smaller always has room. */
+function refusal(wanted, there) {
+	if (wanted.does === "list") return null;
+	const wrong = wrongName(wanted.name) ?? (wanted.does === "move" ? wrongName(wanted.to) : null);
+	if (wrong) return wrong;
+	const old = there.find(({ name }) => name === wanted.name);
+	if (wanted.does === "move") return !old ? "not there" : there.some(({ name }) => name === wanted.to) ? "there already" : null;
+	if (wanted.does !== "write" && wanted.does !== "append") return null;
+	const before = old?.size ?? 0, size = (wanted.does === "append" ? before : 0) + wanted.bytes.length;
+	if (size > LARGEST) return "too large";
+	if (size > before && there.reduce((sum, one) => sum + one.size, size - before) > 5e6) return "no room";
+	return !old && there.length >= MOST ? "too many" : null;
+}
+/** These two are the browser's and Node's, and are taken before a plugin's names go. */
+var { TextEncoder, TextDecoder } = globalThis;
+var encoded = new TextEncoder();
+/** Gives back just what was written, also a mark at the beginning. */
+var decoded = new TextDecoder("utf-8", {
+	fatal: true,
+	ignoreBOM: true
+});
+/** @param folder where they lie; without one every function is an error */
+function filesIn(folder) {
+	let last = Promise.resolve();
+	async function asks(from, wanted) {
+		const fails = (why) => /* @__PURE__ */ new Error(`leafpeek.files.${from}: ${WHY[why] ?? WHY.failed}`);
+		const wrong = refusal(wanted, []);
+		if (wrong && wrong !== "not there") throw fails(wrong);
+		if (!folder) throw new Error(`leafpeek.files.${from}: the plugin has no place for files here`);
+		const before = last, comes = (async () => {
+			await before;
+			return folder(wanted);
+		})();
+		last = comes.catch(() => void 0);
+		const came = await comes;
+		if (came.refused) throw fails(came.refused);
+		return came;
+	}
+	/** A copy of what a plugin gives: it may change its own before the turn of this comes. */
+	function bytesOf(from, content) {
+		if (typeof content === "string") return encoded.encode(content);
+		if (content instanceof Uint8Array) return new Uint8Array(content);
+		throw new TypeError(`leafpeek.files.${from} takes a text, such as one of JSON.stringify, or a Uint8Array`);
+	}
+	const read = async (from, name) => (await asks(from, {
+		does: "read",
+		name
+	})).bytes ?? null;
+	return {
+		files: {
+			async read(name) {
+				const bytes = await read("read", name);
+				if (bytes === null) return null;
+				try {
+					return decoded.decode(bytes);
+				} catch {
+					throw new Error("leafpeek.files.read: the file is no text. leafpeek.files.readBytes gives its bytes, and leafpeek.files.move can put it aside");
+				}
+			},
+			readBytes: (name) => read("readBytes", name),
+			async write(name, content) {
+				await asks("write", {
+					does: "write",
+					name,
+					bytes: bytesOf("write", content)
+				});
+			},
+			async append(name, content) {
+				await asks("append", {
+					does: "append",
+					name,
+					bytes: bytesOf("append", content)
+				});
+			},
+			async move(name, to) {
+				await asks("move", {
+					does: "move",
+					name,
+					to
+				});
+			},
+			async remove(name) {
+				await asks("remove", {
+					does: "remove",
+					name
+				});
+			},
+			list: async () => (await asks("list", { does: "list" })).files ?? []
+		},
+		/** Kept once all that was called is done, also what is called meanwhile. */
+		async done() {
+			let seen;
+			while (seen !== last) {
+				await (seen = last);
+				for (let step = 0; step < 20; step += 1) await null;
+			}
+		}
+	};
+}
+// src/files-on-disk.ts
+/** What stands behind a file's name while it is written. No file of a plugin's can be called so. A "~" alone would be the copy that some editors leave beside a file. */
+var NEW = "~new";
+/** On Windows a virus scanner or an editor can hold a file for a moment. Nobody tells when it lets go, so it is tried again, in milliseconds. */
+var [TRIES, PAUSE] = [40, 50];
+var codeOf = (error) => String(error?.code ?? "");
+var HELD = [
+	"EPERM",
+	"EACCES",
+	"EBUSY"
+];
+/** @param after calls it so many milliseconds later */
+function onDisk({ fs, path }, folder, after) {
+	const at = (name) => path.join(folder, name);
+	/** Those that have a name that a plugin can give. A person can have put others there. */
+	function list() {
+		let names;
+		try {
+			names = fs.readdirSync(folder);
+		} catch (error) {
+			if (codeOf(error) === "ENOENT") return [];
+			throw error;
+		}
+		return names.filter((name) => !wrongName(name)).sort().map((name) => ({
+			name,
+			about: fs.lstatSync(at(name))
+		})).filter(({ about }) => about.isFile()).map(({ name, about: { size } }) => ({
+			name,
+			size
+		}));
+	}
+	/** Whether something lies there, of a person's perhaps, that Windows and a Mac take for a file of this name. It would be written over. */
+	function hasOtherCapitals(name) {
+		try {
+			return fs.readdirSync(folder).some((other) => other !== name && other.toLowerCase() === name);
+		} catch (error) {
+			if (codeOf(error) === "ENOENT") return false;
+			throw error;
+		}
+	}
+	async function patiently(does) {
+		for (let tried = 1;; tried += 1) {
+			try {
+				return does();
+			} catch (error) {
+				if (tried === TRIES || !HELD.includes(codeOf(error))) throw error;
+			}
+			await new Promise((over) => after(over, PAUSE));
+		}
+	}
+	const isFolder = (name) => {
+		try {
+			return fs.lstatSync(at(name)).isDirectory();
+		} catch {
+			return false;
+		}
+	};
+	/** Windows says of a folder in the way what it says of a file that somebody holds, and no waiting helps there. */
+	const rename = (from, to) => patiently(() => {
+		try {
+			fs.renameSync(at(from), at(to));
+		} catch (error) {
+			throw isFolder(to) ? Object.assign(/* @__PURE__ */ new Error("a folder has this name"), { code: "EISDIR" }) : error;
+		}
+	});
+	/** What a program left that was ended in the middle of a write. */
+	function clear() {
+		try {
+			for (const name of fs.readdirSync(folder)) if (name.endsWith(NEW) && !wrongName(name.slice(0, -4))) fs.rmSync(at(name), { force: true });
+		} catch {}
+	}
+	async function replace(name, bytes) {
+		fs.mkdirSync(folder, { recursive: true });
+		await patiently(() => fs.rmSync(at(name + NEW), { force: true }));
+		try {
+			fs.writeFileSync(at(name + NEW), bytes, {
+				flag: "wx",
+				flush: true
+			});
+			await rename(name + NEW, name);
+		} catch (error) {
+			fs.rmSync(at(name + NEW), { force: true });
+			throw error;
+		}
+	}
+	clear();
+	return async (wanted) => {
+		try {
+			const there = list(), refused = refusal(wanted, there);
+			if (refused) return { refused };
+			const makes = wanted.does === "move" ? wanted.to : wanted.does === "write" || wanted.does === "append" ? wanted.name : null;
+			if (makes !== null && hasOtherCapitals(makes)) return { refused: "other capitals" };
+			const read = (name) => there.some((one) => one.name === name) ? new Uint8Array(fs.readFileSync(at(name))) : null;
+			switch (wanted.does) {
+				case "list": return { files: there };
+				case "read": return { bytes: read(wanted.name) };
+				case "write":
+					await replace(wanted.name, wanted.bytes);
+					break;
+				case "append": {
+					const old = read(wanted.name) ?? /* @__PURE__ */ new Uint8Array(), bytes = new Uint8Array(old.length + wanted.bytes.length);
+					bytes.set(old);
+					bytes.set(wanted.bytes, old.length);
+					await replace(wanted.name, bytes);
+					break;
+				}
+				case "move":
+					await rename(wanted.name, wanted.to);
+					break;
+				case "remove": if (there.some(({ name }) => name === wanted.name)) await patiently(() => fs.rmSync(at(wanted.name), { force: true }));
+			}
+			return {};
+		} catch (error) {
+			if (!codeOf(error)) throw error;
+			throw new Error(`leafpeek.files: the disk refuses it (${codeOf(error)}). Nothing has changed`);
+		}
+	};
+}
 // src/described.ts
 var DESCRIBED = {
 	parts: {
@@ -3854,20 +4113,6 @@ var LOOK = {
 		}
 	}
 };
-// src/manifest.ts
-/** How many bytes a plugin's file may have. */
-var LONGEST_FILE = 2e6;
-/** The text of the manifest, or null where the file does not begin with one. LeafPeek alone checks what it says, before any of the plugin's code runs. */
-function manifestOf(file) {
-	return /^\uFEFF?\s*\/\*[ \t]*leafpeek-plugin[ \t]*\r?\n([\s\S]*?)\*\//.exec(file)?.[1] ?? null;
-}
-/** Whether a plugin with these events is told of this kind. "value_changed:map" is a part of "value_changed", and somebody who named only the part is told of that part. @internal */
-function isTold(events, kind) {
-	const [of] = kind.split(":");
-	return events.some((named) => named === kind || of === "value_changed" && (named === of || kind === of && named.startsWith(`${of}:`)));
-}
-/** The panels among these that the manifest does not name. @internal */
-var notNamed = (panels, { reads }) => reads === "all" ? [] : panels.filter((panel) => !reads.includes(panel));
 // src/room.ts
 var letters = (text) => typeof text === "string" ? [...text].length : 0;
 var listed = (value) => Array.isArray(value) ? value : [value];
@@ -4362,8 +4607,11 @@ var Running = class {
 	#clocks;
 	/** What stands behind the values of each state. */
 	#behindValues;
-	/** Whether the plugin's function has returned. */
+	/** Whether the plugin's function is over. */
 	#begun = false;
+	/** Of a plugin whose function is async: kept once that is over. Whoever runs the plugin hands it no message before that. */
+	starting;
+	#files;
 	#state;
 	#uses = /* @__PURE__ */ new Map();
 	#over;
@@ -4371,17 +4619,17 @@ var Running = class {
 	constructor(plugin, hello, around) {
 		if (typeof plugin !== "function") throw new TypeError("the plugin's file gives no function as its default");
 		this.#around = around;
+		this.#files = filesIn(around.files);
 		this.#errors = new Errors(around.log, around.clock.seconds);
 		this.#clocks = new Clocks(around.clock);
 		this.#behindValues = this.#missingValues();
 		this.#settings = new HeldSettings(hello.settings, around.manifest?.localSettings);
 		this.#development = hello.development === true;
 		const given = plugin(this.#leafpeek(hello.leafpeek ?? null));
-		this.#begun = true;
-		if (isPromise(given)) {
-			given.then(void 0, () => void 0);
-			throw new TypeError("the plugin's function is async: it has to give LeafPeek its functions at once");
-		}
+		if (isPromise(given)) this.starting = given.then(() => {
+			this.#begun = true;
+		});
+		else this.#begun = true;
 	}
 	#leafpeek(version) {
 		const { where, clock, manifest } = this.#around;
@@ -4407,6 +4655,7 @@ var Running = class {
 				}]);
 			},
 			settings: this.#settings.settings,
+			files: own("leafpeek.files", this.#files.files),
 			where,
 			clock: own("leafpeek.clock", {
 				seconds: () => clock.seconds(),
@@ -4482,14 +4731,13 @@ var Running = class {
 		}
 		return this.#state ? this.#drawing(this.#state) : null;
 	}
-	#end() {
+	async #end() {
 		const waits = this.#call("end", () => this.#given.end?.());
-		if (waits) return waits.then(() => {
-			this.#errors.flush();
-			return null;
-		});
+		if (!waits) this.#errors.flush();
+		await waits;
+		await this.#files.done();
 		this.#errors.flush();
-		return Promise.resolve(null);
+		return null;
 	}
 	/** What comes of reading a value that the state does not have: nothing for one that was not read yet, and an error for one that never comes. */
 	#missingValues() {
@@ -4800,16 +5048,21 @@ var log = (line) => write(ERRORS, withoutMark(line));
 var errors = new Errors(log, COMPUTERS_CLOCK.seconds);
 for (const event of ["uncaughtException", "unhandledRejection"]) process.on(event, (error) => errors.met("a function that was called later", error));
 var running;
-function start(hello) {
+/** Until it is over no other message is read: the plugin's function may be async. */
+async function start(hello) {
 	try {
 		const { href } = process.getBuiltinModule("node:url").pathToFileURL(given.file);
 		if (bytesOf(href) > 2e6) throw new Error(`the plugin's file has more than ${LONGEST_FILE / 1e6} MB`);
 		const text = textOf(href);
 		if (process.getBuiltinModule("node:crypto").createHash("sha256").update(manifestOf(text) ?? "").digest("hex") !== given.manifest) log("the manifest has changed since LeafPeek started. Start LeafPeek again, so that it reads the new one");
 		const { events, reads, local_settings: localSettings } = given;
-		const { join } = process.getBuiltinModule("node:path");
-		const tables = tableTexts(given.tables, (file) => process.getBuiltinModule("node:fs").readFileSync(join(given.tables_folder, file), "utf8"));
-		running = new Running(loadedFrom(href, text, log), hello, {
+		const [fs, path] = [process.getBuiltinModule("node:fs"), process.getBuiltinModule("node:path")];
+		const tables = tableTexts(given.tables, (file) => fs.readFileSync(path.join(given.tables_folder, file), "utf8"));
+		const files = hello.data_folder ? onDisk({
+			fs,
+			path
+		}, hello.data_folder, setTimeout) : void 0;
+		const its = new Running(loadedFrom(href, text, log), hello, {
 			where: "program",
 			clock: COMPUTERS_CLOCK,
 			manifest: {
@@ -4818,8 +5071,11 @@ function start(hello) {
 				localSettings
 			},
 			tables,
+			files,
 			log
 		});
+		await its.starting;
+		running = its;
 	} catch (error) {
 		errors.met("the start", error);
 		send({
@@ -4858,7 +5114,7 @@ async function listen() {
 				log("LeafPeek sent a message that cannot be read");
 				process.exit(1);
 			}
-			receive(message);
+			await receive(message);
 			await new Promise((over) => setImmediate(over));
 		}
 	}

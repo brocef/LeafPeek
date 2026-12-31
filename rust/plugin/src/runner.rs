@@ -190,7 +190,7 @@ impl<P: Plugin> Runner<P> {
             Last::Now(now) => {
                 let (drawing, why) = Drawing::new(data, || safely(|| plugin.draw_now(now, kit)));
                 log(&mut self.errors, places, why.as_ref(), kit);
-                let (message, actions) = drawing.finish(|asked| plugin.data_at_the_end(asked, kit));
+                let (message, actions) = drawing.finish();
                 self.actions = actions;
                 return Some(message);
             }
@@ -205,7 +205,7 @@ impl<P: Plugin> Runner<P> {
         } else if plugin.has_overview() {
             drawing.failed_overview();
         }
-        let (message, actions) = drawing.finish(|asked| plugin.data_at_the_end(asked, kit));
+        let (message, actions) = drawing.finish();
         self.actions = actions;
         Some(message)
     }

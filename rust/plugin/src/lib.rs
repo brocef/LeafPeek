@@ -165,12 +165,6 @@ pub trait Plugin {
         Ok(Json::Null)
     }
 
-    /// What `data` gave, once all is drawn. In Python a plugin can go on filling in what it gave while it draws, and it is sent as it is at the end; one
-    /// that does so gives the newer data here.
-    fn data_at_the_end(&mut self, asked: Json, _kit: &mut Kit) -> Json {
-        asked
-    }
-
     /// A message that the kit does not know, as the host's answers to the Development plugin's `collect`. Whether the plugin is to be drawn anew.
     fn other(&mut self, _message: &Object, _kit: &mut Kit) -> Result<bool, Failure> {
         Ok(false)
