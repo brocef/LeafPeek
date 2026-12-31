@@ -17,6 +17,7 @@ use std::time::Duration;
 use link::port::ANSWERS_WITHIN;
 #[cfg(not(windows))]
 pub use link::port::Shared;
+use link::port::counts_as_served;
 pub use link::port::{HERE, Ports, listen, served};
 use link::sending;
 
@@ -119,6 +120,11 @@ pub trait Site: Send + Sync {
     fn answer(&self, request: &Request, place: Place, body: &mut dyn FnMut(usize) -> io::Result<Vec<u8>>) -> io::Result<Option<Answer>>;
 }
 
+/// Whether a program already serves `port` at this address of this computer. It waits a second at most, as `served`, which asks 127.0.0.1 alone.
+fn served_at(own: Ipv4Addr, port: u16) -> bool {
+    counts_as_served(TcpStream::connect_timeout(&SocketAddr::from((own, port)), ANSWERS_WITHIN).map(|_| ()))
+}
+
 /// A server that has its port, and answers nothing until `start`.
 pub struct QuietServer {
     listener: TcpListener,
@@ -132,9 +138,16 @@ pub struct QuietServer {
 impl QuietServer {
     /// On this computer only, or with `peers` on every address, for those as well. The error says that the port cannot be used.
     pub fn bound(ports: &dyn Ports, port: u16, peers: Vec<Ipv4Addr>) -> io::Result<Self> {
-        let everywhere = !peers.is_empty();
-        let own = if everywhere && port != 0 { network_address() } else { None };
-        Self::on(listen(ports, if everywhere { EVERYWHERE } else { HERE }, port, own)?, peers)
+        let own = if !peers.is_empty() && port != 0 { network_address() } else { None };
+        Self::bound_unless(&served_at, own, ports, port, peers)
+    }
+
+    /// The same, unless another program serves the port at `own`, this computer's address on the home network.
+    fn bound_unless(served_at: &dyn Fn(Ipv4Addr, u16) -> bool, own: Option<Ipv4Addr>, ports: &dyn Ports, port: u16, peers: Vec<Ipv4Addr>) -> io::Result<Self> {
+        if ports.can_be_shared() && own.is_some_and(|own| served_at(own, port)) {
+            return Err(io::ErrorKind::AddrInUse.into());
+        }
+        Self::on(listen(ports, if peers.is_empty() { HERE } else { EVERYWHERE }, port)?, peers)
     }
 
     /// The same with a port that is taken already.
@@ -253,14 +266,14 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use super::{EVERYWHERE, HERE, Place, Ports, QuietServer, Site, home_address, listen, network_address};
+    use super::{EVERYWHERE, HERE, Place, Ports, QuietServer, Site, home_address, network_address, served_at};
     use crate::http::{Answer, Request, TEXT};
 
     /// Notes at which address a port is asked for, and takes it at this computer's own: a Mac may ask its user about a program that listens on all.
     struct Asked(Mutex<Vec<Ipv4Addr>>);
 
-    /// Notes at which addresses a served port is looked for, and finds one at the address given alone.
-    struct Served(Mutex<Vec<Ipv4Addr>>, Option<Ipv4Addr>);
+    /// Says whether a port is served at 127.0.0.1.
+    struct Served(bool);
 
     impl Ports for Served {
         fn listen(&self, address: SocketAddrV4) -> io::Result<TcpListener> {
@@ -271,11 +284,9 @@ mod tests {
             true
         }
 
-        #[allow(clippy::unwrap_used)]
-        fn served(&self, address: Ipv4Addr, port: u16) -> bool {
+        fn served(&self, port: u16) -> bool {
             assert_eq!(port, 8770);
-            self.0.lock().unwrap().push(address);
-            Some(address) == self.1
+            self.0
         }
     }
 
@@ -335,18 +346,23 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::unwrap_used)]
     fn a_served_port_is_looked_for_at_every_address_that_the_server_would_have() {
-        let (all, own) = (Served(Mutex::default(), None), Ipv4Addr::new(192, 168, 1, 9));
-        QuietServer::bound(&all, 8770, vec![Ipv4Addr::new(192, 168, 1, 30)]).unwrap();
-        let expected: Vec<_> = std::iter::once(HERE).chain(network_address()).collect();
-        assert_eq!(*all.0.lock().unwrap(), expected);
-        let alone = Served(Mutex::default(), None);
-        QuietServer::bound(&alone, 8770, Vec::new()).unwrap();
-        assert_eq!(*alone.0.lock().unwrap(), [HERE]);
-        for (served, taken) in [(None, false), (Some(HERE), true), (Some(own), true)] {
-            assert_eq!(listen(&Served(Mutex::default(), served), EVERYWHERE, 8770, Some(own)).is_err(), taken, "{served:?}");
+        let (own, listed) = (Ipv4Addr::new(192, 168, 1, 9), vec![Ipv4Addr::new(192, 168, 1, 30)]);
+        for (here, there, taken) in [(false, false, false), (true, false, true), (false, true, true)] {
+            let served_at = |address, port| {
+                assert_eq!((address, port), (own, 8770));
+                there
+            };
+            assert_eq!(QuietServer::bound_unless(&served_at, Some(own), &Served(here), 8770, listed.clone()).is_err(), taken, "{here}, {there}");
         }
+        assert!(QuietServer::bound(&Served(true), 8770, Vec::new()).is_err() && QuietServer::bound(&Served(false), 8770, Vec::new()).is_ok());
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_program_at_an_address_of_this_computer_is_found() {
+        let other = TcpListener::bind((HERE, 0)).unwrap();
+        assert!(served_at(HERE, other.local_addr().unwrap().port()));
     }
 
     #[test]
