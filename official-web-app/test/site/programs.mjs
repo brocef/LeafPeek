@@ -66,6 +66,7 @@ const does = {
   build: () => {
     for (const [name, text] of Object.entries({ BUILD_ID: "random", "static/a.js": "a", "routes-manifest.json": '{"headers":[]}' })) put(join(".next", name), text);
     cpSync("public", ".vercel/output/static", { recursive: true });
+    if (plan.beside) put(".vercel/output/static/debug/worker.js", plan.beside);
     for (const name of plan.alsoThere ?? []) put(name, "MARKER");
     // As the real one does: every file whose name begins with .env goes into each function.
     const files = readdirSync(".").filter((name) => name.startsWith(".env") || plan.alsoThere?.includes(name));
