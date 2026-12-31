@@ -1,12 +1,16 @@
 // What the site's first version kept, which knew one copy only, and what the reader of today makes of it.
 import { deletesInOneCopy, savesInOneCopy } from "/first-version.js";
 import { Pair } from "/lib/pair.js";
-import { copiesOf } from "/lib/store.js";
+import { copiesOf, wholeOf } from "/lib/store.js";
 
 const PART = "of the first version", text = (bytes) => new TextDecoder().decode(bytes), bytes = (text) => new TextEncoder().encode(text);
 
 const saves = (savedAt, files) => savesInOneCopy(PART, savedAt, Object.fromEntries(Object.entries(files).map(([path, what]) => [path, bytes(what)])));
-const all = async (store) => store && { count: (await store.list())?.count ?? null, files: Object.fromEntries(await Promise.all((await store.paths()).sort().map(async (path) => [path, text(await store.read(path))]))) };
+async function all(store) {
+  if (!store) return store;
+  const list = await store.list();
+  return { count: list?.count ?? null, files: Object.fromEntries(await Promise.all((await store.paths()).sort().map(async (path) => [path, text(await wholeOf(store, path, list.files.get(path)))]))) };
+}
 /** Each copy by itself. */
 const copies = () => Promise.all(copiesOf(PART).map(async (copy) => {
   const store = await copy.find(), what = await all(store);

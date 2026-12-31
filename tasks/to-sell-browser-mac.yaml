@@ -1,0 +1,16 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The recording goes to tasks/to-sell-browser-mac/ in the data folder: the game's own pictures, to compare with. The browser's pictures of
+# the same minute, which the work needs, are kept by `leafpeek browser-check` in browser-check/ in the data folder.
+# Wanted: the window "To sell" and an item at the hand in Chrome's pictures on a Mac. No player's shop was ever seen from there. From
+# Windows there are 49 such pictures already.
+title: "The window To sell, through Chrome"
+work: leafpeek.work/2026-12-29-the-browser-reads-the-window-to-sell-and-tells-its-item-so-that-the-prices-stand-beside-it-there-too
+kind: recording        # recording or capture
+platform: mac          # mac, windows or any
+amount: 1              # how many results finish the task
+seconds: 90            # the longest one recording lasts
+instructions: |
+  Record yourself dragging three items into your own shop, two of them alike, while Chrome shares the game with its interface at double size.
+  1. Press Start Recording, run leafpeek browser-check --seconds 90 in a terminal, and share the game's window on its page.
+  2. Hold each item over the shop for 3 seconds before you let go, and leave "To sell" open for 3 seconds.
+  The program is rust/target/release/leafpeek.

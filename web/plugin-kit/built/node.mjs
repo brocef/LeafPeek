@@ -12,7 +12,7 @@
 // 4427d354d7f85b087f08caa9c558e1377fbab9c8f19e5d65b71a78effa29d3ac web/plugin-kit/src/equipment.ts
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
-// 9752a0d80db2951f923b980a969accd0f4c98382453955fb2742b2d371ea2ce7 web/plugin-kit/src/fields.ts
+// dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
 // af53e9d57ec8199e80108514df50ee54feb3328143b6fd44e16426f1fb0f7a49 web/plugin-kit/src/files-on-disk.ts
 // 7410a92b62ec9cc2db91b60ac75cb9f3002a1daa3248aa5b4f17f4dbc050e972 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
@@ -46,7 +46,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// f4de9db09947155fc0021e8a09228094c980918ef7d063910b6708cbd3c22f62 the rest of this file
+// 93ae69ccb3b6b5e550ca37338d540b72c0ae4249946dc0ba5b68cb068bd6af7b the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -1677,7 +1677,9 @@ var VALUES$1 = {
 			slot: null,
 			picture: null
 		}),
-		unknown: null
+		unknown: null,
+		near: null,
+		at_description: null
 	}),
 	inventory: kind()("the value of inventory", {
 		tab: null,

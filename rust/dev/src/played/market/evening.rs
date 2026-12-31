@@ -98,6 +98,12 @@ impl Thing {
     fn described(self) -> String {
         self.look().replace(NOT_ITS_OWN, "e1dfd5")
     }
+
+    /// As a browser sends it: the lowest digit of each pixel's red is another one.
+    fn a_little_off(self) -> String {
+        let other = |(at, digit): (usize, char)| if at % 6 == 5 { char::from_digit(digit.to_digit(16).unwrap_or_default() ^ 1, 16).unwrap_or(digit) } else { digit };
+        self.described().chars().enumerate().map(other).collect()
+    }
 }
 
 /// Where the mouse is.
@@ -151,6 +157,10 @@ pub struct Evening {
     pub me: Option<Bar>,
     /// The market's room. None: the minimap is out of sight.
     pub room: Option<&'static str>,
+    /// The pictures come from a browser: the inventory says whether the mouse is where the description puts it, and its pictures are only near the game's.
+    pub browser: bool,
+    /// The hand on a slot of the inventory is closed already.
+    pub closed: bool,
 }
 
 /// The letters of this name with the columns of its line in a shop where the game draws them.
@@ -197,6 +207,8 @@ impl Evening {
             since: None,
             me: Some(HERO),
             room: Some("Free Market <1>"),
+            browser: false,
+            closed: false,
         }
     }
 
@@ -268,7 +280,7 @@ impl Evening {
     }
 
     fn under_the_mouse(&self, shown: &mut Shown, scene: &Scene) {
-        let mut inventory = scene.hand.clone();
+        let mut inventory = scene.hand.clone().map(|hand| DraggedItem { near: self.browser, ..hand });
         let Some(mouse) = scene.mouse else {
             inventory.into_iter().for_each(|inventory| shown.set("dragged_item", Value::DraggedItem(inventory)));
             return;
@@ -284,12 +296,14 @@ impl Evening {
         if let Mouse::Slot(_, slot, _) = mouse {
             let (tab, part) = scene.view.unwrap_or((Some(item.tab()), Some("whole")));
             inventory = Some(DraggedItem {
-                hand: Some("open".into()),
+                hand: Some(if self.closed { "closed" } else { "open" }.into()),
                 mouse: Some(slot),
                 tab: tab.map(Into::into),
                 part: part.map(str::to_owned),
                 description: true,
-                described: Some(item.described()),
+                described: Some(if self.browser { item.a_little_off() } else { item.described() }),
+                near: self.browser,
+                at_description: self.browser.then_some(!scene.mouse_unknown),
                 ..DraggedItem::default()
             });
         }
@@ -319,7 +333,7 @@ impl Evening {
             gender: item.gender.map(Into::into),
             place,
             at_edge,
-            mouse: (!scene.mouse_unknown).then_some(at),
+            mouse: (!scene.mouse_unknown && !self.browser).then_some(at),
         };
         shown.set("equipment_numbers", Value::EquipmentNumbers(vec![numbers]));
         shown.area("descriptions", (SHOP.0, SHOP.1, 1100, 700), "");

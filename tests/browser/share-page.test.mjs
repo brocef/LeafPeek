@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { program, start } from "../../tools/browser.mjs";
 import { TREE } from "../../tools/program-parts.mjs";
 import { listening } from "../../tools/reader-page.mjs";
-import { Told, answered, bodyOf, closed, folderFor, noBrowser } from "./page.mjs";
+import { Told, afterwards, answered, bodyOf, closed, folderFor, killed, noBrowser } from "./page.mjs";
 
 const skip = noBrowser();
 const LIMIT = 30; // seconds for one picture; the first waits for the browser to start
@@ -67,12 +67,11 @@ async function sharePage(t, way, held = 0) {
     if (!answer.closed) answered(answer, 204);
   });
   const port = await listening(server), browser = start(program(), join(folderFor(t), "profile"), `http://127.0.0.1:${port}/`);
-  t.after(async () => {
+  afterwards(t, () => closed(server)); // after the browser's end, also when that does not come
+  afterwards(t, async () => {
     ended = true;
     presses.put("");
-    browser.kill("SIGKILL");
-    await browser.ended;
-    await closed(server);
+    await killed(browser);
   });
   return { press: (...buttons) => presses.put(buttons.join(" ")), picture: () => pictures.next(LIMIT) };
 }

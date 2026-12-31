@@ -363,6 +363,18 @@ fn own_open(window: View, browser: bool) -> Option<bool> {
     if shown(orange, window, browser) { Some(false) } else { shown(grey, window, browser).then_some(true) }
 }
 
+/// Where the player's shop is in the same picture. The search is not made again where its own panel was looked for before.
+pub(crate) fn shop_in(context: &Context) -> Option<PanelPlace> {
+    context.shop.get().now.unwrap_or_else(|| PlayerShopWindow.locate(context).ok())
+}
+
+/// Whether the shop with this corner is another player's: it shows BUY ITEM or SELLER INFO, which the player's own has not. False also where both are covered.
+pub(crate) fn is_anothers(corner: PanelPlace, context: &Context) -> bool {
+    let (Ok(left), Ok(top)) = (usize::try_from(corner.x), usize::try_from(corner.y)) else { return false };
+    let window = context.whole.cut(Area { top, left, height: context.whole.height(), width: context.whole.width() });
+    buy_item(window, context.browser) || seller_info(window, context.browser)
+}
+
 /// What `PlayerShop::buy_item` says. Python never had it.
 fn buy_item(window: View, browser: bool) -> bool {
     let [.., buy] = &*BUTTONS;
@@ -389,7 +401,7 @@ fn a_mark_is_at(corner: PanelPlace, context: &Context) -> bool {
 
 /// Whether a line of the scroll bar looks as drawn: exactly in the game's own pictures, nearly in a browser's. Follows `_lines_like`, whose brightness is a product
 /// of matrices; on a Mac that adds blue, green and red in this order for every part of the bar.
-fn line_like(line: &[[u8; 3]], drawn: &[[u8; 3]], (near, light): (u8, f32), browser: bool) -> bool {
+pub(crate) fn line_like(line: &[[u8; 3]], drawn: &[[u8; 3]], (near, light): (u8, f32), browser: bool) -> bool {
     if browser { line.iter().zip(drawn).all(|(seen, drawn)| light_off(*seen, *drawn, Some(LIGHT)) <= light && farthest(*seen, *drawn) <= near) } else { line == drawn }
 }
 

@@ -25,8 +25,9 @@ use crate::plugins::{Manifest, Starts};
 
 /// The number of what lies in the folder once a browser keeps it (web/library/src/reader/keeping.ts). A LeafPeek that finds a higher one than its own
 /// changes nothing there. Raise it when an older LeafPeek could no longer read what this one writes, in the host or in a plugin that comes with it.
-/// Something added that an older one passes over does not count. Python's 0.3 has 1 as well, and either reads what the other wrote.
-pub const KEPT_FORMAT: i64 = 1;
+/// Something added that an older one passes over does not count.
+/// 2: files above 64 KB lie in parts (web/library/src/reader/store.ts), which version 0.4 and before would take for damaged ones. They all have 1.
+pub const KEPT_FORMAT: i64 = 2;
 
 /// Which parts of a picture may be shown to somebody else, in its own pixels (x, y, width, height), and the red, green and blue of what is covered.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

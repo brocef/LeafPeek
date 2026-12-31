@@ -1,10 +1,10 @@
 // One store made of two copies that lie in storages of their own. A browser that is killed while it writes can damage one of them, and then deletes it at its next start; the other one is whole.
 // The two are never written at once. Where the copies lie is said in store.ts.
 import { type After, answered, PATIENCE, Silent, timer, unlessSilent } from "./silent.js";
-import { type Copy, FAR_AHEAD, type List, type Store } from "./store.js";
+import { type Changed, type Copy, FAR_AHEAD, lengthOf, type List, PART, partsIn, type Store, wholeOf } from "./store.js";
 
 const AGAIN = 60_000; // milliseconds until a copy that could not be written is tried again
-const FOR_A_FILE = 30_000; // milliseconds for the answer to the question for one file, which can be large. A save has no limit, since no other write may begin beside it.
+const FOR_A_FILE = 30_000; // milliseconds for the next piece of a file, which can be a large file of version 0.4 whole. A save has no limit, since no other write may begin beside it.
 
 const FOR_THE_PAGE = 3_000; // milliseconds for the page to say whether its mark is there
 
@@ -40,11 +40,13 @@ export class Pair {
   private readonly clock: () => number;
   private readonly after: After;
   private readonly warn: (line: string) => void;
+  private readonly format: number;
 
   /** @param copies the first is taken where both are alike. With one alone, this is only that one.
-   * @param given `marked` asks the page whether its own mark that something is kept is there now; undefined when it cannot say. The others are for a test */
-  constructor(private readonly copies: readonly Copy[], given: { marked?: () => Promise<boolean | undefined>; clock?: () => number; after?: After; warn?: (line: string) => void } = {}) {
+   * @param given `marked` asks the page whether its own mark that something is kept is there now; undefined when it cannot say. `format` is the number of what this LeafPeek keeps. The others are for a test */
+  constructor(private readonly copies: readonly Copy[], given: { marked?: () => Promise<boolean | undefined>; format?: number; clock?: () => number; after?: After; warn?: (line: string) => void } = {}) {
     this.marked = given.marked ?? (async () => undefined);
+    this.format = given.format ?? 0;
     this.clock = given.clock ?? (() => performance.now());
     this.after = given.after ?? timer;
     this.warn = given.warn ?? ((line) => console.warn(line));
@@ -111,7 +113,9 @@ export class Pair {
     let taken = !first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first;
     const [its, others] = taken === first ? [one, two] : [two, one];
     // Only the very save before may take the place of a damaged one. How old another is nobody knows, so then the player is asked (keeping.ts).
-    if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
+    // It may be of a lower format, as after the first save of a new version: each LeafPeek opens older data. But of a newest one with a format that is too new for this LeafPeek nobody here can say that it is damaged.
+    const mayStandIn = others.format === its.format || its.format !== undefined && its.format <= this.format && others.format !== undefined && others.format < its.format;
+    if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && mayStandIn) taken = taken === first ? second : first;
     for (const each of ones) each.behind = each !== taken && !(!byTime && one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
     return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
   }
@@ -131,19 +135,38 @@ export class Pair {
   /** The same store, whose questions have the time limit. Once it was silent it is not asked again: with 2,000 files that would take hours. */
   private patient(store: Store): Store {
     let silent: Silent | null = null;
-    const within = async <T>(ask: () => Promise<T>, limit = PATIENCE): Promise<T> => {
+    const within = async <T>(ask: () => Promise<T>): Promise<T> => {
       if (silent) throw silent;
       try {
-        return await answered(ask(), this.after, limit);
+        return await answered(ask(), this.after);
       } catch (error) {
         if (error instanceof Silent) silent = error;
         throw error;
       }
     };
+    /** The time begins anew with each piece. After the limit no piece is handed on. */
+    const read: Store["read"] = (path, size, take) => new Promise((done, fail) => {
+      if (silent) return fail(silent);
+      let over = false, stop = () => undefined as void;
+      const wait = () => {
+        stop();
+        stop = this.after(FOR_A_FILE, () => {
+          over = true;
+          fail(silent = new Silent(FOR_A_FILE));
+        });
+      };
+      wait();
+      store.read(path, size, (at, bytes) => {
+        if (over) throw silent;
+        wait();
+        take(at, bytes);
+      }).finally(() => stop()).then(done, fail);
+    });
     return {
       list: () => within(() => store.list()),
       paths: () => within(() => store.paths()),
-      read: (path) => within(() => store.read(path), FOR_A_FILE),
+      read,
+      asOneValue: () => store.asOneValue(),
       save: (changed, gone, list) => store.save(changed, gone, list),
       lost: () => store.lost(),
       behind: () => store.behind(),
@@ -158,14 +181,18 @@ export class Pair {
     const late = () => there.filter((one) => one.behind && this.clock() >= (this.due.get(one.copy) ?? 0));
     let deleting: Promise<void> | null = null;
 
-    /** Everything, for a copy of which it does not matter what it holds. */
-    async function whole(into: Store, changed: ReadonlyMap<string, Uint8Array>, list: List): Promise<void> {
-      const files = new Map(changed), from = newest();
+    /** Everything, for a copy of which it does not matter what it holds. It can lack a change that the other copy has, so what changed since then is not enough. */
+    async function whole(into: Store, changed: ReadonlyMap<string, Changed>, list: List): Promise<void> {
+      const files = new Map<string, Changed>(), from = newest(), before = (await from.list())?.files;
       for (const [path, size] of list.files) {
-        if (files.has(path)) continue;
-        const bytes = await from.read(path);
-        if (bytes?.length !== size) throw new Error(`${path} could not be read`);
-        files.set(path, bytes);
+        const waits = changed.get(path), old = before?.get(path);
+        if (waits?.all) {
+          files.set(path, waits);
+          continue;
+        }
+        const bytes = old === undefined ? null : await wholeOf(from, path, old); // with the size of its own save, since the new one can have another
+        if (!bytes || !waits && old !== size) throw new Error(`${path} could not be read`);
+        files.set(path, laidOver(path, bytes, size, waits?.parts ?? new Map()));
       }
       await into.save(files, (await into.paths()).filter((path) => !list.files.has(path)), list);
     }
@@ -173,7 +200,9 @@ export class Pair {
     return {
       list: () => newest().list(),
       paths: () => newest().paths(),
-      read: (path) => newest().read(path),
+      read: (path, size, take) => newest().read(path, size, take),
+      // One that is behind gets every file whole anyway. If it counted, the good one would get whole files too, for as long as the other refuses.
+      asOneValue: () => new Set(there.filter(({ behind }) => !behind).flatMap(({ store }) => [...store.asOneValue()])),
       behind: () => late().length > 0,
       save: async (changed, gone, list) => {
         const next = { ...list, count: ++count }, failed: One[] = [], done: One[] = [];
@@ -188,8 +217,7 @@ export class Pair {
             }
             done.push(one);
           } catch (error) {
-            failed.push(one);
-            why = error;
+            if (failed.push(one) === 1) why = error;
           }
         }
         // Only now, and not once the first has it: a kill during the second write can damage the first one too, whose files the browser may still be tidying.
@@ -224,11 +252,22 @@ export class Pair {
   }
 }
 
+/** A file of which these parts are new, with all its parts. The old bytes are cut where it is shorter now. */
+function laidOver(path: string, old: Uint8Array, size: number, parts: ReadonlyMap<number, Uint8Array>): Changed {
+  const all = new Map<number, Uint8Array>();
+  for (let number = 0; number < partsIn(size); number++) {
+    const at = number * PART, end = at + lengthOf(number, size), part = parts.get(number) ?? (end <= old.length ? old.slice(at, end) : null);
+    if (!part) throw new Error(`part ${number} of ${path} is not known`);
+    all.set(number, part);
+  }
+  return { size, parts: all, all: true };
+}
+
 async function lookAt(store: Store | null): Promise<Look> {
   const list = await store?.list() ?? null, paths = await store?.paths() ?? [];
   if (list === null) return { count: paths.length === 0 ? NOTHING : -1, uncounted: false, savedAt: 0, format: undefined, whole: false };
   const files: unknown = list.files;
   let whole = files instanceof Map && files.size === paths.length;
-  for (const path of whole ? paths : []) whole &&= (await store!.read(path).catch(unlessSilent))?.length === list.files.get(path);
+  for (const path of whole ? paths : []) whole &&= list.files.has(path) && await store!.read(path, list.files.get(path)!, () => undefined).catch(unlessSilent) === true;
   return { count: list.count ?? 0, uncounted: list.count === undefined, savedAt: list.savedAt, format: list.format, whole };
 }

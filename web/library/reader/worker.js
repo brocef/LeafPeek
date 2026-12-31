@@ -3,10 +3,10 @@
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// 95c0b7b07f5b6ab46b6a188fafc9e8dceabaf138b716ad9c38564af259505f9d web/library/src/reader/keeping.ts
+// e4591535a190bb741731cce6e736efca6049227b5b843d1e279f447ceed26ce4 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
-// c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
+// 831227457800b51df20bf9ca10311583928f225aac3b2497391933f66819f10e web/library/src/reader/pair.ts
 // 2cafa3883b5f6123603e1439be2e73dab9e7d04d131740b6169c2cac75bcb342 web/library/src/reader/pixels.ts
 // 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
 // 37abf4e7579d74ba64fc01ba983b282f3aaa915ec61dfd64ab547b419a58977f web/library/src/reader/plugins/between-steps.ts
@@ -18,12 +18,12 @@
 // 64c3910501b8a461fe7baf227aff302d8b03de48fe17c033ea852f3788833071 web/library/src/reader/reading.ts
 // f7dfb914b0322aec6f23b91843c50f037f34aaceae641a35a0e9aecf72691290 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
-// 729ca76a9e6e1286112d67b7b25257b2aaf45826129adc8ec99ead14e5c75a9b web/library/src/reader/store.ts
-// 3a929b4ac5bee2a516a210bb446c8c8f279e77191867776b73093dfde699a7d2 web/library/src/reader/work.ts
+// b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
+// 27e6a4b82be7c70db16e44b91b9e75d447ad11849bd16b0e44e2da29b3a61699 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// b43dd3918ffc6d5d80351b2d68bc4f5dcef31415c29a239d4ac6b5ba23af10a3 the rest of this file
+// 571ac6499b4692a6e0013a10b027dfd5a8889b502387e8de2632ecdcb9c20175 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -154,7 +154,7 @@ var CONSOLE = [
 	"error"
 ];
 /** The most that goes into the program at once: its room for it stays as large. It is 15 of the program's own pieces of 64 KB, and so below 1 MB together with the path. */
-var AT_ONCE = 983040;
+var AT_ONCE$1 = 983040;
 /** Bytes of a file that a plugin writes. LeafPeek refuses more, so they are not even copied. */
 var LARGEST = 1e6;
 /** Throws unless each is a whole number from 0 to `most`. The program would silently make another number of it: WebAssembly cuts a size or a place to 32 bits. */
@@ -361,8 +361,8 @@ function readWhole(running, path) {
 function writeWhole(running, path, bytes) {
 	let at = 0;
 	do {
-		running.take(path, bytes.length, at, bytes.subarray(at, at + AT_ONCE));
-		at += AT_ONCE;
+		running.take(path, bytes.length, at, bytes.subarray(at, at + AT_ONCE$1));
+		at += AT_ONCE$1;
 	} while (at < bytes.length);
 }
 function programOf(module, plugins = [], ours = []) {
@@ -573,6 +573,236 @@ function answered(asked, after, limit = PATIENCE$1, late = () => void 0) {
 function unlessSilent(error) {
 	if (error instanceof Silent) throw error;
 }
+// ../library/src/reader/store.ts
+/** The bytes of one part, but for a file's last, which has what is left. SQLite's pages have as many. */
+var PART = 4096;
+/** The most bytes of a file that is not cut into parts. */
+var IN_ONE = 65536;
+/** The most bytes that the browser is asked for at once, but for one value of version 0.4, which it gives only whole. */
+var AT_ONCE = 1048576;
+var NAME = "leafpeek:";
+/** Before the part's, for an empty database that says that the part's own held something. The version that knew one copy only neither counts nor deletes it. */
+var HAD = "leafpeek-had:";
+var FILES = "files";
+var LIST = "/list";
+/** What a count jumps by where the other copy can hold a higher one than is known. */
+var FAR_AHEAD = 1e6;
+var SECOND = "leafpeek-second";
+/** Each bucket that was opened, for as long as this worker lives. When only its `indexedDB` is held, no save into it is ever settled after some 60 MB (Chromium 140 and 159). */
+var held = /* @__PURE__ */ new Set();
+/** The storages that parts lie in, first the browser's usual one. Each gives its databases, or null when it is not there and must not be made. Only the usual one where the browser has no buckets.
+* Nothing else knows them, so whoever opens, counts or deletes what is kept asks here. */
+function storages() {
+	const { storageBuckets: buckets } = navigator;
+	const usual = async () => indexedDB;
+	if (!buckets) return [usual];
+	return [usual, async (make) => {
+		if (!make && !(await buckets.keys()).includes(SECOND)) return null;
+		const bucket = await buckets.open(SECOND, { durability: "strict" });
+		held.add(bucket);
+		return bucket.indexedDB;
+	}];
+}
+/** The places of a part's copies. */
+function copiesOf(part) {
+	return storages().map((browsers) => {
+		const gone = async (name) => {
+			const there = await browsers(false);
+			if (there) await settledBy(there.deleteDatabase(name));
+		};
+		return {
+			open: async () => openStore(part, await browsers(true)),
+			find: async () => {
+				const there = await browsers(false);
+				return there && findStore(part, there);
+			},
+			remove: async () => {
+				await gone(NAME + part);
+				await gone(HAD + part);
+			},
+			remember: async () => settledBy((await browsers(true)).open(HAD + part, 1)).then((database) => database.close()),
+			remembers: async () => (await (await browsers(false))?.databases() ?? []).some(({ name }) => name === HAD + part),
+			forget: () => gone(HAD + part)
+		};
+	});
+}
+/** How many parts a file of this size has. */
+var partsIn = (size) => Math.ceil(size / PART);
+/** How many bytes one of them has. */
+var lengthOf = (number, size) => Math.min(PART, size - number * PART);
+/** A whole file for a save. */
+function cut(bytes) {
+	const parts = Array.from({ length: partsIn(bytes.length) }, (_, number) => [number, bytes.slice(number * PART, (number + 1) * PART)]);
+	return {
+		size: bytes.length,
+		parts: new Map(parts),
+		all: true
+	};
+}
+/** The bytes of a file, or null when it is not there whole with this size. */
+async function wholeOf(store, path, size) {
+	let bytes = null;
+	return await store.read(path, size, (at, piece) => (bytes ??= new Uint8Array(size)).set(piece, at)) ? bytes : null;
+}
+function settledBy(request) {
+	return new Promise((done, fail) => {
+		request.onsuccess = () => done(request.result);
+		request.onerror = () => fail(request.error);
+	});
+}
+/** Opens a part's database, and makes it when there is none. */
+async function openStore(part, browsers = indexedDB) {
+	return await opened(part, true, browsers);
+}
+/** Opens a part's database, and gives null when there is none. It makes none. */
+function findStore(part, browsers = indexedDB) {
+	return opened(part, false, browsers);
+}
+function opened(part, make, browsers) {
+	return new Promise((done, fail) => {
+		let none = false;
+		const opening = browsers.open(NAME + part, 1);
+		opening.onupgradeneeded = () => {
+			if (make) return void opening.result.createObjectStore(FILES);
+			none = true;
+			opening.transaction.abort();
+		};
+		opening.onerror = () => none ? done(null) : fail(opening.error);
+		opening.onsuccess = () => storeOf(opening.result).then(done, fail);
+	});
+}
+/** All keys that are paths. Numbers come before texts in a database, and lists such as a part's key after them. */
+var PATHS = () => IDBKeyRange.bound("", [], false, true);
+/** The keys of a file's parts from this number on. */
+var partsFrom = (path, number) => IDBKeyRange.bound([path, number], [path, 1e400]);
+/** The sizes that a list names. Null for no list, or one that is none. */
+var sizesIn = (list) => list?.files instanceof Map ? list.files : null;
+/** Fails when a save would leave a file that is not whole, before anything of it is put. What it cannot know is that a part has other bytes and was not given.
+* @param one the files that lie there as one value
+* @param before the sizes of the last confirmed save, or null without one */
+function checked(changed, gone, list, one, before) {
+	for (const [path, size] of list.files) if (!changed.has(path) && before?.get(path) !== size) throw new Error(`${path} is listed with another size than it has, or is not there`);
+	for (const path of gone) if (list.files.has(path)) throw new Error(`${path} is listed and is to go`);
+	for (const [path, { size, parts, all }] of changed) {
+		const count = partsIn(size), old = before?.get(path);
+		if (list.files.get(path) !== size) throw new Error(`${path} is listed with another size than was given`);
+		if (all ? parts.size !== count : size <= 65536 || one.has(path) || old === void 0) throw new Error(`${path} was not given whole`);
+		if (!all) {
+			for (let number = Math.floor(Math.min(size, old) / PART); number < count; number++) if (!parts.has(number) && lengthOf(number, size) !== lengthOf(number, old)) throw new Error(`part ${number} of ${path} has another length and was not given`);
+		}
+		for (const [number, { length }] of parts) if (!(Number.isInteger(number) && number >= 0 && number < count && length === lengthOf(number, size))) throw new Error(`part ${number} of ${path} does not fit`);
+	}
+}
+/** A small file, as it is stored. */
+function joined({ size, parts }) {
+	const bytes = new Uint8Array(size);
+	for (const [number, part] of parts) bytes.set(part, number * PART);
+	return bytes;
+}
+async function storeOf(database) {
+	let lost = null;
+	database.onclose = () => lost = "closed";
+	database.onversionchange = ({ newVersion }) => {
+		lost = newVersion === null ? "deleted" : "closed";
+		database.close();
+	};
+	const asked = (ask) => new Promise((done, fail) => {
+		const request = ask(database.transaction(FILES, "readonly").objectStore(FILES));
+		request.onsuccess = () => done(request.result);
+		request.onerror = () => fail(request.error);
+	});
+	let one, sizes;
+	try {
+		sizes = sizesIn(await asked((files) => files.get(LIST)));
+		one = new Set((await asked((files) => files.getAllKeys(PATHS()))).map(String).filter((path) => path !== LIST));
+	} catch (error) {
+		database.close();
+		throw error;
+	}
+	return {
+		list: async () => await asked((files) => files.get(LIST)) ?? null,
+		paths: async () => {
+			const paths = (await asked((files) => files.getAllKeys(PATHS()))).map(String).filter((path) => path !== LIST), there = new Set(paths);
+			for (let from = IDBKeyRange.lowerBound([]);;) {
+				const key = await asked((files) => files.getKey(from));
+				if (!key) return [...there];
+				there.add(key[0]);
+				from = IDBKeyRange.lowerBound([key[0], 1e400], true);
+			}
+		},
+		read: async (path, size, take) => {
+			const value = await asked((files) => files.get(path));
+			if (value !== void 0) {
+				if (!(value instanceof Uint8Array && value.length === size)) return false;
+				let at = 0;
+				do
+					take(at, value.subarray(at, at + AT_ONCE));
+				while ((at += AT_ONCE) < size);
+				return true;
+			}
+			const count = partsIn(size), most = AT_ONCE / PART;
+			if (count === 0 || await asked((files) => files.count(partsFrom(path, 0))) !== count) return false;
+			for (let first = 0; first < count; first += most) {
+				const last = Math.min(first + most, count) - 1;
+				const parts = await asked((files) => files.getAll(IDBKeyRange.bound([path, first], [path, last])));
+				if (parts.length !== last - first + 1) return false;
+				const piece = new Uint8Array(Math.min(AT_ONCE, size - first * PART));
+				for (const [n, part] of parts.entries()) {
+					if (!(part instanceof Uint8Array && part.length === lengthOf(first + n, size))) return false;
+					piece.set(part, n * PART);
+				}
+				take(first * PART, piece);
+			}
+			return true;
+		},
+		asOneValue: () => one,
+		save: (changed, gone, list) => new Promise((done, fail) => {
+			checked(changed, gone, list, one, sizes);
+			const next = new Map(list.files);
+			const change = database.transaction(FILES, "readwrite", { durability: "strict" });
+			let thrown = null;
+			/** What went wrong first. When the browser ends the transaction by itself, it keeps its reason there, and the next call throws only that the transaction has finished. When `abort` ends it, there is none. */
+			const reason = () => change.error ?? thrown ?? /* @__PURE__ */ new Error("the browser broke off the save");
+			change.oncomplete = () => {
+				const now = new Set(one);
+				for (const [path, { size }] of changed) size <= 65536 ? now.add(path) : now.delete(path);
+				for (const path of gone) now.delete(path);
+				[one, sizes] = [now, next];
+				done();
+			};
+			change.onabort = () => fail(reason());
+			try {
+				const files = change.objectStore(FILES);
+				for (const [path, file] of changed) {
+					const small = file.size <= IN_ONE;
+					files.delete(partsFrom(path, small ? 0 : partsIn(file.size)));
+					if (small) files.put(joined(file), path);
+					else {
+						files.delete(path);
+						for (const [number, part] of file.parts) files.put(part, [path, number]);
+					}
+				}
+				for (const path of gone) {
+					files.delete(path);
+					files.delete(partsFrom(path, 0));
+				}
+				files.put(list, LIST);
+				change.commit();
+			} catch (error) {
+				thrown = error;
+				try {
+					change.abort();
+				} catch {
+					fail(reason());
+				}
+			}
+		}),
+		lost: () => lost,
+		behind: () => false,
+		cleared: async () => void 0,
+		close: () => database.close()
+	};
+}
 // ../library/src/reader/keeping.ts
 /** The most that is kept for one player. A page can say so before it is reached. */
 var MOST_KEPT = {
@@ -661,8 +891,8 @@ var Keeping = class {
 		const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
 		try {
 			for (const [path, size] of listed) {
-				const bytes = await this.store.read(path).catch(unlessSilent);
-				if (bytes instanceof Uint8Array && bytes.length === size) whole.set(path, bytes);
+				const bytes = await wholeOf(this.store, path, size).catch(unlessSilent);
+				if (bytes) whole.set(path, bytes);
 				else lost.push(path);
 			}
 		} catch (error) {
@@ -774,11 +1004,11 @@ var Keeping = class {
 				why: null,
 				...size
 			});
-			const copies = new Map(changed.map(({ path }) => [path, this.folder.read(path)]));
+			const copies = new Map(changed.map(({ path }) => [path, cut(this.folder.read(path))]));
 			const list = {
 				format: this.format,
 				savedAt: now,
-				files: new Map(found.map((file) => [file.path, copies.get(file.path)?.length ?? file.size]))
+				files: new Map(found.map((file) => [file.path, copies.get(file.path)?.size ?? file.size]))
 			};
 			this.tried.add(now);
 			this.saving = this.store.save(copies, gone, list).then(() => {
@@ -901,124 +1131,6 @@ function tellLines(to, tell) {
 		};
 	}
 }
-// ../library/src/reader/store.ts
-var NAME = "leafpeek:";
-/** Before the part's, for an empty database that says that the part's own held something. The version that knew one copy only neither counts nor deletes it. */
-var HAD = "leafpeek-had:";
-var FILES = "files";
-var LIST = "/list";
-/** What a count jumps by where the other copy can hold a higher one than is known. */
-var FAR_AHEAD = 1e6;
-var SECOND = "leafpeek-second";
-/** Each bucket that was opened, for as long as this worker lives. When only its `indexedDB` is held, no save into it is ever settled after some 60 MB (Chromium 140 and 159). */
-var held = /* @__PURE__ */ new Set();
-/** The storages that parts lie in, first the browser's usual one. Each gives its databases, or null when it is not there and must not be made. Only the usual one where the browser has no buckets.
-* Nothing else knows them, so whoever opens, counts or deletes what is kept asks here. */
-function storages() {
-	const { storageBuckets: buckets } = navigator;
-	const usual = async () => indexedDB;
-	if (!buckets) return [usual];
-	return [usual, async (make) => {
-		if (!make && !(await buckets.keys()).includes(SECOND)) return null;
-		const bucket = await buckets.open(SECOND, { durability: "strict" });
-		held.add(bucket);
-		return bucket.indexedDB;
-	}];
-}
-/** The places of a part's copies. */
-function copiesOf(part) {
-	return storages().map((browsers) => {
-		const gone = async (name) => {
-			const there = await browsers(false);
-			if (there) await settledBy(there.deleteDatabase(name));
-		};
-		return {
-			open: async () => openStore(part, await browsers(true)),
-			find: async () => {
-				const there = await browsers(false);
-				return there && findStore(part, there);
-			},
-			remove: async () => {
-				await gone(NAME + part);
-				await gone(HAD + part);
-			},
-			remember: async () => settledBy((await browsers(true)).open(HAD + part, 1)).then((database) => database.close()),
-			remembers: async () => (await (await browsers(false))?.databases() ?? []).some(({ name }) => name === HAD + part),
-			forget: () => gone(HAD + part)
-		};
-	});
-}
-function settledBy(request) {
-	return new Promise((done, fail) => {
-		request.onsuccess = () => done(request.result);
-		request.onerror = () => fail(request.error);
-	});
-}
-/** Opens a part's database, and makes it when there is none. */
-async function openStore(part, browsers = indexedDB) {
-	return await opened(part, true, browsers);
-}
-/** Opens a part's database, and gives null when there is none. It makes none. */
-function findStore(part, browsers = indexedDB) {
-	return opened(part, false, browsers);
-}
-function opened(part, make, browsers) {
-	return new Promise((done, fail) => {
-		let none = false;
-		const opening = browsers.open(NAME + part, 1);
-		opening.onupgradeneeded = () => {
-			if (make) return void opening.result.createObjectStore(FILES);
-			none = true;
-			opening.transaction.abort();
-		};
-		opening.onerror = () => none ? done(null) : fail(opening.error);
-		opening.onsuccess = () => done(storeOf(opening.result));
-	});
-}
-function storeOf(database) {
-	let lost = null;
-	database.onclose = () => lost = "closed";
-	database.onversionchange = ({ newVersion }) => {
-		lost = newVersion === null ? "deleted" : "closed";
-		database.close();
-	};
-	const asked = (ask) => new Promise((done, fail) => {
-		const request = ask(database.transaction(FILES, "readonly").objectStore(FILES));
-		request.onsuccess = () => done(request.result);
-		request.onerror = () => fail(request.error);
-	});
-	return {
-		list: async () => await asked((files) => files.get(LIST)) ?? null,
-		paths: async () => (await asked((files) => files.getAllKeys())).map(String).filter((path) => path !== LIST),
-		read: (path) => asked((files) => files.get(path)),
-		save: (changed, gone, list) => new Promise((done, fail) => {
-			const change = database.transaction(FILES, "readwrite", { durability: "strict" });
-			let thrown = null;
-			/** What went wrong first. When the browser ends the transaction by itself, it keeps its reason there, and the next call throws only that the transaction has finished. When `abort` ends it, there is none. */
-			const reason = () => change.error ?? thrown ?? /* @__PURE__ */ new Error("the browser broke off the save");
-			change.oncomplete = () => done();
-			change.onabort = () => fail(reason());
-			try {
-				const files = change.objectStore(FILES);
-				for (const [path, bytes] of changed) files.put(bytes, path);
-				for (const path of gone) files.delete(path);
-				files.put(list, LIST);
-				change.commit();
-			} catch (error) {
-				thrown = error;
-				try {
-					change.abort();
-				} catch {
-					fail(reason());
-				}
-			}
-		}),
-		lost: () => lost,
-		behind: () => false,
-		cleared: async () => void 0,
-		close: () => database.close()
-	};
-}
 // ../library/src/reader/pair.ts
 var AGAIN$1 = 6e4;
 var FOR_A_FILE = 3e4;
@@ -1034,11 +1146,13 @@ var Pair = class {
 	clock;
 	after;
 	warn;
+	format;
 	/** @param copies the first is taken where both are alike. With one alone, this is only that one.
-	* @param given `marked` asks the page whether its own mark that something is kept is there now; undefined when it cannot say. The others are for a test */
+	* @param given `marked` asks the page whether its own mark that something is kept is there now; undefined when it cannot say. `format` is the number of what this LeafPeek keeps. The others are for a test */
 	constructor(copies, given = {}) {
 		this.copies = copies;
 		this.marked = given.marked ?? (async () => void 0);
+		this.format = given.format ?? 0;
 		this.clock = given.clock ?? (() => performance.now());
 		this.after = given.after ?? timer;
 		this.warn = given.warn ?? ((line) => console.warn(line));
@@ -1103,7 +1217,8 @@ var Pair = class {
 		const byTime = one.count >= 0 && two.count >= 0 && one.uncounted !== two.uncounted;
 		let taken = !first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first;
 		const [its, others] = taken === first ? [one, two] : [two, one];
-		if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
+		const mayStandIn = others.format === its.format || its.format !== void 0 && its.format <= this.format && others.format !== void 0 && others.format < its.format;
+		if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && mayStandIn) taken = taken === first ? second : first;
 		for (const each of ones) each.behind = each !== taken && !(!byTime && one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
 		return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
 	}
@@ -1121,19 +1236,38 @@ var Pair = class {
 	/** The same store, whose questions have the time limit. Once it was silent it is not asked again: with 2,000 files that would take hours. */
 	patient(store) {
 		let silent = null;
-		const within = async (ask, limit = PATIENCE$1) => {
+		const within = async (ask) => {
 			if (silent) throw silent;
 			try {
-				return await answered(ask(), this.after, limit);
+				return await answered(ask(), this.after);
 			} catch (error) {
 				if (error instanceof Silent) silent = error;
 				throw error;
 			}
 		};
+		/** The time begins anew with each piece. After the limit no piece is handed on. */
+		const read = (path, size, take) => new Promise((done, fail) => {
+			if (silent) return fail(silent);
+			let over = false, stop = () => void 0;
+			const wait = () => {
+				stop();
+				stop = this.after(FOR_A_FILE, () => {
+					over = true;
+					fail(silent = new Silent(FOR_A_FILE));
+				});
+			};
+			wait();
+			store.read(path, size, (at, bytes) => {
+				if (over) throw silent;
+				wait();
+				take(at, bytes);
+			}).finally(() => stop()).then(done, fail);
+		});
 		return {
 			list: () => within(() => store.list()),
 			paths: () => within(() => store.paths()),
-			read: (path) => within(() => store.read(path), FOR_A_FILE),
+			read,
+			asOneValue: () => store.asOneValue(),
 			save: (changed, gone, list) => store.save(changed, gone, list),
 			lost: () => store.lost(),
 			behind: () => store.behind(),
@@ -1146,21 +1280,26 @@ var Pair = class {
 		const newest = () => there.find((one) => !one.behind).store;
 		const late = () => there.filter((one) => one.behind && this.clock() >= (this.due.get(one.copy) ?? 0));
 		let deleting = null;
-		/** Everything, for a copy of which it does not matter what it holds. */
+		/** Everything, for a copy of which it does not matter what it holds. It can lack a change that the other copy has, so what changed since then is not enough. */
 		async function whole(into, changed, list) {
-			const files = new Map(changed), from = newest();
+			const files = /* @__PURE__ */ new Map(), from = newest(), before = (await from.list())?.files;
 			for (const [path, size] of list.files) {
-				if (files.has(path)) continue;
-				const bytes = await from.read(path);
-				if (bytes?.length !== size) throw new Error(`${path} could not be read`);
-				files.set(path, bytes);
+				const waits = changed.get(path), old = before?.get(path);
+				if (waits?.all) {
+					files.set(path, waits);
+					continue;
+				}
+				const bytes = old === void 0 ? null : await wholeOf(from, path, old);
+				if (!bytes || !waits && old !== size) throw new Error(`${path} could not be read`);
+				files.set(path, laidOver(path, bytes, size, waits?.parts ?? /* @__PURE__ */ new Map()));
 			}
 			await into.save(files, (await into.paths()).filter((path) => !list.files.has(path)), list);
 		}
 		return {
 			list: () => newest().list(),
 			paths: () => newest().paths(),
-			read: (path) => newest().read(path),
+			read: (path, size, take) => newest().read(path, size, take),
+			asOneValue: () => new Set(there.filter(({ behind }) => !behind).flatMap(({ store }) => [...store.asOneValue()])),
 			behind: () => late().length > 0,
 			save: async (changed, gone, list) => {
 				const next = {
@@ -1176,8 +1315,7 @@ var Pair = class {
 					}
 					done.push(one);
 				} catch (error) {
-					failed.push(one);
-					why = error;
+					if (failed.push(one) === 1) why = error;
 				}
 				if (done.length === 0) throw why;
 				for (const one of done) one.behind = false;
@@ -1208,6 +1346,20 @@ var Pair = class {
 		this.warn(`LeafPeek keeps only one copy of its files in this browser for now, since the other one failed: ${String(error)}`);
 	}
 };
+/** A file of which these parts are new, with all its parts. The old bytes are cut where it is shorter now. */
+function laidOver(path, old, size, parts) {
+	const all = /* @__PURE__ */ new Map();
+	for (let number = 0; number < partsIn(size); number++) {
+		const at = number * PART, end = at + lengthOf(number, size), part = parts.get(number) ?? (end <= old.length ? old.slice(at, end) : null);
+		if (!part) throw new Error(`part ${number} of ${path} is not known`);
+		all.set(number, part);
+	}
+	return {
+		size,
+		parts: all,
+		all: true
+	};
+}
 async function lookAt(store) {
 	const list = await store?.list() ?? null, paths = await store?.paths() ?? [];
 	if (list === null) return {
@@ -1219,7 +1371,7 @@ async function lookAt(store) {
 	};
 	const files = list.files;
 	let whole = files instanceof Map && files.size === paths.length;
-	for (const path of whole ? paths : []) whole &&= (await store.read(path).catch(unlessSilent))?.length === list.files.get(path);
+	for (const path of whole ? paths : []) whole &&= list.files.has(path) && await store.read(path, list.files.get(path), () => void 0).catch(unlessSilent) === true;
 	return {
 		count: list.count ?? 0,
 		uncounted: list.count === void 0,
@@ -2718,7 +2870,10 @@ async function load(checking, keep, waits = false) {
 	if (keep !== void 0) await taken(keep, waits);
 	const loaded = early ?? await program(loading);
 	if (keep !== void 0) {
-		keeping = new Keeping(new Pair(copiesOf(keep), { marked: isMarked }), loaded.folder, loaded.format, (told) => tell({
+		keeping = new Keeping(new Pair(copiesOf(keep), {
+			marked: isMarked,
+			format: loaded.format
+		}), loaded.folder, loaded.format, (told) => tell({
 			type: "keeping",
 			...told
 		}));

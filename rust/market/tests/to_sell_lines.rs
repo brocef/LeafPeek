@@ -55,6 +55,8 @@ struct Evening {
     clock: Rc<Cell<f64>>,
     after: f64,
     shop: Shop,
+    /// The values are as a browser's picture gives them: the mouse stands in `dragged_item`, and the hand only where it drags or an item is described.
+    browser: bool,
     text_size: f64,
     scale: i64,
     /// The labels, each with its place, size and groups, as last drawn.
@@ -88,7 +90,7 @@ impl Evening {
         clock.set(START);
         let mut runner = Runner::new(Analyzer::new(now), Around::for_tests());
         runner.plugin().open(Rc::new(store), String::new()).unwrap();
-        Self { runner, clock, after: 0.0, shop: Shop::Stocked, text_size: 1.0, scale: 1, shapes: Json::Null, _folder: folder }
+        Self { runner, clock, after: 0.0, shop: Shop::Stocked, browser: false, text_size: 1.0, scale: 1, shapes: Json::Null, _folder: folder }
     }
 
     /// The next picture, a quarter of a second later. `window`: its corner and whether its box is ticked.
@@ -108,7 +110,8 @@ impl Evening {
         let (mut hovered_name, mut place) = (hovered, [700, 200, 224, 200]);
         if let Shop::With(.., true) = self.shop {
             // On the first row of the shop, whose description opens below the mouse
-            (hovered_name, place) = (Some(BAZLUD), [140, 190, 224, 200]);
+            // From a browser only the box's place says on which row
+            (hovered_name, place) = (Some(BAZLUD), if self.browser { [159, 212, 224, 200] } else { [140, 190, 224, 200] });
         }
         if self.shop != Shop::None {
             let (seller, name, price, open) = match self.shop {
@@ -133,16 +136,32 @@ impl Evening {
                 .map_or(Json::Null, |(_, total, added, _)| Json::List(vec![Object::new().with("name", "Weapon Attack").with("total", total).with("added", added).into()]));
             let left = item.numbers.map_or(Json::Null, |(.., left)| left.into());
             let kind = if item.numbers.is_some() { "Dagger".into() } else { Json::Null };
-            let mouse = if hovered.is_some() { list(&[700, 180]) } else { list(&[150, 170]) };
+            let mouse = if self.browser {
+                Json::Null
+            } else if hovered.is_some() {
+                list(&[700, 180])
+            } else {
+                list(&[150, 170])
+            };
             let numbers = one.clone().with("type", kind).with("stats", stats).with("enhancements", left).with("mouse", mouse);
             values.set("equipment_numbers", value(Json::List(vec![numbers.into()])));
             values.set("descriptions", value(Json::List(vec![one.with("id", item.id.map_or(Json::Null, Json::from)).with("equipment", Json::Null).into()])));
         }
         let tab = hovered.or(dragged).map_or(Json::Null, |item| item.tab.into());
         let fits: Json = dragged.iter().map(|item| Json::from(Object::new().with("slot", 8).with("picture", look(*item)))).collect();
-        let inventory = Object::new().with("hand", if dragged.is_some() { "closed" } else { "open" }).with("mouse", hovered.map_or(Json::Null, |_| 8.into()));
+        let hand = match dragged {
+            Some(_) => "closed".into(),
+            None if self.browser && hovered.is_none() => Json::Null,
+            None => "open".into(),
+        };
+        let inventory = Object::new().with("hand", hand).with("mouse", hovered.map_or(Json::Null, |_| 8.into()));
         let inventory = inventory.with("tab", tab).with("part", "whole").with("description", hovered.is_some());
-        let inventory = inventory.with("described", hovered.map_or(Json::Null, |item| look(item).into())).with("fits", fits).with("unknown", list(&[]));
+        // From a browser the two pictures of one item are never quite the same
+        let described = hovered.map_or(Json::Null, |item| if self.browser { format!("0101{:02x}", item.name.len()).into() } else { look(item).into() });
+        let mut inventory = inventory.with("described", described).with("fits", fits).with("unknown", list(&[]));
+        if self.browser {
+            inventory = inventory.with("near", true).with("at_description", hovered.map_or(Json::Null, |_| true.into()));
+        }
         values.set("dragged_item", value(inventory.into()));
         if let Some((corner, ticked)) = window {
             areas.set("to_sell", area(corner, WINDOW));
@@ -223,6 +242,30 @@ fn in_bundles_and_where_the_box_does_not_read_every_price_says_each() {
     let mut evening = Evening::new("stars", STARS.name, Some((130_000, 150_000)), Some(140_000));
     evening.drag(STARS, USUAL);
     assert_eq!(evening.lines(), [STARS.name, "market sold 130K, listed 150K", "yours 140,000, 3d ago", "NPC 1,500+"]);
+}
+
+/// Criterion 10: a piece of equipment with its name and both market values, and a stack that is sold in a bundle.
+#[test]
+fn from_a_browser_the_lines_stand_there_too() {
+    let mut evening = dolls("browser");
+    evening.browser = true;
+    evening.drag(LUPIN, USUAL);
+    assert_eq!(evening.lines(), [DOLL, "market sold 130, listed 150", "yours 124, 3d ago", "NPC 100"]);
+    evening.see(None, None, Some((USUAL, Some(true))));
+    assert_eq!(evening.lines(), [DOLL, "market sold 130, listed 150 each", "yours 124 each, 3d ago", "NPC 100 each"]);
+    let mut evening = Evening::new("browser-group", "Bazlud", None, None);
+    evening.browser = true;
+    for (seller, price) in [("Seller D", 410_000), ("Seller E", 320_000)] {
+        for on_it in [false, true] {
+            evening.shop = Shop::With(seller, price, on_it);
+            (0..4).for_each(|_| evening.see(None, None, None));
+        }
+        evening.shop = Shop::None;
+        (0..12).for_each(|_| evening.see(None, None, None));
+    }
+    evening.shop = Shop::Stocked;
+    evening.drag(BAZLUD, USUAL);
+    assert_eq!(evening.lines(), ["Bazlud (+7): 71 attack, 0 left", "2 shops list 320K-410K", "NPC 11,500"]);
 }
 
 #[test]
