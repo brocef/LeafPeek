@@ -32,17 +32,19 @@ const ANSWER_WAIT: f64 = 60.0;
 /// Buttons in one row.
 const PER_ROW: usize = 4;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
 enum Level {
+    #[default]
     Closed,
     Report,
     Kinds,
     /// Down to the picture, which is asked for at this time.
     Counting(Kind, f64),
-    /// Until the host answers, or until this time.
-    Saving(f64),
+    /// Until the host answers the request with this number, or until this time. No number yet: it is just being asked for.
+    Saving(f64, Option<i64>),
 }
 
+#[derive(Default)]
 pub struct Menu {
     level: Level,
 }
@@ -57,17 +59,9 @@ fn button(text: &str, action: Action) -> Piece<Action> {
 }
 
 impl Menu {
-    pub fn new() -> Self {
-        Self { level: Level::Closed }
-    }
-
     /// A report counts down or is being saved: the task's Capture and Start Recording wait.
     pub fn busy(&self) -> bool {
-        matches!(self.level, Level::Counting(..) | Level::Saving(_))
-    }
-
-    pub fn saving(&self) -> bool {
-        matches!(self.level, Level::Saving(_))
+        matches!(self.level, Level::Counting(..) | Level::Saving(..))
     }
 
     /// `blocked`: a task's capture counts down, so the menu waits.
@@ -87,7 +81,7 @@ impl Menu {
                 std::iter::once(first).chain(buttons.chunks(PER_ROW).map(|some| row(some.to_vec()))).collect()
             }
             Level::Counting(kind, due) => vec![row(vec![format!("Report ({}) in {}", kind.1, whole_seconds(due - now)).into(), button("Cancel", Action::CancelReport)])],
-            Level::Saving(_) => vec![row(vec!["Saving the report…".into()])],
+            Level::Saving(..) => vec![row(vec!["Saving the report…".into()])],
         }
     }
 
@@ -108,11 +102,11 @@ impl Menu {
     pub fn tick(&mut self, now: f64) -> (Option<Object>, Option<String>) {
         match self.level {
             Level::Counting((about, _, readers), due) if now >= due => {
-                self.level = Level::Saving(now + ANSWER_WAIT);
+                self.level = Level::Saving(now + ANSWER_WAIT, None);
                 let readers: Vec<String> = readers.iter().map(|name| (*name).to_owned()).collect();
                 (Some(Object::new().with("type", "collect").with("kind", "report").with("about", about).with("readers", readers)), None)
             }
-            Level::Saving(until) if now >= until => {
+            Level::Saving(until, _) if now >= until => {
                 self.level = Level::Closed;
                 let after = general(ANSWER_WAIT);
                 let line = format!("No answer from LeafPeek about the report after {after} seconds; check the core's log and reports/ in the data folder, then try again");
@@ -122,9 +116,18 @@ impl Menu {
         }
     }
 
-    /// The host answered the report. Called only while it is being saved: an answer to a report of an earlier run of the plugin leaves an open menu as it is.
-    pub fn answered(&mut self) {
-        self.level = Level::Closed;
+    /// The report that `tick` gave was asked for with this number.
+    pub fn asked(&mut self, number: i64) {
+        if let Level::Saving(until, None) = self.level {
+            self.level = Level::Saving(until, Some(number));
+        }
+    }
+
+    /// The host answered the request with this number. One of another request leaves the menu as it is.
+    pub fn answered(&mut self, number: i64) {
+        if matches!(self.level, Level::Saving(_, Some(own)) if own == number) {
+            self.level = Level::Closed;
+        }
     }
 }
 

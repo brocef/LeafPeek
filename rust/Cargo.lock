@@ -370,8 +370,6 @@ dependencies = [
 name = "leafpeek-development"
 version = "0.5.0-dev"
 dependencies = [
- "leafpeek-files",
- "leafpeek-frames",
  "leafpeek-host",
  "leafpeek-plugin",
  "leafpeek-python",

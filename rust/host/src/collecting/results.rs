@@ -21,7 +21,7 @@ pub fn is_task(name: &str) -> bool {
     name.len() <= 60 && name.bytes().next().is_some_and(small) && name.bytes().all(|letter| small(letter) || letter == b'-')
 }
 
-fn name_of(path: &Path) -> String {
+pub(super) fn name_of(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
@@ -29,6 +29,11 @@ fn name_of(path: &Path) -> String {
 fn digits<'a>(name: &'a str, task: &str) -> Option<&'a str> {
     let digits = name.strip_prefix(task)?.strip_prefix('-')?;
     (!digits.is_empty() && digits.bytes().all(|digit| digit.is_ascii_digit())).then_some(digits)
+}
+
+/// The number in a result's name.
+pub(super) fn number(name: &str, task: &str) -> Option<u128> {
+    digits(name, task)?.parse().ok()
 }
 
 /// Whether this is the name of a result of the task.
@@ -85,11 +90,11 @@ fn count_in(files: &dyn Files, folder: &Path, task: &str) -> usize {
 /// What is directly in `folder` named `<task>-<n>`, by `n`; none when it cannot be listed.
 pub fn numbered(files: &dyn Files, folder: &Path, task: &str, folders_only: bool) -> BTreeMap<u128, PathBuf> {
     let found = files.list(folder).unwrap_or_default();
-    let number = |path: PathBuf| {
-        let number = digits(&name_of(&path), task)?.parse().ok()?;
+    let numbered = |path: PathBuf| {
+        let number = number(&name_of(&path), task)?;
         (!folders_only || files.is_folder(&path)).then_some((number, path))
     };
-    found.into_iter().filter_map(number).collect()
+    found.into_iter().filter_map(numbered).collect()
 }
 
 /// The name of the task's result with the highest number, counted or not: the one that Discard Last offers.
