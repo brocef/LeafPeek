@@ -320,8 +320,8 @@ impl Host {
         };
         let plugins = Arc::new(Plugins::new(manifests, &folder.join("plugin-data"), given, checking));
         if let Some(collector) = &options.collector {
-            let plugins = plugins.clone();
-            collector.hear(Arc::new(move || plugins.reports()));
+            let plugins = Arc::downgrade(&plugins); // they hold the collector, not the other way round
+            collector.hear(Arc::new(move || plugins.upgrade().map(|plugins| plugins.reports()).unwrap_or_default()));
         }
         let news = engine.subscribe(&["problem", "capture_resumed", "game_window_found", "game_window_lost"].map(str::to_owned));
         let host = Self {

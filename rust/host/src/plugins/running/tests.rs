@@ -1,6 +1,7 @@
 //! What only threads, or the moment at which something happens, can do wrong. Everything that has one answer whatever the order is in the book
 //! `host-plugins.jsonl.gz`.
 
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use super::super::Intake;
@@ -15,13 +16,16 @@ impl CoreLog for Quiet {
     fn take(&self, _: Line) {}
 }
 
-struct NoEvents;
+/// Its hook is done when it ends.
+struct NoEvents(Arc<Hook>);
 
 impl Events for NoEvents {
     fn poll(&self) -> Vec<News> {
         Vec::new()
     }
-    fn end(&self) {}
+    fn end(&self) {
+        (self.0)();
+    }
 }
 
 type Hook = Box<dyn Fn() + Send + Sync>;
@@ -157,10 +161,13 @@ struct Besides {
     held: bool,
     /// Whether a page shuts them in.
     shuts_in: bool,
+    /// Done when a plugin gets no more events.
+    no_more_events: Option<Hook>,
 }
 
 fn plugins_with(at_end: Hook, yaml: &[u8], besides: Besides) -> (Arc<Plugins>, Arc<Makes>) {
-    let Besides { collector, barred, held, shuts_in } = besides;
+    let Besides { collector, barred, held, shuts_in, no_more_events } = besides;
+    let no_more_events = Arc::new(no_more_events.unwrap_or_else(nothing));
     let log: Log = Arc::new(Quiet);
     let collects = collector.as_ref().is_some_and(|(_, collects)| *collects);
     let manifest = Manifest::of(yaml, Path::new("/plugins/one"), Path::new("python"), &log).map(|manifest| Manifest { own: true, collects, ..manifest });
@@ -177,7 +184,7 @@ fn plugins_with(at_end: Hook, yaml: &[u8], besides: Besides) -> (Arc<Plugins>, A
     let given = Given {
         subscribe: Arc::new(move |_| {
             subscribed.fetch_add(1, Ordering::SeqCst);
-            Arc::new(NoEvents)
+            Arc::new(NoEvents(no_more_events.clone()))
         }),
         settings: Arc::new(|_| Vec::new()),
         plugin_log: Arc::new(|_| None),
@@ -241,6 +248,22 @@ fn a_plugin_waits_until_it_is_known_how_it_is_started() {
         assert_eq!(after_a_step(), if barred.is_none() { (true, String::new(), 1) } else { (false, "One is off: no.".to_owned(), 0) });
         assert_eq!(locked(&only(&plugins).state).events.is_some(), barred.is_none(), "events would wait for a plugin that is off");
     }
+}
+
+/// A page can ask at any moment, also while the plugin is being turned off.
+#[test]
+fn a_plugin_that_may_not_run_is_never_seen_off_without_its_reason() {
+    let (seen, asked) = (Arc::new(Mutex::new(Vec::new())), Arc::new(OnceLock::<Weak<Plugins>>::new()));
+    let (sees, asks) = (seen.clone(), asked.clone());
+    let page = move || locked(&sees).extend(asks.get().and_then(Weak::upgrade).map(|plugins| (only(&plugins).on(), only(&plugins).shown_problem())));
+    let besides = Besides { barred: Some("no."), held: true, no_more_events: Some(Box::new(page)), ..Besides::default() };
+    let (plugins, makes) = plugins_with(nothing(), b"title: One\ncommand: [x]", besides);
+    _ = asked.set(Arc::downgrade(&plugins));
+    makes.ready.store(false, Ordering::SeqCst);
+    plugins.release();
+    makes.ready.store(true, Ordering::SeqCst);
+    plugins.step(1.0, Object::new());
+    assert_eq!(*locked(&seen), [(false, "One is off: no.".to_owned())]);
 }
 
 #[test]
