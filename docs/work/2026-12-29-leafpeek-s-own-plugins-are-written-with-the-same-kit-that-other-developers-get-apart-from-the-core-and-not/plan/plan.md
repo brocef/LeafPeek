@@ -211,18 +211,20 @@ Built on what T1 and T2 found.
 - **New:** `rust/host/src/plugins/blame.rs`: the rule of the spec, as one function without a clock or a browser: what runs, what ended and when, and why, to what is started, after which pause, stopped and counted. Its times are those of the last answer.
 - **Changed:**
   - `rust/host/src/plugins/running.rs`: asks that function, where today it counts to five; keeps how often each was started again, for the plugin's page, and writes the reason of each end into the log
-  - `web/library/src/reader/plugins/channels.ts`: asks each guard once a second, counts questions and not seconds, and leaves out a look at which it was itself late; after two without an answer, and after 30 seconds in any case, it has the new guard started and compares
+  - `web/library/src/reader/plugins/watch.ts` (new, used by `channels.ts`): asks each guard once a second, counts questions and not seconds, and leaves out a look at which it was itself late; after two without an answer, and after 30 seconds in any case, it has the new guard started and compares. A new guard that does not answer is replaced
   - `web/library/src/reader/plugins/frames.ts`: starts and removes the guard without a plugin
-  - `web/plugin-kit/src/guard.ts`: the pace, the size, and what is taken before the plugin is ready
-  - `rust/web/src/shut_in.rs`: the same limits once more, without trust in the guard; the message `refused`
+  - `web/plugin-kit/src/shut-in/`: an error of hundreds of millions of letters is cut before it is sent, and `refused` goes to the browser's console. The guard already had the pace, the size, and what is taken before the plugin is ready, since 3b
+  - `rust/web/src/shut_in.rs`: when a plugin hangs, a view of its own after a click, one heavy drawing between two steps, and the message `refused`. The limits without trust in the guard are in `channels.ts`, since a text must not reach the core's memory first
   - `docs/design.md` (section on plugins)
 - **"From a file"** is known here by the field that exists, `own`, until O 4a brings `from`.
 - **Tests:**
   - `rust/host/tests/blame.rs`: the whole table of the spec's section 7; ends 0, 5, 30, 59 and 61 seconds after a plugin from a file; the pauses, and that they go back after five minutes; ten silent ends that do not turn one of ours off; five ends by its guard that do, in spite of a plugin from a file
   - `tests/browser/plugin-goes-wrong.test.mjs`: criterion 3; criterion 4 with ours played by copies of the example; criterion 5 but for the files; the repeatable part of criterion 25, on the Mac, since the test stops a process by a signal that Windows does not have. It looks at what the page tells the test's server
-  - `rust/web/src/shut_in.rs` (its own tests): everything of criterion 5 without a guard
+  - `tests/browser/plugin-goes-wrong.test.mjs`, a second time with a guard that lets everything through: criterion 5 without a guard. It is not in the tests of `shut_in.rs`, since the kind and the amount are checked before the core
+  - `tests/browser/measure/hidden-under-load.mjs`: the part of criterion 25 under load, by hand
 - **The full test of memory** takes a whole Chromium and much memory. It is one test that runs in the full run and not in the quick one, and never twice at the same time.
 - **Before this step is accepted:** the other two parts of criterion 25, on the Mac and on Windows, with a plugin from a file running. The result, with the reason for each end, is a comment on this item. The part with a page that really records needs a person who allows the browser to record a window.
+- **Left to 7a:** at each start ours come first, and those from files once ours have drawn or after 5 seconds. No page can load a file before that.
 - **Meets:** criteria 3, 4, 5 and 25, but for what 5a adds.
 
 ## 4. Party Quester, and the gate
