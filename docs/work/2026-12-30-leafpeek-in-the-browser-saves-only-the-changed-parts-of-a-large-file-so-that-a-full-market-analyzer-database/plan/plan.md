@@ -42,7 +42,7 @@ One step, since `page_file` gives the address of the whole file, which no longer
 - A change of the size alone gives the file a new "changed". A new entry gets a new "made", and so does each file that `rename` moves to a path where no file was, also below a folder. Without that it would keep its old numbers under a name that was never saved. A removal counts up too.
 - A write of the same bytes changes no number, but the file's time, as today.
 - `look_at` gives one piece at a time.
-- `Found` gets `version`, the file's "changed". `walk` gives the folder's counter with the list, from under the same lock. New: `changed_since(path, version)`: the parts whose number is greater, and whether these are all because "made" is greater.
+- `Found` gets `version`, the file's "changed". New: `state` gives the folder's counter with the list, from under the same lock; `walk` stays, the list alone, since many tests use it. New: `changed_since(path, version)`: the parts whose number is greater, and whether these are all because "made" is greater.
 - New: `take(path, size, at, bytes)` for a file that comes in pieces. They lie beside the files, in no list, until the last one; then the file takes its place in one step.
   - The first piece asks for all memory, so that a refusal shows early. The later ones can end the program all the same, since each access calls `needs_memory`.
   - An empty file has one piece without bytes, which is its first and its last.
@@ -69,7 +69,8 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - `web/library/test/reader/rust.test.ts`, whose made-up program has both names
 - **Tests in Rust:**
   - `rust/files/tests/both.rs` goes on as it is: memory and disk behave alike.
-  - New `rust/files/tests/parts.rs`: criterion 11 against plain lists of bytes, the random changes and each single case that it names; a file that grows a thousand times (criterion 13), with an allocator that counts; a refused piece of memory leaves the file as it was.
+  - New `rust/files/tests/parts.rs`: criterion 11 against plain lists of bytes, the random changes and each single case that it names; a file that grows a thousand times (criterion 13); a refused piece of memory leaves the file as it was.
+  - These last two are in `rust/files/src/memory/tests.rs`, without an allocator that counts: that needs `unsafe`, which the repository allows in the system's packages alone (`rust/dev/tests/repository/rules.rs`). All room for files' bytes is asked for in two functions of `pieces.rs`, and in tests these tell how much was asked for and can refuse it. What is asked for past them is not seen there; the measurement by hand in step 6 sees it.
   - In the same file, for `take`: before the last piece the old file, the list and the numbers are as they were; with it only the parts with other bytes get a number; a piece out of order; a next file; an empty file over a full one; the same path begun again; `let_go` gives the memory back, and the old file stays.
   - `rust/host/tests/handed.rs` and `breaks.rs`.
 - **Tests with the real program:** `after-a-fault.test.mjs` passes with its checks unchanged. New there: the program breaks between two pieces over an old file (`breaks.mjs` with "stack" at the second `page_take`). The old file is whole, before and after `anew` (criterion 12).

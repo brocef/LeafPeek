@@ -189,7 +189,7 @@ Comparing 136 MB in the program takes no longer than copying it did: the middle 
 
 ### 5. Memory
 
-- **Files lie in pieces of 64 KB** and not in one. A file that grows gets one more piece. Nothing is moved, and no hole is left.
+- **Files lie in pieces of 64 KB** and not in one. A file that grows gets one more piece. Nothing is moved, and no hole is left. Only a file's first piece can have less room, and it grows up to 64 KB: 2,000 small files, as many as are kept, would else take 131 MB (found while building step 2).
 - **Files are handed over piece by piece,** at most 1 MB at a time, to and from the program and the browser's database. So the room for them in the program never has the file's size, and the worker holds no second copy of a file while it opens. One exception: the browser gives out what 0.4.0 kept as one value only whole, as today.
 - **A new file is laid beside the old one** and takes its place in one step, with its last piece. Any call can end the program when its memory is full, also one for a later piece. Then the old file is still there, whole, and the next program and both copies get that one. Until its last piece a file is in no list. An empty file has one piece without bytes. A file that is never finished is given back: when its sender ends, when another one begins, or when the same one begins again.
 - **For that time an old file and the new one both take room.** That happens only when a plugin of the kit hands a file over. The pieces are all of one size, so the next file uses the room again. Whether that is too much is for the kit's step 5a to measure.
