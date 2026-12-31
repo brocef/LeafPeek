@@ -57,6 +57,22 @@ fn the_tables_are_whole_and_hold_only_facts() {
     assert!(paid > 1_000, "only {paid} items have what an NPC shop pays");
 }
 
+/// The plugin kit reads an item by its line, and all of them into objects where the file has another form, which takes each plugin more than 10 MB
+/// (docs/game-data.md, "One item on each line").
+#[test]
+fn each_item_stands_on_a_line_of_its_own() {
+    let text = read(&top().join("leafpeek/tables/items.json")).replace("\r\n", "\n");
+    let lines: Vec<&str> = text.split_once("\"items\": [\n").unwrap().1.strip_suffix("\n ]\n}\n").unwrap().split('\n').collect();
+    let table = table("items.json");
+    let records = list(&table, "items");
+    assert_eq!(lines.len(), records.len());
+    for (n, (line, record)) in lines.iter().zip(records).enumerate() {
+        let own = if n + 1 < lines.len() { line.strip_suffix(',').unwrap() } else { line };
+        let fields: Vec<&str> = record.object().unwrap().iter().map(|(field, _)| field).collect();
+        assert!(own.starts_with("  {\"id\": ") && Json::parse(own).as_ref() == Ok(record) && fields.starts_with(&["id", "name"]), "{line}");
+    }
+}
+
 /// `tests/items_seen_before.json`: items that were seen in the game, with how its messages shortened their names.
 #[test]
 fn every_item_seen_in_the_game_is_still_named() {
