@@ -2,19 +2,19 @@
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// 6353ce5965dd2163754101f284562b972063a6b837a0c77bf9feb40b7419892e web/library/src/reader/keeping.ts
+// 50921cb71628fafba673b7f07e707936e9f31b563014230069175512f45467e6 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
 // 29c2145f0d3fd37bca49c902bb122b6a92f432e08b507088cb905a1bdc6a6967 web/library/src/reader/reading.ts
 // ca5fadcf277dfb90f997f95a3397c4ee4ed22c71835ed7968cacdb03331cb02a web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
-// c5f312b19d67bf16e77f54acd341250809bd2c0f103a9dbbd2bc2e1dedaff235 web/library/src/reader/store.ts
+// 729ca76a9e6e1286112d67b7b25257b2aaf45826129adc8ec99ead14e5c75a9b web/library/src/reader/store.ts
 // 6ab197dc37a2b61196863ed9396f7c17f4188358333cb2a0632d706585cc7a24 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // 31ef24a930a3869a4c7a8bf9d5cc40007079164c9e5f9a8db0b54dbe671f1180 web/local-app/reader/worker.config.ts
-// 45944a43a3bf6a621f804406b8e7772004ea9f093542f7803c17990fc2ad391e the rest of this file
+// 32aa8dadb427e8955b82653cf8fdfb965ae8719cd80068ce5d66e4e7cf60bd5c the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -348,9 +348,13 @@ var LONGEST = 3e4;
 var STUCK = 3e4;
 var AGAIN$1 = 1e4;
 var LEFT_OUT = "logs/";
+/** Why something failed, for the player. Chromium gives no words of its own when there is no room, and for what is too large it tells only numbers of bytes. */
 var words$1 = (error) => {
+	if (typeof error === "string" && error) return error;
 	const { name, message } = error ?? {};
-	return message || name || String(error);
+	if (name === "QuotaExceededError") return "there is no more room for this site: the disk is nearly full, or the browser allows no more";
+	if (error instanceof DOMException && /\btoo (large|big)\b/i.test(message ?? "")) return "a file is too large for this browser";
+	return message || `the browser gave no reason${name ? ` (${name})` : ""}`;
 };
 var TAKEN_AWAY = "the browser has deleted what was kept, or lost it";
 /** When it could not be loaded, which may be over at the next visit. Whether the browser still has what was kept is not known here. */
@@ -741,9 +745,11 @@ function storeOf(database) {
 		read: (path) => asked((files) => files.get(path)),
 		save: (changed, gone, list) => new Promise((done, fail) => {
 			const change = database.transaction(FILES, "readwrite", { durability: "strict" });
-			let refused = null;
+			let thrown = null;
+			/** What went wrong first. When the browser ends the transaction by itself, it keeps its reason there, and the next call throws only that the transaction has finished. When `abort` ends it, there is none. */
+			const reason = () => change.error ?? thrown ?? /* @__PURE__ */ new Error("the browser broke off the save");
 			change.oncomplete = () => done();
-			change.onabort = () => fail(refused ?? change.error ?? /* @__PURE__ */ new Error("the browser broke off the save"));
+			change.onabort = () => fail(reason());
 			try {
 				const files = change.objectStore(FILES);
 				for (const [path, bytes] of changed) files.put(bytes, path);
@@ -751,8 +757,12 @@ function storeOf(database) {
 				files.put(list, LIST);
 				change.commit();
 			} catch (error) {
-				refused = error;
-				change.abort();
+				thrown = error;
+				try {
+					change.abort();
+				} catch {
+					fail(reason());
+				}
 			}
 		}),
 		lost: () => lost,

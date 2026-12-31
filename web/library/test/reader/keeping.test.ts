@@ -308,6 +308,40 @@ describe("saving", () => {
     expect([store.all(), state().state, state().why]).toEqual([{ a: "one", b: "two" }, "on", null]);
   });
 
+  const NO_ROOM = "there is no more room for this site: the disk is nearly full, or the browser allows no more", TOO_LARGE = "a file is too large for this browser";
+  it.each([
+    ["no room, without words", new DOMException("", "QuotaExceededError"), NO_ROOM],
+    ["no room, with words", new DOMException("The current transaction exceeded its quota limitations.", "QuotaExceededError"), NO_ROOM],
+    ["a value or key too large, as Chromium 159 says it", new DOMException("The serialized keys and/or value are too large (size=140000035 bytes, max=133169152 bytes).", "UnknownError"), TOO_LARGE],
+    ["a value too large, as Firefox 159 says it", new DOMException("IDBObjectStore.put: The structured clone is too large (size=2000000048 bytes, max=1092616192 bytes).", "UnknownError"), TOO_LARGE],
+    ["anything else, with words", new DOMException("Internal error committing transaction.", "UnknownError"), "Internal error committing transaction."],
+    ["anything else, without words", new DOMException("", "UnknownError"), "the browser gave no reason (UnknownError)"],
+    ["nothing at all", null, "the browser gave no reason"],
+  ])("a save that the browser refuses says why in plain words: %s", async (_, error, why) => {
+    store.save.mockRejectedValueOnce(error);
+    folder.put("a", "one");
+    await step(1);
+    expect(state()).toMatchObject({ state: "failing", why });
+    expect(await keeping.last()).toBeNull(); // the next try works
+    expect([state().state, state().why, store.all()]).toEqual(["on", null, { a: "one" }]);
+  });
+
+  it.each([["is made after all", null, { state: "on", why: null }], ["fails after all", new DOMException("", "QuotaExceededError"), { state: "failing", why: NO_ROOM }]])(
+    "a save without an answer for 30 seconds is told, and when it %s, that is told instead", async (_, refuses, then) => {
+      folder.put("a", "one");
+      store.waits = true;
+      await step(1);
+      await step(29_999);
+      expect(state().state).toBe("on");
+      await step(1);
+      expect(state()).toMatchObject({ state: "failing", why: "the browser has not finished the last save" });
+      store.refuses = refuses;
+      store.settle();
+      await settled();
+      expect(state()).toMatchObject(then);
+      expect([store.save.mock.calls.length, store.all()]).toEqual([1, refuses ? {} : { a: "one" }]);
+    });
+
   it("a folder that cannot be read is a save that failed", async () => {
     folder.put("a", "one");
     folder.read.mockImplementationOnce(() => { throw new Error("ENOENT"); });
