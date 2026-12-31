@@ -1808,7 +1808,7 @@ callbacks and polling, for different or even the same events, without anything g
 
 **When a plugin's subscription begins and ends.** A plugin that is on when LeafPeek starts is subscribed before the engine reads its
 first picture, and the events wait for its program, so it gets every event from the first picture on. One turned on later, or started
-again after a crash, is subscribed just before its program is started. Nothing from before is sent to it: the original events could be
+again after a crash, is subscribed just before its program is started. One that a page shuts in is subscribed again as soon as its run has ended, since its pause can last a minute. Nothing from before is sent to it: the original events could be
 counted twice by a plugin that saves what it counts, and ones made again would look like a new stint. It reads the state instead. The
 subscription ends when the plugin is turned off, at every crash or failed start, and when LeafPeek stops.
 
@@ -3530,17 +3530,17 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **Without such a plugin nothing waits,** and each step tells what it did before.
   - **Only a part of a flood of lines for a plugin's log is read** between two steps, and the log says how many are missing. The limits are above what an honest plugin sends, also after a standstill of 5 seconds ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
   - **Only one state is on its way to a plugin,** and only the newest waits behind it. A plugin that stood still would otherwise answer all of them at once and be ended for it. Events are never dropped for that.
-  - **A plugin hangs when it owes something,** a drawing or the word that it is ready, while its guard has answered ten questions. A living plugin that never draws for a state is ended too, since it would get no further one.
+  - **A plugin hangs when it owes something,** a drawing or the word that it is ready, while its guard has answered ten questions. A living plugin that never draws for a state is ended too, since it would get no further one. A hang blames no other plugin: the answering guard shows that the process that all share lives.
   - **LeafPeek's own that run shut in are never turned off for an end that another plugin can have caused** (decided 2026-12-29, built 2026-12-30). All share one process of the browser, and one that fills its memory ends every other. Those from files are the suspects: they are stopped, and LeafPeek's own come back at once. Only five ends in ten minutes for what it sent, or an error while it starts, turns off one of LeafPeek's own. The price is that one of ours that fills its memory goes on for ever, which its page shows by how often it was started again.
   - **One from a file waits 45 seconds and is off at the third end in ten minutes,** or at once when its process ended. One ended in the middle of a long call of the browser's can keep a processor core busy for up to 40 seconds more.
-  - **Silence is no proof of an end.** A new guard beside the silent one decides ([browser-reader.md](browser-reader.md#when-a-plugin-goes-wrong)).
+  - **Silence is no proof of an end.** A new guard beside the silent one decides, and when none answers the plugin counts as one that could not be loaded ([browser-reader.md](browser-reader.md#when-a-plugin-goes-wrong)).
   - **The rule is one function without a clock** (`rust/host/src/plugins/blame.rs`), and programs keep theirs: five crashes in ten minutes, with pauses of 1, 2, 4 and 8 seconds.
   - **The host does not know what shuts a plugin in.** It has them started by whoever embeds it (`Outside` in `rust/host/src/driven/outside.rs`), and in a page that is `rust/web/src/shut_in.rs`. A plugin's number, not its name, says whose a message is.
 - **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. A fault of the program itself starts LeafPeek again, three times within 5 minutes at most ([browser-reader.md](browser-reader.md#when-it-breaks)).
 - **What a page hands a plugin** (decided 2026-12-26, for a party's numbers): `reader.hand(plugin, data)` takes a value of at most 4,000 bytes to one plugin that runs, by `DrivenHost.hand` and the message `handed`, and the plugin is drawn at once.
   - **It is general and names no site.** What is in it is between the page and the plugin (docs/plugins.md).
   - **It is no message of a display,** so `Host.send` does not take it: that one quotes what it refuses, and this can hold other people's names. Nothing is logged, saved or answered with it, and what is refused is dropped without a word of its content.
-  - **Nothing is held for later.** A plugin that does not run gets nothing, and the page hands it over again. So the host never keeps other people's data for a plugin that is off.
+  - **Nothing is held for a plugin that is off.** It gets nothing, and the page hands it over again. One that is on and shut in gets the last of it once more with each new run (since 2026-12-31): the page would otherwise have nothing new to hand over for up to a minute. It is kept in memory alone, and goes when the plugin is turned off.
 - **A picture for somebody else** (decided 2026-12-24, for a report of a fault): `rust/reader/src/showable.rs` says which parts of the last picture may be shown. Other players' names stand in it, who agreed to nothing (14.5).
   - **It lists what may be shown, not what must be hidden.** Everything else is covered, so a name that nobody thought of is covered too. A test fails for a panel that nobody has decided about.
 

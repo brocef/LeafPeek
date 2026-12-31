@@ -781,7 +781,7 @@ lower then undoes it (design 8.1); no other event says so. A plugin that keeps a
 - **On when LeafPeek starts**: every event it asked for, from the first picture on, however long its program takes to start. An
   event's `time` can therefore be earlier than the moment the plugin started.
 - **Turned on later**: those from its start on. Nothing from before is sent.
-- **Started again after a crash, or after a start that failed**: those from its new start on. What happened in between is not sent.
+- **Started again after a crash, or after a start that failed**: those from its new start on. What happened in between is not sent, but for a plugin that runs shut in: that one gets it.
 
 In every case the first `state` holds all the values that were read so far, and its `picture_time` is not `None` while the game is being read. So a plugin
 that needs to know where things stand reads the state, and does not wait for `stint_started` or `game_window_found`. The limits on
@@ -1571,7 +1571,7 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
   protocol 1)`. LeafPeek writes `started`, `stopped (turned off by the player)`, `ended (shut down)`, `ended forcibly; it did not end
   within 2 seconds`, and when it crashes `crashed: <why>` (`stopped with exit code N`, `ended by signal N`, `read nothing for 10 seconds,
   so it was ended`, `was too slow for its events`, `could not start: …`, `failed: …`), then `starting it again in N seconds` or `turned off
-  after 5 crashes in 10 minutes`. For a plugin that runs shut in, the reasons are also `hangs: it left 10 questions in a row unanswered, a second apart, so it was ended`, `is silent: neither it nor its guard answers, and a new guard does` and `was ended: …`. Then comes `starting it again at once`, `turned off after 3 ends in 10 minutes` or `it stays off until the player turns it on again`; and `stopped: other plugins ended while it ran, and it may have used too much memory`.
+  after 5 crashes in 10 minutes`. For a plugin that runs shut in, the reasons are also `hangs: it owed an answer for 10 seconds while its guard went on answering, so it was ended`, `is silent: neither it nor its guard answers, and a new guard does` and `was ended: …`. Then comes `starting it again at once`, `turned off after 3 ends in 10 minutes` or `it stays off until the player turns it on again`; and `stopped: other plugins ended while it ran, and it may have used too much memory`.
   The core's log says the same, naming the plugin and its log. LeafPeek's line about how a run ended
   is the last line of that run: nothing that run, or a program it started, writes afterwards is added (for a run turned off, nothing
   it writes later than 1 second after it ended).

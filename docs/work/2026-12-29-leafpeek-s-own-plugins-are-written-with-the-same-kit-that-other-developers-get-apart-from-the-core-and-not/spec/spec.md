@@ -388,12 +388,16 @@ The flood then fills only the plugins' process, and what happens there is the ne
 **So a new guard decides:**
 
 1. A guard leaves two questions in a row unanswered. The reader has the page start one empty guard, without a plugin, beside the silent ones.
-2. The reader asks the new one and the silent ones at the same time, three times.
+2. The reader asks the new one and the silent ones at the same time, three times, a second apart. (Until the review of step 3c the questions followed each other at once. An old guard that is slow by itself, beside a quick new one, had no time then.)
 3. If the new one answers all three, each old one that is still silent has ended. If all the silent ones answer first, the new one is taken away and nothing has happened.
 
 A plugin whose guard has not spoken since its start is treated in the same way.
 
-**A new guard that does not answer is replaced** (added while step 3c was built): after 3 looks, then 6, 12, 24 and from there on 30. The shared process can end when the new guard is already in it. Without this nobody would ever judge, and all plugins would stay silent for good.
+**A new guard that does not answer is replaced** (added while step 3c was built): after 3 looks, then 6, 12, 24 and from there on 30, and after 30 seconds in any case, however late the looks are. One that cannot be loaded uses up the same time, so that the site is not asked every second. The shared process can end when the new guard is already in it. Without this nobody would ever judge, and all plugins would stay silent for good.
+
+**When no new guard answers either,** nobody can tell what has ended. The plugin then counts as one that could not be loaded, which is no fault of its own. Its page says so, with the advice to load the page anew if a new try does not help. That is after five new guards, more than a minute, for a plugin whose guard has never answered or when the new ones cannot be loaded, and else after ten, about four minutes. In T1 one check took up to four minutes under a very heavy load.
+
+**Loading has an end too.** Each file has 60 seconds. The frame's file is asked for at each start, since the site's new version takes the old one's files away and the frame itself would say nothing. The tries come after 10, 20, 40, 80 and then always 160 seconds.
 
 **A look that comes late does not count.** When the reader itself stood still and asks more than half a second late, it leaves that look out. The count goes on afterwards and does not begin anew. **After 30 seconds without an answer the new guard is started in any case,** however late the looks are. That ends nothing by itself: the new guard has to answer three times while the old one does not.
 
@@ -407,9 +411,11 @@ All plugins' frames share a process, so one can end all.
 
 - **With a pause that grows:** none after the first end, then 5, 15 and 30 seconds, and then always one minute. After five minutes without an end the next pause is none again.
 - **Without a pause while a plugin from a file runs, or if one stopped less than a minute before.** Such an end does not lengthen the next pause either.
-- **One that hangs while its guard answers** is treated the same. The log keeps it apart from silence.
+- **One that hangs while its guard answers** has the same pauses, and is never turned off for it either. But it blames nobody: plugins from files go on, and it waits for its pause also beside them. The log keeps it apart from silence.
+  - *Changed on 2026-12-31, after the review of step 3c.* No way is known by which a plugin from a file makes ours hang while the guard answers. The answering guard shows that the process that all share lives, and each plugin has a worker of its own in it.
+  - *A known limit:* a stranger could take so much processor time that ours needs more than ten seconds for a drawing. On the Mac with 18 cores, 200 busy workers of a stranger's plugin, at a load of 225, did not come near it: a harmless plugin drew 120 times in a minute as before. A computer with few cores was not tried.
 
-**When one of ours ends or hangs while a plugin from a file runs:**
+**When one of ours ends with its guard while a plugin from a file runs:**
 
 1. All plugins from files are stopped first.
 2. Then ours that ended start again, at once.
@@ -418,6 +424,10 @@ All plugins' frames share a process, so one can end all.
 This can stop a plugin from a file that did nothing wrong. The player can start it again, and nothing of its data is lost but what was not handed over.
 
 **What turns off one of ours** is only what is proved to be its own fault: an error while it starts, or five ends in 10 minutes that its guard made because of what it sent.
+
+"Its worker broke" counts as such an end. The kit catches every error of a plugin, so this one comes only where the kit itself does not run or was gone around. No other plugin can cause it, and one of ours whose kit does not run would do the same at every start.
+
+**What a new run gets** (after the review of step 3c): the events of the pause, up to the limits of any subscription, and what the page handed the plugin last, such as a party. None of these events was sent to the run before, so nothing is counted twice. What was on its way to the old run when it ended is lost.
 
 **A plugin from a file** that ends or hangs alone is started again after 45 seconds and counted: at the third end in 10 minutes it is off. *(Decided on 2026-12-30; until then it was the fifth, with the pauses of ours.)* In Chromium one that was ended inside a single long call of the browser's own kept a processor core busy for up to 40 seconds more, so 45 seconds let the old one be gone first. It waits as long when LeafPeek itself begins anew after a fault of its own. When its guard is silent too, and the new guard has confirmed it, it stays off at once.
 

@@ -223,7 +223,10 @@ Built on what T1 and T2 found.
   - `tests/browser/plugin-goes-wrong.test.mjs`, a second time with a guard that lets everything through: criterion 5 without a guard. It is not in the tests of `shut_in.rs`, since the kind and the amount are checked before the core
   - `tests/browser/measure/hidden-under-load.mjs`: the part of criterion 25 under load, by hand
 - **The full test of memory** takes a whole Chromium and much memory. It is one test that runs in the full run and not in the quick one, and never twice at the same time.
-- **Before this step is accepted:** the other two parts of criterion 25, on the Mac and on Windows, with a plugin from a file running. The result, with the reason for each end, is a comment on this item. The part with a page that really records needs a person who allows the browser to record a window.
+- **Before this step is accepted:** the part of criterion 25 under load, on the Mac and on Windows, with a plugin from a file running. The result, with the reason for each end, is a comment on this item. The part with a page that really records is a condition of 4d, since no page runs such a plugin before that (decided on 2026-12-31).
+- **For 7a and 7b,** from the review of this step, before a player can load a file:
+  - A plugin from a file that was stopped comes back without the player when the core is made anew or the page is loaded again (`Running::new` and `Plugins::rest` in `running.rs`), though its page and the documents say that it stays off. So the stop has to be kept.
+  - When the player turns such a plugin off and on, it skips the 45 seconds (`turn` in `running.rs`).
 - **Left to 7a:** at each start ours come first, and those from files once ours have drawn or after 5 seconds. No page can load a file before that.
 - **Meets:** criteria 3, 4, 5 and 25, but for what 5a adds.
 

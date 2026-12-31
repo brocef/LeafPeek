@@ -150,11 +150,11 @@ default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ances
 - **After a click** a drawing gets a view of its own, however late it is, so that the player sees what the click did.
 - **When a drawing took longer than 10 ms to read,** the next one of that plugin waits for LeafPeek's next step. Only the newest waits.
 - **A plugin that is turned off** has 2 seconds to end by itself. It is started again only when the old one is gone.
-- **A file of the kit that cannot be loaded** is not the plugin's fault: it is tried again every 10 seconds, and the plugin stays on.
+- **A file of the kit that cannot be loaded** is not the plugin's fault: it is tried again, and the plugin stays on ([When a plugin goes wrong](#when-a-plugin-goes-wrong)).
 
 **What it costs,** measured in Chromium on a Mac with a shop open (2026-12-30): the last drawing of one plugin was there 0.5 ms after the look and those of four after 0.6 ms, each the middle of 64 looks. LeafPeek's own work for a look, about 8 ms, was not measurably longer.
 
-**What a flood costs,** measured on the same Mac on 2026-12-30, by `node tests/browser/measure/flood.mjs`: as many texts as a plugin gets through at once before its guard ends it were given to LeafPeek's program one right after the other, in a worker in Chromium and in the way in which the reader hands them over. Each kind was tried 15 times, and the time is that of all its texts together. The Mac was busy with other work.
+**What a flood costs,** measured on the same Mac on 2026-12-30, by `node tests/browser/measure/flood.mjs`: as many texts as a plugin gets through at once before its guard ends it were given to LeafPeek's program one right after the other, in a worker in Chromium and in the way in which the reader hands them over. Each kind was tried 15 times, and the time is that of all its texts together.
 
 | Texts | Median | Longest |
 |---|---|---|
@@ -185,23 +185,29 @@ default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ances
 |---|---|---|
 | An error in one of its functions | is written into its log, and it goes on | the same |
 | An error while it starts | off, and its page says why | the same |
-| It hangs: it owes a drawing, and its guard has answered 10 questions meanwhile, one second apart | started again | started again after 45 seconds |
+| It hangs: it owes a drawing, and its guard has answered 10 questions meanwhile, one second apart | started again; nobody else is blamed | started again after 45 seconds |
 | It ended, and its guard with it | started again | off |
 | Its guard ended it for what it sent | started again; off at the fifth time in 10 minutes | started again after 45 seconds |
 | Any end | see the pauses below | off at the third in 10 minutes |
 
-- **All plugins share one process of the browser,** so one that fills its memory ends every other. Nobody can see which one it was. When one of LeafPeek's own ends or hangs while a plugin from a file runs, those from files are stopped first and stay off until the player starts them again. LeafPeek's own come back at once.
-- **LeafPeek's own wait before a new start:** not at all after the first end, then 5, 15, 30 and 60 seconds, and 60 from there on. After five minutes without an end this begins anew. While a plugin from a file runs, and for a minute after it stopped, they wait for nothing and the pause does not grow.
+- **All plugins share one process of the browser,** so one that fills its memory ends every other. Nobody can see which one it was. When one of LeafPeek's own ends with its guard while a plugin from a file runs, those from files are stopped first and stay off until the player starts them again. LeafPeek's own come back at once.
+- **LeafPeek's own wait before a new start:** not at all after the first end, then 5, 15, 30 and 60 seconds, and 60 from there on. After five minutes without an end this begins anew. While a plugin from a file runs, and for a minute after it stopped, they wait for nothing after such an end and the pause does not grow.
+- **A new run gets** the events that came in the pause, and what your page handed the plugin last.
 - **An end counts from the plugin's last answer,** not from when it was noticed.
 - **A plugin's page says how often it was started again,** and its log says why each time.
 
 **The browser does not say when a plugin's process ends,** so the reader asks each guard once a second. Silence alone ends nothing, since a hidden page on a busy computer is given little time:
 
 1. A guard leaves two questions in a row unanswered. A new guard without a plugin is started beside it, in the same process.
-2. Both are asked. When the new one has answered three times and the old one not once, the old one has ended.
+2. Both are asked, once a second. When the new one has answered three times and the old one not once, the old one has ended.
 3. When the old one answers first, nothing has happened, and the new one is taken away.
 
 A question that the reader itself asked more than half a second late does not count. After 30 seconds of silence the new guard is started in any case. One that does not answer either is replaced, because the process can end with the new guard already in it.
+
+**A plugin that cannot be loaded** is on, says so on its page, and is tried again after 10, 20, 40, 80 and then always 160 seconds. This is so when
+
+- one of its files is missing or does not come within 60 seconds. `plugin-frame.html` is asked for at each start: a page that is older than the site no longer finds it, and only loading the page anew helps;
+- no guard answers, neither its own nor five new ones, or ten for a plugin that had answered before. Your page's policy may forbid the frame then.
 
 ### In which browsers
 
