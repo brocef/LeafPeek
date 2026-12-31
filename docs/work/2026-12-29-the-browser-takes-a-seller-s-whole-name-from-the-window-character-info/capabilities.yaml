@@ -1,0 +1,10 @@
+# A seller's name that the shop cuts off is taken from the window Character Info where the game is shared from a browser too.
+new: []
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/reading/player-shops
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
