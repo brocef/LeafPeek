@@ -3544,7 +3544,7 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
     | Handed to each copy in that time | 3,539 to 4,423 MB | 19 to 22 MB |
     | A save into both copies, in the middle | 403 to 438 ms | 3 to 4 ms |
     | A save into both copies, 95 of 100 | 424 to 691 ms | 5 to 6 ms |
-    | Opening | 272 to 344 ms | 1,017 to 1,047 ms |
+    | Opening | 272 to 344 ms | 1,017 to 1,047 ms; measured again later, 1,122 to 1,341 ms (the table below) |
     | The first save after the update | 422 to 448 ms, as any other | 1,276 to 1,631 ms, once |
     | The program's memory over that first save | 779 MB, then 1,221 | 560 MB |
 
