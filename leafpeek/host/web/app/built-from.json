@@ -178,7 +178,7 @@
   "web/library/test/reader/rust.test.ts": "eb54b7b1c1ce6fc5292dc38ce00df3de6e2911ea9f9a5d7c45531fd2fb7b4765",
   "web/library/test/reader/store.test.ts": "52b44b9d1b980da5743bb15cbfdf5eebd942161d18288cc33409f7bf3c04a299",
   "web/library/test/reader/watch.test.ts": "086d6312c55b4d2cf376855fec8dd86a388eceeff4c7abe30b9d56936f7360e5",
-  "web/library/test/reader/work.test.ts": "c4df110dd967bc42549a5d15ae707d52791fbac154c168adb4d67acba11e43bf",
+  "web/library/test/reader/work.test.ts": "c45ad5c49d11866fb6d6c8077369b702786f2bb5d03e172940625d3be874f915",
   "web/library/test/scroll-bars.test.ts": "f7d5fdb59f9b2f402d535ccd5f0977d95c7a92887096a947b9487b5189cea768",
   "web/library/test/server-render.test.tsx": "4c6a367b7ad607560a4661f241bb753131046b143f543ea91583a1d8cbdb82a6",
   "web/library/test/setup.ts": "17835928b790583323a8bf29dcefb859c9c5fcf81e6410f67594ba9397b36ecb",
