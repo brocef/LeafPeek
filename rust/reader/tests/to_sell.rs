@@ -12,10 +12,13 @@ use leafpeek_reader::analysis::{Asked, Wanted, analyse_in_steps, analyse_wanted}
 use leafpeek_reader::panels::{Context, NotFound, Panel, PanelPlace, Reader};
 use leafpeek_reader::scale::decided_start;
 use leafpeek_reader::status_bar::StatusBar;
-use leafpeek_reader::tables::templates::TO_SELL;
+use leafpeek_reader::tables::templates::{PLAYER_SHOP, PLAYER_SHOP_BUY_ITEM, PLAYER_SHOP_SELLER_INFO, TO_SELL};
 use leafpeek_reader::to_sell::ToSellWindow;
+use picture::sent::WAYS;
 use picture::{Area, Finder, LetterSet, Pixels, ROUGH, View};
 use types::{Analysis, ToSell, Value};
+
+mod from_a_browser;
 
 static ONLY: &[&dyn Panel] = &[&ToSellWindow];
 /// The status bar tells the size of the interface in a picture of the game.
@@ -132,10 +135,65 @@ fn at_double_size() {
     assert_eq!(told(&analysis).unwrap().1, value(Some(true), (1280 - 300 - 232, 720 - 200 - 142)));
 }
 
+/// Colours that change from place to place, as the game's pictures have.
+fn coloured(height: usize, width: usize) -> Pixels {
+    Pixels::by_rows(height, width, |row, values| {
+        values.iter_mut().enumerate().for_each(|(column, pixel)| *pixel = [(row * 7 % 256) as u8, (column * 5 % 256) as u8, ((row + column) * 3 % 256) as u8]);
+    })
+}
+
+/// `window` with the ground of each piece going on for 3 pixels round it, as in the game: a browser lets the colours beside a word run into it.
+fn on_its_ground(on: &Pixels, (x, y): (i64, i64), pieces: &[[usize; 5]]) -> Pixels {
+    let file = TO_SELL.colours();
+    let wider = pieces.iter().fold(on.clone(), |on, [from, height, width, top, left]| {
+        let inside = |place: usize, size: usize| place.saturating_sub(3).min(size - 1);
+        let piece = Pixels::by_rows(height + 6, width + 6, |row, values| {
+            values.iter_mut().enumerate().for_each(|(column, value)| *value = file.view().pixel(from + inside(row, *height), inside(column, *width)).unwrap());
+        });
+        laid(&on, piece.view(), y + *top as i64 - 3, x + *left as i64 - 3)
+    });
+    window(&wider, (x, y), pieces)
+}
+
 #[test]
-fn it_is_not_looked_for_in_a_browser_s_picture() {
-    let shown = read(&window(&plain(600, 800), AT, &whole(ITEMS)), true);
-    assert_eq!((&shown.readings["to_sell"].value, shown.readings["to_sell"].reason), (&None, "not_open"));
+fn it_is_read_from_a_browser_in_each_way_of_sending() {
+    let ground = coloured(600, 800);
+    let room = (800 - 300 - 232, 600 - 200 - 142);
+    let (all, hand) = (|lines| on_its_ground(&ground, AT, &whole(lines)), plain(32, 32));
+    let title_covered = laid(&all(ITEMS), hand.view(), AT.1 - 10, AT.0 + 20);
+    for way in WAYS {
+        let found = |drawn: &Pixels| from_a_browser::read(drawn, &ToSellWindow, Some(way));
+        let is = |bundle| Ok((AT, Value::ToSell(value(bundle, room))));
+        assert_eq!(found(&ground), Err("not_open"), "{way:?}");
+        assert_eq!((found(&all(ITEMS)), found(&all(BUNDLES))), (is(Some(false)), is(Some(true))), "{way:?}");
+        assert_eq!(found(&title_covered), is(Some(false)), "{way:?}: the title is covered");
+        for (line, bundle) in [(ITEMS[0], false), (ITEMS[1], false), (BUNDLES[0], true), (BUNDLES[1], true)] {
+            assert_eq!(found(&on_its_ground(&ground, AT, &[TITLE, line])), is(Some(bundle)), "{way:?}: {line:?}");
+        }
+        assert_eq!(found(&on_its_ground(&ground, AT, &[TITLE])), is(None), "{way:?}: no line");
+        for line in [ITEMS[0], BUNDLES[1]] {
+            let one = on_its_ground(&ground, AT, &[TITLE, line]);
+            let under = laid(&one, plain(4, 8).view(), AT.1 + line[3] as i64 + 2, AT.0 + line[4] as i64 + 20);
+            assert_eq!(found(&under), is(None), "{way:?}: something lies over a part of {line:?}");
+        }
+        for pieces in [whole(ITEMS), vec![BESIDE_THE_BOX]] {
+            let one = on_its_ground(&ground, AT, &pieces);
+            assert_eq!(found(&on_its_ground(&one, (20, 20), &pieces)), Err("not_open"), "{way:?}: two are not this window");
+        }
+    }
+}
+
+/// Nothing can be sold in another player's shop, so there the search is spared. A browser's picture at normal size has no shop and no inventory that read.
+#[test]
+fn from_a_browser_it_is_not_looked_for_beside_another_player_s_shop_or_at_normal_size() {
+    let shown = on_its_ground(&laid(&coloured(600, 800), PLAYER_SHOP.colours().view(), 30 + 132, 20 + 110), (560, 300), &whole(ITEMS));
+    let button = |look: &Pixels, (left, top): (i64, i64)| laid(&shown, look.view(), 30 + top, 20 + left);
+    let (buy, info) = (button(&PLAYER_SHOP_BUY_ITEM.colours(), (144, 93)), button(&PLAYER_SHOP_SELLER_INFO.colours(), (142, 60)));
+    let found = |drawn: &Pixels, way| from_a_browser::read(drawn, &ToSellWindow, way).map(|(at, _)| at);
+    for way in WAYS.into_iter().filter(|(_, start)| *start == (0, 0)).map(Some) {
+        assert_eq!((found(&shown, way), found(&buy, way), found(&info, way)), (Ok((560, 300)), Err("not_open"), Err("not_open")), "{way:?}");
+    }
+    assert_eq!(found(&shown, None), Err("not_open"));
 }
 
 /// A panel that counts how often it is looked for.
@@ -162,7 +220,7 @@ impl Panel for Counted {
 
 #[test]
 fn it_is_not_even_looked_for_while_nobody_needs_it() {
-    let shown = window(&plain(600, 800), AT, &whole(ITEMS));
+    let shown = on_its_ground(&plain(600, 800), AT, &whole(ITEMS));
     let read = |panels: &[&dyn Panel], needed: Option<&'static str>| {
         let asked = Asked { browser: false, letters: LetterSet::Crossover, kept: None, panels };
         analyse_wanted(&shown, &asked, Wanted { needed: Some(&needed.into_iter().collect()), ..Wanted::default() }, &mut |_| ()).analysis
@@ -192,10 +250,16 @@ fn opened(path: &Path) -> Pixels {
     let mut reader = png::Decoder::new(BufReader::new(File::open(path).unwrap())).read_info().unwrap();
     let mut values = vec![0; reader.output_buffer_size().unwrap()];
     let info = reader.next_frame(&mut values).unwrap();
-    assert_eq!((info.color_type, info.bit_depth), (png::ColorType::Rgb, png::BitDepth::Eight));
-    let pixels = values.as_chunks().0.iter().map(|[red, green, blue]| [*blue, *green, *red]).collect();
+    let pixels = match (info.color_type, info.bit_depth) {
+        (png::ColorType::Rgb, png::BitDepth::Eight) => values.as_chunks().0.iter().map(|[red, green, blue]| [*blue, *green, *red]).collect(),
+        (png::ColorType::Rgba, png::BitDepth::Eight) => values.as_chunks().0.iter().map(|[red, green, blue, _]| [*blue, *green, *red]).collect(), // from a browser
+        other => panic!("{other:?}"),
+    };
     Pixels::new(info.height as usize, info.width as usize, pixels).unwrap()
 }
+
+/// With fewer pictures a test that looks for the window in all of them has looked at nothing, for example since they have other names than it knows.
+const ENOUGH: usize = 100;
 
 /// The numbers of a recording's pictures, each with its file.
 fn pictures(folder: &Path) -> Vec<(usize, PathBuf)> {
@@ -230,6 +294,35 @@ fn it_is_found_in_the_owner_s_recordings_and_nowhere_else() {
     }
 }
 
+/// Every picture that `leafpeek browser-check` kept on this computer, but LeafPeek's own captures beside them, whose names end in `-own`. How many show the window is known only where all 400 pictures of one evening are there: the 49 are of 19 December 2026, from Chrome on Windows, and nobody knew that the window is in them.
+#[test]
+#[ignore = "it needs the owner's pictures from a browser, player-shops-20261219-*"]
+fn it_is_found_in_the_owner_s_pictures_from_a_browser_and_nowhere_else() {
+    let folders = std::fs::read_dir(data_folder().join("browser-check")).unwrap().map(|one| one.unwrap().path()).filter(|path| path.is_dir());
+    let (mut all, mut open, mut told_of_the_box, mut counted) = (0, 0, 0, false);
+    for folder in folders {
+        let files = std::fs::read_dir(&folder).unwrap().map(|one| one.unwrap().path());
+        let is_own = |path: &PathBuf| path.file_stem().is_some_and(|name| name.to_string_lossy().ends_with("-own"));
+        let files: Vec<_> = files.filter(|path| path.extension().is_some_and(|end| end == "png") && !is_own(path)).collect();
+        counted |= folder.ends_with("player-shops-20261219-123426") && files.len() == 400;
+        all += files.len();
+        for path in files {
+            let Ok((_, value)) = told(&read_with(&opened(&path), true, WITH_THE_BAR)) else { continue };
+            open += 1;
+            told_of_the_box += usize::from(value.bundle.is_some());
+        }
+    }
+    println!("{all} pictures, {open} with the window, its box told in {told_of_the_box}");
+    assert!(all >= ENOUGH, "only {all} pictures from a browser are here, which says nothing");
+    assert!(open > 0, "none of the {all} pictures shows the window, so nothing was looked at");
+    assert_eq!(told_of_the_box, open);
+    if counted {
+        assert_eq!(open, 49);
+    } else {
+        println!("the 400 pictures of 19 December 2026 are not here, so nobody knows how many it should be");
+    }
+}
+
 /// Counts for other recordings of the window, whose names stand in `LEAFPEEK_TO_SELL` with commas between:
 /// `cargo test -p leafpeek-reader --test to_sell -- --ignored --nocapture these_recordings`. It fails where the window's title or the words beside the box are there
 /// nearly and not exactly: the pictures of the template then do not fit this computer's game.
@@ -241,7 +334,7 @@ fn these_recordings_show_it() {
     let file = TO_SELL.colours();
     let finder = |[from, height, width, ..]: [usize; 5]| Finder::new(file.view().cut(Area { top: from, left: 0, height, width }).copied(), None).unwrap();
     let finders = [finder(TITLE), finder(BESIDE_THE_BOX)];
-    let mut only_nearly = 0;
+    let (mut only_nearly, mut in_all) = (0, 0);
     for name in names.split(',') {
         let (mut all, mut open, mut on, mut off, mut times, mut before) = (0, 0, 0, 0, 0, false);
         for (_, path) in pictures(&folder.join(name.trim())) {
@@ -263,7 +356,10 @@ fn these_recordings_show_it() {
             }
         }
         println!("{all} pictures, {open} with the window, its box on {on}, off {off}, {times} openings");
+        assert!(all > 0, "{name} has no pictures");
+        in_all += open;
     }
+    assert!(in_all > 0, "none of these recordings shows the window");
     println!("{only_nearly} pictures have its words nearly, but not exactly");
     assert_eq!(only_nearly, 0);
 }
@@ -288,6 +384,7 @@ fn no_other_recording_shows_it() {
         }
     }
     println!("{looked} pictures of other recordings");
+    assert!(looked >= ENOUGH, "only {looked} pictures of other recordings are here, which says nothing");
     assert_eq!(shown, []);
 }
 

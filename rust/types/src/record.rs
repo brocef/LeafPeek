@@ -181,11 +181,13 @@ tuple!(A a B b C c);
 tuple!(A a B b C c D d);
 
 /// Both ways for a struct, with its fields by name and in this order: `record!(Slot { name, count })`. A field whose name in JSON is another one is
-/// written `kind = "type"`.
+/// written `kind = "type"`. One that an older LeafPeek does not send is written `near or false`, with what its absence means.
 macro_rules! record {
     (@name $field:ident) => { stringify!($field) };
     (@name $field:ident $name:literal) => { $name };
-    ($kind:ident { $($field:ident $(= $name:literal)?),* $(,)? }) => {
+    (@read $found:expr) => { $crate::FromJson::from_json($found?)? };
+    (@read $found:expr, $without:expr) => { match $found { Some(found) => $crate::FromJson::from_json(found)?, None => $without } };
+    ($kind:ident { $($field:ident $(= $name:literal)? $(or $without:expr)?),* $(,)? }) => {
         impl $crate::ToJson for $kind {
             fn to_json(&self) -> $crate::Json {
                 let mut found = $crate::Object::new();
@@ -196,7 +198,7 @@ macro_rules! record {
         impl $crate::FromJson for $kind {
             fn from_json(json: &$crate::Json) -> Option<Self> {
                 let fields = json.object()?;
-                Some(Self { $($field: $crate::FromJson::from_json(fields.get($crate::record::record!(@name $field $($name)?))?)?),* })
+                Some(Self { $($field: $crate::record::record!(@read fields.get($crate::record::record!(@name $field $($name)?)) $(, $without)?)),* })
             }
         }
     };

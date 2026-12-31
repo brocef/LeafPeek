@@ -92,8 +92,9 @@ fn to_sell() -> Vec<Run> {
 }
 
 /// `dragged_item`: which slots can be the item's, picture by picture.
-fn drags() -> Run {
-    let mut one = Evening::new("dragged: what settles the item and what does not");
+fn drags(browser: bool) -> Run {
+    let mut one = Evening::new(format!("dragged: what settles the item and what does not{}", if browser { ", from a browser" } else { "" }));
+    one.browser = browser;
     let stocked = with(&own(false, &[("Garnet", 760, 1, 1)]));
     let twin = (9, BAZLUD);
     let on = |item, slot, at_edge| Scene { mouse: Some(Mouse::Slot(item, slot, at_edge)), ..stocked.clone() };
@@ -139,6 +140,37 @@ fn drags() -> Run {
         one.see(0.25, &Scene { to_sell: Some((TO_SELL, Some(true))), ..stocked.clone() });
         one.nothing();
     }
+    one.ends()
+}
+
+/// The same, for what the window "To sell" got wrong before a browser's pictures were read for it.
+fn later_drags(browser: bool) -> Run {
+    let mut one = Evening::new(format!("dragged: at the picture's edge, and an item that would outlive its window{}", if browser { ", from a browser" } else { "" }));
+    one.browser = browser;
+    let stocked = with(&own(false, &[("Garnet", 760, 1, 1)]));
+    let on = |item, slot, at_edge| Scene { mouse: Some(Mouse::Slot(item, slot, at_edge)), ..stocked.clone() };
+    let open = |ticked| Scene { to_sell: Some((TO_SELL, Some(ticked))), ..stocked.clone() };
+    // One picture of a description at the edge is enough where no other slot fits, but not from a browser
+    for scene in [
+        on(BAZLUD, 8, true),
+        Scene { hand: Some(hand(BAZLUD, Some(8), &[], &[7, 8, 9])), ..stocked.clone() },
+        Scene { hand: Some(hand(BAZLUD, None, &[(8, BAZLUD)], &[])), ..stocked.clone() },
+    ] {
+        one.see(0.25, &scene);
+    }
+    one.watch(0.5, &open(true));
+    one.watch(0.5, &stocked);
+    // The next item is picked up while its description still stands, and its window opens before any picture without one
+    one.drag(BAZLUD, stocked.shop.as_ref(), TO_SELL, Some(true));
+    one.closed = true;
+    one.see(0.25, &Scene { to_sell: Some((TO_SELL, Some(false))), ..on(DOLL, 3, false) });
+    one.closed = false;
+    one.watch(0.5, &open(false));
+    one.watch(0.5, &stocked);
+    // And without a description, by a hand that is still on the slot
+    one.drag(BAZLUD, stocked.shop.as_ref(), TO_SELL, Some(true));
+    one.see(0.25, &Scene { hand: Some(hand(DOLL, Some(3), &[], &[2, 3, 4])), ..open(true) });
+    one.watch(0.5, &open(true));
     one.ends()
 }
 
@@ -785,7 +817,7 @@ fn spots() -> Vec<Run> {
 
 pub fn runs() -> Vec<Run> {
     let mut runs = to_sell();
-    runs.extend([drags(), scrolled()]);
+    runs.extend([drags(false), drags(true), later_drags(false), later_drags(true), scrolled()]);
     runs.extend(unnamed());
     runs.extend(looks_at_the_limits());
     runs.extend(character_info());

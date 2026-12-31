@@ -98,6 +98,7 @@ const VALUES: Readonly<Record<keyof Its.Values, Kind | null>> = {
   character_info: kind<Its.CharacterInfo>()("the value of character_info", { seller: null, answer: null }),
   dragged_item: kind<Its.DraggedItem>()("the value of dragged_item", {
     hand: null, mouse: null, tab: null, part: null, description: null, described: null, fits: kind<Its.DraggedItem["fits"][number]>()("an entry of fits", { slot: null, picture: null }), unknown: null,
+    near: null, at_description: null,
   }),
   inventory: kind<Its.Inventory>()("the value of inventory", { tab: null, slots: SLOT, mesos: null }),
   inventory_part: null,
