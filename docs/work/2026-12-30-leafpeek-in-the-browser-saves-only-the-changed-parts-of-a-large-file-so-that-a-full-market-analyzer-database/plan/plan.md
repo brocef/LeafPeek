@@ -82,6 +82,7 @@ One step, since `page_file` gives the address of the whole file, which no longer
 - **Changed:** `web/library/src/reader/store.ts`
   - `save(changed, gone, list)`: `changed` gives for each path its size, its parts by number, and whether these are all of them. A file of at most 64 KB always comes whole. The store puts it under its path, and a larger one as parts under `[path, number]`.
   - For each file in `changed`, also one without a single part, it deletes the other form and the parts behind the end, by their range of keys and without a question. For each in `gone` it deletes both forms. Then `commit()`, as today: the transaction waits for no answer.
+  - When `save` fails, the order of step 1 stays (criterion 9): the transaction's own error first, then what a call threw.
   - New `asOneValue()`: the paths that lie as one value. `openStore` and `findStore` ask for them before they are settled, with one `getAllKeys` for the keys that are texts, so the parts are not among them. If that fails, they close the database and fail. Only a confirmed save changes the list.
   - A save that gives only some parts of a file in that list fails before it puts anything.
   - `read(path, size, take)` hands over piece after piece, at most 1 MB in one question to the browser, and says at the end whether the file is whole. It counts the parts before the first piece and looks at each length, and gives the last piece only when all is right. An old value comes from the browser whole and is cut there.
@@ -94,11 +95,13 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - What it reads is checked against the newer copy's own list, and not against the new one as today (`pair.ts:167`), which can already have another size.
   - Files that the new list does not have are taken away, as today. The copy that is behind stays the first to be written. The files are held in memory for that one transaction, as today.
   - The time limit for one file (`FOR_A_FILE`) holds for each question.
+  - When both copies fail, `save` tells the first one's reason. Today it tells the second one's, since each failure takes the place of the one before, and "the first reason is told" (spec, Design, 9) asks for the other.
 - **Until step 4** `keeping.ts` joins the pieces that it reads, as its `whole` holds files today, and gives all parts of each changed file. So it need not ask `asOneValue()` yet.
 - **Changed as callers:** the scripts in `tests/reader_page/` that call `save` or `read` of a store.
 - **Tests, without a browser:** `web/library/test/reader/made-up-store.ts` gets both forms and `asOneValue`. `pair.test.ts` and `deleting.test.ts` go on. New in `pair.test.ts`, with the clock that it already gives to `Pair`, so that nobody waits a minute:
   - one copy refuses a change of part X, then a save changes only part Y: of the same file, and of another one. The same with a cut at the end of a part and a deletion in the refused save (criterion 6);
   - a copy that is missing, or empty, at the beginning is made whole; one deleted during the visit is not made anew (criterion 6);
+  - both copies refuse a save, each for another reason: the first one's is told (criterion 9);
   - `asOneValue()`: two copies in different forms; one that is behind does not count; after a refused save the name is still there.
 - **Tests, in the browser,** new cases in `store.test.mjs`: whole to parts and back; shorter; a missing part, one of a wrong length, one too many, each told as damaged; a file cut at the end of a part, with no part given; a deletion of both forms; some parts alone over one value, refused with nothing changed; the count of what is put, and the memory behind it (criteria 2 and 15).
 - **Done when:** these pass in Chromium, and each new case fails with its planted fault. Two of these must be: a copy that is behind gets the changed parts alone, and a part is given as a view of a larger piece.
@@ -193,7 +196,7 @@ What the tests cannot show:
 | 3, 4, 14 | 6 |
 | 5, 7, 8 | 5 |
 | 6 | 3, 5 |
-| 9 | 1 |
+| 9 | 1, 3 |
 | 10 | 4, 5 |
 | 11 | 2 |
 | 12 | 2, 4, 5 |
