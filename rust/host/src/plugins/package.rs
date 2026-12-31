@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use types::protocol::RENAMED;
-use types::ui::check::{LONGEST_DEFAULT, LONGEST_GROUP, LONGEST_NAME, LONGEST_TITLE, MOST_GROUPS, MOST_SETTINGS, SHORT_TITLE, is_plugin_name};
+use types::ui::check::{LONGEST_GROUP, LONGEST_NAME, LONGEST_TITLE, MOST_GROUPS, SHORT_TITLE, is_plugin_name};
 use yaml::{Data, Id, Item};
 
 use super::manifest::{told_from, word};
@@ -19,6 +19,9 @@ use crate::settings::{self, ADDED, KEPT_BACK, LONGEST_DESCRIPTION, YAML_WORDS};
 pub const KIT: i64 = 1;
 /// Bytes of such a file.
 pub const LONGEST_FILE: usize = 2_000_000;
+/// How many settings such a plugin may declare, and how many letters a text among their defaults may have. Each step and each view carries them all: 30,000 settings took 320 ms a step.
+const MOST_SETTINGS: usize = 200;
+const LONGEST_DEFAULT: usize = 10_000;
 /// The game's tables that a manifest can name. Which files belong to each is said in `web/plugin-kit/src/tables.ts`.
 const TABLES: [&str; 3] = ["items", "equipment", "maps"];
 /// The kinds of events, in the order in which the kit lists them.

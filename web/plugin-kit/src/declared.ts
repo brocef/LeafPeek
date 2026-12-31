@@ -34,7 +34,7 @@ const TYPES = ["text", "integer", "number", "boolean"];
 const CORE = "core"; // whose settings lie beside the plugins'
 /** YAML reads these as true, false or nothing. */
 const YAML_WORDS = ["y", "n", "yes", "no", "on", "off", "true", "false", "null"];
-/** Letters, and how many groups and settings there can be: rust/types/src/ui/check/words.rs. */
+/** Letters, and how many groups and settings there can be: rust/types/src/ui/check/words.rs, and rust/host/src/plugins/package.rs for the settings. */
 const [LONGEST_NAME, LONGEST_TITLE, SHORT_TITLE, LONGEST_GROUP, LONGEST_DESCRIPTION, MOST_GROUPS, MOST_SETTINGS, LONGEST_DEFAULT] = [40, 40, 16, 120, 200, 8, 200, 10_000];
 
 const wrong = (what: string): Error => new Error(`the manifest: ${what}`);
