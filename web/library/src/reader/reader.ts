@@ -357,7 +357,7 @@ export class BrowserReader {
         break;
       }
       case "start_plugin":
-        this.frames ??= new Frames(new URL("plugin-frame.html", new URL(this.address, location.href)).href);
+        this.frames ??= new Frames(new URL("plugin-frame.html", new URL(this.address, location.href)).href, (id, is) => this.post({ type: "plugin_frame", id, is }));
         this.frames.start(message.id, message.handed, message.port);
         break;
       case "end_plugin":
