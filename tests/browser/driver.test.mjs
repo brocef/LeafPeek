@@ -5,7 +5,7 @@ import { get } from "node:http";
 import { createServer } from "node:net";
 import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
-import { Failed, playwrightS, program, tied } from "../../tools/browser.mjs";
+import { Failed, leftOf, playwrightS, program, tied } from "../../tools/browser.mjs";
 import { Stop } from "../../tools/program-parts.mjs";
 import { everything, listening, put, serverOf } from "../../tools/reader-page.mjs";
 import { afterwards, closed, folderFor, givenOut, hasEnded, noBrowser, pageWith, within } from "./page.mjs";
@@ -61,6 +61,8 @@ test("a browser is gone only when what it started has ended too", async (t) => {
   browser.kill("SIGKILL");
   assert.equal(await within(browser.ended, "its end"), "SIGKILL");
   assert.ok(!gone && !socket.closed);
+  if (process.platform === "win32") assert.match(leftOf(browser).join(), /^node\.exe \d+$/); // which `killed` tells
+  else assert.equal(leftOf(browser), null);
   socket.destroy();
   assert.ok(await hasEnded(browser));
 });

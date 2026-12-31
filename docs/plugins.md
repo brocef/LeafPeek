@@ -1422,7 +1422,7 @@ your plugin need not draw anew when a window is dragged or a list is scrolled. T
 | Limit | Value | What counts |
 |---|---|---|
 | `shapes` | 2,000 | Shapes; and shapes and the pieces of rows without a `type` together, where a row with no pieces counts as one. |
-| panel entries, `entries` | 1,500 | Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges. A row without a `type` in `panel` counts as the row that it becomes. |
+| panel entries, `entries` | 1,500 | Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges. A row without a `type` in `panel` counts as the row that it becomes. An entry of `explains` counts as many as its `of` has, and one when that is empty. |
 | chart points, `points` | 4,000 | Each series point, each band's point and each spark number. |
 | `letters` | 20,000 | Every text and id in the drawing: shapes, panel, web panel and overview together. A button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice. |
 | `ids` | 200 | Everything that can be clicked, typed in or paged. |
@@ -1439,6 +1439,9 @@ every id at its longest, is 992,282 bytes, under the 1 MB a message may be, and 
 limits went over 1 MB. Send large parts only when they are asked for, and page long tables. The drawing's `data` (at most
 200,000 bytes as JSON) is sent in the same message, so it shares that 1 MB with the drawing: a drawing at every limit leaves
 little room for it.
+
+A message of any type, also one that LeafPeek does not know, may have about 359,000 of the signs `[`, `{` and `,` outside of its texts. No drawing within the limits
+comes near. One with more is refused with "too much data" before it is read.
 
 Ids counting as letters is new: before UI parts only texts were counted, so a drawing from before that was near 20,000
 letters with buttons may now pass the limit.

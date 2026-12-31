@@ -177,20 +177,85 @@ test("one that could not be started uses up its time, so that the site is not as
   expect([guards.length, lost]).toEqual([5, [[83_000, ["one"], "plugin-frame.html could not be loaded (404)."]]]);
 });
 
-test("one that falls silent later is not judged by a new guard that has answered already", () => {
-  const { all: [one, two], looks, guards, ended } = made("one", "two");
+test("one that falls silent during the trial is judged with the others, and the new guard answers three times more for that", () => {
+  const { all: [one, two], look, looks, guards, ended } = made("one", "two");
   one!.answers = false;
   looks(2);
   two!.answers = false;
-  looks(1);
+  look();
+  for (let answers = 0; answers < 4; answers += 1) {
+    guards[0]!.answers();
+    look(); // with the second one two is silent
+    expect(ended).toEqual([]);
+  }
   guards[0]!.answers();
-  looks(1);
+  expect([ended, guards.length]).toEqual([[[7000, ["one", 7000], ["two", 5000]]], 1]);
+});
+
+test("one that has answered since the trial began, and falls silent then, does not put it off", () => {
+  const { all: [one, two], look, looks, guards, ended } = made("one", "two");
+  one!.answers = false;
+  looks(3);
+  two!.answers = false; // it has answered the question of the look that began the trial
+  look();
+  look(); // the new guard is slow, and has not answered yet when two falls silent
   guards[0]!.answers();
-  looks(1); // two is silent now
+  look();
+  guards[0]!.answers();
+  look();
   guards[0]!.answers();
   expect(ended.map(([, ...all]) => all.map(([name]) => name))).toEqual([["one"]]);
-  looks(1);
-  expect(guards).toHaveLength(2);
+});
+
+/** Plugins whose guards answer after so many milliseconds each, on a clock that goes on by itself. `until`: when the guard of each ends, if it does.
+ * `still`: from when to when it stands still, and then it answers all. */
+function going(ones: { after: number; until?: number; still?: [number, number] }[], seconds: number) {
+  let now = 0;
+  const waits: { at: number; does: () => void }[] = [], ended: [number, number[]][] = [];
+  const after = (milliseconds: number, does: () => void) => { const one = { at: now + milliseconds, does }; waits.push(one); return () => { waits.splice(waits.indexOf(one) >>> 0, 1); }; };
+  const watch: Watch<Asked & { number: number }> = new Watch<Asked & { number: number }>({ now: () => now, after }, (answers) => ({ ask: () => void after(5, answers), lives: () => undefined, end: () => undefined }), (silent) => ended.push([now, silent.map(({ one }) => one.number)]), () => undefined);
+  ones.forEach(({ after: slow, until = Infinity, still: [from, to] = [0, 0] }, number) => {
+    let asked = 0;
+    const one = { number, lives: () => undefined, ask: () => { const mine = (asked += 1); after(now + slow >= from && now < to ? to - now + slow : slow, () => { if (now < until) watch.answered(one, mine === asked); }); } };
+    watch.add(one);
+  });
+  for (;;) {
+    const next = waits.reduce<{ at: number; does: () => void } | null>((first, one) => (first && first.at <= one.at ? first : one), null);
+    if (!next || next.at > seconds * 1000) return ended;
+    waits.splice(waits.indexOf(next), 1);
+    now = next.at;
+    next.does();
+  }
+}
+
+test("those that end together are told together, at whatever moment of a second that is", () => {
+  const apart: [number, unknown][] = [], took: number[] = [];
+  for (let moment = 0; moment < 1000; moment += 1) {
+    const until = 5000 + moment, ended = going([{ after: 2, until }, { after: 6, until }, { after: 40, until }], 20);
+    if (ended.length !== 1 || ended[0]![1].length !== 3) apart.push([moment, ended]);
+    took.push(ended.at(-1)![0] - until);
+  }
+  expect(apart).toEqual([]);
+  expect(Math.max(...took)).toBeLessThan(6000);
+});
+
+test("one that lives stays alive beside others that have ended, though it stands still for 3.5 seconds just then or a while after", () => {
+  const wrong: [number, number][] = [];
+  for (let moment = 0; moment < 1000; moment += 25) for (let later = 0; later <= 3000; later += 100) {
+    const until = 5000 + moment, still: [number, number] = [until + later, until + later + 3500];
+    if (going([{ after: 2, until }, { after: 6, until }, { after: 40, still }], 30).flatMap(([, ones]) => ones).includes(2)) wrong.push([moment, later]);
+  }
+  expect(wrong).toEqual([]);
+});
+
+test("however many fall silent one after another, those that ended first are told at most two seconds later than without them", () => {
+  const later: number[] = [], told = (ones: { after: number; until?: number }[]) => going(ones, 60).find(([, numbers]) => numbers.includes(0))![0];
+  for (let moment = 0; moment < 1000; moment += 25) for (const apart of [20, 100, 250, 1000]) {
+    const first = { after: 2, until: 5000 + moment }, others = Array.from({ length: 30 }, (_, n) => ({ after: 3 + n, until: first.until + (n + 1) * apart }));
+    later.push(told([first, ...others]) - told([first, ...others.map(({ after }) => ({ after }))]));
+  }
+  expect(Math.max(...later)).toBeGreaterThan(900); // it happens
+  expect(Math.max(...later)).toBeLessThanOrEqual(2000);
 });
 
 test("one that is taken away is asked no more, and without any nobody looks", () => {

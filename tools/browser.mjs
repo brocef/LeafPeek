@@ -1,6 +1,6 @@
 // Finds a Chromium on this computer and starts it without a window, for the tests in a real browser (tests/browser/) and for whoever compares what is read there. No driver such as Playwright is needed: a page asks a
 // small server of the test's own for what to do, and sends back what it found. It needs nothing but Node.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { globSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, join } from "node:path";
@@ -59,7 +59,8 @@ const stopped = () => process.exit(1); // which ends the browsers too
  * @returns what `spawn` gives, with `ended`: a promise of its exit code, or of the signal that ended it. And with `gone`: a promise that it and all that it started itself have ended. A browser's helpers hold files
  *   of its profile for a moment longer. They hold its way out too, which closes with the last of them */
 export function tied(file, words, log = "ignore") {
-  const child = spawn(file, words, { stdio: ["ignore", "pipe", log] });
+  const began = Date.now(), child = spawn(file, words, { stdio: ["ignore", "pipe", log] });
+  child.began = began;
   child.stdout.resume(); // nobody reads what it says there
   if (running.size === 0) {
     process.on("exit", endAll);
@@ -80,6 +81,17 @@ export function tied(file, words, log = "ignore") {
     child.once("error", (error) => over(String(error))); // it could not be started
   });
   return child;
+}
+
+/** On Windows, what a program that `tied` gave has itself started and that still runs, each by its name, its number and its kind, such as "msedge.exe 1234 crashpad-handler". Windows keeps the number of who started a
+ * program, also when that one has ended. The number can be another program's by then, so what began before it does not count. Elsewhere, or when Windows does not answer, null. It takes about a second. */
+export function leftOf({ pid, began }) {
+  if (process.platform !== "win32") return null;
+  const asks = `$ErrorActionPreference = 'Stop'; Get-CimInstance Win32_Process -Filter 'ParentProcessId=${Number(pid)}' | ForEach-Object { [pscustomobject]@{ name = $_.Name; pid = $_.ProcessId;
+    began = ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds(); kind = [regex]::Match([string]$_.CommandLine, '--type=([\w.-]+)').Groups[1].Value } | ConvertTo-Json -Compress }`;
+  const { status, stdout } = spawnSync(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", asks], { encoding: "utf8", timeout: 20_000, windowsHide: true });
+  if (status !== 0) return null;
+  return stdout.split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line)).filter((one) => one.began >= began - 1000).map((one) => `${one.name} ${one.pid} ${one.kind}`.trim());
 }
 
 /** A Chromium without a window at this address, with a new and empty `profile`: the browser of the person at this computer is never touched. It reaches this computer only.

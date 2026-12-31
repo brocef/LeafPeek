@@ -3244,6 +3244,8 @@ needs a hover counts only among pieces of the same **price group**: the item, th
 - **Primary stats** are on one list in the plugin, by the Type a description shows, as the owner gave it: STR, DEX, INT, LUK, Critical Rate and Critical Damage for all armor; also Speed and Jump for shoes, Accuracy for hats, and
   Weapon Def. and Accuracy for shields; Magic Attack for wands and staves; Weapon Attack for every other weapon. All other stats change no price. Accuracy on gloves and Evasion on shoes are not on it, though each
   made a piece about twice as dear, until the owner decides otherwise.
+- **Gloves also have Weapon Attack and Magic Attack** (the owner, 2026-12-31). Scrolls add both to gloves, and gloves with 10 attack shared one value with gloves that had none. The two stand first in the names of their groups: `10 attack, crit 1, 0 left`. In the
+  other order, `crit 1, 10 attack` could be misread. Gloves have more groups since then, so fewer of them have a value.
 - **Nothing of a group is stored.** The stats a hover read are, so a changed list regroups everything already read. A stat that a description does not show is 0, since the reader gives numbers only when it read every line.
 - **Every row is still recorded, and only checked ones count.** Not recorded, a price would be lost for good. What sold and what is for sale is decided for the whole item first, by the rule of the page's two
   tables (`prices.pieces`), and the group only sorts that. So a shop's newest visit that had the item comes before the group: what it showed before, with other stats, is no price any more.
@@ -3552,6 +3554,7 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
 
     - **The price** is the slower opening, and the first save after the update, which stops the reader twice for less than 0.2 seconds. With a small database neither is noticed.
     - **With a database of 136 MB** the program has 687 MB after the start and after 50 seconds of a shop. 0.4.0 could not save that one.
+    - **To repeat it with made-up data alone,** on a Mac or on Windows: `node tests/browser/measure/saving.mjs`. Its changed parts lie all over the file, so a save takes a little longer than in the table: 4 to 5 ms.
     - **Not measured:** the opening when the second copy is taken, and a computer with little memory.
   - **One save is one transaction for each copy,** with what changed and a list of all files and their sizes. It counts as done only when the browser says so (`strict`, which writes to the disk). So a killed browser leaves one whole save, or nothing: a kill in the middle of a write can damage the database's file, and Chromium then deletes the whole database at its next start. That happened after about one of twenty kills during saves of 6 MB without a pause (2026-12-23, 14 of 307); how often at LeafPeek's own small saves is not known.
   - **So everything lies there twice** (`pair.ts`; decided 2026-12-23): in the site's usual database, and in one of the same name in a storage bucket (`navigator.storageBuckets`), which has files of its own. In 1,800 kills Chromium on a Mac deleted one of the two 68 times, and no confirmed save was lost. While only one copy works, a confirmed save can be lost as before.
@@ -4114,6 +4117,7 @@ LeafPeek/
     helpers/               # level-ups, EXP progress, deaths, gains, rates, covered parts of a list
     plugin/                # what a plugin builds on
     debugger/  market/  tracker/   # the bundled plugins that are written in Rust
+    development/           # the Development plugin, for the developers' program alone
     files/  yaml/          # files on the disk or, in a browser, in memory; settings files
     look/                  # the look's values, made from leafpeek/look/look.json
     telling/               # logs, what is being read now, and a report's readings

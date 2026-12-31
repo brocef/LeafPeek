@@ -248,7 +248,7 @@ All that LeafPeek keeps for one player in a browser has a limit. Four rows say w
 **The browser does not say when a plugin's process ends,** so the reader asks each guard once a second. Silence alone ends nothing, since a hidden page on a busy computer is given little time:
 
 1. A guard leaves two questions in a row unanswered. A new guard without a plugin is started beside it, in the same process.
-2. Both are asked, once a second. When the new one has answered three times and the old one not once, the old one has ended.
+2. Both are asked, once a second. When the new one has answered three times and the old one not once, the old one has ended. One that falls silent only now, and has not answered since the new one was started, is judged with it: the new one then answers three times more. So all that end together are started again together.
 3. When the old one answers first, nothing has happened, and the new one is taken away.
 
 A question that the reader itself asked more than half a second late does not count. After 30 seconds of silence the new guard is started in any case. One that does not answer either is replaced, because the process can end with the new guard already in it.

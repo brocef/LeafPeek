@@ -71,6 +71,8 @@ one that may go out with LeafPeek.
 `node tools/build-reader.mjs --to FOLDER`, at the repository's top, makes its files ([docs/browser-reader.md](docs/browser-reader.md)). It needs Node and cargo.
 
 SQLite, which is written in C, is part of that file. The Mac's own Clang compiles it for the browser. A computer whose Clang cannot make WebAssembly builds and tests everything else.
+On Windows install LLVM (`winget install LLVM.LLVM`) and have its folder `bin` in `PATH`. `node tools/build-reader.mjs` and the tests then find what they need. For a build with `cargo` by hand, name LLVM's archiver as well, since Windows
+cannot start the script that `rust/.cargo/config.toml` names: `AR_wasm32_unknown_unknown` is then the whole path of `llvm-ar.exe`.
 
 ### Node, for web work
 
@@ -352,7 +354,7 @@ the number ends in `-dev`, there is no `--site`, something is not committed, the
 **The overlay is the one program for a player's computer, and holds no code for more than players were promised** ([design, section 2](docs/design.md#2-rules-that-cannot-be-broken)). Three tests hold it to that:
 
 - **What it is built from:** `cargo dev test` compares its packages, and the features of those that speak with the system, with a list (`rust/dev/tests/repository/overlay_alone/packages.rs`).
-- **What the source of these packages names:** the same run looks for the names in `overlay_alone/names.txt`. Where one is right, `source.rs` there says why. Each function of `libc` that is used is listed there too.
+- **What the source of these packages names:** the same run looks for the names in `overlay_alone/names.txt`. Where one is right, `source.rs` there says why. Each function of `libc` that is used is listed there too. Some code has to stand word for word (`[stands]` in `names.txt`), such as all that has an entry of macOS' list of windows in its hands, since each entry holds the window's title.
 - **What the finished file holds:** `npm run test:program`, at the top. It builds the overlay and `leafpeek` as they are given out; the first has to pass, and the second, which takes pictures, has to be found out. It fails
   too when the other system's packages were never fetched (`cargo fetch`, in `rust/`), and on a computer that LeafPeek is not given out for. It is apart from `npm test`, since a first build takes minutes. Run it on a Mac and on Windows after a change to the overlay's packages, to `rust/Cargo.toml` or to the builder, and before each version.
 

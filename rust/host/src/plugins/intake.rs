@@ -10,6 +10,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use types::Json;
+use types::ui::check::{MOST_COLUMNS, MOST_DATA, MOST_DRAWN, MOST_GROUPS, MOST_PANEL, MOST_POINTS};
 
 use super::run::OnCollect;
 use super::{Drawing, LONGEST, Manifest, PART, VERSION, locked};
@@ -23,6 +24,41 @@ const MOST_LINES: i64 = 1_000;
 const MOST_CHECKS: usize = 2;
 /// The share of the host's time that a run's reading and checking may take: about a fifth of a core.
 pub const MOST_SHARE: f64 = 0.2;
+
+/// Signs that a line of JSON may have outside of its texts: each `[`, `{` and `,`. A line with more has more values than any message that LeafPeek takes. It is refused before it is taken apart, since every value
+/// is a piece of memory of its own, and half a million of them hold everything up for longer than a plugin may.
+///
+/// It is the sum of what the limits of a drawing let through, each part taken larger than it can be:
+/// - `data`, and `report` once more: written as JSON each value needs two letters or more, an empty list being the shortest. The length is that of `written_in_letters`, which puts a space behind each comma: `[], ` has two
+///   signs in four letters, though a plugin may send it as `[],`. 2 x 100,000
+/// - an entry of a panel: its own sign and those between its fields, those of its value (18 fields, with a list or a button in them), its `when` and its table's columns. 1,500 x 58
+/// - a shape, or a piece of a row without a `type`: 13 fields, what it follows, and its `when`. 2,000 x 28
+/// - a point: at most three numbers in a list. 4,000 x 4
+/// - the message's own fields, and the lists that they hold
+///
+/// A `collect` has a few fields and at most 20 names, and so far fewer. Three kinds of line are refused by this that no limit named before: a drawing with that many values in a field that LeafPeek does not know, a
+/// message of an unknown type with as many, and an object that has the same name again and again. They cost the same time.
+const MOST_SIGNS: usize = 2 * (MOST_DATA / 2) + MOST_PANEL * (18 + 20 + MOST_GROUPS + MOST_COLUMNS) + MOST_DRAWN * (20 + MOST_GROUPS) + MOST_POINTS * 4 + 100;
+
+/// Whether a line has more signs than `MOST_SIGNS`. It looks at bytes alone, and ends as soon as it knows.
+fn too_many_values(line: &[u8]) -> bool {
+    let (mut signs, mut in_text, mut escaped) = (0, false, false);
+    for byte in line {
+        match (in_text, byte) {
+            (true, _) if escaped => escaped = false,
+            (true, b'\\') => escaped = true,
+            (_, b'"') => in_text = !in_text,
+            (false, b'[' | b'{' | b',') => {
+                signs += 1;
+                if signs > MOST_SIGNS {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
 
 pub struct Intake {
     title: String,
@@ -145,6 +181,8 @@ impl Intake {
         let start = (self.clock)();
         let message = if line.len() == LONGEST && !line.ends_with(b"\n") {
             Err("the drawing was too long")
+        } else if too_many_values(line) {
+            Err("too much data")
         } else {
             let message = Json::parse_bytes(line).ok().filter(|message| message.get("type").is_some_and(|kind| matches!(kind, Json::Text(_) | Json::HalfLetter(_))));
             message.ok_or("the drawing was not readable")
@@ -340,6 +378,46 @@ mod tests {
         intake.stepped(2.0);
         assert!(room(&intake));
         assert_eq!(intake.shared().lines_read, 1000);
+    }
+
+    /// A line with so many signs outside of texts: a list of empty lists, and what stands around it.
+    fn with_signs(signs: usize, before: &str, after: &str) -> Vec<u8> {
+        let around = [before, after].concat().bytes().filter(|byte| b"[{,".contains(byte)).count();
+        let left = signs - around - 1; // without the list's own; the first value in it is one or none, and each other one two
+        let line = format!("{before}[{}{}]{after}\n", if left % 2 == 1 { "[]" } else { "0" }, ",[]".repeat(left / 2));
+        assert!(line.len() < LONGEST, "{}", line.len());
+        line.into_bytes()
+    }
+
+    #[test]
+    fn a_line_may_have_as_many_values_as_the_limits_let_through_and_not_one_more() {
+        let refused = |line: &[u8]| {
+            let intake = intake(0.0);
+            intake.stepped(0.0);
+            intake.read_line(line);
+            intake.check_once(false);
+            intake.refused()
+        };
+        let too_much = format!("One's drawing was refused: too much data (LeafPeek {VERSION})");
+        // In a field that LeafPeek does not know, in a message that it does not know, whose type can stand at its end, and under a name that comes once more
+        for (before, after) in [
+            (r#"{"type": "draw", "shapes": [], "panel": [], "later": "#, "}"),
+            (r#"{"all": "#, r#", "type": "later"}"#),
+            (r#"{"type": "draw", "shapes": [], "panel": [], "data": {"a": "#, r#", "a": 0}}"#),
+        ] {
+            assert_eq!(refused(&with_signs(MOST_SIGNS, before, after)), "", "{before}");
+            assert_eq!(refused(&with_signs(MOST_SIGNS + 1, before, after)), too_much, "{before}");
+        }
+    }
+
+    #[test]
+    fn signs_within_texts_are_no_values() {
+        let signs = "[{,".repeat(MOST_SIGNS / 3 + 1);
+        // After a quote that is written with a backslash the text goes on. After two backslashes a quote ends it
+        for begins in ["", r#"\""#, r"\\", r#"\\\""#] {
+            assert!(!too_many_values(format!(r#"{{"type": "later", "text": "{begins}{signs}"}}"#).as_bytes()), "{begins}");
+        }
+        assert!(too_many_values(format!(r#"["\\", {signs}"#).as_bytes()));
     }
 
     #[test]

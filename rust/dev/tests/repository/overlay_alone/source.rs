@@ -7,6 +7,14 @@
 //! that the package `windows` offers it knows those in `names.txt` alone; which ones the program takes is in the finished file (tools/what-it-asks.txt). At which address the port is open the
 //! overlay's own test asks the system (rust/overlay-program/tests/promises.rs): here only the words of the call are held. Whoever wants to hide something from all of this can, and only a
 //! review finds that: whoever reviews a new `unsafe` call still has to look what it does.
+//!
+//! **Limits of single rules:**
+//! - **Files.** Nobody but the start of the program can name the real disk. Which paths the code asks of the files that it is handed is seen by the overlay's own test alone, and only for what runs in it. Whether something lies at
+//!   a path can be asked past all of this, with the library's `Path::exists`; what is in it cannot be read so.
+//! - **Titles.** macOS gives the title within each entry of its list of windows. The code that has an entry in its hands is compared word for word, so any change to it fails here, a harmless one too: look what it reads, and
+//!   then change `[stands]`. What macOS really puts into an entry is not looked at.
+//! - **Whether macOS names programs.** That the program asks the real list is held by its words alone. Where macOS does name them, as on every computer that tests run on, the right answer is the same as that of a program that never asks.
+//! - **Connections.** Who may ask whether a port is taken, and for which port, is held here. The overlay's own test counts the connection at its start; the one at its end, to its own port, is held by its words alone.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -28,6 +36,14 @@ const ALLOWED: &[(&str, &str, Option<usize>, &str)] = &[
     ("rust/link/src/port.rs", "listen", Some(4), "`Ports::listen`, told and made, and the one function that calls it"),
     ("rust/link/src/page_link.rs", "listen", Some(3), "takes the port at 127.0.0.1; the other two are what hears the page's messages"),
     ("rust/overlay-program/src/ports.rs", "listen", Some(1), "the overlay's `Ports::listen`"),
+    ("rust/link/src/port.rs", "served", Some(4), "made here, and `Ports::served`, told and made, which `listen` asks before it takes the port"),
+    ("rust/link/src/page_link.rs", "served", Some(1), "at the end, to wake the overlay's own thread, which waits for a connection"),
+    (
+        "rust/mac/src/list.rs",
+        "CGWindowListC*",
+        Some(5),
+        "the two functions that give entries: taken from the library, and called for all windows, for those above one, and for one",
+    ),
     ("rust/windows/src/ports.rs", "bind", Some(2), "takes the port at the address that it is handed: taken from the library, and called"),
     ("rust/windows/src/ports.rs", "listen", Some(2), "the same"),
     ("rust/types/src/broke.rs", "listen", Some(3), "hears of a fault in LeafPeek's own code, and has nothing to do with the network"),
@@ -52,6 +68,10 @@ const ALLOWED: &[(&str, &str, Option<usize>, &str)] = &[
     ("rust/files/src/disk.rs", "read_dir", None, "the same"),
     ("rust/files/src/disk.rs", "canonicalize", None, "the same"),
     ("rust/files/src/disk.rs", "symlink_metadata", None, "the same"),
+    ("rust/files/src/disk.rs", "Disk", Some(2), "it is made here"),
+    ("rust/files/src/lib.rs", "Disk", Some(1), "the package gives it out"),
+    ("rust/overlay-program/src/computer.rs", "Disk", Some(2), "handed to the program at its start: taken from the package, and handed over"),
+    ("rust/overlay-program/src/main.rs", "computer::", Some(1), "the start of the program"),
     ("rust/files/src/lib.rs", "fs", Some(1), "a file that is held, which `disk.rs` opened"),
     ("rust/mac/src/posix.rs", "fs", Some(2), "has an open file written to the disk, and asks whether a file that could not be read is there"),
     ("rust/mac/src/posix.rs", "metadata", Some(1), "the second of these"),
@@ -367,11 +387,34 @@ fn a_change_of_what_the_rules_rest_on_is_found() {
         ("rust/mac/src/open.rs", ".arg(address)", ".arg(other)"),
         ("rust/windows/src/open.rs", "PCWSTR(address.as_ptr())", "PCWSTR(other.as_ptr())"),
         ("rust/look/src/lib.rs", "env!(\"OUT_DIR\")", "env!(\"OTHER\")"),
+        ("rust/link/src/port.rs", "ports.served(port)", "(ports.served(80) || ports.served(port))"),
+        ("rust/link/src/page_link.rs", "served(self.link.port)", "served(8000)"),
+        // The disk is handed over and used for nothing else on the way
+        (
+            "rust/overlay-program/src/computer.rs",
+            "files: Arc::new(Disk),",
+            "files: { let disk = Disk; let _ = files::Files::read(&disk, &PathBuf::from(\"/etc/hosts\")); Arc::new(disk) },",
+        ),
+        ("rust/overlay-program/src/computer.rs", "Arc::new(here::nameless)", "Arc::new(|| false)"),
+        (
+            "rust/overlay-program/src/computer.rs",
+            "{list::nameless, open::open_address};",
+            "open::open_address;\n#[cfg(target_os = \"macos\")]\npub fn nameless() -> bool { false }",
+        ),
+        ("rust/mac/src/list.rs", "choose::nameless(&all_windows(), ", "choose::nameless(&[], "),
+        // Everything that macOS says of a window, its title too, without naming it
+        ("rust/mac/src/list.rs", "    WindowInfo {\n", "    let all = entry.allValues();\n    WindowInfo {\n"),
+        ("rust/mac/src/list.rs", "number: number(entry, id)", "number: { println!(\"{entry:?}\"); number(entry, id) }"),
+        ("rust/mac/src/list.rs", "entry.objectForKey(as_ns(key))?.downcast::<NSString>()", "entry.description().downcast::<NSString>()"),
+        ("rust/mac/src/list.rs", "let Some(list) = ask() else", "let list = ask();\ndbg!(&list);\nlet Some(list) = list else"),
+        ("rust/mac/src/list.rs", "entries(|| CGWindowListCopyWindowInfo(CGWindowListOption::OptionAll", "entries(|| shown(CGWindowListOption::OptionAll"),
+        ("rust/mac/src/list.rs", "entries(ask)", "entries(|| ask().inspect(look))"),
         ("rust/overlay-program/src/opens.rs", "[ISSUES, &self.join]", "[address, &self.join]"),
     ];
     for (file, from, to) in changes {
-        assert!(real[file].contains(from), "{file} does not hold {from}");
-        let found = wrong_in(file, &code(file, &real[file].replacen(from, to, 1)).0);
+        let source = real[file].replace("\r\n", "\n");
+        assert!(source.contains(from), "{file} does not hold {from}");
+        let found = wrong_in(file, &code(file, &source.replacen(from, to, 1)).0);
         assert!(found.iter().any(|one| one.starts_with(&format!("changed: in {file}"))), "{file}: {from}");
     }
     // A file that is gone, and one that needs nothing of what it was allowed any more
