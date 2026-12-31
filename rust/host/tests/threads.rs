@@ -1058,3 +1058,40 @@ fn a_message_that_was_begun_before_a_result_is_never_the_last() -> Tried {
     assert_eq!(last[1..], ["tasks 2 shops-2", "tasks 2 shops-2"], "{last:?}");
     Ok(())
 }
+
+#[test]
+fn every_answer_repeats_the_number_of_its_request() -> Tried {
+    let (collector, clips, _files) = telling(Box::new(|_, _| Ok(())))?;
+    let ((begun, _begins), (go, waits)) = (channel(), channel());
+    collector.read_from(Arc::new(Keeps { begun, go: Arc::new(Mutex::new(waits)) }));
+    let (tell, answers) = channel::<Json>();
+    let report = Object::new().with("type", "collect").with("kind", "report").with("about", "unread").with("readers", Vec::<Json>::new());
+    let record = capture(2).with("kind", "record").with("seconds", 5);
+    let next = |number: i64| -> Tried {
+        let answer = answers.recv_timeout(LONGEST)?;
+        assert_eq!(answer.get("number").and_then(Json::whole), Some(number), "{answer:?}");
+        assert_eq!(answers.recv_timeout(LONGEST)?.get("number"), None, "the message `tasks` answers no request alone");
+        Ok(())
+    };
+    go.send(())?;
+    ask(&collector, report.with("number", 11), &tell);
+    next(11)?;
+    // Two are under way at once, and the second is told of first
+    ask(&collector, capture(2).with("number", 12), &tell);
+    ask(&collector, record.with("number", 13), &tell);
+    let told = std::mem::take(&mut *locked(&clips.told));
+    let [first, second] = told.as_slice() else { return Err("two were asked for".into()) };
+    second("started", "it began");
+    next(13)?;
+    second("saved", "a recording");
+    next(13)?;
+    first("failed", "no picture");
+    next(12)?;
+    ask(&collector, discard("shops-2").with("number", 14), &tell);
+    next(14)?;
+    ask(&collector, Object::new().with("type", "collect").with("kind", "dance").with("number", 15), &tell);
+    next(15)?;
+    ask(&collector, Object::new().with("type", "collect").with("kind", "stop").with("number", 16), &tell);
+    assert_eq!(answers.recv_timeout(LONGEST)?.get("number").and_then(Json::whole), Some(16));
+    Ok(())
+}

@@ -255,19 +255,22 @@ impl TaskCollector {
     /// Does what the message (a `collect`) asks, and calls `answer` with each `collected`.
     pub fn ask(&self, message: &Json, answer: Answer) {
         let inner = &self.0;
-        let answer = if locked(&inner.board).is_none() {
-            answer
-        } else if message.get("kind").and_then(Json::text) == Some("tasks") {
+        let (kind, tells) = (message.get("kind").and_then(Json::text), locked(&inner.board).is_some());
+        if tells && kind == Some("tasks") {
             return inner.tell_tasks(answer);
-        } else if message.get("kind").and_then(Json::text) == Some("stop") {
-            answer // it changes nothing on the disk: what it ended gives an answer of its own
-        } else {
-            let own = inner.clone();
-            Arc::new(move |collected| {
-                answer(collected);
+        }
+        // What the plugin numbered its request with stands in every answer to it, so that an answer ends no other request's wait
+        let (number, own) = (message.get("number").and_then(Json::whole), inner.clone());
+        let tells = tells && kind != Some("stop"); // it changes nothing on the disk: what it ended gives an answer of its own
+        let answer: Answer = Arc::new(move |collected| {
+            answer(match (collected, number) {
+                (Json::Object(collected), Some(number)) => collected.with("number", number).into(),
+                (collected, _) => collected,
+            });
+            if tells {
                 own.tell_tasks(answer.clone());
-            })
-        };
+            }
+        });
         let text = |name| message.get(name).and_then(Json::text).unwrap_or_default();
         let (kind, task, asked_task) = (text("kind"), text("task"), if_text(message.get("task")));
         if !KINDS.contains(&kind) {

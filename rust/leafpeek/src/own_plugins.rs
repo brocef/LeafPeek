@@ -2,6 +2,7 @@
 //! version, so that each still is a program of its own, which can fail alone. Those written with the plugin kit are files, which Node runs as it does a stranger's (`with_node`).
 
 use std::ffi::OsString;
+use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -119,7 +120,10 @@ fn speak_as(name: &str, around: &Around) -> i32 {
         "debugger" => speak(debugger::Debugger::default(), around),
         "market_analyzer" => speak(market::analyzer::Analyzer::new(Rc::new(time)), around),
         "progression_tracker" => speak(tracker::Progression::new(tracker::Outside { date: Arc::new(move || date().iso()), web_page: false }), around),
-        "development" => speak(Development::default(), around),
+        "development" => {
+            let first = RandomState::new().hash_one(name) >> 16; // so far below the largest number that it can count up
+            speak(Development::new(first as i64), around)
+        }
         other => {
             around.errors.line(format!("LeafPeek has no plugin {other}"));
             2

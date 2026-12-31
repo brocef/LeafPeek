@@ -3346,9 +3346,8 @@ The panel waits for each `collected` only for a time (decided 2026-12-14; docs/r
 for a capture and for a recording to start, a recording's longest time and then as long again, at least 2 minutes, for its
 `saved` (pictures queue with no limit while it runs), and 60 seconds for a report or a discard. Then it shows a red line,
 `No answer from LeafPeek …`, saying what to check, and gives its buttons back; a later answer is still shown and counted. It
-matches an answer to its waiting state by kind, task and result name, without a request id, since an answer can reach a later
-run of the plugin: a mismatch it cannot tell apart (a late capture answer for a task with a newer capture waiting) only offers
-Discard Last early, and the host refuses a discard while a result of its task is being written.
+matches an answer to its waiting state by the request's `number` alone, which the plugin gives each request and every answer to it repeats (decided 2026-12-31; until then by kind, task and result name).
+The numbers count up from one drawn anew each time that the plugin's program starts, so an answer to a request of an earlier run is shown and ends no wait.
 
 `leafpeek run` is the program that a developer runs on their own computer, much like RuneLite's client (section 16.2). Until version 0.4.0 it was for players too.
 It runs an engine with local capture (receiving a frame stream is **planned, not built**, milestone 4) and manages plugins while

@@ -13,12 +13,16 @@ use panel::{Action, Panel};
 
 pub use panel::NO_FOLDER;
 
-#[derive(Default)]
 pub struct Development {
     panel: Panel,
 }
 
 impl Development {
+    /// `first`: the number of its first request. A new one each time that the plugin's program starts, so that an answer to a request of an earlier run ends no wait of this one.
+    pub fn new(first: i64) -> Self {
+        Self { panel: Panel::new(false, None, first) }
+    }
+
     /// Sends what the panel asks for.
     fn ask(&mut self, kit: &mut Kit) {
         self.panel.asked().into_iter().for_each(|message| kit.send(message.into()));
@@ -30,7 +34,7 @@ impl Plugin for Development {
 
     fn start(&mut self, kit: &mut Kit) -> Result<(), Failure> {
         let collects = kit.hello.tasks_folder.is_some();
-        self.panel = Panel::new(collects, kit.hello.pictures_from.as_deref());
+        self.panel = Panel::new(collects, kit.hello.pictures_from.as_deref(), self.panel.next);
         if collects {
             // Only this plugin can record, so a recording that still runs was left by a run of it that crashed: it ends
             kit.send(Object::new().with("type", "collect").with("task", "").with("kind", "stop").into());

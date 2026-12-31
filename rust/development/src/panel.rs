@@ -1,8 +1,6 @@
 //! The panel: one task at a time, how far each has got, and what was asked of the host and is not yet answered. Follows the class `Panel` in
 //! `leafpeek/devtools/development/tasks.py`.
 
-use std::collections::HashSet;
-
 use host::collecting::LONGEST;
 use host::collecting::board::{Listed, minutes};
 use host::collecting::tasks::{Computer, Kind, Task, steps};
@@ -50,10 +48,26 @@ pub enum Action {
 
 /// The recording that was asked for, until its answer.
 struct Recording {
+    number: i64,
     task: String,
-    /// Once the host said that it started: when, and the name of its result. Only an answer with this name ends it, since a recording given up on can still be
-    /// saved after the next one of the same task has started.
-    started: Option<(f64, Option<Json>)>,
+    /// When the host said that it started.
+    started: Option<f64>,
+    /// When it is given up.
+    until: f64,
+}
+
+/// A capture that was asked for, until its answer.
+struct Capture {
+    number: i64,
+    task: String,
+    asked: f64,
+}
+
+/// A discard that was asked for, until its answer.
+struct Discard {
+    number: i64,
+    /// The result's name.
+    name: String,
     /// When it is given up.
     until: f64,
 }
@@ -96,16 +110,15 @@ pub struct Panel {
     /// When the capture that is counted down is taken.
     due: Option<f64>,
     recording: Option<Recording>,
-    /// The recordings that were given up after their `started`: a late answer with one of these names never ends the wait of a later one.
-    given_up: HashSet<String>,
     answer: Option<Shown>,
-    /// For each task, when each capture not yet answered was asked for, the oldest first.
-    capturing: Vec<(String, Vec<f64>)>,
+    /// The captures not yet answered, the oldest first.
+    capturing: Vec<Capture>,
     /// The result that Discard Last would discard, and what it holds.
     confirming: Option<(String, String)>,
-    /// The result asked to be discarded, and when that is given up.
-    discarding: Option<(String, f64)>,
+    discarding: Option<Discard>,
     menu: Menu,
+    /// The number of the next request. Every answer to a request repeats its number, and only such an answer ends its wait.
+    pub next: i64,
     /// What the host is to be asked.
     asks: Vec<Object>,
 }
@@ -127,10 +140,10 @@ fn button(text: &str, action: Action) -> Piece<Action> {
 }
 
 impl Panel {
-    /// `collects`: the host lets this plugin collect. What it can show of the tasks comes with `told`.
-    pub fn new(collects: bool, pictures_from: Option<&str>) -> Self {
+    /// `next`: the number of its first request. `collects`: the host lets this plugin collect. What it can show of the tasks comes with `told`.
+    pub fn new(collects: bool, pictures_from: Option<&str>, next: i64) -> Self {
         let told = (!collects).then(|| Told { why: Some(NO_FOLDER.to_owned()), ..Told::default() });
-        Self { from: pictures_from.and_then(Computer::of), told, ..Self::default() }
+        Self { from: pictures_from.and_then(Computer::of), told, next, ..Self::default() }
     }
 
     /// The host's message `tasks`. The panel stays on the task that it shows.
@@ -181,8 +194,12 @@ impl Panel {
         std::mem::take(&mut self.asks)
     }
 
-    fn ask(&mut self, message: Object) {
-        self.asks.push(message);
+    /// Asks the host, and gives the request's number.
+    fn ask(&mut self, message: Object) -> i64 {
+        let number = self.next;
+        self.next += 1;
+        self.asks.push(message.with("number", number));
+        number
     }
 
     pub fn rows(&mut self, now: f64) -> Vec<Row<Action>> {
@@ -239,13 +256,13 @@ impl Panel {
             let shown = recording
                 .started
                 .as_ref()
-                .map_or_else(|| "starting the recording".to_owned(), |(since, _)| format!("recording {} of {}", minutes(now - since), minutes(task.seconds as f64)));
+                .map_or_else(|| "starting the recording".to_owned(), |since| format!("recording {} of {}", minutes(now - since), minutes(task.seconds as f64)));
             return Some(line(vec![shown.into(), button("Stop Recording", Action::Stop)]));
         }
         if self.menu.busy() {
             return None; // one countdown at a time
         }
-        if let Some((name, _)) = &self.discarding {
+        if let Some(Discard { name, .. }) = &self.discarding {
             return Some(said(format!("Discarding {name}…")));
         }
         if let Some((name, about)) = &self.confirming {
@@ -262,7 +279,7 @@ impl Panel {
     /// The newest result of the task shown, with nothing under way that it could be, or that a discard could disturb.
     fn discardable(&self) -> Option<&(String, String)> {
         let Listed { task, newest, .. } = self.listed()?;
-        let written = self.busy() || self.menu.busy() || self.capturing.iter().any(|(id, _)| *id == task.id);
+        let written = self.busy() || self.menu.busy() || self.capturing.iter().any(|capture| capture.task == task.id);
         newest.as_ref().filter(|_| !written && !self.stale)
     }
 
@@ -294,8 +311,8 @@ impl Panel {
         let Some(task) = self.task().filter(|task| self.recording.is_none() && task.kind == Kind::Recording && !self.menu.busy()) else { return };
         let message = Object::new().with("type", "collect").with("task", task.id.as_str()).with("kind", "record");
         let message = message.with("seconds", task.seconds).with("amount", task.amount);
-        self.recording = Some(Recording { task: task.id.clone(), started: None, until: self.now + START_WAIT });
-        self.ask(message);
+        let task = task.id.clone();
+        self.recording = Some(Recording { number: self.ask(message), task, started: None, until: self.now + START_WAIT });
     }
 
     fn capture(&mut self) {
@@ -309,11 +326,8 @@ impl Panel {
 
     fn ask_capture(&mut self) {
         let Some((id, amount)) = self.task().map(|task| (task.id.clone(), task.amount)) else { return };
-        match self.capturing.iter_mut().find(|(task, _)| *task == id) {
-            Some((_, asked)) => asked.push(self.now),
-            None => self.capturing.push((id.clone(), vec![self.now])),
-        }
-        self.ask(Object::new().with("type", "collect").with("task", id).with("kind", "capture").with("amount", amount));
+        let number = self.ask(Object::new().with("type", "collect").with("task", id.as_str()).with("kind", "capture").with("amount", amount));
+        self.capturing.push(Capture { number, task: id, asked: self.now });
     }
 
     fn discard(&mut self) {
@@ -323,8 +337,7 @@ impl Panel {
         let (Some((name, _)), Some(task)) = (self.confirming.take(), self.task()) else { return };
         let message = Object::new().with("type", "collect").with("kind", "discard").with("task", task.id.as_str());
         let message = message.with("name", name.as_str()).with("amount", task.amount);
-        self.discarding = Some((name, self.now + DISCARD_WAIT));
-        self.ask(message);
+        self.discarding = Some(Discard { number: self.ask(message), name, until: self.now + DISCARD_WAIT });
     }
 
     fn show(&mut self, text: String, tone: &'static str, at: f64) {
@@ -336,34 +349,35 @@ impl Panel {
     pub fn tick(&mut self, now: f64) {
         self.now = now;
         let (report, report_given_up) = self.menu.tick(now);
-        self.asks.extend(report);
+        if let Some(report) = report {
+            let number = self.ask(report);
+            self.menu.asked(number);
+        }
         if self.due.is_some_and(|due| now >= due) {
             self.due = None;
             self.ask_capture();
         }
         let mut given_up = None;
-        for (task, asked) in &mut self.capturing {
-            let before = asked.len();
-            asked.retain(|at| now < at + CAPTURE_WAIT);
-            if asked.len() < before {
+        self.capturing.retain(|Capture { task, asked, .. }| {
+            let waits = now < asked + CAPTURE_WAIT;
+            if !waits {
                 given_up = Some(format!("{NO_ANSWER} about the capture for {task} after {} seconds; check the core's log", general(CAPTURE_WAIT)));
             }
-        }
-        self.capturing.retain(|(_, asked)| !asked.is_empty());
+            waits
+        });
         if let Some(recording) = self.recording.take_if(|recording| now >= recording.until) {
             given_up = Some(match recording.started {
                 None => {
                     let after = general(START_WAIT);
                     format!("{NO_ANSWER} after {after} seconds: the recording may not have started; check the core's log, then try again")
                 }
-                Some((_, name)) => {
-                    self.given_up.extend(name.as_ref().and_then(Json::text).filter(|name| !name.is_empty()).map(str::to_owned));
+                Some(_) => {
                     let (task, after) = (&recording.task, general(self.margin(&recording.task) / 60.0));
                     format!("{NO_ANSWER} about the recording for {task} {after} minutes after its longest time; it may still be being saved, so check the core's log")
                 }
             });
         }
-        if let Some((name, _)) = self.discarding.take_if(|(_, until)| now >= *until) {
+        if let Some(Discard { name, .. }) = self.discarding.take_if(|discard| now >= discard.until) {
             let (after, task) = (general(DISCARD_WAIT), name.rsplit_once('-').map_or(&*name, |(task, _)| task));
             given_up = Some(format!("{NO_ANSWER} about discarding {name} after {after} seconds; check the core's log and tasks/{task}/discarded/ in the data folder"));
         }
@@ -384,57 +398,28 @@ impl Panel {
         RECORDING_MARGIN.max(self.seconds(task))
     }
 
-    /// An answer of the host. Each ends only the wait that it belongs to, by its kind, task and name: it can reach a later run of the plugin than the one that
-    /// asked. Every answer is shown.
+    /// An answer of the host. It ends the wait of the request with its number alone: it can come after the panel gave up, or reach a later run of the plugin than the
+    /// one that asked. Every answer is shown.
     pub fn answered(&mut self, message: &Object) {
         let word = |name: &str| message.get(name).and_then(Json::text).unwrap_or_default();
-        let (kind, status, task, now) = (word("kind"), word("status"), word("task"), self.now);
-        let name = message.get("name").filter(|name| **name != Json::Null);
+        let (kind, status, now) = (word("kind"), word("status"), self.now);
         if kind == "stop" && status == "refused" {
             return; // the stop sent at the start with nothing left to end, or Stop pressed just as the recording ended by itself
         }
         self.stale |= kind != "stop";
         self.show(word("text").to_owned(), if matches!(status, "refused" | "failed") { "bad" } else { "neutral" }, now);
-        match kind {
-            "report" => {
-                if self.menu.saving() {
-                    self.menu.answered();
-                }
+        let Some(number) = message.get("number").and_then(Json::whole) else { return };
+        if status == "started" {
+            if let Some(recording) = self.recording.as_ref().filter(|recording| recording.number == number && recording.started.is_none()) {
+                let until = now + self.seconds(&recording.task) + self.margin(&recording.task);
+                self.recording = Some(Recording { started: Some(now), until, number, task: recording.task.clone() });
             }
-            "discard" => {
-                if matches!(status, "discarded" | "refused" | "failed") {
-                    self.discarding.take_if(|(discarded, _)| name.and_then(Json::text) == Some(discarded));
-                }
-            }
-            // Answers carry no number of the request: the oldest capture of the task is taken as answered
-            "capture" if matches!(status, "saved" | "failed" | "refused") => {
-                if let Some((_, asked)) = self.capturing.iter_mut().find(|(one, _)| one == task) {
-                    asked.remove(0);
-                }
-                self.capturing.retain(|(_, asked)| !asked.is_empty());
-            }
-            "record" => self.recording_answered(status, task, name, now),
-            _ => {}
+            return;
         }
-    }
-
-    /// After `started`, only the recording's own answer ends it: an earlier one that was given up can be saved late. Before `started`, a refusal or a failure
-    /// ends it, unless it names a recording that was given up.
-    fn recording_answered(&mut self, status: &str, task: &str, name: Option<&Json>, now: f64) {
-        let wait = self.seconds(task) + self.margin(task);
-        let Some(recording) = self.recording.as_mut().filter(|recording| recording.task == task) else { return };
-        let ends = match (status, &recording.started) {
-            ("started", None) => {
-                (recording.started, recording.until) = (Some((now, name.cloned())), now + wait);
-                false
-            }
-            ("saved" | "failed" | "refused", Some((_, own))) => own.as_ref() == name,
-            ("failed" | "refused", None) => name.and_then(Json::text).is_none_or(|name| !self.given_up.contains(name)),
-            _ => false,
-        };
-        if ends {
-            self.recording = None;
-        }
+        self.menu.answered(number);
+        self.capturing.retain(|capture| capture.number != number);
+        self.recording.take_if(|recording| recording.number == number);
+        self.discarding.take_if(|discard| discard.number == number);
     }
 }
 
@@ -457,8 +442,15 @@ mod tests {
         Json::parse(&text).unwrap().object().unwrap().clone()
     }
 
-    fn collected(kind: &str, status: &str, name: &str) -> Object {
-        Object::new().with("type", "collected").with("kind", kind).with("task", "a").with("status", status).with("name", name).with("text", format!("{status} {name}"))
+    fn collected(number: i64, kind: &str, status: &str, name: &str) -> Object {
+        Object::new()
+            .with("type", "collected")
+            .with("number", number)
+            .with("kind", kind)
+            .with("task", "a")
+            .with("status", status)
+            .with("name", name)
+            .with("text", format!("{status} {name}"))
     }
 
     /// What the panel shows, row by row, a button as `[its text]`.
@@ -472,7 +464,7 @@ mod tests {
 
     #[test]
     fn until_it_is_told_of_the_tasks_it_says_so_and_has_no_buttons() {
-        let mut panel = Panel::new(true, None);
+        let mut panel = Panel::new(true, None, 100);
         assert_eq!(shown(&mut panel, 1.0), ["Reading the collection tasks…"]);
         panel.act(Action::Capture);
         assert!(panel.asked().is_empty());
@@ -482,15 +474,15 @@ mod tests {
 
     #[test]
     fn a_reason_stands_where_the_buttons_would_be() {
-        assert!(Panel::new(false, None).told.is_some_and(|told| told.why.as_deref() == Some(NO_FOLDER)));
-        let mut panel = Panel::new(true, None);
+        assert!(Panel::new(false, None, 100).told.is_some_and(|told| told.why.as_deref() == Some(NO_FOLDER)));
+        let mut panel = Panel::new(true, None, 100);
         panel.told(&tasks(&[("a", 0)]).with("collects", false).with("why", "Another collects."));
         assert_eq!(shown(&mut panel, 1.0), ["Development: task 1 of 1", "(Capture x2) T: 0 of 2", "Another collects.", "Do."]);
     }
 
     #[test]
     fn a_new_count_leaves_it_on_the_task_that_it_shows() {
-        let mut panel = Panel::new(true, None);
+        let mut panel = Panel::new(true, None, 100);
         panel.told(&tasks(&[("a", 0), ("b", 0)]));
         panel.told(&tasks(&[("a", 2), ("b", 0)]));
         assert_eq!(shown(&mut panel, 1.0)[1..3], ["Development: task 1 of 2 [Previous] [Next]", "(Capture x2) T: 2 of 2"]);
@@ -500,7 +492,7 @@ mod tests {
 
     #[test]
     fn a_question_about_a_task_whose_file_is_gone_goes_with_it() {
-        let mut panel = Panel::new(true, None);
+        let mut panel = Panel::new(true, None, 100);
         panel.told(&tasks(&[("a", 1), ("b", 0)]));
         panel.act(Action::AskDiscard);
         assert!(shown(&mut panel, 1.0).contains(&"Discard a-1 (1 picture)? [Yes, Discard] [Keep]".to_owned()));
@@ -512,14 +504,148 @@ mod tests {
 
     #[test]
     fn between_an_answer_and_the_new_count_no_older_result_can_be_discarded() {
-        let mut panel = Panel::new(true, None);
+        let mut panel = Panel::new(true, None, 100);
         panel.told(&tasks(&[("a", 1)]));
         assert!(shown(&mut panel, 1.0).contains(&"[Capture] [Discard Last]".to_owned()));
         panel.act(Action::Capture);
-        panel.answered(&collected("capture", "saved", "a-2"));
+        panel.answered(&collected(100, "capture", "saved", "a-2"));
         assert!(shown(&mut panel, 1.0).contains(&"[Capture]".to_owned()));
         panel.told(&tasks(&[("a", 2)]));
         panel.act(Action::AskDiscard);
         assert!(shown(&mut panel, 1.0).contains(&"Discard a-2 (1 picture)? [Yes, Discard] [Keep]".to_owned()));
+    }
+
+    fn panel(first: i64) -> Panel {
+        let mut panel = Panel::new(true, None, first);
+        panel.told(&tasks(&[("a", 1)]));
+        panel.tick(1000.0);
+        panel
+    }
+
+    /// The numbers of the requests, each with its kind.
+    fn asked(panel: &mut Panel) -> Vec<(String, i64)> {
+        panel.asked().iter().map(|ask| (ask.get("kind").unwrap().text().unwrap().to_owned(), ask.get("number").unwrap().whole().unwrap())).collect()
+    }
+
+    fn capture(panel: &mut Panel) -> i64 {
+        panel.act(Action::Capture);
+        asked(panel).pop().unwrap().1
+    }
+
+    fn report(panel: &mut Panel, now: f64) -> i64 {
+        panel.tick(now);
+        [Action::Report, Action::Hover].into_iter().for_each(|action| panel.act(action));
+        panel.tick(now + 5.0);
+        asked(panel).pop().unwrap().1
+    }
+
+    fn discard(panel: &mut Panel) -> i64 {
+        [Action::AskDiscard, Action::Discard].into_iter().for_each(|action| panel.act(action));
+        asked(panel).pop().unwrap().1
+    }
+
+    fn has(panel: &mut Panel, now: f64, row: &str) -> bool {
+        shown(panel, now).iter().any(|shown| shown == row)
+    }
+
+    #[test]
+    fn each_request_has_a_number_of_its_own() {
+        let mut panel = panel(41);
+        assert_eq!([capture(&mut panel), capture(&mut panel), report(&mut panel, 1000.0)], [41, 42, 43]);
+    }
+
+    #[test]
+    fn two_captures_answered_in_the_other_order_end_each_its_own_wait() {
+        let mut panel = panel(1);
+        let first = capture(&mut panel);
+        panel.tick(1020.0);
+        let second = capture(&mut panel);
+        panel.answered(&collected(second, "capture", "saved", "a-3"));
+        panel.told(&tasks(&[("a", 2)]));
+        assert!(!has(&mut panel, 1020.0, "[Capture] [Discard Last]"), "the first is still being saved");
+        panel.tick(1030.0);
+        assert!(has(&mut panel, 1030.0, "No answer from LeafPeek about the capture for a after 30 seconds; check the core's log"));
+        panel.answered(&collected(first, "capture", "saved", "a-2"));
+        panel.told(&tasks(&[("a", 2)]));
+        panel.tick(1051.0);
+        let rows = shown(&mut panel, 1051.0);
+        assert!(rows.contains(&"[Capture] [Discard Last]".to_owned()) && !rows.iter().any(|row| row.starts_with(NO_ANSWER)), "{rows:?}");
+    }
+
+    #[test]
+    fn a_capture_saved_after_it_was_given_up_is_shown_and_ends_no_later_wait() {
+        let mut panel = panel(1);
+        let first = capture(&mut panel);
+        panel.tick(1030.0);
+        let second = capture(&mut panel);
+        panel.answered(&collected(first, "capture", "saved", "a-2"));
+        panel.told(&tasks(&[("a", 2)]));
+        let rows = shown(&mut panel, 1031.0);
+        assert!(rows.contains(&"saved a-2".to_owned()) && rows.contains(&"[Capture]".to_owned()), "{rows:?}");
+        panel.answered(&collected(second, "capture", "saved", "a-3"));
+        panel.told(&tasks(&[("a", 3)]));
+        assert!(has(&mut panel, 1031.0, "[Capture] [Discard Last]"));
+    }
+
+    #[test]
+    fn a_report_saved_after_it_was_given_up_is_shown_and_ends_no_later_wait() {
+        let mut panel = panel(1);
+        let first = report(&mut panel, 1000.0);
+        panel.tick(1065.0);
+        assert!(shown(&mut panel, 1065.0).iter().any(|row| row.starts_with(NO_ANSWER)));
+        let second = report(&mut panel, 1066.0);
+        panel.answered(&collected(first, "report", "saved", "report-1"));
+        panel.told(&tasks(&[("a", 1)]));
+        assert!(has(&mut panel, 1071.0, "saved report-1") && has(&mut panel, 1071.0, "Saving the report…"));
+        panel.answered(&collected(second, "report", "saved", "report-2"));
+        assert!(has(&mut panel, 1071.0, "[Report]"));
+    }
+
+    #[test]
+    fn a_discard_done_after_it_was_given_up_is_shown_and_ends_no_later_wait() {
+        let mut panel = panel(1);
+        let first = discard(&mut panel);
+        panel.tick(1060.0);
+        assert!(shown(&mut panel, 1060.0).iter().any(|row| row.starts_with(NO_ANSWER)));
+        let second = discard(&mut panel); // of the same result, so its name does not tell them apart
+        panel.answered(&collected(first, "discard", "discarded", "a-1"));
+        panel.told(&tasks(&[("a", 0)]));
+        assert!(has(&mut panel, 1060.0, "discarded a-1") && has(&mut panel, 1060.0, "Discarding a-1…"));
+        panel.answered(&collected(second, "discard", "refused", "a-1"));
+        assert!(has(&mut panel, 1060.0, "[Capture]"));
+    }
+
+    #[test]
+    fn a_recording_ends_with_its_own_answer_alone() {
+        let mut panel = Panel::new(true, None, 1);
+        let told = Json::from(tasks(&[("a", 1)])).written().replace(r#""kind": "capture""#, r#""kind": "recording""#).replace(r#""seconds": 0"#, r#""seconds": 60"#);
+        panel.told(Json::parse(&told).unwrap().object().unwrap());
+        panel.tick(1000.0);
+        panel.act(Action::Start);
+        panel.tick(1030.0); // given up
+        panel.act(Action::Start);
+        assert_eq!(asked(&mut panel), [("record".to_owned(), 1), ("record".to_owned(), 2)]);
+        panel.answered(&collected(1, "record", "started", "a-2"));
+        assert!(has(&mut panel, 1030.0, "starting the recording [Stop Recording]"));
+        panel.answered(&collected(2, "record", "started", "a-3"));
+        panel.answered(&collected(1, "record", "saved", "a-2"));
+        assert!(has(&mut panel, 1035.0, "recording 0:05 of 1:00 [Stop Recording]"));
+        panel.act(Action::Stop);
+        assert_eq!(asked(&mut panel), [("stop".to_owned(), 3)]);
+        panel.answered(&collected(2, "record", "saved", "a-3"));
+        assert!(has(&mut panel, 1035.0, "[Start Recording]"));
+    }
+
+    #[test]
+    fn an_answer_to_an_earlier_run_is_shown_and_ends_no_wait() {
+        let mut panel = panel(5000);
+        capture(&mut panel);
+        let answer = collected(7, "capture", "saved", "a-2");
+        let without: Object = answer.iter().filter(|(name, _)| *name != "number").map(|(name, value)| (name, value.clone())).collect();
+        for answer in [answer, without] {
+            panel.answered(&answer);
+            panel.told(&tasks(&[("a", 2)]));
+            assert!(has(&mut panel, 1000.0, "saved a-2") && has(&mut panel, 1000.0, "[Capture]"));
+        }
     }
 }

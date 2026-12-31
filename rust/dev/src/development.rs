@@ -20,6 +20,7 @@ fn message(error: impl ToString) -> String {
 struct Session {
     folder: PathBuf,
     plugin: Runner<Development>,
+    matched: Matched,
     /// The message `tasks` that the plugin was sent last.
     told: Json,
     /// The folder of the results, when the host's `hello` gave the plugin one.
@@ -31,8 +32,8 @@ impl Session {
         _ = std::fs::remove_dir_all(folder);
         std::fs::create_dir(folder).map_err(message)?;
         let around = Around { files: Arc::new(Disk), ..Around::for_tests() };
-        let plugin = Runner::new(Development::default(), around);
-        Ok(Self { folder: folder.to_path_buf(), plugin, told: Json::Null, results: None })
+        let plugin = Runner::new(Development::new(1), around);
+        Ok(Self { folder: folder.to_path_buf(), plugin, matched: Matched::default(), told: Json::Null, results: None })
     }
 
     fn write(&self, files: &Object, gone: &[Json]) -> Result<(), String> {
@@ -67,7 +68,8 @@ impl Session {
             self.told = newer::as_python_looked(&self.told, |task, name| about(&Disk, &results.join(task).join(name), task));
             self.plugin.receive(&self.told)?;
         }
-        let mut answers = self.plugin.receive(&given)?;
+        let mut answers = self.plugin.receive(&self.matched.numbered(&given))?;
+        answers.iter_mut().for_each(|answer| self.matched.asked(answer));
         if matches!(kind, Some("hello" | "collected")) {
             if kind == Some("hello") {
                 self.results = given.get("tasks_folder").and_then(Json::text).map(PathBuf::from);
@@ -82,6 +84,91 @@ impl Session {
         let answers =
             answers.replace(r"{folder}\\tasks", "{folder}/tasks").replace("folder.yaml: it cannot be read: PermissionError", "folder.yaml: it cannot be read: IsADirectoryError");
         Json::parse(&answers).map_err(message)
+    }
+}
+
+/// Gives the host's answers in the book the numbers of the requests that they answer. They have none there: Python's plugin told by the kind, the task and the name which wait an answer ended, and
+/// so does this. The numbers themselves are taken out of what the plugin asks.
+#[derive(Default)]
+struct Matched {
+    now: f64,
+    captures: Vec<(i64, String, f64)>,
+    recording: Option<Recorded>,
+    /// Names of the recordings that were given up after their `started`.
+    given_up: Vec<Json>,
+    report: Option<i64>,
+    discard: Option<(i64, Json)>,
+}
+
+struct Recorded {
+    number: i64,
+    task: String,
+    /// The result's name, once it started.
+    started: Option<Json>,
+}
+
+impl Matched {
+    /// One of the plugin's messages goes out: a request is kept, and loses its number.
+    fn asked(&mut self, message: &mut Json) {
+        let Json::Object(fields) = message else { return };
+        let Some(number) = fields.remove("number").and_then(|number| number.whole()) else { return };
+        let (kind, task) = (fields.get("kind").and_then(Json::text).unwrap_or_default(), fields.get("task").and_then(Json::text).unwrap_or_default().to_owned());
+        match kind {
+            "capture" => self.captures.push((number, task, self.now)),
+            "record" => {
+                self.given_up.extend(self.recording.take().and_then(|before| before.started)); // another begins only once this one ended or was given up
+                self.recording = Some(Recorded { number, task, started: None });
+            }
+            "report" => self.report = Some(number),
+            "discard" => self.discard = fields.get("name").cloned().map(|name| (number, name)),
+            _ => {}
+        }
+    }
+
+    /// The message as the host of today would send it.
+    fn numbered(&mut self, given: &Json) -> Json {
+        let word = |name: &str| given.get(name).and_then(Json::text).unwrap_or_default();
+        match word("type") {
+            "hello" => *self = Self::default(),
+            "state" => {
+                self.now = given.get("time").and_then(Json::number).unwrap_or(self.now);
+                self.captures.retain(|(.., asked)| self.now < asked + 30.0); // as long as the panel waits
+            }
+            "collected" => {
+                if let (Some(number), Json::Object(fields)) = (self.answers(word("kind"), word("status"), word("task"), given.get("name")), given) {
+                    return fields.clone().with("number", number).into();
+                }
+            }
+            _ => {}
+        }
+        given.clone()
+    }
+
+    fn answers(&mut self, kind: &str, status: &str, task: &str, name: Option<&Json>) -> Option<i64> {
+        let ended = matches!(status, "saved" | "failed" | "refused");
+        let name = name.cloned().unwrap_or(Json::Null);
+        match kind {
+            "capture" if ended => {
+                let oldest = self.captures.iter().position(|(_, own, _)| own == task)?;
+                Some(self.captures.remove(oldest).0)
+            }
+            "report" => self.report.take(),
+            "discard" if matches!(status, "discarded" | "refused" | "failed") => self.discard.take_if(|(_, own)| *own == name).map(|(number, _)| number),
+            "record" => {
+                let recording = self.recording.as_mut().filter(|recording| recording.task == task)?;
+                let number = recording.number;
+                let ends = match &recording.started {
+                    None if status == "started" => {
+                        recording.started = Some(name);
+                        return Some(number);
+                    }
+                    None => ended && status != "saved" && !self.given_up.contains(&name),
+                    Some(own) => ended && *own == name,
+                };
+                ends.then(|| self.recording = None).map(|()| number)
+            }
+            _ => None,
+        }
     }
 }
 
