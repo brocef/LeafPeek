@@ -140,6 +140,32 @@ impl Finder {
         if places.is_empty() { near.flatten().into_iter().collect() } else { places }
     }
 
+    /// Every place where the picture appears nearly, from top to bottom and in a row from left to right; of places that overlap only the nearest one. `near` gives
+    /// the best alone, which does not say whether there is another. None when it gave up, since the picture is full of the colours looked for: that is not the same
+    /// as nothing found.
+    pub fn near_places(&self, pixels: View<'_>, limit: f64, rough: [u8; 3]) -> Option<Vec<Place>> {
+        let values = (self.counted * 3) as f64;
+        let near = |place: Place| {
+            let mut sum = 0;
+            let near = self.off(pixels, place).all(|off| {
+                sum += off;
+                (sum as f64 / values) < limit
+            });
+            near.then_some((sum, place))
+        };
+        let mut all: Vec<(u64, Place)> = self.gathered(pixels, rough)?.into_iter().filter_map(near).collect();
+        all.sort_unstable();
+        let overlap = |one: &Place, other: &Place| one.left.abs_diff(other.left) < self.picture.width() && one.top.abs_diff(other.top) < self.picture.height();
+        let mut found: Vec<Place> = Vec::new();
+        for (_, place) in all {
+            if !found.iter().any(|better| overlap(better, &place)) {
+                found.push(place);
+            }
+        }
+        found.sort_unstable_by_key(|place| (place.top, place.left));
+        Some(found)
+    }
+
     /// `near`; the outer None says that it gave up, since too many places were left.
     fn nearest(&self, pixels: View<'_>, limit: f64, rough: [u8; 3]) -> Option<Option<Place>> {
         let values = (self.counted * 3) as f64;
@@ -288,6 +314,26 @@ mod tests {
         assert_eq!(near(scene(&[(20, 2, 3), (6, 20, 3), (30, 25, 4)]), 400.0), Some(Place { left: 6, top: 20 }));
         // Each value is 3 off, so the mean square is 9: a limit is not reached by what equals it.
         assert_eq!((near(scene(&[(20, 2, 3)]), 9.0), near(scene(&[(20, 2, 3)]), 9.1)), (None, Some(Place { left: 20, top: 2 })));
+    }
+
+    #[test]
+    fn every_near_place_is_given_and_of_those_that_overlap_the_nearest() {
+        let finder = Finder::new(small(), None);
+        let near = |scene: &Pixels, limit| finder.as_ref().map(|finder| finder.near_places(scene.view(), limit, ROUGH));
+        assert_eq!(near(&scene(&[]), 400.0), Some(Some(vec![])));
+        assert_eq!(near(&scene(&[(30, 25, 4), (6, 20, 0), (20, 2, 3)]), 400.0), Some(Some(at(&[(20, 2), (6, 20), (30, 25)]))));
+        assert_eq!(near(&scene(&[(30, 25, 4), (20, 2, 3)]), 10.0), Some(Some(at(&[(20, 2)]))), "one is too far off");
+        // In an even area of its own colour it is near at each place, the farther the lighter; one in each two rows and three columns stays
+        let slope = Pixels::by_rows(4, 8, |row, into| into.iter_mut().enumerate().for_each(|(column, pixel)| *pixel = [100 + (row + column) as u8; 3]));
+        let even = Finder::new(Pixels::by_rows(2, 3, |_, into| into.fill([100; 3])), None);
+        assert_eq!(even.map(|finder| finder.near_places(slope.view(), 400.0, ROUGH)), Some(Some(at(&[(0, 0), (3, 0), (0, 2), (3, 2)]))));
+    }
+
+    #[test]
+    fn a_search_that_gave_up_does_not_say_that_nothing_is_near() {
+        let plain = |height, width| Pixels::by_rows(height, width, |_, into| into.fill([90; 3]));
+        let finder = Finder::new(plain(2, 2), None);
+        assert_eq!(finder.map(|finder| finder.near_places(plain(60, 60).view(), 400.0, ROUGH)), Some(None));
     }
 
     #[test]

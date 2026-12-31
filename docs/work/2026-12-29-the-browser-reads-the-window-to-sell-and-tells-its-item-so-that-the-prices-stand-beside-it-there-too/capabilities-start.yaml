@@ -1,0 +1,5 @@
+schema: 1
+revisions:
+  leafpeek.capabilities/plugins/market-analyzer: 8db9e61acb6124aa
+  leafpeek.capabilities/reading/player-shops: 82b3662fb1d97329
+  leafpeek.capabilities/reading/inventory: 6f83334242f14612

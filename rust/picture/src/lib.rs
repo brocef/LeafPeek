@@ -13,6 +13,7 @@ mod matching;
 mod numbers;
 mod pixels;
 mod resize;
+pub mod sent;
 pub mod spacing;
 pub mod video;
 
