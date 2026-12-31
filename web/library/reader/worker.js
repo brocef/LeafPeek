@@ -6,7 +6,7 @@
 // e4591535a190bb741731cce6e736efca6049227b5b843d1e279f447ceed26ce4 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
-// 635584f9eb76c12957711733e627f69104d736d2d440368afdd4e418d122c9bb web/library/src/reader/pair.ts
+// 831227457800b51df20bf9ca10311583928f225aac3b2497391933f66819f10e web/library/src/reader/pair.ts
 // 2cafa3883b5f6123603e1439be2e73dab9e7d04d131740b6169c2cac75bcb342 web/library/src/reader/pixels.ts
 // 05c4fce96c402072c7a7a7d163564f0095bc503b4c32086a1de5d0badb713261 web/library/src/reader/plugins/allowed.ts
 // 2731d26d9c31338c2fb5ae63c46bfb3c020b5e3ff2041c5c3b8c4eb9acf1200c web/library/src/reader/plugins/channels.ts
@@ -17,11 +17,11 @@
 // 3e86ad13886b320dba23011333cce2529adef5e92ade6aa7e188d5c6366d3b43 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // 517dc3569f6aa0ed1d895d4dd297da2c693920b932272a3aa8bf574e9597025f web/library/src/reader/store.ts
-// a4d67a11be25ace5587a6a629d3f6fe25fc5115b1bbeed8e7c6a61b307ecce54 web/library/src/reader/work.ts
+// 9d8969a9a355dff6cf2ec997eef65bd46a116fb69d4f505b8f8028b48192b636 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// a0b628d89fafac1e99d49608899bb29813851870a27830254f2dabae1f6daec9 the rest of this file
+// bff3097f043e8f4579f0eb66b47c8776ba9e370d670a072b77d62fffa522de7f the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -934,11 +934,13 @@ var Pair = class {
 	clock;
 	after;
 	warn;
+	format;
 	/** @param copies the first is taken where both are alike. With one alone, this is only that one.
-	* @param given `marked` asks the page whether its own mark that something is kept is there now; undefined when it cannot say. The others are for a test */
+	* @param given `marked` asks the page whether its own mark that something is kept is there now; undefined when it cannot say. `format` is the number of what this LeafPeek keeps. The others are for a test */
 	constructor(copies, given = {}) {
 		this.copies = copies;
 		this.marked = given.marked ?? (async () => void 0);
+		this.format = given.format ?? 0;
 		this.clock = given.clock ?? (() => performance.now());
 		this.after = given.after ?? timer;
 		this.warn = given.warn ?? ((line) => console.warn(line));
@@ -1003,7 +1005,8 @@ var Pair = class {
 		const byTime = one.count >= 0 && two.count >= 0 && one.uncounted !== two.uncounted;
 		let taken = !first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first;
 		const [its, others] = taken === first ? [one, two] : [two, one];
-		if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
+		const mayStandIn = others.format === its.format || its.format !== void 0 && its.format <= this.format && others.format !== void 0 && others.format < its.format;
+		if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && mayStandIn) taken = taken === first ? second : first;
 		for (const each of ones) each.behind = each !== taken && !(!byTime && one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
 		return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
 	}
@@ -2424,7 +2427,10 @@ async function load(checking, keep, waits = false) {
 	if (keep !== void 0) await taken(keep, waits);
 	const loaded = early ?? await program(loading);
 	if (keep !== void 0) {
-		keeping = new Keeping(new Pair(copiesOf(keep), { marked: isMarked }), loaded.folder, loaded.format, (told) => tell({
+		keeping = new Keeping(new Pair(copiesOf(keep), {
+			marked: isMarked,
+			format: loaded.format
+		}), loaded.folder, loaded.format, (told) => tell({
 			type: "keeping",
 			...told
 		}));

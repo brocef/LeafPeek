@@ -1,6 +1,8 @@
 // @vitest-environment node
 // One store made of two copies (src/reader/pair.ts), with made-up copies. tests/browser/store.test.mjs has the real ones, in a browser that is killed.
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { type Found, Keeping } from "../../src/reader/keeping.js";
+import type { Keeping as Told } from "../../src/reader/messages.js";
 import { Pair } from "../../src/reader/pair.js";
 import { type After, Silent } from "../../src/reader/silent.js";
 import { type Changed, cut, IN_ONE, type List, PART, type Store } from "../../src/reader/store.js";
@@ -478,6 +480,84 @@ describe("saving", () => {
     harm();
     await store.save(map({ b: "TWO" }), [], listOf({ a: "one", b: "TWO" }));
     expect([second.there!.all(), first.there!.held!.count]).toEqual([{}, 9]);
+  });
+});
+
+describe("copies of different formats, as after the first save of a new version", () => {
+  const LARGE = new Uint8Array(IN_ONE + 1).fill(7);
+  let told: Told[], folder: Map<string, { data: Uint8Array; changed: number }>;
+  /** A visit of a LeafPeek that keeps the format 2, up to where it goes on or asks. */
+  async function visit(): Promise<Keeping> {
+    [told, folder] = [[], new Map()];
+    const files = { walk: () => [...folder].map(([path, { data, changed }]) => ({ path, size: data.length, changed })), read: (path: string) => folder.get(path)!.data.slice(), write: (path: string, data: Uint8Array) => void folder.set(path, { data, changed: 1 }) };
+    const keeping = new Keeping(new Pair([first, second], { clock: () => now, after, warn, format: 2 }), files, 2, (one) => told.push(one), () => now, () => 1000 + now);
+    void keeping.load();
+    await settled();
+    return keeping;
+  }
+  const holds = (place: Place, count: number, format: number, files: Record<string, string>) => {
+    const there = place.holds(count, files);
+    there.held!.format = format;
+    return there;
+  };
+  const saves = () => [first, second].map(({ there }) => there!.save.mock.calls.length);
+
+  it.each([["first", () => [first, second]], ["second", () => [second, first]]] as const)("a whole one of the lower format takes the place of the newest, here the %s, of which a file is damaged; and the next save makes both alike in the new form", async (_, places) => {
+    const [newest, older] = places();
+    holds(newest, 8, 2, { a: "new", b: "two" }).files.delete("b");
+    const old = holds(older, 7, 1, { a: "old", b: "two" });
+    for (const path of ["changes", "stays"]) { old.files.set(path, LARGE); old.held!.files.set(path, LARGE.length); }
+    const keeping = await visit();
+    expect(told.map(({ state, lost }) => [state, lost])).toEqual([["on", []]]);
+    expect([...folder].map(([path, { data }]) => [path, data])).toEqual([["a", bytes("old")], ["b", bytes("two")], ["changes", LARGE], ["stays", LARGE]]);
+
+    const next = LARGE.slice().fill(9, 5000, 5001);
+    folder.set("changes", { data: next, changed: 2 });
+    now = 5000;
+    keeping.look();
+    await settled();
+    expect(told.at(-1)).toMatchObject({ state: "on", savedAt: 6000 });
+    for (const { there } of [first, second]) {
+      expect([there!.held!.format, there!.held!.count]).toEqual([2, 9]);
+      expect(["a", "b", "changes", "stays"].map((path) => there!.bytesOf(path))).toEqual([bytes("old"), bytes("two"), next, LARGE]);
+      expect([(await there!.paths()).length, there!.files.has("changes")]).toEqual([4, false]);
+    }
+    // What did not change is still one value in the copy that was taken, so a save has to give all of it
+    const store = await new Pair([first, second], { clock: () => now, after, warn, format: 2 }).open();
+    expect([[...store.asOneValue()].sort(), store.behind(), newest.there!.files.has("stays")]).toEqual([["a", "b", "stays"], false, false]);
+    await store.save(new Map([["stays", cut(next)]]), [], { ...first.there!.held! });
+    expect([[...store.asOneValue()].sort(), older.there!.bytesOf("stays"), older.there!.files.has("stays")]).toEqual([["a", "b"], next, false]);
+  });
+
+  it.each([["whole", () => undefined], ["one that looks damaged to an older LeafPeek", (there: MadeUpStore) => void there.files.delete("b")]] as [string, (there: MadeUpStore) => void][])("the newest of a format that is too new, here %s, is left alone, and so is the other one", async (_, harm) => {
+    harm(holds(first, 8, 3, { a: "new", b: "two" }));
+    holds(second, 7, 2, { a: "old", b: "two" });
+    const keeping = await visit();
+    expect(told.map(({ state }) => state)).toEqual(["newer"]);
+    keeping.goOn("keep nothing");
+    now = 60_000;
+    keeping.look();
+    await keeping.last();
+    expect([saves(), folder.size, first.there!.held!.format, second.there!.all()]).toEqual([[0, 0], 0, 3, { a: "old", b: "two" }]);
+  });
+
+  it("one of a higher format never stands in for a damaged one", async () => {
+    holds(first, 8, 2, { a: "new", b: "two" }).files.delete("b");
+    holds(second, 7, 3, { a: "?", b: "?" });
+    await visit();
+    expect(told.map(({ state, lost }) => [state, lost])).toEqual([["damaged", ["b"]]]);
+  });
+
+  it.each([["both are damaged", 7, () => void second.there!.files.delete("a")], ["the lower one is more than one save older", 6, () => undefined]] as [string, number, () => void][])("the player is asked when %s, and what is told as lost is of the newest", async (_, count, harm) => {
+    holds(first, 8, 2, { a: "new", b: "two" }).files.delete("b");
+    holds(second, count, 1, { a: "old", b: "two" });
+    harm();
+    const keeping = await visit();
+    expect(told.map(({ state, lost, files }) => [state, lost, files])).toEqual([["damaged", ["b"], 2]]);
+    expect(saves()).toEqual([0, 0]);
+    keeping.goOn("without the lost files");
+    await settled();
+    expect([...folder].map(([path, { data }]) => [path, data])).toEqual([["a", bytes("new")]]);
   });
 });
 

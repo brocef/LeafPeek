@@ -40,11 +40,13 @@ export class Pair {
   private readonly clock: () => number;
   private readonly after: After;
   private readonly warn: (line: string) => void;
+  private readonly format: number;
 
   /** @param copies the first is taken where both are alike. With one alone, this is only that one.
-   * @param given `marked` asks the page whether its own mark that something is kept is there now; undefined when it cannot say. The others are for a test */
-  constructor(private readonly copies: readonly Copy[], given: { marked?: () => Promise<boolean | undefined>; clock?: () => number; after?: After; warn?: (line: string) => void } = {}) {
+   * @param given `marked` asks the page whether its own mark that something is kept is there now; undefined when it cannot say. `format` is the number of what this LeafPeek keeps. The others are for a test */
+  constructor(private readonly copies: readonly Copy[], given: { marked?: () => Promise<boolean | undefined>; format?: number; clock?: () => number; after?: After; warn?: (line: string) => void } = {}) {
     this.marked = given.marked ?? (async () => undefined);
+    this.format = given.format ?? 0;
     this.clock = given.clock ?? (() => performance.now());
     this.after = given.after ?? timer;
     this.warn = given.warn ?? ((line) => console.warn(line));
@@ -111,7 +113,9 @@ export class Pair {
     let taken = !first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first;
     const [its, others] = taken === first ? [one, two] : [two, one];
     // Only the very save before may take the place of a damaged one. How old another is nobody knows, so then the player is asked (keeping.ts).
-    if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
+    // It may be of a lower format, as after the first save of a new version: each LeafPeek opens older data. But of a newest one with a format that is too new for this LeafPeek nobody here can say that it is damaged.
+    const mayStandIn = others.format === its.format || its.format !== undefined && its.format <= this.format && others.format !== undefined && others.format < its.format;
+    if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && mayStandIn) taken = taken === first ? second : first;
     for (const each of ones) each.behind = each !== taken && !(!byTime && one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
     return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
   }

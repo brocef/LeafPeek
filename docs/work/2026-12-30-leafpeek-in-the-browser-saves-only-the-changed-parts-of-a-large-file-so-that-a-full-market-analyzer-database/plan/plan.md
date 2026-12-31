@@ -96,6 +96,7 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - What it reads is checked against the newer copy's own list, and not against the new one as today (`pair.ts:167`), which can already have another size.
   - Files that the new list does not have are taken away, as today. The copy that is behind stays the first to be written. The files are held in memory for that one transaction, as today.
   - The time limit for one file (`FOR_A_FILE`) holds from one piece to the next: `Pair` sees the pieces, and not the questions behind them. A piece that comes after the limit is not handed on.
+  - A whole copy of a lower format may stand in for a damaged newest one (spec, Design, 8). For that `Pair` is told the format of this LeafPeek, by `work.ts`.
   - When both copies fail, `save` tells the first one's reason. Today it tells the second one's, since each failure takes the place of the one before, and "the first reason is told" (spec, Design, 9) asks for the other.
 - **Until step 4** `keeping.ts` joins the pieces that it reads, as its `whole` holds files today, and gives all parts of each changed file. So it need not ask `asOneValue()` yet.
 - **Changed as callers:** the scripts in `tests/reader_page/` that call `save` or `read` of a store, and `official-web-app/test/browser/share.test.ts`, whose test of a player with version 0.3 reads the database by itself.

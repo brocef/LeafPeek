@@ -104,7 +104,7 @@ async function load(checking: boolean, keep?: string, waits = false): Promise<[C
   if (keep !== undefined) await taken(keep, waits);
   const loaded = early ?? await program(loading);
   if (keep !== undefined) {
-    keeping = new Keeping(new Pair(copiesOf(keep), { marked: isMarked }), loaded.folder, loaded.format, (told) => tell({ type: "keeping", ...told }));
+    keeping = new Keeping(new Pair(copiesOf(keep), { marked: isMarked, format: loaded.format }), loaded.folder, loaded.format, (told) => tell({ type: "keeping", ...told }));
     await keeping.load();
   }
   anew = loaded.anew;

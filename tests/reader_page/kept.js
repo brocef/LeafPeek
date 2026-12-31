@@ -234,6 +234,15 @@ async function second() {
     seen.debugger.push([on, await finish(reader), await kept(DEBUGGER)]);
   }
 
+  begins("the new copy is damaged, and the other one still as version 0.4 left it");
+  await harm(async (store, list) => store.save(new Map(), [SETTINGS], { ...list, count: list.count + 1 }), 0);
+  await harm(async (store, list) => store.save(new Map(), [], { ...list, format: 1 }), 1);
+  reader = made(versions[1]);
+  const passed = [], end = reader.subscribe(() => passed.push(reader.current().keeping.state));
+  await ready(reader);
+  seen.older = { asked: passed.includes("damaged"), finished: await finish(reader), days: await daysKept(), format: (await stored()).format };
+  end();
+
   begins("one file is gone");
   // One file is gone, from both copies.
   await harm(async (store, list) => store.save(new Map(), [SETTINGS], list));
