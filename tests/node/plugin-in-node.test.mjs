@@ -172,6 +172,18 @@ test("it ends when LeafPeek is gone, also when the plugin's end never comes", as
   assert.equal(await never.ended, 1);
 });
 
+test("the data are asked for with the state that is drawn, and one that takes no state gives its data as before", async (t) => {
+  for (const [body, expected] of [["({ data }) => data(({ time }) => time)", [5, 6]], ["({ data }) => { let asked = 0; data(() => (asked += 1)); }", [1, 2]]]) {
+    const run = started(t, plugin(t, `export default ${body};`));
+    run.say(HELLO, state({}, { time: 5 }));
+    const first = await run.drawing();
+    run.say(state({}, { time: 6 }));
+    assert.deepEqual([first.data, (await run.drawing()).data], expected);
+    run.say(GOODBYE);
+    assert.deepEqual([await run.ended, run.log], [0, []]);
+  }
+});
+
 test("it ends when LeafPeek is gone, also while the plugin never gives way", { skip: process.platform === "win32" && "Windows itself ends a plugin with LeafPeek" }, async (t) => {
   for (const body of [`console.log("loops"); for (;;) ;`, `export default ({ draw }) => draw(() => { console.log("loops"); for (;;) ; });`, `export default ({ end }) => end(() => { console.log("loops"); for (;;) ; });`]) {
     const file = plugin(t, body);
@@ -184,11 +196,17 @@ child.stdin.write(${JSON.stringify([HELLO, state(), ...(body.includes("end(") ? 
     const parent = spawn(process.execPath, ["-e", code], { stdio: ["ignore", "ignore", "pipe"] });
     // The end of this pipe is held by both, so it closes once the last of them has ended
     const lines = createInterface({ input: parent.stderr });
-    const number = Number((await once(lines, "line"))[0].replace("number ", ""));
+    // It keeps the lines that come together until each is asked for. `once` would lose the second of two, and the test wait for ever
+    const told = lines[Symbol.asyncIterator]();
+    const number = Number((await told.next()).value.replace("number ", ""));
     let isOver = false;
     const over = once(lines, "close").then(() => { isOver = true; });
     t.after(() => isOver || process.kill(number, "SIGKILL"));
-    for (let line = ""; line !== "loops"; ) [line] = await once(lines, "line");
+    for (let line = ""; line !== "loops"; ) {
+      const { value, done } = await told.next();
+      assert.ok(!done, "it ended before the plugin ran");
+      line = value;
+    }
     parent.kill("SIGKILL");
     const limit = AbortSignal.timeout(LIMIT);
     await Promise.race([over, once(limit, "abort").then(() => assert.fail("it goes on without LeafPeek"))]);

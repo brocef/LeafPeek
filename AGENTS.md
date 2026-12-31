@@ -70,16 +70,17 @@ Run `tcw validate` before committing.
 - To start LeafPeek in development mode: `LEAFPEEK_DEVELOPMENT=1 cargo run --release -p leafpeek -- run --overlay`, in `rust/`.
 - After changing the reader, the engine, a plugin, `web/library/src/reader/` or `web/library/src/overlay/`, run `npm run test:browser` at the repository's root, and see that nothing was skipped. It needs
   the built library and page (`npm run build`, `npm run build:reader-page`).
-- After changing anything under `web/`, run `npm test` at the repository's root (Node 24, as `.nvmrc` says), and `npm run
+- After changing anything under `web/` or `plugins/`, run `npm test` at the repository's root (Node 24, as `.nvmrc` says), and `npm run
   check:next` when the library's exports or its packages change. Never commit `node_modules/` (CONTRIBUTING.md, "Node, for
   web work").
 - The official LeafPeek web app lives only in `official-web-app/` and is no part of the library. Nothing in `leafpeek/`, `rust/`, `web/`,
-  `guides/`, `tools/` or `tests/` may use or name it (`rust/dev/tests/repository/apart.rs`).
+  `plugins/`, `guides/`, `tools/` or `tests/` may use or name it (`rust/dev/tests/repository/apart.rs`).
 - After changing the web app, run `npm test` and `npm run test:full` in that folder; after changing `web/library/`, run `npm run library`
   there first. Only its `shared/sign-in.ts` imports the sign-in library, and merged migration files are never edited.
 - Never edit `leafpeek/host/web/app/` or `web/library/reader/worker.js` by hand. After changing `web/library/`, `web/local-app/` or the root's npm files, run
   `npm run build:app` and commit what it writes; `rust/dev/tests/repository/built.rs` fails until then.
 - After changing `web/plugin-kit/src/` or `web/library/src/read/formats.ts`, run `npm run build:kit` and commit `web/plugin-kit/built/node.mjs`.
+- After changing anything under `plugins/`, LeafPeek's own plugins in TypeScript, run `npm run build:plugins` and commit `plugins/built/`. They use the plugin kit alone (CONTRIBUTING.md, "LeafPeek's own plugins").
 - After each recording, follow `docs/recordings.md`: cut out the key moments, sort them, and delete the rest after the checks there.
 - Recordings stay in the data folder (`~/LeafPeekData`, or `LEAFPEEK_DATA`), never in the repository.
   Tests make their own small recordings from generated pictures.

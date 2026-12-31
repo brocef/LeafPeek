@@ -112,6 +112,14 @@ which Git ignores. `npm test` does so first.
   which is committed; `npm run build:app` does it too, and a test of `leafpeek-dev` fails when they are older than their sources.
 - **The examples** in `examples/plugins/` and in that part of the guide are run by `tests/node/example-plugins.test.mjs`.
 
+**LeafPeek's own plugins** move from Rust to TypeScript, one after the other. They lie in `plugins/<name>/`, each with its manifest `plugin.yaml` and its sources, and use the plugin kit alone, as another developer's would.
+
+- **`npm run build:plugins`** builds each into one file, `plugins/built/<name>.js`, which is committed. Run it after a change below `plugins/`: a test of `leafpeek-dev` fails when a file there is older than its sources, its manifest or `plugins/tsconfig.json`.
+- **What a plugin may use** is held by `tests/node/plugins-use-the-kit.test.mjs`: it takes from its own folder and from `@leafpeek/plugin-kit`, and from nothing else, and knows no name of the browser or of Node. Its folder holds `plugin.yaml` and files in TypeScript (`.ts`) alone.
+  The test is an early warning for who writes a plugin; what really shuts a plugin in is its frame in the browser.
+- **Its answers** are held to its book in `rust/books/`, in `plugins/test/`. `npm test` runs both.
+- **Party Quester is there, and nobody uses it yet.** Players have the one in `rust/quester/`. Until that one goes, make each change in both.
+
 **The tests in a real browser:** `npm run test:browser` tries LeafPeek in a browser without a window (`tests/browser/`). They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
 look of the web app, or the page of `leafpeek browser-share`.
 

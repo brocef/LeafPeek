@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { LLMS, ROBOTS } from "../../app/programs.ts";
 import { currentOf, type Entries, TITLES, type Which } from "../../shared/agreement.ts";
 import { readNews } from "../../shared/news.ts";
-import { readerAnswer } from "../../shared/reader-files.ts";
+import { frameOf, readerAnswer } from "../../shared/reader-files.ts";
 import { sinceProblem } from "../../shared/settings.ts";
 import { type Named, timeOn } from "./agreement.ts";
 import { SITE, type Vercel } from "./tools.ts";
@@ -78,6 +78,8 @@ export function whatIsWrong(vercel: Vercel, address: string, scratch: string, { 
   const signIn = get("/sign-in", 200);
   const page = signIn.headers;
   if (!page.get("content-security-policy")?.includes("frame-ancestors 'none'")) wrong.push("/sign-in comes without its policy.");
+  const frame = page.get("content-security-policy")?.split(";").map((rule) => rule.trim()).find((rule) => rule.startsWith("frame-src")); // the one file for plugins, and none without a reader
+  if (frame !== (reader && `frame-src ${frameOf(new URL(SITE).host, reader)}`)) wrong.push("The policy of /sign-in does not name this version's file for plugins as the one frame.");
   if (!page.get("cache-control")?.includes("no-store")) wrong.push("/sign-in may be kept by a browser.");
   const named = timeOn(signIn.body.toString());
   if (signIn.status === 200 && named !== since) {
