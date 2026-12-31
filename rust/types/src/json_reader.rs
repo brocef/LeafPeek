@@ -245,11 +245,15 @@ impl Reader<'_> {
         }
         loop {
             let (value, end) = self.value(place, depth + 1)?;
-            found.push(value);
-            match self.next(end, ']', "array")? {
-                (true, end) => return Ok((Json::List(found), end)),
-                (false, next) => place = next,
+            let (over, next) = self.next(end, ']', "array")?;
+            if over && found.is_empty() {
+                found.reserve_exact(1); // or it makes room for four, and lists of one that stand deep in each other take more than twice the memory, and the time to get it
             }
+            found.push(value);
+            if over {
+                return Ok((Json::List(found), next));
+            }
+            place = next;
         }
     }
 
