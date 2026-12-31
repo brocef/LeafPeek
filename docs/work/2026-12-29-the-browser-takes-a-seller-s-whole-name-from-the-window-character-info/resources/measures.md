@@ -29,6 +29,8 @@ The rest of the 704 answered "not enough".
 
 **The two pixels by which corners are looked for,** the frame's dark line and its white rim, are at most 24 and 18 off in a channel. Every real picture so far is lined up with the browser's blocks of colour.
 
+**The same two pixels in real pictures,** at the corners of other windows that are drawn alike, in the 495 pictures of 19 December: 1,200 upper left, 705 upper right, 114 lower left and 112 lower right corners. The dark one is at most 17 off, the white one at most 6.
+
 ## Time, on the Mac
 
 | | A picture with a shop |

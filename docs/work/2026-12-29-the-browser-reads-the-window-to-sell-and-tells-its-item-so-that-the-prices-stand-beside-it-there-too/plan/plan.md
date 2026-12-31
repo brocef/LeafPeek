@@ -4,7 +4,9 @@ Paths are in `rust/` unless they begin with `docs/`, `tasks/` or `web/`. The num
 
 Every new test is seen to fail first. The **planted faults** of a step are put into the finished code for a moment, to see that a test fails. After each step the near tests: `cargo dev test leafpeek-reader`, `leafpeek-market`. All of steps 1 to 6 can be built without the owner.
 
-## 1. Pictures as a browser sends them, for tests
+**First of all the time** of the hand's search in a web page, with the trial's code, since it decides whether the way holds. If a limit of criterion 11 is missed there, stop and report.
+
+## 1. What both items share: pictures as a browser sends them, and every near place
 
 - Create `picture/src/sent.rs`, and name it in `picture/src/lib.rs`: a function that takes a picture in the game's colours at normal size, the sender (Windows or Mac) and the start (row, column), and gives the doubled picture as Chrome's share gives it. Its two ways are written in `resources/measures.md`, "Made ones". It makes the video's bytes and has `picture::video` turn them back, smoothed.
 - It is used by tests alone, and says so. `as_sent` stays as it is: the program uses it, and it gives a halved picture.
@@ -12,28 +14,34 @@ Every new test is seen to fail first. The **planted faults** of a step are put i
 
 The item on "Character Info" (`2026-12-29-the-browser-takes-a-seller-s-whole-name-...`) needs the same file. Whichever is built first makes it.
 
-**Done when** its test passes.
+- `picture/src/find.rs`: a function that gives every near place, from top to bottom, with those that overlap as the best one of them. It says it apart when it gave up because too many places were left. Tests there: none, one, two apart, two that overlap, and a picture full of near colours.
+
+**Planted faults:** give the best place alone; take giving up for none.
+
+**Done when** both tests pass.
 
 ## 2. The window
 
 - `reader/src/to_sell.rs`: the search and the comparison of the words, near in a browser's pictures. The limits stand beside the others as constants, each with what was measured.
 - `reader/tests/to_sell.rs`: `it_is_not_looked_for_in_a_browser_s_picture` goes. In its place criterion 1 with drawn windows in all eight ways, and criterion 2 over the stored pictures (`LEAFPEEK_DATA`, asked for).
 
-**Planted faults:** compare the words by the mean, so that the wrong ones fit; take the first of two windows.
+- `reader/src/player_shop.rs`: a function that says whether a shop is another player's, by BUY ITEM or SELLER INFO. In a browser's picture the window is not looked for there. A test with each button.
+
+**Planted faults:** compare the words by the mean, so that the wrong ones fit; take the first of two windows; look for the window in another player's shop.
 
 **Done when** criteria 1 and 2 hold.
 
 ## 3. The item's place in a description
 
-Apart, since it changes what LeafPeek's own capture reads.
+**Built and merged by itself,** on the branch `next-item-place`, since it mends LeafPeek's own capture. This item takes it from main.
 
 - `reader/src/descriptions/mod.rs`: a function that gives the corner of the box farthest left, by its own dot. The panel's place stays the smallest column and row.
-- `reader/src/dragged_item.rs`: `described` uses it.
+- `reader/src/dragged_item.rs`: `described` uses it. In step 4 `at_description` uses it too.
 - `reader/tests/dragged_item.rs`: two boxes side by side, the hovered one with a maker's line and the other without, and the other way round (criterion 8, the game's own pictures).
 
 **Planted fault:** the highest row of the two.
 
-**Done when** that test passes, and the tests on the three recordings answer as before.
+**Done when** both ways round pass, and the tests on the three recordings answer as before.
 
 ## 4. The dragged item
 
@@ -41,45 +49,49 @@ Apart, since it changes what LeafPeek's own capture reads.
 - `reader/src/dragged_item.rs`:
   - the fit by brightness alone, the pixels left out, and the corners, as the spec says;
   - the description's picture through `picture::colours::as_sent`, its column by the sum of squares;
-  - the hand looked for in the inventory with a description open, else in the rectangle round shop and inventory;
+  - the open tab and an empty slot asked as a browser's picture (lines 98 and 182);
+  - the hand looked for as the spec's section "Time" says, for which `reader/src/pointer.rs` gets a search for the closed form alone;
+  - nothing looked for in another player's shop;
   - `at_description` by `hovered_points`, for which `reader/src/descriptions/edge.rs` lends its distance `HAND_OFF`.
 - `reader/src/descriptions/edge.rs`: `mouse` goes on giving nothing in a browser.
 - `reader/tests/dragged_item.rs`: criterion 3; criterion 8 in a browser's pictures; the test that nothing is read from a browser goes.
 - `web/plugin-kit/src/values.ts`, `web/plugin-kit/src/fields.ts`: the two fields. `dev/src/kit_states.rs` gets them too, and `cargo dev kit-states` writes `web/plugin-kit/test/answers/states.ts` anew. Then `npm run build:kit`.
 - `dev/tests/pace.rs`, `dev/src/played/`: only where they build the value field by field and no longer compile. **No line of a book changes.** `dev/src/newer.rs` takes `dragged_item` out as a whole already.
 
-**Planted faults:** ask single channels too, with a limit of 40; count a slot with a covered corner as ruled out; one place in place of four; look for the hand in the inventory alone during a drag.
+**Planted faults:** ask single channels too, with a limit of 40; count a slot with a covered corner as ruled out; one place in place of four; look for the hand in the inventory alone during a drag; take an open hand for a closed one.
 
 **Done when** criteria 3 and 8 hold, and `cargo build -p leafpeek-web --target wasm32-unknown-unknown` passes.
 
 ## 5. The rule
 
 - `market/src/to_sell.rs`:
-  - `same_item` is told whether the pictures are near, and then compares the mean difference in brightness;
+  - `same_item` is told whether the pictures are near, and then compares the mean difference in brightness and the mean of each channel;
+  - in near pictures the item is known only where the note is `sure`, so at the edge by two pictures in a row;
+  - a closed hand with a description in sight ends the item of an open window, in both kinds of pictures;
   - `elsewhere` is false too where `at_description` is true, and at the picture's edge where one hand is known.
-- `market/tests/to_sell.rs`: criterion 5. The made sequences run a second time with near pictures.
+- Its own tests: criterion 12, the two vials at the edge, and the made sequences a second time with near pictures.
+- `market/tests/to_sell.rs`: criterion 5. The owner's learned pictures (`items/` in the data folder) are read only, and that part is left out where they are missing.
 - `market/tests/to_sell_recordings.rs`: the recordings sent in the eight ways (criteria 4 and 6), and the real pictures with their times 0.25 seconds apart (criterion 7). The names that the shop had more afterwards are item names, so they may stand in the test.
 - `market/tests/to_sell_lines.rs`: criterion 10.
 - `market/src/analyzer/shop.rs:178`: the comment that says the window is not looked for in a browser.
 
-**Planted faults:** compare the largest difference; take every description as standing where the hand is; keep the note over 1 second.
+**Planted faults:** leave out the channels; let one picture at the edge count; end the item only by a slot that fits; take every description as standing where the hand is; keep the note over 1 second.
 
-**Done when** criteria 4 to 7, 9 and 10 hold.
+**Done when** criteria 4 to 7, 9, 10 and 12 hold.
 
 ## 6. Time
 
-- `reader/tests/dragged_item.rs`: a measuring, asked for, of the 160 real pictures with and without the two readers.
-- Run it alone, through the lock for measurements. Then the same pictures in the built reader page, `npm run test:browser`'s way, and write both numbers into `docs/design.md`.
+- Measure in the reader built for the web, in a browser without a window, over the 160 and the 334 real pictures, with and without the two readers, in the lane for measurements. Nothing of that is committed but the numbers: they go into `resources/measures.md` and `docs/design.md`.
 
-**Done when** criterion 11 holds. **If it does not:** back to the spec, since the way out would be to look at fewer pictures, which changes what a player sees. **In WebAssembly** there is no limit yet. Over 60 ms in half of the pictures would take a quarter of the time between two pictures at 4 a second: then stop and report.
+**Done when** criterion 11 holds. **If it does not,** stop and report the numbers.
 
 ## 7. Documentation
 
 - `docs/design.md`, 6.5: the window and the dragged item from a browser, with the numbers; "Not from a browser" goes in both. The item's row in a description.
 - `docs/compatibility.md`: the two rows on "To sell" under Chrome. Windows: "Supported", with the counts of the stored pictures and that no drag was followed in play. Mac: "Untested". The sentence on `dragged_item` in the list for a Mac stays.
 - `docs/plugins.md`, the list of values: `near` and `at_description`.
-- `docs/bundled-plugins.md`, Market Analyzer: the lines come from a browser too, at double size and 2 pictures a second or more.
-- `docs/release-notes/upcoming/<this item>.md`: New, for players; "For plugin authors", the two fields; Fixed, the picture of an item beside a worn one with another height.
+- `docs/bundled-plugins.md`, Market Analyzer: the lines come from a browser too, at double size. At 4 pictures a second nearly each time, at 2 about every second time or less.
+- `docs/release-notes/upcoming/<this item>.md`: New, for players, with the same words on pictures a second; Fixed, an item's prices beside the next item's window; "For plugin authors", the two fields. The item's place has its own note.
 - `docs/capabilities/plugins/market-analyzer`, `reading/player-shops`, `reading/inventory`: by `tcw capabilities procedure create`.
 - Not touched, with the reason: `docs/privacy.md`, since the same is read as before and nothing more is kept; `README.md`, which names the lines already; `AGENTS.md`, `CONTRIBUTING.md`, `docs/recordings.md`, `docs/items.md`, `docs/game-data.md`, `docs/displays.md`, `docs/for-developers.md` and the screenshots, since nothing in them changes.
 
@@ -110,5 +122,5 @@ What no test can show:
 |---|---|
 | 1, 2 | 2 |
 | 3, 8 | 3 and 4 |
-| 4, 5, 6, 7, 9, 10 | 5 |
+| 4, 5, 6, 7, 9, 10, 12 | 5 |
 | 11 | 6 |

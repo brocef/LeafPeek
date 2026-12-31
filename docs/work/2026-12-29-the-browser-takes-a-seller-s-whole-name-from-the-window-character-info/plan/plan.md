@@ -4,13 +4,11 @@ Paths are in `rust/` unless they begin with `docs/`, `tasks/` or `web/`. The num
 
 Every new test is seen to fail first. The **planted faults** of a step are put into the finished code for a moment, to see that a test fails. After each step the near tests: `cargo dev test leafpeek-reader`, `leafpeek-market`.
 
-Steps 1 to 5 need nobody but the builder, and can be merged with the switch off. Step 6 waits for the owner's pictures.
+**Nothing is built before the two recordings are there.** They can change the limits, and without them players get nothing of this. When one is in, it is measured first, by hand and against the spec's limits. Then steps 1 to 5 are built, and step 6 for the system whose recording is there.
 
 ## 1. Pictures as a browser sends them, for tests
 
-`picture/src/sent.rs`, as step 1 of the plan of `2026-12-29-the-browser-reads-the-window-to-sell-and-tells-its-item-...` describes it. Whichever item is built first makes it; the other uses it. No blocker by content.
-
-**Done when** its test passes.
+`picture/src/sent.rs` and the function in `picture/src/find.rs` that gives every near place, as step 1 of the plan of `2026-12-29-the-browser-reads-the-window-to-sell-and-tells-its-item-...` describes it. That item is built first, so both are there. If not, they are made here.
 
 ## 2. The switch, and SELLER INFO
 
@@ -24,20 +22,20 @@ Steps 1 to 5 need nobody but the builder, and can be merged with the switch off.
 
 ## 3. Finding the window
 
-- `reader/src/character_info.rs`: `Seen::of` gets a near way beside the exact one. The title by `Finder::places_or_near`; the corners and the left edge at the frame's two pixels, compared by the rule of `near_places`, which is taken out of its loop into a function that both use. The right edge is left empty. `own` leaves out the lower right corner in a browser's picture.
+- `reader/src/character_info.rs`: `Seen::of` gets a near way beside the exact one. The title by the function that gives every near place, and "in_part" where it gave up; the corners and the left edge at the frame's two pixels, compared by the rule of `near_places`, which is taken out of its loop into a function that both use. The right edge is left empty. `own` leaves out the lower right corner in a browser's picture.
 - **The window is searched once for a picture.** `locate` and `read` each search today. The answer is kept in `Context` (`reader/src/panels.rs`), as `ShopPlaces` keeps the shop's. This is the "small thing" of the item on white of a cover; it is noted there as done.
-- `reader/tests/character_info.rs`: criteria 4 and 5, and the measuring of criterion 10.
+- `reader/tests/character_info.rs`: criteria 4 and 5, and the measuring of criterion 10, in the reader built for the web.
 
-**Planted faults:** count the lower right corner alone; take a window from one corner without a title; 60 in place of 30 for the two pixels.
+**Planted faults:** say "not_open" where the search gave up; take the best of two titles; count the lower right corner alone; take a window from one corner without a title; 60 in place of 30 for the two pixels.
 
 **Done when** criteria 4, 5 and 10 hold, and `a_picture_for_somebody_else_shows_no_pixel_of_the_window` passes unchanged.
 
 ## 4. The name
 
 - `reader/src/character_info.rs`: `name_line` takes white and ground by brightness in a browser's picture, as the spec says.
-- `reader/tests/character_info.rs`: criteria 1, 2 and 3 over `sent` pictures. The covers of criterion 2 have white in them, inside the line. Those that only touch its first or last row are left to the item named in the spec's non-goals, and are counted and written down here.
+- `reader/tests/character_info.rs`: criteria 1, 2 and 3 over `sent` pictures. The covers of criterion 2 have white, pale colours and greys near the ground in them, inside the line. The three kinds of pairs that are made alike are each counted by themselves. Those that only touch its first or last row are left to the item named in the spec's non-goals, and are counted and written down here.
 
-**Planted faults:** white from 230 on; ground by brightness alone, with a coloured cover of the same brightness; two whole letters in place of three.
+**Planted faults:** white from 230 on; white by brightness alone, with a pale yellow cover; ground by brightness alone, with a coloured cover of the same brightness; two whole letters in place of three.
 
 **Done when** criteria 1, 2, 3 and 9 hold, and `cargo build -p leafpeek-web --target wasm32-unknown-unknown` passes.
 
@@ -53,9 +51,10 @@ No code is expected to change: it goes by `seller_info` and by the value.
 
 For each of the two tasks below, as soon as its result is in, and apart from the other:
 
+- **First** `2026-12-29-a-seller-s-name-white-of-a-cover-at-the-first-or-last-row-of-the-line-does-not-count-as-ink` has to be done.
 - Read its pictures past the switch. Write into `resources/measures.md`, without a name: found or not, the answer, how far white and ground were off, and whether SELLER INFO was seen.
-- **Right:** the system goes into the list of step 2, the marks in `docs/compatibility.md` change, and the task is finished as `docs/recordings.md` says.
-- **Not read:** back to the spec with the numbers. The switch stays off.
+- **The spec's three points met:** the system goes into the list of step 2 by a reviewed change, the marks in `docs/compatibility.md` change, and the task is finished as `docs/recordings.md` says.
+- **Not read, or "not enough":** back to the spec with the numbers. The switch stays off.
 - **A wrong name:** the same, and a test with a made picture that shows the fault.
 
 **Done when** criterion 11 holds for that system. The item is finished with Windows; if the Mac's picture takes longer, it becomes an item of its own.

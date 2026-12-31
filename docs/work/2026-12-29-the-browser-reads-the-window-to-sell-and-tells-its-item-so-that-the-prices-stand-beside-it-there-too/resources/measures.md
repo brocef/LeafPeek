@@ -51,42 +51,75 @@ In the real pictures the dragged item fitted its slot in 11 of 11, and else only
 
 ## The picture in the description
 
-It is twice as large, so its colours are cleaner than the slot's. It is first blurred as a slot is (`as_sent`), then compared by the mean difference in brightness over the item's own pixels.
+It is twice as large, so its colours are cleaner than the slot's. It is first blurred as a slot is (`as_sent`), then compared over the item's own pixels: the mean difference in brightness, and how far the mean of each channel is off.
 
-| | Same item, at most | Nearest other item |
+**Measured again after the review,** over the 101 pictures that come with LeafPeek and 81 that the owner's LeafPeek learned and that are in plain sight. Those under a cooldown are left out: such a slot is unknown anyway.
+
+| The same item, at most | Brightness | Mean of blue, green, red |
 |---|---|---|
-| The 101 pictures that come with LeafPeek, lined up | 1.30 | 2.5 |
-| The same, a row off | 1.48 | 2.9 |
-| The same, a column off, or both | 2.20 | 3.1 |
-| Real drags | 1.08 | |
-| Made drags | 1.78 | |
+| Lined up, Windows | 1.84 | 4.3, 0.5, 3.0 |
+| Lined up, Mac | 1.24 | 4.1, 1.1, 2.6 |
+| A row off, Windows and Mac | 2.11 and 1.16 | 5.4, 1.1, 4.1 |
+| A column off or both, Windows | 3.41 | 6.9, 1.1, 5.3 |
+| A column off or both, Mac | 1.81 | 6.9, 1.3, 4.7 |
 
-The largest difference of one pixel does not tell them apart: up to 15.5 for the same item, from 12.1 for another.
+The first measuring had the 101 alone and gave 2.20 at most. The learned ones have finer patterns.
+
+**Items that are not the same but near:**
+
+| Pair | Brightness, at least | Mean of blue, green, red |
+|---|---|---|
+| Speed Potion and Sniper Potion | 1.7 | 28, 3.2, 0.5 |
+| Speed Potion and Warrior Potion | 2.9 | 38, 3.6, 16 |
+| Silver Ingot and Bronze Ingot | 2.5 | 1.3, 0.9, 6.8 |
+
+Every other pair is over 3 in brightness, but for two pictures of one and the same item. So brightness alone cannot tell the first pair apart. The limits 2.4 in brightness, and 10, 3 and 6 in the channels, tell all of them apart.
+
+In real drags the same item had at most 1.08 in brightness. The largest difference of one pixel does not tell items apart.
 
 ## Two faults found on the way
 
-1. **The place of the item in the description.** The panel's place is the leftmost column and the highest row of all dots (`reader/src/descriptions/mod.rs:275`). Where one of two boxes side by side has a line naming the maker, they begin 24 rows apart. Then the item's picture is cut 24 rows too high. Seen with a Black Justice Cape beside the worn cape. **LeafPeek's own capture has the same fault,** by the code; no recording of it shows such a pair.
+1. **The place of the item in the description.** The panel's place is the leftmost column and the highest row of all dots (`reader/src/descriptions/mod.rs:275`). Where one of two boxes side by side has a line naming the maker, they begin 24 rows apart. Then the item's picture is cut 24 rows too high. Seen with a Black Justice Cape beside the worn cape. It goes wrong only when the hovered item's box has the maker's line and the worn one's has not. **LeafPeek's own capture has the same fault,** by the code; no recording of it shows such a pair.
 2. **The column is told by equal neighbours.** That does not work in a browser, whose neighbours are only nearly equal. The sum of squared differences does.
 
 ## The whole rule
 
-Real pictures, with the times given for the trial: 22 openings, the item known in 7, never a wrong one.
+With the limits of the review: brightness and channels, and at the picture's edge two pictures in a row with the description.
+
+**Real pictures:** 22 openings. With the times given for the trial, and each description shown twice since the real ones came only every 2 seconds, the item is known in 7, never a wrong one.
 
 - Titan, Black Justice Cape, Eagle Crow and Stolen Fence: the first picture after the window has a row more, with that name.
 - Steel Missel and Emerald Earrings (+1): that row is there in the last picture before the next opening.
 - Stolen Fence once more, before the other: no row came. The player cancelled, and dragged it again.
-- In the others the picture of the description or that of the drag is missing, two slots look the same and no picture has the hand on the slot, or the tab was changed in the very picture with the description.
 
-Made pictures:
+With each description shown once, none is known: every description there is at the edge.
 
-| Set | At every picture: right, none, wrong of 6 | At every second: of 12 |
+**Made pictures,** right, none and wrong:
+
+| Set | At every picture, of 6 | At every second, of 12 |
 |---|---|---|
-| Lined up, Windows and Mac | 6, 0, 0 | 10, 2, 0 |
-| A row off, both | 5, 1, 0 | 8, 4, 0 |
-| A column off, both | 5, 1, 0 | 9, 3, 0 |
-| Both off, both | 5, 1, 0 | 9, 3, 0 |
+| Lined up, Windows and Mac | 6, 0, 0 | 6, 6, 0 |
+| A row off, Windows | 5, 1, 0 | 4, 8, 0 |
+| A column off, Windows | 5, 1, 0 | 5, 7, 0 |
+| Both off, Windows and Mac | 5, 1, 0 | 5, 7, 0 |
 
-With LeafPeek's own capture it is 6 and 11. Leaving out single pictures or whole stretches, as the tests of LeafPeek's own capture do, was not tried here. The one opening that is lost off the blocks is the first of `to-sell-equipment`; why was not looked into.
+Without the rule for the edge it is 10 of 12 lined up at every second picture. With LeafPeek's own capture it is 6 and 11.
+
+**At uneven times,** lined up as Windows sends them, 1,200 made openings for each line. A picture is as new as the recording has it, 4 a second:
+
+| Pictures a second | Each early or late by up to | Known | Without the rule for the edge |
+|---|---|---|---|
+| 2 | 0 s | 52 % | 85 % |
+| 2 | 0.05 s | 51 % | 82 % |
+| 2 | 0.1 s | 20 % | 37 % |
+| 2 | 0.2 s | 4 % | 8 % |
+| 3 | 0.1 s | 74 % | 90 % |
+| 4 | 0.05 s | 96 % | 98 % |
+| 4 | 0.1 s | 93 % | 97 % |
+
+None was wrong. How evenly the pictures of a real share come is not known.
+
+Leaving out single pictures or whole stretches, as the tests of LeafPeek's own capture do, was not tried here. The one opening that is lost off the blocks is the first of `to-sell-equipment`; why was not looked into.
 
 ## Time
 
@@ -105,3 +138,4 @@ In WebAssembly it was not measured.
 - A real drag at 4 pictures a second from a browser.
 - The window, or a player's shop at all, from Chrome on a Mac.
 - Throwing stars.
+- Whether the item outlives its window in play. It follows from the code (spec).
