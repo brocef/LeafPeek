@@ -520,6 +520,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-overlay-program"
+version = "0.4.0"
+dependencies = [
+ "jiff",
+ "leafpeek-around",
+ "leafpeek-files",
+ "leafpeek-link",
+ "leafpeek-look",
+ "leafpeek-mac",
+ "leafpeek-overlay",
+ "leafpeek-python",
+ "leafpeek-screen",
+ "leafpeek-system",
+ "leafpeek-telling",
+ "leafpeek-types",
+ "leafpeek-windows",
+ "tungstenite",
+]
+
+[[package]]
 name = "leafpeek-picture"
 version = "0.4.0"
 dependencies = [

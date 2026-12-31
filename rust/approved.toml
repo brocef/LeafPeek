@@ -102,6 +102,12 @@ windows-time = "Brought by windows: dates and lengths of time"
 
 [network]
 "dev/src/server.rs" = "The comparison with Python: names the kind of address in a case, and opens no connection"
+"overlay-program/Cargo.toml" = "Names tungstenite for the tests alone: a page of their own"
+"overlay-program/src/ports.rs" = "On Windows: hands the port that windows/src/ports.rs took to the connection with a page"
+"overlay-program/tests/made/mod.rs" = "The overlay's tests note where it listens"
+"overlay-program/tests/made/page.rs" = "A page of the tests' own, which joins the overlay at 127.0.0.1"
+"overlay-program/tests/overlay.rs" = "Tests take a port of this computer, which the overlay then finds taken"
+"overlay-program/tests/promises.rs" = "Tests that the overlay listens on 127.0.0.1 alone"
 "leafpeek/src/ports.rs" = "On Windows: hands the port that windows/src/ports.rs took to the servers"
 "dev/src/keeping_out.rs" = "Tells macOS to refuse the tests every connection to another computer; its own test opens a port of this one, and is refused an address that belongs to nobody"
 "dev/src/making/tables.rs" = "A command for LeafPeek's developers: has curl fetch OSMS Data Explorer's tables over https, as Python's `leafpeek tables update` does. No part of the program leafpeek"

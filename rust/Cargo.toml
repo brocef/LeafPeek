@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["around", "debugger", "dev", "engine", "files", "frames", "helpers", "host", "leafpeek", "link", "look", "mac", "mac-dev", "market", "overlay", "picture", "plugin", "python", "quester", "reader", "screen", "server", "system", "telling", "tracker", "types", "web", "windows", "windows-dev", "yaml"]
+members = ["around", "debugger", "dev", "engine", "files", "frames", "helpers", "host", "leafpeek", "link", "look", "mac", "mac-dev", "market", "overlay", "overlay-program", "picture", "plugin", "python", "quester", "reader", "screen", "server", "system", "telling", "tracker", "types", "web", "windows", "windows-dev", "yaml"]
 
 [workspace.package]
 version = "0.4.0"
