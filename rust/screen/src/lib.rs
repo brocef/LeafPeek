@@ -1,4 +1,4 @@
-//! The overlay's drawing of a host's view: the dock with a chip for each plugin, a card for each plugin's panel, the notices, the plugins' shapes on the
+//! The overlay's drawing of a host's view: the dock with two buttons for each plugin, a card for each plugin's panel, the notices, the plugins' shapes on the
 //! game, and the settings window. It reads the view, keeps where the player put things and what else they chose about the overlay in `overlay.json`, and
 //! does what the buttons say. The package `overlay` decides where everything goes and turns it into shapes. Follows `leafpeek/host/screen.py`.
 
@@ -14,10 +14,10 @@ use around::locked;
 use look::Tone;
 use overlay::settings::{MOST_DELAY, Note, OverlaySettings};
 use overlay::settings_window::{ListedPlugin, SettingsWindow};
-use overlay::{DOCK_FALLBACK_X, DOCK_Y, Layout, Rect, Size};
+use overlay::{DOCK_FALLBACK_X, DOCK_Y, DockItem, Layout, Rect, Size};
 use picture::Pixels;
 use system::place::Target;
-use system::{Action, Drag, Dragged, Event, Wheel, WindowAction};
+use system::{Action, Drag, Dragged, Event, FromPlugin, Wheel, WindowAction};
 use types::ui::Read;
 use types::ui::check::CORE;
 use types::{Json, Object};
@@ -31,6 +31,8 @@ pub use overlay::own_controls::ISSUES;
 pub const MOST_WANTED: usize = 500;
 /// Seconds in which a second click shuts LeafPeek down.
 const SURE: f64 = 4.0;
+/// Seconds after which a plugin that was turned on or off, and says nothing of it, is no longer waited for.
+const ANSWER: f64 = 5.0;
 /// The dock's group in `overlay.json`: the toolbar's before the new layout, so its saved place still applies. Cards have their plugin's name, and the
 /// settings window has "core", which no plugin can be called.
 const TOOLBAR: &str = "";
@@ -92,6 +94,30 @@ struct Shown {
     numbers: Vec<usize>,
 }
 
+/// A plugin as the dock shows it.
+pub struct InDock<'a> {
+    pub plugin: &'a ListedPlugin,
+    /// Its short title, or the start of its title.
+    pub name: String,
+    /// It has a panel now.
+    pub card: bool,
+    /// By the player or for want of room.
+    pub folded: bool,
+    /// It was turned on or off, and has not answered yet.
+    pub waits: bool,
+}
+
+/// What a plugin has in the dock.
+pub type ChipOf = fn(&InDock) -> Option<DockItem>;
+
+/// That a plugin was to be turned on or off.
+struct Turned {
+    on: bool,
+    /// Its problem since then, "" once it had none.
+    problem: String,
+    at: f64,
+}
+
 struct Report {
     text: String,
     tone: Tone,
@@ -114,6 +140,10 @@ pub struct Screen {
     /// Where the settings window opened: it stays there while open.
     window_at: Option<Rect>,
     plugins: Vec<Shown>,
+    /// By plugin, those that were turned on or off and have not answered.
+    turned: BTreeMap<String, Turned>,
+    /// None for the usual ones, in a dock that is fitted into the picture.
+    chip_of: Option<ChipOf>,
     /// Whether the player hid every drawing in play.
     hidden: bool,
     scale: f64,
@@ -155,6 +185,8 @@ impl Screen {
             dock_at: Rect::new(DOCK_FALLBACK_X, DOCK_Y, 0.0, 0.0),
             window_at: None,
             plugins: Vec::new(),
+            turned: BTreeMap::new(),
+            chip_of: None,
             hidden: false,
             scale: 1.0,
             before_play: false,
@@ -174,6 +206,11 @@ impl Screen {
         };
         screen.pass_on();
         screen
+    }
+
+    /// With other buttons for the plugins in the dock, and nothing cut or left out where they have no room. Only for the comparison with version 0.3, whose dock had others: `rust/dev/src/host/screen.rs`.
+    pub fn with_chips(self, chip_of: ChipOf) -> Self {
+        Self { chip_of: Some(chip_of), ..self }
     }
 
     /// Whether the player asked for it.
@@ -243,7 +280,7 @@ impl Screen {
     fn press(&mut self, action: &Action) {
         match action {
             Action::Nothing => {}
-            Action::Click { plugin, id } => self.send("click", Object::new().with("plugin", plugin.as_str()).with("id", id.as_str())),
+            Action::FromPlugin(FromPlugin::Click { plugin, id }) => self.send("click", Object::new().with("plugin", plugin.as_str()).with("id", id.as_str())),
             Action::Fold(name) => self.fold(name),
             Action::MoreOrFewer(name) => {
                 if self.more.remove(name) {
@@ -255,7 +292,8 @@ impl Screen {
                 }
             }
             Action::Scroll { card, lines, most } => self.scroll_by(card, *lines, *most),
-            Action::Chip(name) => self.chip(name),
+            Action::ShowOrHide(name) => self.show(name, !self.own.is_shown(name)),
+            Action::SettingsAt(name) => self.window.open_at(name),
             Action::ToggleSettings => self.settings_button(),
             Action::OpenSettings => {
                 if !self.window.open {
@@ -272,16 +310,13 @@ impl Screen {
         self.window.act(action);
         match action {
             WindowAction::Close | WindowAction::Choose(_) | WindowAction::ScrollList(_) => {}
+            WindowAction::Show { plugin, group: None, shown } => self.show(plugin, *shown),
             // Nobody else is told: it is this overlay's own
-            WindowAction::Show { plugin, group, shown } => {
-                match group {
-                    None => self.own.shown.set(plugin, *shown),
-                    Some(group) => self.own.show_group(plugin, group, *shown),
-                }
+            WindowAction::Show { plugin, group: Some(group), shown } => {
+                self.own.show_group(plugin, group, *shown);
                 self.save();
             }
-            // The plugin's own setting
-            WindowAction::Start { plugin, on } => self.send("setting", Object::new().with("owner", plugin.as_str()).with("name", "started").with("value", *on)),
+            WindowAction::Start { plugin, on } => self.turn(plugin, *on),
             WindowAction::Open { what, owner } => self.open(what.word(), owner),
             WindowAction::Resize(factor) => {
                 self.own.text_size = Some(self.own.resized(*factor));
@@ -299,6 +334,35 @@ impl Screen {
                 self.asked = Some(now);
             }
         }
+    }
+
+    /// Whether this overlay draws a plugin, its card and its marks on the game. Nobody else is told: it is this overlay's own.
+    fn show(&mut self, plugin: &str, shown: bool) {
+        self.own.shown.set(plugin, shown);
+        self.save();
+    }
+
+    /// Turns a plugin on or off, by its own setting. Nothing more is sent while its answer is awaited, so two quick presses are one.
+    fn turn(&mut self, plugin: &str, on: bool) {
+        if self.turned.contains_key(plugin) {
+            return;
+        }
+        if let Some(listed) = self.plugins.iter().map(|plugin| &plugin.listed).find(|listed| listed.name == plugin) {
+            self.turned.insert(plugin.to_owned(), Turned { on, problem: listed.problem.clone(), at: self.now() });
+        }
+        self.send("setting", Object::new().with("owner", plugin).with("name", "started").with("value", on));
+    }
+
+    /// Forgets the plugins that answered: they are as was asked, or have another problem. Also those that went, or have said nothing for long.
+    fn see_answers(&mut self, now: f64) {
+        let plugins = &self.plugins;
+        self.turned.retain(|name, turned| {
+            let Some(listed) = plugins.iter().map(|plugin| &plugin.listed).find(|listed| listed.name == *name) else { return false };
+            if listed.problem.is_empty() {
+                turned.problem.clear(); // so that the same problem, when it comes again, is an answer
+            }
+            listed.on != turned.on && listed.problem == turned.problem && (0.0..ANSWER).contains(&(now - turned.at)) // a clock that went back is over too
+        });
     }
 
     /// Whether the button for shutting down was clicked a moment ago.
@@ -444,15 +508,5 @@ impl Screen {
         }
         self.unfold.remove(name);
         self.save();
-    }
-
-    /// A plugin's chip: opens the settings window at it when it has a problem, is off or is not shown; otherwise folds or unfolds its card.
-    fn chip(&mut self, name: &str) {
-        let Some(ListedPlugin { problem, on, shown, .. }) = self.plugins.iter().map(|plugin| &plugin.listed).find(|listed| listed.name == name) else { return };
-        if !problem.is_empty() || !on || !shown {
-            self.window.open_at(name);
-        } else {
-            self.fold(name);
-        }
     }
 }

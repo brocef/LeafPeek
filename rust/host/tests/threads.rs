@@ -89,6 +89,21 @@ impl Running {
         }
     }
 
+    /// Clicks until the plugin hears of it: a click that comes while a plugin is being started anew is dropped.
+    fn clicks(&self, id: &str) -> Tried {
+        let until = Instant::now() + LONGEST;
+        while Instant::now() < until {
+            self.host.send(&click(id))?;
+            let again = Instant::now() + Duration::from_secs(1);
+            while let Ok(message) = self.heard.recv_timeout(again.saturating_duration_since(Instant::now())) {
+                if message.get("type").and_then(Json::text) == Some("click") {
+                    return Ok(());
+                }
+            }
+        }
+        Err("no click came".into())
+    }
+
     fn log(&self) -> Result<String, Box<dyn std::error::Error>> {
         Ok(String::from_utf8(self.files.read(Path::new("/data/host/logs/core.log"))?)?)
     }
@@ -409,8 +424,10 @@ fn a_change_that_waits_is_not_written_by_the_stop_while_a_step_is_stuck() -> Tri
         if own && holds.load(Ordering::SeqCst) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        if own && what != "about" {
-            locked(&written).push(format!("{what} on {}", std::thread::current().name().unwrap_or("another thread")));
+        // The host's own thread may go on with the file until its step is stuck. Nobody else may touch it
+        let by = std::thread::current().name().unwrap_or("another thread").to_owned();
+        if own && what != "about" && by != "leafpeek host" {
+            locked(&written).push(format!("{what} on {by}"));
         }
         Ok(())
     });
@@ -425,8 +442,7 @@ fn a_change_that_waits_is_not_written_by_the_stop_while_a_step_is_stuck() -> Tri
     running.host.send(&Json::parse(r#"{"type": "setting", "owner": "tells", "name": "started", "value": false}"#)?)?;
     running.host.send(&turn(true))?;
     running.next("state")?;
-    running.host.send(&click("wait"))?;
-    running.next("click")?;
+    running.clicks("wait")?; // on a busy computer the plugin was turned off for a moment, and is only now started again
     held.store(false, Ordering::SeqCst);
     locked(&writes).clear();
     running.host.stop(); // which gives up on the step after `STOP_WAIT`

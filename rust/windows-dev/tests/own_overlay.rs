@@ -13,10 +13,18 @@
 
 mod made;
 
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use around::given::{CoreLog, Line};
 use leafpeek_windows_dev::{WinCanvas, WinWindowFinder, frame_source};
-use system::{Action, Button, Canvas, Colour, Drag, Dragged, Event, FrameSource, GameWindow, Outline, RoundedBox, ScrollArea, Shape, Wheel, WindowFinder};
+use overlay::Ask;
+use overlay::settings::OverlaySettings;
+use screen::{Answer, Around, Opens, Screen, Tells};
+use system::{Action, Button, Canvas, Colour, Drag, Dragged, Event, FrameSource, GameWindow, Outline, RoundedBox, ScrollArea, Shape, Wheel, WindowAction, WindowFinder};
+use types::Json;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{CLR_INVALID, GetDC, GetPixel, ReleaseDC};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -195,6 +203,84 @@ fn the_mouse_on_its_buttons() {
     let mut events = Vec::new();
     scene.canvas.wait(Duration::ZERO, &mut |event| events.push(event));
     assert!(matches!(events.as_slice(), [Event::Dragged { done: true, .. }]), "{events:?}");
+}
+
+struct Nobody;
+
+impl CoreLog for Nobody {
+    fn take(&self, _: Line) {}
+}
+
+impl Opens for Nobody {
+    fn local(&self) -> bool {
+        true
+    }
+
+    fn page(&self) -> bool {
+        false
+    }
+
+    fn of(&self, _: &str, _: &str) -> Result<Answer, String> {
+        Err("nothing opens here".to_owned())
+    }
+
+    fn open(&self, _: system::place::Target, _: Tells) {}
+}
+
+/// Shows what the overlay draws of this view, and gives its buttons.
+fn bar(scene: &mut Scene, screen: &mut Screen, view: &Json) -> Vec<Button> {
+    let canvas = RefCell::new(&mut scene.canvas);
+    let measure = |text: &str, size: f64, face, weight| canvas.borrow_mut().measure(text, size, face, weight, 1.0);
+    let shapes = screen.shapes(view, &[], &Ask { measure: &measure, pointer: &|| None }).unwrap();
+    let window = scene.window();
+    scene.canvas.show(&window, &shapes);
+    shapes.into_iter().filter_map(|shape| if let Shape::Button(button) = shape { Some(button) } else { None }).collect()
+}
+
+/// The overlay's real bar on its real window: what lies on the screen at a plugin's name and at its power sign is the overlay's, and a press there does what it says.
+#[test]
+fn a_press_on_a_plugins_name_hides_it_and_one_on_its_power_sign_turns_it_off() {
+    if !may_show() {
+        return;
+    }
+    let mut scene = Scene::new("LeafPeekOverlayBar");
+    let sent = Rc::<RefCell<Vec<Json>>>::default();
+    let sends = Rc::clone(&sent);
+    let around = Around {
+        send: Box::new(move |message| sends.borrow_mut().push(message)),
+        capture: None,
+        opens: Box::new(Nobody),
+        pixels: None,
+        log: Arc::new(Nobody),
+        clock: Arc::new(|| 0.0),
+        time: Arc::new(|| 0.0),
+        ahead: Box::new(|_| Some(0)),
+    };
+    let mut screen = Screen::new(around, OverlaySettings::unkept());
+    let view = r#"{"picture": [1000, 700], "scale": 1, "elements": 1, "plugins": [{"name": "tracker", "title": "Tracker", "short_title": null, "from": "leafpeek", "on": true,
+        "problem": "", "groups": [], "shapes": [], "panel": [{"type": "row", "pieces": [{"text": "some EXP"}]}]}]}"#;
+    let view = Json::parse(view).unwrap();
+    let card = |buttons: &[Button]| buttons.iter().any(|button| button.action == Action::Fold("tracker".to_owned()));
+    let (name, power) = (Action::ShowOrHide("tracker".to_owned()), Action::Window(WindowAction::Start { plugin: "tracker".to_owned(), on: false }));
+
+    let mut buttons = bar(&mut scene, &mut screen, &view);
+    assert!(card(&buttons));
+    // On the letters, on the dot, which does the same, and on the power sign, which lies on the name's button
+    for (wanted, part, has_card, messages) in [(&name, 0.8, false, 0), (&name, 0.1, true, 0), (&power, 0.5, true, 1)] {
+        let button = buttons.iter().find(|button| button.action == *wanted).unwrap();
+        let (x, y) = ((button.x + button.width * part) as i32, (button.y + button.height / 2.0) as i32);
+        assert_eq!(unsafe { WindowFromPoint(POINT { x: 300 + x, y: 200 + y }) }, scene.controls, "{wanted:?}");
+        let mut events = scene.told(WM_LBUTTONDOWN, 1, x, y);
+        events.extend(scene.told(WM_LBUTTONUP, 0, x, y));
+        assert_eq!(events, [Event::Pressed(wanted.clone())]);
+        for event in &events {
+            screen.act(event);
+        }
+        buttons = bar(&mut scene, &mut screen, &view);
+        assert_eq!((card(&buttons), sent.borrow().len()), (has_card, messages), "{wanted:?}");
+    }
+    let wanted = Json::parse(r#"{"type": "setting", "owner": "tracker", "name": "started", "value": false}"#).unwrap();
+    assert_eq!(*sent.borrow(), [wanted]);
 }
 
 /// Whether one window lies above another, by the walk that the overlay makes too.

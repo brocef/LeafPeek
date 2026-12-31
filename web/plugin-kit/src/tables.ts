@@ -1,17 +1,14 @@
 // The game's tables: the files of leafpeek/tables/ that belong to each. What runs a plugin hands them over as text, and only those that the manifest names under `tables`.
+import { TABLE_FILES, filesOf } from "../../library/src/reader/plugins/tables.js";
 import { type EquipmentTable, equipmentTable } from "./equipment.js";
 import { type ItemsTable, type Named, itemsTable, namedItems } from "./items.js";
 import { type MapsTable, mapsTable } from "./maps.js";
 import { noSuch } from "./words.js";
 
-const FILES = {
-  items: ["items.json", "shared-icons.json", "pictures.json"],
-  equipment: ["equipment.json", "items.json"], // what is known of a name that several items have
-  maps: ["maps.json"],
-} as const;
-
 /** What a manifest can name under `tables`. */
-export type TableName = keyof typeof FILES;
+export type TableName = "items" | "equipment" | "maps";
+
+const FILES: Readonly<Record<TableName, readonly string[]>> = TABLE_FILES;
 
 /** @internal */
 export const TABLES: readonly string[] = Object.keys(FILES);
@@ -23,8 +20,7 @@ export type TableTexts = Readonly<Record<string, string>>;
 export function tableTexts(names: readonly string[], read: (file: string) => string): TableTexts {
   const wrong = names.find((name) => !Object.hasOwn(FILES, name));
   if (wrong !== undefined) throw new Error(noSuch("table", wrong, TABLES, true));
-  const files = new Set(names.flatMap((name) => FILES[name as TableName]));
-  return Object.fromEntries([...files].map((file) => [file, read(file)]));
+  return Object.fromEntries(filesOf(names as TableName[]).map((file) => [file, read(file)]));
 }
 
 /** Of these texts those that a manifest with these tables gets, as LeafPeek hands them over. The same object where that is all of them. @internal */

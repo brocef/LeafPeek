@@ -1,0 +1,6 @@
+tcw-version: 4.5.0
+title: Drop chances worked out from the kills and drops of many players
+stage: request
+priority: medium
+blocked-by:
+- leafpeek.work/2026-12-30-progression-tracker-it-counts-the-monsters-killed-in-a-session

@@ -134,7 +134,7 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
   return (
     <App connection={sharing.connection} look={LOOK} route={typeof page === "string" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot} version={leafpeek}
       notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} stop={stop} />}
-      top={top}>
+      top={top} overlayTooOldForFiles={overlayNow.link?.leavesOutFiles}>
       {writes && <FeedbackPage feedback={feedback} state={feedbackState} part={part} />}
       {page === "overlay" && <OverlayPage overlay={overlay} now={overlayNow} sharing={state} />}
       {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} signOut={(to) => deleting.signOut(to)}

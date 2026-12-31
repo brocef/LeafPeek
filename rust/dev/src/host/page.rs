@@ -100,6 +100,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
         files: files.clone(),
         manifests: find(files.as_ref(), &[top.join("plugins")], Path::new("python"), &nobody),
         makes: Box::new(move |manifest, around| Some(Box::new(Echo::new(&manifest.name, &echoes, around)))),
+        outside: None,
         console: Arc::new(move |how, line| {
             let line = without_the_rest(line.lines().next().and_then(|line| line.get(30..)).unwrap_or_default());
             locked(&lines).push(vec![Json::from(how), line.into()].into());

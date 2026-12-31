@@ -31,6 +31,7 @@ mod newer;
 mod npc_prices;
 #[cfg(test)]
 mod on_and_off;
+mod otherwise;
 mod overlay;
 mod own;
 mod pictures;
@@ -131,6 +132,8 @@ leafpeek-dev showable <book.jsonl> --pictures <folder> [--show] [--first]
 leafpeek-dev check-drawing [group]...
     Checks each line of the input as LeafPeek checks what a plugin draws, for a plugin with these groups. It writes a line for each: how much of the limits it takes, or
     why it is refused.
+leafpeek-dev check-view
+    Checks each line of the input as the overlay checks a view. It writes a line for each: {}, or why the view or a drawing in it is refused.
 leafpeek-dev plugin <name>
     A plugin as a program of its own, as any host starts it: debugger, market_analyzer, party_quester or progression_tracker.
 leafpeek-dev host-process <folder> [the words of `leafpeek host-process`]
@@ -208,6 +211,9 @@ fn run(all: Vec<String>) -> Result<bool, String> {
     }
     if command == "check-drawing" {
         return plugins::check_drawings(&words.collect::<Vec<_>>(), std::io::stdin().lock(), std::io::stdout().lock());
+    }
+    if command == "check-view" {
+        return plugins::check_views(std::io::stdin().lock(), std::io::stdout().lock());
     }
     if command == "host-process" {
         return process::run(&words.collect::<Vec<_>>()).map_err(|why| {

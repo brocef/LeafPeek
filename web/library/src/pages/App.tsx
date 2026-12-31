@@ -47,11 +47,13 @@ export interface AppProps {
   top?: ReactNode;
   /** What the app itself has to say, such as that a new version of it is out. It stands above every page, whatever the connection does. */
   notices?: readonly ViewNotice[];
+  /** Whether the overlay joined to this page is too old to get plugins from files (`OverlayState.leavesOutFiles` of `@leafpeek/web/overlay`): the page of such a plugin then says so. */
+  overlayTooOldForFiles?: boolean;
   /** The app's own page, drawn while `route` is null, whatever the connection does. */
   children?: ReactNode;
 }
 
-export function App({ connection, look, route: asked, go, href = hashFromRoute, foot, version: ofApp, howToShare, says, top, notices = [], children }: AppProps) {
+export function App({ connection, look, route: asked, go, href = hashFromRoute, foot, version: ofApp, howToShare, says, top, notices = [], overlayTooOldForFiles, children }: AppProps) {
   const snapshot = useSnapshot(connection);
   const shared = snapshot.state !== "not_shared";
   const view = useMemo(() => readView(snapshot.view), [snapshot.view]);
@@ -94,7 +96,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
   } else if (route.page === "plugin") {
     const plugin = view.plugins.find((p) => p.name === route.name);
     // Keyed by name: another plugin's page keeps nothing of this one's (typed text, folded sections, its own page's frame).
-    page = plugin ? <PluginPage key={plugin.name} plugin={plugin} send={send} /> : <Missing name={route.name} />;
+    page = plugin ? <PluginPage key={plugin.name} plugin={plugin} send={send} overlayTooOldForFiles={overlayTooOldForFiles} /> : <Missing name={route.name} />;
   } else if (route.page === "settings") {
     page = <Settings owner={route.owner} view={view} send={send} />;
   } else if (route.page === "controls" && view.controls !== null) {

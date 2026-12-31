@@ -50,7 +50,12 @@ pub type OnCollect = Arc<dyn Fn(&Json) + Send + Sync>;
 pub trait Starts: Send + Sync {
     /// The run, or why it could not be started.
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String>;
-    /// Why this plugin may not run here at all, however often it is turned on. The words follow "… is off: ".
+    /// Whether it is known by now how this plugin is started, and so whether it may run here. Until then it is on and waits, with its events; it is asked at each step, and
+    /// never waited for.
+    fn ready(&self, _: &Manifest) -> bool {
+        true
+    }
+    /// Why this plugin may not run here at all, however often it is turned on. The words follow "… is off: ". None too while that is not known.
     fn barred(&self, _: &Manifest) -> Option<String> {
         None
     }
@@ -61,6 +66,10 @@ pub trait Run: Send + Sync {
     /// Its newest drawing, and why the last one was refused.
     fn intake(&self) -> &Intake;
     fn running(&self) -> bool;
+    /// Why it never began, where that is no fault of the plugin's: LeafPeek's own files for it could not be loaded, say. It is tried again and not counted as a crash.
+    fn never_began(&self) -> Option<String> {
+        None
+    }
     /// Whether it has read nothing for too long.
     fn stuck(&self) -> bool;
     /// Messages on their way to it.

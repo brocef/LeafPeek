@@ -15,3 +15,6 @@ overlay.workspace = true
 picture.workspace = true
 system.workspace = true
 types.workspace = true
+
+[dev-dependencies]
+files.workspace = true

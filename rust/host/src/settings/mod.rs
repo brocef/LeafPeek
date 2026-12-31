@@ -7,6 +7,7 @@ mod write;
 
 use std::cmp::Ordering;
 
+pub(crate) use declare::{KEPT_BACK, LONGEST_DESCRIPTION, YAML_WORDS};
 pub use declare::{core_declarations, core_setting, declarations, groups};
 pub use file::{File, Wait, parse, read_values};
 pub use write::{excerpt, render};

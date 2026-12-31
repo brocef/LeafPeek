@@ -283,13 +283,6 @@ impl Host {
         if let Some(development) = &development {
             manifests = allow_development(manifests, development, options.collector.is_some(), &options.shelf, &options.log);
         }
-        manifests.retain(|manifest| {
-            let why = manifest.refused();
-            if let Some(why) = why {
-                say(&options.log, Level::Error, PART, format!("the plugin in {} cannot be used: {why}", manifest.folder.display()));
-            }
-            why.is_none()
-        });
         let opening = Opening { folder: &settings_folder, home: &home, local, icons: options.icons.is_some(), usual_rate: options.usual_rate };
         let (files, mut problems) = opening.open(&manifests, &options.shelf, &options.pause, &options.opening_pause)?;
         let Some((_, core)) = files.first() else { return Err(Refused::Wrong("there are no settings of the core".to_owned())) };

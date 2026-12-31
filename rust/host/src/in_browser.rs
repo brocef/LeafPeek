@@ -17,11 +17,11 @@ use telling::logs::Moment;
 use types::{Json, Object};
 
 use crate::core::{Options, Reads, Refused, Wanted, locked};
-use crate::driven::{Driven, InProgram, Makes, Steps};
+use crate::driven::{Driven, Either, InProgram, Makes, Outside, Steps};
 use crate::given::{Clock, Level, Log, say};
 use crate::held::Shelf;
 use crate::joining::{Console, CoreLogs, Places, Prints, Reader, Sentences, for_engine};
-use crate::plugins::Manifest;
+use crate::plugins::{Manifest, Starts};
 
 /// The number of what lies in the folder once a browser keeps it (web/library/src/reader/keeping.ts). A LeafPeek that finds a higher one than its own
 /// changes nothing there. Raise it when an older LeafPeek could no longer read what this one writes, in the host or in a plugin that comes with it.
@@ -79,9 +79,11 @@ pub struct Within {
     /// Everything it writes goes in here.
     pub folder: PathBuf,
     pub files: Arc<Memory>,
-    /// LeafPeek's own plugins, and what makes each of them in this program.
+    /// The plugins, and what makes each of those that are in this program.
     pub manifests: Vec<Manifest>,
     pub makes: Makes,
+    /// What speaks to those that the page shuts in. None when there are none: then no view ever waits.
+    pub outside: Option<Arc<dyn Outside>>,
     pub console: Console,
     /// `Box::new(what_may_be_shown)`, but in tests.
     pub showable: Tells,
@@ -108,6 +110,9 @@ struct State {
 /// nothing changed; `refused`, why a picture was not taken, or null; `error`, with which reading it ended, or null; and `per_second`, the most pictures
 /// a second that the player wants now.
 ///
+/// Only where the page shuts plugins in there can be two more: `waits`, true while the view waits for their drawings, for which the page calls `view` when they have had
+/// their time; and `plugins`, what the page has to do for them (`Outside::to_do`).
+///
 /// An error is what Python would raise.
 pub struct BrowserReader {
     folder: PathBuf,
@@ -116,13 +121,14 @@ pub struct BrowserReader {
     host: Driven,
     logs: Arc<CoreLogs>,
     showable: Tells,
+    outside: Option<Arc<dyn Outside>>,
     state: Mutex<State>,
 }
 
 impl BrowserReader {
     /// No plugin has started before the first step.
     pub fn new(within: Within) -> Result<Self, String> {
-        let Within { folder, files, manifests, makes, console, showable, clock, now, version, system, checking } = within;
+        let Within { folder, files, manifests, makes, outside, console, showable, clock, now, version, system, checking } = within;
         let shared: Arc<dyn Files> = files.clone();
         let places = Places { files: shared.clone(), now: now.clone(), clock: clock.clone(), home: None, version: version.clone(), system, hiding: None };
         let logs = CoreLogs::new(places, Prints::Console(console));
@@ -148,6 +154,11 @@ impl BrowserReader {
             Ok(reader)
         });
         let (stamped, plugin_logs, seconds, logs_folder) = (now.clone(), logs.clone(), now, folder.join("logs"));
+        let inside = InProgram { makes, version, files: shared.clone(), time: Arc::new(move || seconds().seconds) };
+        let starts: Arc<dyn Starts> = match &outside {
+            Some(outside) => Arc::new(Either { inside, outside: outside.clone() }),
+            None => Arc::new(inside),
+        };
         let options = Options {
             settings_folder: None,
             home: PathBuf::from("/"),
@@ -164,7 +175,7 @@ impl BrowserReader {
             hide: None,
             collector: None,
             icons: None,
-            starts: Arc::new(InProgram { makes, version, files: shared.clone(), time: Arc::new(move || seconds().seconds) }),
+            starts,
             plugin_log: Box::new(move |name, sizes| Some(plugin_logs.plugin_log(&logs_folder, name, sizes))),
             saying: Arc::new(Sentences::new(reader::analysis::ALL)),
             engine: Box::new(|_| Err("the driven host puts its own here".to_owned())),
@@ -182,7 +193,7 @@ impl BrowserReader {
         host.start()?;
         let reader = locked(&made).take().ok_or("the host made no engine")?;
         let state = Mutex::new(State { last: None, read_well: false, told: String::new() });
-        Ok(Self { folder, files, reader, host, logs, showable, state })
+        Ok(Self { folder, files, reader, host, logs, showable, outside, state })
     }
 
     /// A share begins. `browser` is what the page says of its browser, ending with its system, whose letters the game then has. `surface` is the kind of
@@ -195,13 +206,25 @@ impl BrowserReader {
 
     /// A step with a new picture: its red, green, blue and alpha bytes, row by row.
     pub fn picture(&self, bytes: &[u8], width: usize, height: usize) -> Result<String, String> {
-        locked(&self.state).last = None;
-        let values = bytes.as_chunks::<4>().0.iter().map(|[red, green, blue, _]| [*blue, *green, *red]).collect();
+        self.new_picture(bytes, width, height, |[red, green, blue, _]| [blue, green, red])
+    }
+
+    /// The same with the bytes as the browser copies them: blue, green, red and one without meaning.
+    pub fn picture_copied(&self, bytes: &[u8], width: usize, height: usize) -> Result<String, String> {
+        self.new_picture(bytes, width, height, |[blue, green, red, _]| [blue, green, red])
+    }
+
+    fn new_picture(&self, bytes: &[u8], width: usize, height: usize, colour: impl Fn([u8; 4]) -> [u8; 3]) -> Result<String, String> {
+        let values = bytes.as_chunks::<4>().0.iter().map(|pixel| colour(*pixel)).collect();
         let pixels = if bytes.len().is_multiple_of(4) { Pixels::new(height, width, values) } else { None };
-        let taken = match pixels {
-            None => Err(format!("cannot reshape array of size {} into shape ({height},{width},4)", bytes.len())), // numpy's words
-            Some(pixels) => self.reader.input.submit(Given::Pixels(Arc::new(pixels)), false, None),
-        };
+        let why = || format!("cannot reshape array of size {} into shape ({height},{width},4)", bytes.len()); // numpy's words
+        self.picture_made(pixels.ok_or_else(why), width, height)
+    }
+
+    /// The same with the pixels themselves, or why there are none.
+    pub fn picture_made(&self, pixels: Result<Pixels, String>, width: usize, height: usize) -> Result<String, String> {
+        locked(&self.state).last = None;
+        let taken = pixels.and_then(|pixels| self.reader.input.submit(Given::Pixels(Arc::new(pixels)), false, None));
         match taken {
             Ok(pixels) => locked(&self.state).last = Some(pixels),
             Err(why) => {
@@ -272,12 +295,53 @@ impl BrowserReader {
         Json::from(Object::new().with("shown", places(&found.shown)).with("hidden", places(&found.hidden)).with("cover", cover)).written()
     }
 
+    pub fn last(&self) -> Option<Arc<Pixels>> {
+        locked(&self.state).last.clone()
+    }
+
+    /// The share's last picture: red, green, blue and full opacity, row by row, at the places of `showable`. None when there is none.
+    pub fn last_picture(&self) -> Option<Vec<u8>> {
+        let last = self.last()?;
+        Some(last.view().rows().flatten().flat_map(|&[blue, green, red]| [red, green, blue, u8::MAX]).collect())
+    }
+
+    /// What a step has to tell.
     fn news(&self, refused: Option<String>, error: Option<String>) -> String {
-        let view = Json::Object(self.host.host().view()).written_in_letters();
-        let mut state = locked(&self.state);
-        let new = (view != state.told).then(|| view.clone());
-        state.told = view;
-        Json::from(Object::new().with("view", new).with("refused", refused).with("error", error).with("per_second", self.host.host().rate().map(in_a_browser))).written()
+        if let Some(outside) = &self.outside {
+            outside.stepped();
+        }
+        self.told(self.outside.as_ref().is_none_or(|outside| !outside.waits()), refused, error)
+    }
+
+    /// The view as it is now. For a page that shuts plugins in: the ones that the view waited for have all answered, or have had their time.
+    pub fn view(&self) -> String {
+        self.told(true, None, None)
+    }
+
+    /// What there is to do for the plugins that the page shuts in, without a view.
+    pub fn without_a_view(&self) -> String {
+        self.told(false, None, None)
+    }
+
+    fn told(&self, with_view: bool, refused: Option<String>, error: Option<String>) -> String {
+        if let Some(outside) = self.outside.as_ref().filter(|_| with_view) {
+            outside.shown();
+        }
+        let view = with_view.then(|| Json::Object(self.host.host().view()).written_in_letters());
+        let new = view.filter(|view| *view != locked(&self.state).told);
+        if let Some(view) = &new {
+            locked(&self.state).told.clone_from(view);
+        }
+        let mut found = Object::new().with("view", new).with("refused", refused).with("error", error).with("per_second", self.host.host().rate().map(in_a_browser));
+        if let Some(outside) = &self.outside {
+            if outside.waits() {
+                found.set("waits", true);
+            }
+            if let Some(list) = outside.to_do() {
+                found.set("plugins", list);
+            }
+        }
+        Json::from(found).written()
     }
 
     /// What was clicked or typed on the page. The answer as JSON text: null, or why the host refused it. What it does shows after `handle`, or the next
@@ -338,6 +402,7 @@ mod tests {
             files: Arc::new(Memory::new(|| 0.0)),
             manifests: Vec::new(),
             makes: Box::new(|_, _| None),
+            outside: None,
             console: Arc::new(|_, _| ()),
             showable: Box::new(|_, _| Ok(None)),
             clock: Arc::new(|| 1000.0),

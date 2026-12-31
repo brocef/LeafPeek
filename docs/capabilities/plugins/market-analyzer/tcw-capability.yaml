@@ -80,6 +80,7 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   The last price I listed an item for is not given for equipment that can be scrolled, whose stats a shop row does not show, nor for the names that may be
   equipment or another item (such as Leaf). A price changed below the first six rows of my shop''s list is shown together with the old one
   until the shop is recorded again. A visit in which my character''s name was never read does not count. At large text sizes the age beside a row is left out first, then the price itself; the web page always has both.
+  A spot price is a guess from what an NPC shop pays: a spot sold with equipment, with a thing of which an NPC pays 1 meso, or for less than 100,000 mesos or 1,000 times the NPC price still counts, and a cheap thing that players truly pay so much for would be left out.
   The market value of a name that different items share is never given beside a row, but for a piece of equipment whose stats were read. On the web page a stat can be set only to a number that was seen of the item, not typed. A piece in a shop that is
   never opened again counts as listed for 30 days, though it may be gone. On Windows a bow never gets a value, since the "%" of its "Knockback Chance" does not read. At large text sizes the recorded price
   beside a row gives way, then the word "market", then a market value; the web page has all. Beside the rows of my own shop nothing is drawn while three or more of

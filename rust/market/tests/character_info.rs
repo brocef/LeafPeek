@@ -911,18 +911,45 @@ fn advice_comes_once_the_name_was_unread_for_2_seconds() {
     assert_eq!(line(&played), None);
 }
 
-/// Criterion 17: nothing changes on the Mac and from a browser.
+/// Criterion 17: nothing changes from a browser.
 #[test]
-fn the_mac_and_a_browser_take_no_name_and_give_no_advice() {
+fn from_a_browser_no_name_is_taken_and_no_advice_given() {
     let name = cut_names(9, 1).remove(0);
-    for (letters, browser) in [(LetterSet::Crossover, false), (LetterSet::Windows, true), (LetterSet::Crossover, true)] {
-        let shop = Scene { letters, browser, ..scene(&name) };
+    for letters in [LetterSet::Windows, LetterSet::Crossover] {
+        let shop = Scene { letters, browser: true, ..scene(&name) };
         let mut played = Played::new();
         played.times(12, Some(&shop));
         assert_eq!(line(&played), None);
         played.times(12, Some(&shop.with(&name)));
         assert_eq!(line(&played), None);
         assert!(!played.names(&name));
+    }
+}
+
+/// With a Mac's letters: the advice, the name after the click, another player's window, and a name that is covered later.
+#[test]
+fn on_a_mac_the_window_gives_the_name_too() {
+    let letters = LetterSet::Crossover;
+    let mut chance = Chance(11);
+    for _ in 0..5 {
+        let (name, other) = (chance.cut_name(letters), chance.cut_name(letters));
+        let written = reader::names::with_capital_i(&name).unwrap_or_else(|| name.clone());
+        let shop = Scene { letters, ..scene(&name) };
+        let mut played = Played::new();
+        played.times(12, Some(&shop));
+        assert!(line(&played).is_some(), "{name}");
+        played.times(12, Some(&shop.with(&other)));
+        assert!(!played.names(&written) && !played.names(&other), "{name} {other}");
+        played.times(2, Some(&shop));
+        played.times(2, Some(&shop.with(&name)));
+        assert!(played.names(&written), "{name}");
+        assert_eq!(line(&played), None);
+        // It holds without the window, and while something lies over a letter
+        let first = places(&name, 85, letters)[0];
+        played.times(4, Some(&shop.covered(0..first.1 + 1)));
+        assert!(played.names(&written), "{name}");
+        played.end();
+        assert_eq!(played.visits().into_iter().map(|(seller, _)| seller).collect::<Vec<_>>(), [written]);
     }
 }
 

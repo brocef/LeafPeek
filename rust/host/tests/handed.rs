@@ -87,6 +87,7 @@ impl Page {
             makes: Box::new(|manifest, around: Around| {
                 Some(if manifest.name == "shows" { Box::new(Runner::new(Shows::default(), around)) } else { Box::new(Runner::new(TakesNothing, around)) })
             }),
+            outside: None,
             console: Arc::new(move |_, line| lines.lock().unwrap_or_else(PoisonError::into_inner).push(line.to_owned())),
             showable: Box::new(|_, _| Ok(None)),
             clock: Arc::new(|| 1000.0),

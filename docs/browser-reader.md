@@ -12,7 +12,9 @@ How a page starts them, by the file `worker.js` among them, is in [displays.md](
 |---|---|---|
 | `leafpeek.wasm` | LeafPeek itself, compiled from `rust/` to WebAssembly: the readers, the plugins, the tables and the small pictures of letters | every player's browser |
 | `worker.js` | the script of the worker that a page starts | every player's browser |
-| `packages.json` | every part of the two files above, with its version, licence and source | nobody by itself |
+| `plugin-frame.html`, `plugin-guard.js`, `plugin-kit.js` | what [shuts a plugin in](#how-a-plugin-is-shut-in) | nobody yet: LeafPeek's own plugins are still in `leafpeek.wasm` |
+| `table-….json`, five files | the game's tables for plugins that ask for them | nobody yet |
+| `packages.json` | every part of the files above, with its version, licence and source | nobody by itself |
 | `licences.txt` | every part of that list, and below it the text of its licence | nobody by itself |
 
 - **To download:** 2.0 MB when the web server compresses with brotli, 2.8 MB with gzip and 8.2 MB without.
@@ -39,7 +41,7 @@ node tools/build-reader.mjs
 - **It needs** Node, Rust (`rustup` gets the version that `rust/rust-toolchain.toml` names, with what it needs for WebAssembly) and a Clang that can make WebAssembly, for SQLite: the Mac's own can. It needs no package of npm's.
 - **The result** is one folder, `build/reader/<version>/`, or below `--to FOLDER`. A version that the command made there before is removed.
 - **What is made is public.** So the command stops when a file would tell of this computer's folders or its user. `tools/program-parts.mjs` knows what may not be told.
-- **`worker.js` is not built here.** It is in the repository (`web/library/reader/worker.js`), and `npm run build:reader` makes it anew.
+- **`worker.js` is not built here.** It is in the repository (`web/library/reader/worker.js`), and `npm run build:reader` makes it anew. So are the scripts for plugins (`web/plugin-kit/built/`, `npm run build:shut-in`).
 
 **The version** is LeafPeek's own with a checksum of the files, such as `0.4.0-3f2a91c07b4e`. So one address never changes what it holds. The same source gives the same version on computers with the same compilers; another Clang can give another version of the same source.
 
@@ -51,6 +53,7 @@ Any web server can do it, under an address that ends in `/<version>/`:
 - **Let browsers keep them for a year** (`Cache-Control: public, max-age=31536000, immutable`).
 - **Name the type** of `leafpeek.wasm` (`application/wasm`).
 - **A policy for the worker** can allow it nothing but this folder: `default-src 'none'; script-src <host>/<folder>/ 'wasm-unsafe-eval'; connect-src <host>/<folder>/`. The program needs `'wasm-unsafe-eval'` to be compiled, and nothing more; no text is run as a script. The tests run under it.
+- **`plugin-frame.html` needs another policy, in the place of that one.** A browser holds to both when it gets two, and the other one forbids this file's script. [What it says](#how-a-plugin-is-shut-in) stands below. Do not let browsers keep this file for a year either, so that a new policy reaches them.
 
 **The version** is LeafPeek's own, from `rust/Cargo.toml`, with a checksum of the files, such as `0.4.0-3f2a91c07b4e`. The same source gives the same version and the same bytes on computers with the same compilers; another Clang can give another version of the same source. Either way one address never changes what it holds.
 
@@ -67,6 +70,127 @@ Any web server can do it, under an address that ends in `/<version>/`:
 ## How the parts lie
 
 `web/library/src/reader/work.ts` is the worker, and `rust.ts` beside it loads the program. The program is `rust/web` with the feature `page`; `rust/web/src/page_exports.rs` says how the two talk. What the reader of 0.3 kept in a player's browser, this one opens.
+
+## How a picture reaches the program
+
+The browser hands over a shared picture as a frame (`VideoFrame`), often in the form of video, and LeafPeek needs its red, green and blue. `web/library/src/reader/pixels.ts` knows four ways to them:
+
+| Way | What it does | What it costs at 2560 x 1440 |
+|---|---|---|
+| `own` | copies the frame as the browser holds it (`copyTo`), and LeafPeek's program makes the colours | 0.1 ms and some 3 ms for the colours. Our made-up frames in the graphics chip took 1.6 ms to copy |
+| `copy` | the browser copies the frame into the program's own memory (`copyTo`) | 0.5 ms for a frame in ordinary memory, 7 ms for one in the graphics chip's |
+| `graphics` | draws it on a canvas in the graphics chip and reads that back | about 3.5 ms for either. For frames in ordinary memory the browser then holds some 800 MB more |
+| `plain` | draws it on a plain canvas and reads that back | 4.6 and 8.4 ms. For frames in ordinary memory the browser then holds some 550 MB more |
+
+Measured on 30 December 2026 in Chromium 159 on an Apple M5 Max, with made-up frames. No browser says where a frame lies. A real shared window in Chrome on a Mac, measured the same day at 1920 x 1050, behaved like one in the graphics chip: 7.1 ms by `plain`, 5.6 by `copy`, 3.5 by `graphics`, and 0.1 for the copy that `own` makes.
+
+**How LeafPeek makes the colours.** Video holds brightness for each pixel, and colour once for 2 x 2 pixels. Chromium gives a pixel its block's colour when the frame lies in ordinary memory, and smooths the colour between the blocks in the graphics chip. `rust/picture/src/video.rs` does both. The first gives the canvas's very colours. The second is off by 1 at most, in 0.03 % of the pixels (Apple M5 Max; 13,876 recorded pictures, none of which read differently).
+
+- **LeafPeek tries `own` first.** The first three pictures of a share are drawn on the plain canvas, and what the program makes of the copy is compared with that. So LeafPeek finds the browser's rule, or that neither fits. When the colour lies in blocks, the browser's own `copy` is quicker, so LeafPeek tries that too and keeps `own` in reserve.
+- **Then, or when neither fits, it chooses among the other three.** The next three pictures go every way. The plain canvas's pixels are read, and the others are compared with them. A way with one other value is out. Of the rest the quickest is taken; the copy also when it takes up to half as long again, since it needs the least memory.
+- **The choice begins anew** when the size, the format, the visible part or the colour space changes, and with each share.
+- **While `own` is the way, it is compared again every two minutes,** counted by the pictures' own time. The browser may move the pictures between the graphics chip and ordinary memory during a share. Its rule for the colours changes then, and nothing in the frame says so.
+  - One picture with colour in it is drawn on a plain canvas, which goes at once, and LeafPeek reads that. When its own colours do not fit any more, it says so in the console and chooses anew.
+  - A picture that tells nothing, such as a grey one, is followed by another try ten seconds later.
+  - Two minutes, because a comparison is dear for one look and cheap over that time. It makes the look some 15 ms longer at 2560 x 1440 (9 become 25 ms in play), and there are 200 ms between two looks at the quickest pace. The browser's graphics process holds some 200 MB more for about a second.
+  - Formats with red, green and blue are not compared again: they have no such rule. And of every picture in ordinary memory that is drawn the browser keeps something, 270 to 430 MB after 80 comparisons. With pictures in the graphics chip nothing stayed.
+- **A copy that fails** means the plain canvas from then on. Two minutes later the ways are tried again, once in a share.
+- **After a copy that gives no answer within 5 seconds nothing is copied any more,** in this share or another, until LeafPeek starts anew. The browser may still write into the room that it was given, so that room is neither used nor given back.
+- **A picture without colour does not count,** since it would not show a difference.
+- **The graphics chip is tried only for some formats.** With I420 and I422 it mixes the colours of neighbouring pixels.
+- **Whenever a copy is missing or fails,** the plain canvas is there, which every browser has. The table in the work item's spec has every case.
+- **The browser's console says what was chosen,** once for each choice: `LeafPeek gets this share's pictures (NV12, 2560 × 1440) by "own", with the colour smoothed. ...`, with the time of a copy and how far the colours were off. For the other ways it names each one's time.
+
+A copy takes a moment in which the worker goes on: a click is handled, but no other picture is begun. When the share ends meanwhile, the picture is dropped, and nothing is drawn any more, also when the copy fails.
+
+## How a plugin is shut in
+
+Plugins that a player loads from a file will come from strangers. Each will run so, and LeafPeek's own too. **No page has one yet:** the reader can run them, and only the tests give it any.
+
+```
+the page ── hidden frame, sandbox="allow-scripts"
+   │              └── the guard, a worker of LeafPeek's
+   │                     │        └── the kit and the plugin, a worker that the guard makes
+   └── the reader ───────┘
+       a worker       a channel
+```
+
+**What protects the player is the browser,** by two things:
+
+| | What it does |
+|---|---|
+| `sandbox="allow-scripts"` on the frame | The browser gives the frame an origin that equals no other. So the plugin has nothing of your site: no sign-in, no storage, no files, and no permission that a player gave it. It has nothing of another plugin either, but for [one thing in Safari](#in-which-browsers) |
+| The policy of `plugin-frame.html` | The frame and its workers may load nothing and connect to nothing |
+
+**The policy:**
+
+```
+default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts
+```
+
+- **The checksum** is that of the one script in the file. It changes with the version. `framePolicy` in `tools/plugin-files.mjs` gives the whole policy for a file.
+- **It allows no WebAssembly.** An endless loop in WebAssembly went on in WebKit for more than 40 seconds after its worker was ended. Those in JavaScript that were tried there had ended after 4 seconds.
+- **The first three parts stand in the file itself too,** so a plugin cannot reach the internet where a server forgets the header. The last two count only in the header.
+
+**Your page's own policy** needs one entry, if it has a policy: `frame-src <host>/<folder>/plugin-frame.html`. Name this one file and not `'self'`: a frame could otherwise lead itself to any address of your site, with something in it.
+
+**What the guard does.** It stands between the plugin and the reader, and passes on texts and nothing else. It ends a plugin that sends anything else, or more than 1,000,000 letters at once, or too much over time. The reader checks the same once more (`web/library/src/reader/plugins/`).
+
+**How much is too much:** 200 messages or 4,000,000 letters a second. The guard counts them over 10 seconds and the reader over 20. Both can stand still for a while in a hidden page on a busy computer, and what an honest plugin said meanwhile then comes all at once. `allowed.ts` works the numbers out: a plugin that writes 100 lines a second, the most that the kit lets out, and draws 25 times a second is not ended when each of the two stands still for 5 seconds. LeafPeek asks for 5 drawings a second at most.
+
+**A plugin's own words** on why it could not start, and the lines that it had written by then, are put on one line each by the reader. Marks that turn the direction of writing, and characters that control a screen, are replaced, and so is half a letter, which JavaScript's texts can hold. So a plugin cannot write what looks like a line of LeafPeek's own.
+
+**How LeafPeek speaks to it.** The page's worker carries JSON texts between LeafPeek's program and the plugin's channel (`rust/web/src/shut_in.rs`, `web/library/src/reader/work.ts`).
+
+- **LeafPeek never waits for a plugin.** It sends what the picture says and reads on. Only the view waits for the drawings, 50 ms at most.
+- **A drawing that comes later** is shown as well: the view is made once more, in which all that are late have their drawings, and not once for each. A plugin that still owes an answer from an earlier look, or that still loads, is waited for neither with the look nor with those that are late, until it has caught up.
+- **Of a plugin's log** at most 1,000 lines, or 7,260,000 bytes as they are sent, are read between two of LeafPeek's steps, and reading them may take a fifth of the time. What is more is left out, and the log says once how many lines are missing. An honest plugin loses none by this: the kit lets out 100 lines a second of 2,000 letters each, and 600 of the longest gather at most while somebody stands still for 5 seconds.
+- **One state is on its way at a time.** Behind it only the newest waits, so a plugin that stood still does not have to catch up with old ones. Events and clicks all go to it, in their order.
+- **Whose a drawing is** goes by the channel on which it came, and by nothing that is written in it. Each start has a new channel. What still comes on an old one is dropped, also when LeafPeek itself was started again in between.
+- **A plugin that is turned off** has 2 seconds to end by itself. It is started again only when the old one is gone.
+- **A file of the kit that cannot be loaded** is not the plugin's fault: it is tried again every 10 seconds, and the plugin stays on.
+
+**What it costs,** measured in Chromium on a Mac with a shop open (2026-12-30): the last drawing of one plugin was there 0.5 ms after the look and those of four after 0.6 ms, each the middle of 64 looks. LeafPeek's own work for a look, about 8 ms, was not measurably longer.
+
+**What a flood costs,** measured on the same day and Mac: 2,000 texts, as many as a plugin gets through at once before its guard ends it, were given to LeafPeek's program one right after the other, in a worker in Chromium and in the way in which the reader hands them over. Each kind was tried 15 times, and the time is that of all 2,000 together.
+
+| 2,000 texts | Median | Longest |
+|---|---|---|
+| Lines for the log of 12,000 letters | 55 ms | 56 ms |
+| Lines for the log of 2,000 letters, each written as `\u0061` | 56 ms | 58 ms |
+| The same two before the lines were limited | 90 to 107 ms | 111 ms |
+| Drawings of 20,000 letters, 40,000,000 together | 33 ms | 45 ms |
+| The same with letters that take three bytes each, such as Korean ones | 85 ms | 93 ms |
+
+The longest of all was 98 ms, for 40 drawings of nearly 1,000,000 such letters each.
+
+**What is no protection:** the kit takes every name away from the plugin's worker that no plugin is promised, such as `fetch`. That is so that plugins do not come to rest on it. WebGPU, by which a plugin could use the graphics processor, goes with them. A plugin that got around the kit would have it in Safari.
+
+**What this does not stop:**
+
+- A plugin can keep the processor busy and fill the memory. In Chromium one that was ended inside a single long call of the browser's own, such as sorting 30 million numbers, kept a processor core busy for another 20 to 40 seconds.
+- It can draw wrong numbers.
+- With the browser's developer tools open, the browser itself may fetch an address that a script names for them (`sourceMappingURL`). This was not tried.
+
+### In which browsers
+
+| | Chrome, Edge, Firefox | Safari |
+|---|---|---|
+| LeafPeek's own plugins | run | run |
+| Plugins from files, by strangers | may run | **are not loaded at first** |
+
+**Why not in Safari:** in WebKit, its engine, all plugins share the browser's `caches`. What one writes there another can read, also after the browser was started anew, and it stays when the player deletes LeafPeek's data. So a plugin could keep something that nobody knows of, or hand it to another plugin. LeafPeek's own do not use `caches`.
+
+**The browser is asked, and not its name:** `keepsPluginsApart` in `web/library/src/reader/plugins/keeps-apart.ts` makes a frame, tries in its worker whether any storage opens, and removes it. It says no as well when no answer comes. Nothing uses it yet, since no plugin can be loaded from a file so far.
+
+### The tests
+
+They run in Chromium, and in the Firefox and WebKit that Playwright keeps, where they are on the computer.
+
+- **`tests/browser/plugin-ways-out.test.mjs`** has a hostile plugin try every way out that we know, in a worker that still has all its names. It tries each way in an ordinary worker too, to show that the test would have seen it. In Chromium and Firefox the site has the player's permissions there, such as that for notifications, and the plugin has none of them. These tests can give WebKit neither permissions nor a certificate, so there it is tried without them and over http alone.
+- **`tests/browser/plugin-apart.test.mjs`** has two plugins look for what they share.
+- **`tests/browser/plugin-channel.test.mjs`** has plugins send what they should not, loop without end, and be honest while everybody else stands still.
+- **`tests/browser/plugin-draws.test.mjs`** has the whole reader run both examples, a plugin that is always late and one that hangs. LeafPeek is made to break over what a plugin says, and the window is shared a second time.
 
 ## When it breaks
 

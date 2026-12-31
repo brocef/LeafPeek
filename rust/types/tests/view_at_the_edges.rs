@@ -239,6 +239,23 @@ fn a_view_of_0_4_0_says_neither_a_version_nor_where_its_plugins_come_from() {
 }
 
 #[test]
+fn a_title_that_names_nobody_or_steers_the_writing_refuses_the_view() {
+    let view = |title: &str, short: &str, group: &str| {
+        let groups = vec![Json::from(Object::new().with("name", "g").with("description", group).with("shown", true))];
+        let plugin = Object::new().with("name", "a").with("title", title).with("short_title", short).with("on", true).with("from", "file").with("groups", groups);
+        check_view(&Object::new().with("elements", 1).with("scale", 1).with("plugins", vec![Json::from(plugin)]).into())
+    };
+    for wrong in ["  ", "\u{3164}", "a\nb", "\u{202e}kaePfaeL", "Leaf\u{200b}Peek"] {
+        assert_eq!(view(wrong, "A", "").unwrap_err().text, "plugin 1: a title that nobody sees, or with a sign that steers the writing", "{wrong:?}");
+        // The title stands in the place of such a short one
+        let found = view("A", wrong, "").unwrap().view;
+        assert_eq!(found.get("plugins").unwrap().list().unwrap()[0].get("short_title"), Some(&Json::Null), "{wrong:?}");
+    }
+    assert_eq!(view("A", "A", "the \u{202e}prices").unwrap_err().text, "plugin 1: a group's description with a sign that steers the writing");
+    assert!(view("Zähler", "עוזר", "a shop's\u{a0}prices").is_ok());
+}
+
+#[test]
 fn two_plugins_with_one_name_and_one_named_core_refuse_the_view() {
     let two = r#"{"scale": 1, "plugins": [{"name": "a", "title": "A", "on": true}, {"name": "a", "title": "B", "on": true}]}"#;
     assert_eq!(check_view(&json(two)).unwrap_err().text, "plugin 2: two plugins with one name");

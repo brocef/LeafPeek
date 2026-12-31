@@ -12,7 +12,14 @@ interface Offered {
   page_answer(): number;
   page_went_well(): number;
   page_call(): number;
+  page_heard(channel: number): number;
   page_picture(width: number, height: number): number;
+  page_picture_room(bytes: number): number;
+  page_picture_copied(width: number, height: number): number;
+  page_picture_as_it_is(): number;
+  page_off_the_last(): number;
+  page_forget_room(): void;
+  page_last_picture(): number;
   page_format(): number;
   page_files(): number;
   page_file(): number;
@@ -55,8 +62,43 @@ export class Running {
     return this.asked(new TextEncoder().encode(JSON.stringify([name, ...given])), () => this.offered.page_call());
   }
 
+  /** What a plugin that runs shut in said. */
+  heard(channel: number, text: string): string {
+    return this.asked(new TextEncoder().encode(text), () => this.offered.page_heard(channel));
+  }
+
   picture(pixels: Uint8ClampedArray, width: number, height: number): string {
     return this.asked(pixels, () => this.offered.page_picture(width, height));
+  }
+
+  /** Room for a picture that the browser copies. Other calls do not touch it, but one that lets the memory grow makes this view of it empty. */
+  room(bytes: number): Uint8Array {
+    if (this.broken) throw this.broken;
+    return this.at(this.unlessItBreaks(() => this.offered.page_picture_room(bytes)), bytes);
+  }
+
+  copied(width: number, height: number): string {
+    return this.asked(null, () => this.offered.page_picture_copied(width, height));
+  }
+
+  /** Text goes into the other room, so the picture stays where it is. */
+  asItIs(how: string): string {
+    return this.asked(new TextEncoder().encode(how), () => this.offered.page_picture_as_it_is());
+  }
+
+  offTheLast(how: string): string {
+    return this.asked(new TextEncoder().encode(how), () => this.offered.page_off_the_last());
+  }
+
+  /** A program that broke keeps it: nothing may be asked of that one. */
+  forgetRoom(): void {
+    if (!this.broken) this.unlessItBreaks(() => (this.offered.page_forget_room(), 0));
+  }
+
+  /** Red, green, blue and alpha of the picture that was read last. */
+  lastPicture(): Uint8ClampedArray<ArrayBuffer> {
+    if (this.broken) throw this.broken;
+    return new Uint8ClampedArray(this.answer(this.unlessItBreaks(() => this.offered.page_last_picture())));
   }
 
   /** LeafPeek's files. They can also be had after the program broke. */
@@ -101,9 +143,9 @@ export class Running {
   }
 
   /** Asks the reader. After a fault the reason stays the first one, and nothing is asked. */
-  private asked(given: Uint8Array | Uint8ClampedArray, call: () => number): string {
+  private asked(given: Uint8Array | Uint8ClampedArray | null, call: () => number): string {
     if (this.broken) throw this.broken;
-    return decoded(this.answer(this.given(given, call)));
+    return decoded(this.answer(given ? this.given(given, call) : this.unlessItBreaks(call)));
   }
 
   /** Every call that can break goes through this, also those for the files. */
@@ -147,20 +189,22 @@ function forSqlite(memory: () => ArrayBuffer): Record<string, (...given: never[]
   };
 }
 
-export async function rust(loading: (part: Loading) => void): Promise<Program> {
+/** @param plugins the files of the plugins that are not in the program. They run shut in */
+export async function rust(loading: (part: Loading) => void, plugins: readonly string[] = []): Promise<Program> {
   loading("leafpeek");
   const here = new URL(".", location.href).href;
   const answer = await fetch(`${here}leafpeek.wasm`);
   if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
-  return programOf(await WebAssembly.compileStreaming(answer));
+  return programOf(await WebAssembly.compileStreaming(answer), plugins);
 }
 
-export function programOf(module: WebAssembly.Module): Program {
+export function programOf(module: WebAssembly.Module, plugins: readonly string[] = []): Program {
   let running = new Running(module);
   return {
     format: running.format,
     folder: { walk: () => running.walk(), read: (path) => running.readFile(path), write: (path, bytes) => running.writeFile(path, bytes) },
-    make: (checking) => made(running, checking),
+    plugins,
+    make: (checking) => made(running, checking, plugins),
     anew() {
       const next = new Running(module);
       for (const { path } of running.walk()) next.writeFile(path, running.readFile(path));
@@ -169,11 +213,17 @@ export function programOf(module: WebAssembly.Module): Program {
   };
 }
 
-function made(running: Running, checking: boolean): Called {
-  running.call("start", "a web page", checking);
+function made(running: Running, checking: boolean, plugins: readonly string[]): Called {
+  running.call("start", "a web page", checking, ...(plugins.length > 0 ? [plugins] : []));
   return {
     shared_from: (browser, surface) => void running.call("shared_from", browser, surface ?? null),
     picture: (pixels, width, height) => running.picture(pixels, width, height),
+    room: (bytes) => running.room(bytes),
+    copied: (width, height) => running.copied(width, height),
+    as_it_is: (how) => running.asItIs(how),
+    off_the_last: (how) => running.offTheLast(how),
+    forget_room: () => running.forgetRoom(),
+    last_picture: () => running.lastPicture(),
     again: () => running.call("again"),
     step: () => running.call("step"),
     handle: () => running.call("handle"),
@@ -182,6 +232,9 @@ function made(running: Running, checking: boolean): Called {
     begin: () => running.call("begin"),
     send: (message) => running.call("send", message),
     hand: (plugin, data) => running.call("hand", plugin, data) === "true",
+    view: () => running.call("view"),
+    heard: (channel, text) => running.heard(channel, text),
+    plugin_gone: (channel, how, why, log) => running.call("plugin_gone", channel, how, why, log),
     close: () => void running.call("close"),
   };
 }

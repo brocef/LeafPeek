@@ -41,8 +41,8 @@ const VIEW = {
     panel: [{ type: "row", pieces: [{ text: "some EXP" }], mono: true, mark: "none", tone: "neutral" }, { type: "row", pieces: [{ button: "Reset", id: "reset" }] }] }],
 };
 
-/** The page's own server. `next` gives what the page told, and `does` has it do something. */
-async function aSite(t) {
+/** The page's own server, whose page shows this view. `next` gives what the page told, and `does` has it do something. */
+async function aSite(t, view = VIEW) {
   const told = new Told(), todo = new Told(), its = { port: 0 };
   let ended = false;
   const server = createServer(async (asked, answer) => {
@@ -53,7 +53,7 @@ async function aSite(t) {
     }
     const gives = (body, name) => answered(answer, 200, body, { "Content-Type": typeOf(name), "Cache-Control": "no-store" });
     if (asked.url === "/") return gives(PAGE, "page.html");
-    if (asked.url === "/given.json") return gives(JSON.stringify({ port: its.port, view: VIEW }), "given.json");
+    if (asked.url === "/given.json") return gives(JSON.stringify({ port: its.port, view }), "given.json");
     if (asked.url === "/next") {
       const what = await todo.next(3600).catch(() => "");
       return ended ? undefined : gives(what, "next.txt");
@@ -173,6 +173,36 @@ test("a page joins by the address that the overlay opened", { skip }, async (t) 
   const log = readFileSync(join(ours.folder, "logs", "overlay.log"), "utf8");
   assert.ok(!log.includes(code) && !log.includes(key));
   assert.doesNotMatch(log, /refused|failed/);
+});
+
+test("a page that is newer than the overlay leaves out what the overlay does not know", { skip }, async (t) => {
+  // Version 2 is made up. This page's list ends at version 1 too, so it takes for new what the list does not name. A row with such a field or word goes whole, since the rest of it could say something
+  // wrong, and has one notice together with the new part beside it
+  const [plugin] = VIEW.plugins, [first, ...rest] = plugin.panel;
+  const panel = [first, { type: "row", pieces: [{ text: "Not known" }], indent: 2, tone: "shining" }, { type: "gauge", value: 5, label: "Not known" }, ...rest], shapes = [{ shape: "circle", x: 5, y: 5, text: "Not known" }, ...plugin.shapes];
+  const site = await aSite(t, { ...VIEW, elements: 2, plugins: [{ ...plugin, from: "leafpeek", panel, shapes }] }), ours = await theOverlay(t, site.address);
+  site.port = ours.port;
+  const [address] = /\S+\/#\/overlay\/\S+/.exec(await ours.until("says", (text) => text.includes("#/overlay/")));
+  opens(t, address);
+  await site.next("joined");
+  const drawn = await ours.until("drawn", (words) => words.includes(MARK));
+  for (const known of ["some EXP", "Reset", "Needs a newer overlay"]) assert.ok(drawn.includes(known), drawn);
+  assert.equal(drawn.split("Needs a newer overlay").length, 2, drawn);
+  assert.ok(!drawn.includes("Not known") && !drawn.includes("Needs a newer LeafPeek"), drawn); // the second one is the overlay's own word for a part that reaches it and that it cannot read
+  await ours.ends();
+});
+
+test("a plugin from a file that stands in for one of LeafPeek's has the sign on the overlay, and the other has none", { skip }, async (t) => {
+  const [plugin] = VIEW.plugins, standsIn = { ...plugin, name: "market_analyzer", title: "Market Analyzer", short_title: "Market", from: "file" };
+  const site = await aSite(t, { ...VIEW, elements: 1, plugins: [{ ...plugin, name: "tracker", from: "leafpeek" }, standsIn] }), ours = await theOverlay(t, site.address);
+  site.port = ours.port;
+  const [address] = /\S+\/#\/overlay\/\S+/.exec(await ours.until("says", (text) => text.includes("#/overlay/")));
+  opens(t, address);
+  await site.next("joined");
+  const drawn = await ours.until("drawn", (words) => words.includes(MARK));
+  assert.equal(drawn.split("file · Market").length - 1, 2, drawn); // its card and its chip
+  assert.ok(drawn.includes("Tracker") && !drawn.includes("file · Tracker"), drawn);
+  await ours.ends();
 });
 
 test("another site in the same browser gets nothing", { skip }, async (t) => {

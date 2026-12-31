@@ -1,0 +1,7 @@
+tcw-version: 4.5.0
+title: Rules for checking other people's plugins before LeafPeek recommends or lists
+  them
+stage: request
+priority: medium
+blocked-by:
+- leafpeek.work/2026-12-30-players-run-leafpeek-in-the-browser-plugins-stand-apart-from-the-core-and-the-overlay-only-draws

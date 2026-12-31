@@ -4,6 +4,7 @@ use types::Json;
 
 use super::NOTICE;
 use super::described::{entries, fields_of, is, limit, text};
+use super::older::{is_harmless, since};
 use super::room;
 use super::tables::range;
 
@@ -130,24 +131,31 @@ pub fn types(data: &Json) -> String {
     found + &room::limits_type(data)
 }
 
+/// One field of `versions`.
+fn version_of(data: &Json, name: &str, field: &Json) -> String {
+    let of = text(field, "of");
+    let more = match text(field, "holds") {
+        "word" => format!(", word: {of:?}"),
+        "value" | "cell" => ", of: \"value\"".to_owned(),
+        "list" | "object" if of == "cell" => ", of: \"value\"".to_owned(),
+        "list" | "object" if of == "part" || data.get("objects").and_then(|all| all.get(of)).is_some_and(|object| object.get("numbers").is_none()) => format!(", of: {of:?}"),
+        _ => String::new(),
+    };
+    let beside = field.get("beside").map(|beside| format!(", beside: {}", beside.written())).unwrap_or_default();
+    format!("      {name}: {{ since: {}{more}{beside}{} }},\n", since(field), harmless(field))
+}
+
+fn harmless(entry: &Json) -> &'static str {
+    if is_harmless(entry) { ", harmless: true" } else { "" }
+}
+
 /// One element of `versions`.
 fn element(data: &Json, name: &str, element: &Json) -> String {
-    let mut found = format!("    {name}: {{ since: {}", element.get("since").and_then(Json::whole).unwrap_or_default());
+    let mut found = format!("    {name}: {{ since: {}", since(element));
     if let Some(either) = element.get("either") {
         found += &format!(", either: {}", either.written());
     }
-    let field = |(name, field): (&str, &Json)| {
-        let of = text(field, "of");
-        let more = match text(field, "holds") {
-            "word" => format!(", word: {of:?}"),
-            "value" | "cell" => ", of: \"value\"".to_owned(),
-            "list" | "object" if of == "cell" => ", of: \"value\"".to_owned(),
-            "list" | "object" if of == "part" || data.get("objects").and_then(|all| all.get(of)).is_some_and(|object| object.get("numbers").is_none()) => format!(", of: {of:?}"),
-            _ => String::new(),
-        };
-        format!("      {name}: {{ since: {}{more} }},\n", field.get("since").and_then(Json::whole).unwrap_or_default())
-    };
-    let fields: String = entries(element, &["fields"]).map(field).collect();
+    let fields: String = entries(element, &["fields"]).map(|(name, field)| version_of(data, name, field)).collect();
     if fields.is_empty() { found + " },\n" } else { format!("{found}, fields: {{\n{fields}    }} }},\n") }
 }
 
@@ -155,20 +163,21 @@ fn element(data: &Json, name: &str, element: &Json) -> String {
 pub fn versions(data: &Json) -> String {
     let mut found = format!(
         "// {NOTICE}\n\n// Since which version of the description each element, field and word exists, for a page that is newer than the overlay.\n\n\
-         export interface Field {{\n  since: number;\n  /** The list in `words` that its word is of. */\n  word?: string;\n  /** What stands in it, or in each entry of its list: one of `objects`, or \"part\". */\n  of?: string;\n}}\n\n\
+         export interface Field {{\n  since: number;\n  /** The list in `words` that its word is of. */\n  word?: string;\n  /** What stands in it, or in each entry of its list: one of `objects`, or \"part\". */\n  of?: string;\n  /** It stands only beside this field, and goes with it. */\n  beside?: string;\n  /** It may be left out alone. Without any other newer field its part would say something wrong. */\n  harmless?: true;\n}}\n\n\
+         export interface Word {{\n  since: number;\n  /** It may be left out alone, with the field that it stands in. */\n  harmless?: true;\n}}\n\n\
          export interface Element {{\n  since: number;\n  fields?: Record<string, Field>;\n  /** It is one of these `objects`. */\n  either?: string[];\n}}\n\n\
-         export interface Elements {{\n  version: number;\n  words: Record<string, Record<string, number>>;\n  /** What each shape and each part at the top of a panel may have besides. */\n  top: Record<string, Field>;\n  \
+         export interface Elements {{\n  version: number;\n  words: Record<string, Record<string, Word>>;\n  /** What each shape and each part at the top of a panel may have besides. */\n  top: Record<string, Field>;\n  \
          parts: Record<string, Element>;\n  shapes: Record<string, Element>;\n  objects: Record<string, Element>;\n  /** What stands in the place of a part that the overlay does not know yet. */\n  instead: {{ type: string; text: string; tone: string }};\n}}\n\n\
          export const ELEMENTS: Elements = {{\n  version: {},\n  words: {{\n",
         data.get("version").and_then(Json::whole).unwrap_or_default()
     );
     for (name, list) in entries(data, &["words"]).filter(|(_, list)| list.get("type").is_some()) {
-        let words: Vec<String> = entries(list, &["words"]).map(|(word, since)| format!("{word:?}: {}", since.written())).collect();
+        let words: Vec<String> = entries(list, &["words"]).map(|(word, came)| format!("{word:?}: {{ since: {}{} }}", since(came), harmless(came))).collect();
         found += &format!("    {name}: {{ {} }},\n", words.join(", "));
     }
     found += "  },\n  top: {\n";
     for (name, field) in entries(data, &["at_the_top", "fields"]) {
-        found += &format!("    {name}: {{ since: {} }},\n", field.get("since").and_then(Json::whole).unwrap_or_default());
+        found += version_of(data, name, field).strip_prefix("  ").unwrap_or_default();
     }
     for group in ["parts", "shapes", "objects"] {
         found += &format!("  }},\n  {group}: {{\n");

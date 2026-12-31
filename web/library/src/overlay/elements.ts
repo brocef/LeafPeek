@@ -8,6 +8,16 @@ export interface Field {
   word?: string;
   /** What stands in it, or in each entry of its list: one of `objects`, or "part". */
   of?: string;
+  /** It stands only beside this field, and goes with it. */
+  beside?: string;
+  /** It may be left out alone. Without any other newer field its part would say something wrong. */
+  harmless?: true;
+}
+
+export interface Word {
+  since: number;
+  /** It may be left out alone, with the field that it stands in. */
+  harmless?: true;
 }
 
 export interface Element {
@@ -19,7 +29,7 @@ export interface Element {
 
 export interface Elements {
   version: number;
-  words: Record<string, Record<string, number>>;
+  words: Record<string, Record<string, Word>>;
   /** What each shape and each part at the top of a panel may have besides. */
   top: Record<string, Field>;
   parts: Record<string, Element>;
@@ -32,13 +42,13 @@ export interface Elements {
 export const ELEMENTS: Elements = {
   version: 1,
   words: {
-    tones: { "good": 1, "bad": 1, "warning": 1, "unknown": 1, "remembered": 1, "info": 1, "neutral": 1 },
-    marks: { "auto": 1, "down": 1, "up": 1, "none": 1 },
-    time_forms: { "clock": 1, "age": 1 },
-    series_styles: { "line": 1, "dots": 1 },
-    label_styles: { "plain": 1, "chip": 1 },
-    anchors: { "top-left": 1, "top-right": 1, "bottom-left": 1, "bottom-right": 1 },
-    chart_kinds: { "price": 1, "number": 1 },
+    tones: { "good": { since: 1 }, "bad": { since: 1 }, "warning": { since: 1 }, "unknown": { since: 1 }, "remembered": { since: 1 }, "info": { since: 1 }, "neutral": { since: 1 } },
+    marks: { "auto": { since: 1 }, "down": { since: 1 }, "up": { since: 1 }, "none": { since: 1 } },
+    time_forms: { "clock": { since: 1 }, "age": { since: 1 } },
+    series_styles: { "line": { since: 1 }, "dots": { since: 1 } },
+    label_styles: { "plain": { since: 1 }, "chip": { since: 1 } },
+    anchors: { "top-left": { since: 1 }, "top-right": { since: 1 }, "bottom-left": { since: 1 }, "bottom-right": { since: 1 } },
+    chart_kinds: { "price": { since: 1 }, "number": { since: 1 } },
   },
   top: {
     when: { since: 1 },
@@ -131,13 +141,13 @@ export const ELEMENTS: Elements = {
       y: { since: 1 },
       text: { since: 1 },
       tone: { since: 1, word: "tones" },
-      strength: { since: 1 },
+      strength: { since: 1, beside: "tone" },
       mark: { since: 1, word: "marks" },
       style: { since: 1, word: "label_styles" },
       size: { since: 1 },
       anchor: { since: 1, word: "anchors" },
       colour: { since: 1 },
-      background: { since: 1 },
+      background: { since: 1, beside: "style" },
       follows: { since: 1, of: "follows" },
     } },
     line: { since: 1, fields: {
@@ -166,7 +176,7 @@ export const ELEMENTS: Elements = {
       unit: { since: 1 },
       note: { since: 1 },
       tone: { since: 1, word: "tones" },
-      strength: { since: 1 },
+      strength: { since: 1, beside: "tone" },
       mark: { since: 1, word: "marks" },
       chip: { since: 1 },
       hint: { since: 1 },

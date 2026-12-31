@@ -5,7 +5,7 @@ import { Broke, RESTARTS } from "../../src/reader/broke.js";
 import { tellLines } from "../../src/reader/lines.js";
 import type { TakenPixels } from "../../src/reader/covering.js";
 import type { FromReader } from "../../src/reader/messages.js";
-import { type Core, Reading, type Step } from "../../src/reader/reading.js";
+import { type Core, Reading, type Step, WAITS } from "../../src/reader/reading.js";
 import type { Surface } from "../../src/share/share.js";
 
 const TICK = 10; // milliseconds
@@ -18,8 +18,9 @@ function made({ every = 100, reads = 60 } = {}) {
   let blocked = 0; // time that passed while LeafPeek read: nothing else ran in the worker then
   vi.spyOn(performance, "now").mockImplementation(() => Date.now() + blocked);
   const told: FromReader[] = [], looks: { at: number; picture: Picture | null }[] = [], given: Picture[] = [];
-  const set = { every, reads, perSecond: 2, throws: null as Error | null, refused: null as string | null, error: null as string | null, view: null as string | null, nothing: false, covers: 0 };
-  const step = (): Step => ({ view: set.view, refused: null, error: null, per_second: set.perSecond });
+  const set = { every, reads, perSecond: 2, throws: null as Error | null, refused: null as string | null, error: null as string | null, view: null as string | null, waits: false, nothing: false, covers: 0,
+    fetching: Promise.resolve() as Promise<void> }; // what the browser needs until a picture's pixels are there
+  const step = (): Step => ({ view: set.waits ? null : set.view, refused: null, error: null, per_second: set.perSecond, ...(set.waits && { waits: true }) });
   const look = (picture: Picture | null): Step => {
     looks.push({ at: performance.now(), picture });
     blocked += set.reads;
@@ -27,7 +28,8 @@ function made({ every = 100, reads = 60 } = {}) {
     return { ...step(), refused: picture ? set.refused : null, error: set.error };
   };
   const core = {
-    sharedFrom: vi.fn(), picture: vi.fn((picture: unknown) => look(picture as Picture)), again: vi.fn(() => look(null)), step: vi.fn(step), handle: vi.fn(step), shareOver: vi.fn(), begin: vi.fn(step), close: vi.fn(),
+    sharedFrom: vi.fn(), picture: vi.fn(async (picture: unknown) => (await set.fetching, () => look(picture as Picture))), again: vi.fn(() => look(null)), step: vi.fn(step), handle: vi.fn(step), shareOver: vi.fn(), begin: vi.fn(step), close: vi.fn(),
+    view: vi.fn((): Step => ({ view: set.view, refused: null, error: null, per_second: set.perSecond })),
     covered: vi.fn((): TakenPixels | null => {
       blocked += set.covers;
       return set.nothing ? null : { ...PIXELS };
@@ -470,6 +472,126 @@ describe("errors and the end", () => {
   });
 });
 
+describe("while the browser still copies a picture", () => {
+  /** A reader in the middle of fetching its first picture. `go` lets the browser finish, or fail. */
+  async function fetching() {
+    quietConsole();
+    const game = made();
+    let go!: (error?: Error) => void;
+    game.set.fetching = new Promise((settle, fail) => (go = (error) => (error ? fail(error) : settle())));
+    game.reading.start(game.core);
+    game.share("window");
+    while (!game.core.picture.mock.calls.length) await game.run(TICK);
+    return { ...game, first: game.core.picture.mock.calls[0][0] as unknown as Picture, go: async (error?: Error) => (go(error), game.set.fetching = Promise.resolve(), await vi.advanceTimersByTimeAsync(0)) };
+  }
+  const closedOnce = (pictures: Picture[]) => pictures.map(({ close }) => close.mock.calls.length);
+
+  it("a click is handled at once, no other look begins, and the look goes on afterwards", async () => {
+    const game = await fetching();
+    game.reading.send(1, {});
+    expect(game.of("answer")).toEqual([{ type: "answer", ask: 1, reason: null }]);
+    expect(game.core.handle).toHaveBeenCalledOnce();
+    await game.run(3000);
+    expect([game.core.picture.mock.calls.length, game.looks.length, game.of("look").length, game.first.close.mock.calls.length]).toEqual([1, 0, 0, 0]);
+    await game.go();
+    expect(game.looks.map(({ picture }) => picture)).toEqual([game.first]);
+    expect(game.first.close).toHaveBeenCalledOnce();
+    await game.run(4000); // the reader rests half as long as the look took
+    expect(game.looks.length).toBeGreaterThan(3); // and the next ones are read as ever
+    expect(game.looks[1].at - game.looks[1].picture!.at).toBeLessThanOrEqual(100 + 2 * TICK);
+  });
+
+  it("the share's end drops the picture, and the next share is read", async () => {
+    const game = await fetching();
+    game.source().close();
+    await game.run(TICK);
+    expect(game.of("ended")).toEqual([{ type: "ended", error: null }]);
+    expect(game.core.shareOver).toHaveBeenCalledOnce();
+    await game.go();
+    expect([game.looks.length, game.of("look").length, ...closedOnce([game.first])]).toEqual([0, 0, 1]);
+    game.share("window");
+    await game.run(1000);
+    expect(game.looks.length).toBeGreaterThan(0);
+    expect(game.looks.every(({ picture }) => picture !== game.first)).toBe(true);
+  });
+
+  it("the reader's end drops the picture", async () => {
+    const game = await fetching();
+    expect(game.reading.finish()).toBe("ended");
+    await game.go();
+    await game.run(3000);
+    expect([game.looks.length, game.of("look").length]).toEqual([0, 0]);
+    expect(closedOnce(game.given.slice(0, 1))).toEqual([1]);
+  });
+
+  it("a program made anew over a click does not get the old one's picture, and reads the next", async () => {
+    const game = await fetching(), looks: unknown[] = [];
+    const next = { ...game.core, picture: vi.fn(async (picture: unknown) => () => (looks.push(picture), game.core.step())) };
+    game.reading.start(game.core, { rescue: vi.fn(), make: () => next as unknown as Core, last: async () => null });
+    game.core.send.mockImplementationOnce(() => { throw new Broke("", "unreachable"); });
+    game.reading.send(1, {});
+    expect(game.of("restarted")).toHaveLength(1);
+    await game.go();
+    expect([game.looks.length, ...closedOnce([game.first])]).toEqual([0, 1]);
+    await game.run(1000);
+    expect(looks.length).toBeGreaterThan(0);
+    expect(looks).not.toContain(game.first);
+  });
+
+  it("a picture that cannot be fetched is told and closed, and the next one is read", async () => {
+    const game = await fetching();
+    await game.go(new Error("a made-up reason"));
+    expect(game.of("look")).toMatchObject([{ problem: "a made-up reason" }]);
+    expect(closedOnce([game.first])).toEqual([1]);
+    await game.run(1000);
+    expect(game.looks.length).toBeGreaterThan(0);
+    expect(game.of("look").at(-1)!.problem).toBeNull();
+  });
+
+  it("a picture that came meanwhile is read in its turn, also when no other one follows", async () => {
+    const game = await fetching();
+    await game.run(200);
+    game.set.every = 0; // the window stands still from now on
+    const last = game.given.at(-1)!;
+    expect(last).not.toBe(game.first);
+    await game.go();
+    await game.run(1000);
+    expect(game.looks.map(({ picture }) => picture).slice(0, 2)).toEqual([game.first, last]);
+    expect(closedOnce(game.given).every((times) => times === 1)).toBe(true);
+  });
+
+  it("a picture that the page asked for and that becomes due meanwhile begins no second look", async () => {
+    const game = await fetching();
+    await game.go();
+    await game.run(1000);
+    let go!: () => void;
+    game.set.fetching = new Promise((settle) => (go = settle));
+    game.reading.picture(7, 1); // its countdown ends during the next copy
+    const before = game.core.picture.mock.calls.length;
+    game.set.every = 100;
+    while (game.core.picture.mock.calls.length === before) await game.run(TICK);
+    await game.run(3000);
+    expect([game.core.picture.mock.calls.length, game.core.covered.mock.calls.length]).toEqual([before + 1, 0]);
+    game.set.fetching = Promise.resolve();
+    go();
+    await game.run(4000); // the reader rests half as long as the look took
+    expect(game.of("picture")).toMatchObject([{ ask: 7, picture: PIXELS }]);
+  });
+
+  it("a picture that the page asks for comes after it, and is a newer one", async () => {
+    const game = await fetching();
+    game.reading.picture(7, 0);
+    await game.run(1000);
+    expect(game.of("picture")).toEqual([]);
+    await game.go();
+    await game.run(1000);
+    expect(game.of("picture")).toMatchObject([{ ask: 7, picture: PIXELS }]);
+    expect(game.looks[0].picture).toBe(game.first);
+    const kinds = game.told.map(({ type }) => type);
+    expect(kinds.slice(0, kinds.indexOf("picture")).filter((type) => type === "look")).toHaveLength(2);
+  });
+});
+
 describe("a program that breaks off", () => {
   const broke = () => new Broke("a.rs:1:2", "unreachable");
   function breakable(checking = false) {
@@ -571,10 +693,12 @@ describe("a program that breaks off", () => {
     game.share();
     await game.run(100);
     let when = 0;
-    game.core[after].mockImplementationOnce(() => {
+    const step = (): Step => {
       when = 1;
       return { view: null, refused: null, error: null, per_second: 2 };
-    });
+    };
+    if (after === "picture") game.core.picture.mockImplementationOnce(async () => step);
+    else game.core[after].mockImplementationOnce(step);
     game.stepped.mockImplementation(() => { if (when === 1) { when = 2; throw broke(); } });
     if (after === "handle") game.reading.send(1, {});
     if (after === "step") {
@@ -791,5 +915,131 @@ describe("keeping", () => {
     game.reading.begin();
     expect(game.reading.finish()).toBe("did not run");
     expect([game.core.close.mock.calls.length, game.looks.length, game.core.step.mock.calls.length, game.core.send.mock.calls.length, game.core.begin.mock.calls.length]).toEqual([1, looks, steps, 0, 0]);
+  });
+});
+
+describe("plugins that run shut in", () => {
+  /** A LeafPeek whose steps wait for them, right after its first one. */
+  async function waiting() {
+    const game = made({ every: 0 });
+    game.reading.start(game.core);
+    await game.run(20);
+    Object.assign(game.set, { waits: true, view: "with what had come by then" });
+    game.told.length = 0;
+    return game;
+  }
+  const answer = (view: string | null, waits = false): Step => ({ view, refused: null, error: null, per_second: 2, ...(waits && { waits }) });
+  const views = (game: ReturnType<typeof made>) => game.of("view").map(({ view }) => view);
+
+  it("the view is told once, as soon as they have all answered", async () => {
+    const game = await waiting();
+    game.reading.send(1, {});
+    expect(views(game)).toEqual([]);
+    await game.run(20);
+    game.reading.heard(game.core, () => null); // a line for a log
+    game.reading.heard(game.core, () => answer("with all"));
+    expect(views(game)).toEqual(["with all"]);
+    await game.run(200);
+    expect([views(game).length, game.core.view.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it("the view is asked for after 50 ms, counted from the first step that waits, when one never answers", async () => {
+    expect(WAITS).toBe(50);
+    const game = await waiting();
+    game.reading.send(1, {});
+    await game.run(30);
+    game.reading.send(2, {}); // does not begin the time anew
+    await game.run(10);
+    expect(views(game)).toEqual([]);
+    await game.run(10);
+    expect(views(game)).toEqual(["with what had come by then"]);
+    await game.run(500);
+    expect([views(game).length, game.core.view.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("without them no view waits, and nothing more is asked of LeafPeek", async () => {
+    const game = made();
+    game.set.view = "a view";
+    game.reading.start(game.core);
+    game.share("window");
+    await game.run(3000);
+    expect(views(game).length).toBe(game.looks.length + 1);
+    expect(game.core.view).not.toHaveBeenCalled();
+  });
+
+  it("what comes for a LeafPeek that is no more is dropped: one that ended, or in whose place another one was made", async () => {
+    quietConsole();
+    const game = await waiting(), next = { ...game.core }, asks = vi.fn(() => answer("of the old one"));
+    game.reading.start(game.core, { rescue: vi.fn(), make: () => next, last: async () => null });
+    game.reading.send(1, {}); // a view waits
+    game.set.waits = false;
+    game.set.view = "of the new one";
+    game.reading.heard(game.core, () => { throw new Broke("", "unreachable"); });
+    expect(game.of("restarted")).toHaveLength(1);
+    game.reading.heard(game.core, asks);
+    await game.run(60);
+    expect([asks.mock.calls.length, game.core.view.mock.calls.length]).toEqual([0, 0]);
+    expect(views(game).every((view) => view === "of the new one")).toBe(true);
+    game.set.waits = true;
+    game.reading.send(2, {});
+    game.reading.finish();
+    game.told.length = 0;
+    game.reading.heard(next, asks);
+    await game.run(200);
+    expect([asks.mock.calls.length, game.told]).toEqual([0, []]);
+  });
+
+  it("another LeafPeek has 50 ms of its own for its first view, whatever was left to the old one", async () => {
+    quietConsole();
+    const game = await waiting(), next = { ...game.core, view: vi.fn(() => answer("of the new one")) };
+    game.reading.start(game.core, { rescue: vi.fn(), make: () => next, last: async () => null });
+    await game.run(30);
+    game.reading.heard(game.core, () => { throw new Broke("", "unreachable"); });
+    await game.run(40);
+    expect(next.view).not.toHaveBeenCalled();
+    await game.run(10);
+    expect([next.view.mock.calls.length, game.core.view.mock.calls.length]).toEqual([1, 0]);
+    expect(views(game).at(-1)).toBe("of the new one");
+  });
+
+  it("a plugin that says something does not hide that every look throws", async () => {
+    quietConsole();
+    const game = made();
+    game.set.throws = new Error("made up");
+    game.reading.start(game.core);
+    game.share("window");
+    for (let n = 0; n < 40 && game.of("failed").length === 0; n += 1) {
+      await game.run(100);
+      game.reading.heard(game.core, () => null);
+    }
+    expect(game.of("failed")).toHaveLength(1);
+  });
+
+  it("a picture for somebody else comes after the view that belongs to it", async () => {
+    const game = made();
+    Object.assign(game.set, { waits: true, view: "of the picture" });
+    game.reading.start(game.core);
+    game.share("window");
+    await game.run(1000);
+    game.told.length = 0;
+    game.set.view = "of this very picture";
+    game.reading.picture(7, 0);
+    await game.run(300);
+    const at = game.told.findIndex(({ type }) => type === "picture");
+    expect(game.told[at]).toMatchObject({ ask: 7, picture: PIXELS });
+    expect(game.told.slice(0, at)).toContainEqual({ type: "view", view: "of this very picture" });
+  });
+
+  it("a view that cannot be made keeps no picture waiting", async () => {
+    quietConsole();
+    const game = made();
+    Object.assign(game.set, { waits: true, view: "x" });
+    game.reading.start(game.core);
+    game.share("window");
+    await game.run(1000);
+    game.core.view.mockImplementation(() => { throw new Error("made up"); });
+    game.reading.picture(7, 0);
+    await game.run(300);
+    expect(game.of("picture")).toHaveLength(1);
   });
 });

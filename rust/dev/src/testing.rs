@@ -97,6 +97,14 @@ impl Ran {
     }
 }
 
+/// With these words a test says that it could look at nothing on this computer: which test, and what is missing. It passes all the same.
+const NOTHING: &str = "LOOKED AT NOTHING: ";
+
+/// What tests said so.
+fn looked_at_nothing(ran: &[Ran]) -> BTreeSet<&str> {
+    ran.iter().flat_map(|ran| ran.said.lines()).filter_map(|line| line.strip_prefix(NOTHING)).collect()
+}
+
 struct Asked {
     packages: Vec<String>,
     at_once: usize,
@@ -134,10 +142,19 @@ struct Built {
     own: Option<PathBuf>,
 }
 
+/// The features of the package for web pages. The full run has them, since `leafpeek-dev` asks for them. For that package alone cargo would leave them out, and with them most of its tests.
+const OF_WEB: [&str; 2] = ["leafpeek-web/page", "leafpeek-web/proof"];
+
+/// The features that these packages are tested with. Not `--all-features`: that would hold for every package that is named, and one of `leafpeek-mac-dev` is only for the developers' commands.
+fn features(packages: &[String]) -> impl Iterator<Item = &'static str> {
+    let web = packages.iter().any(|name| name == "leafpeek-web");
+    OF_WEB.into_iter().filter(move |_| web).flat_map(|feature| ["--features", feature])
+}
+
 /// Runs cargo in `rust/`, which says which compiler and options count. Its warnings and its progress go to the terminal.
 fn build(rust: &Path, words: &[&str], packages: &[String]) -> Result<Built, String> {
     let mut command = cargo(rust);
-    command.args(words).arg("--message-format=json-render-diagnostics").args(packages.iter().flat_map(|name| ["-p", name.as_str()]));
+    command.args(words).arg("--message-format=json-render-diagnostics").args(packages.iter().flat_map(|name| ["-p", name.as_str()])).args(features(packages));
     let done = command.stdin(Stdio::null()).stderr(Stdio::inherit()).output().map_err(|error| format!("cargo cannot be started: {error}"))?;
     if !done.status.success() {
         return Err("the build failed".to_owned());
@@ -294,13 +311,18 @@ pub fn run(words: &[String]) -> Result<bool, String> {
     let times = count(&alone, "passed");
     ran.extend(alone);
     let failed: BTreeSet<&str> = ran.iter().filter(|ran| !ran.well).map(|ran| ran.name.as_str()).collect();
+    let nothings = looked_at_nothing(&ran);
+    let told = if nothings.is_empty() { String::new() } else { format!(", {} of those that passed looked at nothing (below)", nothings.len()) };
     println!(
-        "{} tests passed ({times} of them of times, alone), {} failed, {} left out, in {:.0} s",
+        "{} tests passed ({times} of them of times, alone), {} failed, {} left out{told}, in {:.0} s",
         count(&ran, "passed"),
         count(&ran, "failed"),
         count(&ran, "ignored"),
         begun.elapsed().as_secs_f64()
     );
+    for line in &nothings {
+        println!("{NOTHING}{line}");
+    }
     for name in &failed {
         println!("FAILED: {name}");
     }
@@ -336,6 +358,12 @@ mod tests {
     }
 
     #[test]
+    fn a_test_that_looked_at_nothing_is_told() {
+        let ran = ["LOOKED AT NOTHING: b, since x\ntest result: ok. 2 passed", "test result: ok. 1 passed\nLOOKED AT NOTHING: a, since y\n", "it looked at nothing"].map(ran);
+        assert_eq!(looked_at_nothing(&ran).into_iter().collect::<Vec<_>>(), ["a, since y", "b, since x"]);
+    }
+
+    #[test]
     fn every_book_is_on_the_list() -> Result<(), String> {
         let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         assert_eq!(books(&top, Path::new("leafpeek-dev"))?.len(), BOOKS.len());
@@ -362,6 +390,17 @@ mod tests {
         std::fs::remove_dir_all(&folder).map_err(|error| error.to_string())?;
         assert_eq!(equal, Vec::<&str>::new());
         Ok(())
+    }
+
+    #[test]
+    fn the_package_for_web_pages_is_tested_with_all_its_features() {
+        let manifest = include_str!("../../web/Cargo.toml");
+        let its = manifest.split_once("[features]\n").and_then(|(_, rest)| rest.split("\n[").next()).unwrap_or_default();
+        let named: Vec<String> = its.lines().filter(|line| !line.starts_with('#')).filter_map(|line| Some(format!("leafpeek-web/{}", line.split_once(" = ")?.0))).collect();
+        assert_eq!(named, OF_WEB);
+        let given = |packages: &[&str]| features(&packages.iter().map(|&name| name.to_owned()).collect::<Vec<_>>()).collect::<Vec<_>>();
+        assert_eq!(given(&["leafpeek-host", "leafpeek-web"]), ["--features", "leafpeek-web/page", "--features", "leafpeek-web/proof"]);
+        assert!(given(&["leafpeek-host"]).is_empty() && given(&[]).is_empty());
     }
 
     #[test]

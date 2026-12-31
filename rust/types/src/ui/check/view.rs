@@ -1,13 +1,14 @@
 //! The overlay's check of a view, before anything of it is kept, logged or written (docs/plugins.md, "What the overlay takes").
 //!
 //! `words.rs` has the lines, written from elements.json. What no line can say stands here: that no two plugins have one name, where a plugin comes from when the
-//! page does not say, what stands in `earlier`, and the drawings themselves, which are checked by the core's own code.
+//! page does not say, that a title is seen and steers nothing (`titles.rs`), what stands in `earlier`, and the drawings themselves, which are checked by the core's own code.
 //!
 //! What it says of a mistake names the place by position and by LeafPeek's own field names, never a text or a name that was sent.
 
 use super::fields::{At, colour, field, is_text, list};
 use super::parts::check_part;
 use super::shapes::check_shape;
+use super::titles::{is_title, steers};
 use super::words::{FROM_THE_CORE, LARGEST_LABEL, LONGEST_NAME, MOST_CHOICES, MOST_ENTRIES_TOGETHER, MOST_LETTERS_TOGETHER, MOST_SHAPES_TOGETHER, VIEW, VIEW_EARLIER_CORE};
 use super::{Checked, Count, Wrong, check_grouped, check_limits};
 use crate::{Json, Object};
@@ -123,6 +124,15 @@ pub fn check_view(view: &Json) -> Checked<Taken> {
                 return Err(place.wrong("no from"));
             }
             plugin.set("from", "leafpeek"); // a page of 0.4.0, which has no others
+        }
+        if !field(&plugin, "title").text().is_some_and(is_title) {
+            return Err(place.wrong("a title that nobody sees, or with a sign that steers the writing"));
+        }
+        if field(&plugin, "short_title").text().is_some_and(|short| !short.is_empty() && !is_title(short)) {
+            plugin.set("short_title", Json::Null); // the title then stands in its place
+        }
+        if field(&plugin, "groups").list().unwrap_or_default().iter().any(|group| group.get("description").and_then(Json::text).is_some_and(steers)) {
+            return Err(place.wrong("a group's description with a sign that steers the writing"));
         }
         let (mut panel, mut shapes, mut drawn) = (Vec::new(), Vec::new(), Drawn::Taken);
         match check_drawing(sent, &plugin, scale) {

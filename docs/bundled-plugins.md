@@ -46,6 +46,8 @@ If you never show the inventory, everything is as before: `20 × Horny Mushroom 
 
 Records what player shops sell and for how much. Beside a row of another player's shop it shows how far the price is from
 what the item sold for, green for a good deal and red for a bad one, once it has seen that item sold in 3 or more other shops. Until then `-` stands there.
+`spot?` stands there when a shop probably sells its place: one cheap thing, such as an ore, for 100,000 mesos or more and at least 1,000 times what an NPC shop pays. Such prices count for no market value; an item's page says how many were left out.
+Equipment, scrolls and throwing stars are never marked so, since a high price can be real there.
 After it stand the price it read in the row and the item's market value, both for one item: `1,050, market sold 1,190`. Throwing stars are only sold as a whole stack, so all their prices are for a stack, however many stars it holds. "Sold" is what the item sold for in those shops in the last days,
 and `market -` means that too few were seen sold. What other shops ask is shown in your own shop and on the web page.
 On a line below stands the last price you listed that item for in your own shop, and how long ago.
@@ -124,14 +126,14 @@ Their prices are recorded without a seller, after 2 seconds, and count towards t
 since your own shop has another button there. Until then, and on a page of the shop's list that was never in sight together with that button, the line says `Seller's name not read, so nothing is recorded`.
 Of equipment that can be scrolled such a price counts towards no market value, since its stats are not kept without a seller. It counts only towards the price of a clean piece, from which `Cost to make` is worked out.
 Shops without a name that have the same title count as one shop, with the newest price. Where LeafPeek saw a seller with that title have the item, that seller's own price counts in their place. On an item's page such a shop has `Not read` in place of the seller, with its title. What such a shop sells between two looks is not noticed as sold, and "Newest listings" and the numbers of visits and listings leave it out.
-On Windows the game's window "Character Info" can help with the name. The game cuts a long name off at both ends in the shop, and shows it whole in that window. After 2 seconds without the name, a second line says what you can do, and the page says it in more words:
+The game's window "Character Info" can help with the name, on Windows and on a Mac. The game cuts a long name off at both ends in the shop, and shows it whole in that window. After 2 seconds without the name, a second line says what you can do, and the page says it in more words:
 
 - `For the seller, click SELLER INFO`, or `Uncover the name, or click SELLER INFO` where something lies over it. Click that button in the shop and leave the window open for a moment beside it. Once two pictures in a row show the same name, the shop is recorded with its seller, as any other. You can close the window then.
 - `Close Character Info, click SELLER INFO again`: the window was open before this shop, so it can be another player's.
 - `Character Info shows another player`: the name there is not the one in this shop.
 - `Character Info did not help with the name`: LeafPeek takes a name only where it is whole in the window, and at least 3 of its letters are whole in the shop. Where the seller's weapon hangs over both, the shop stays without a seller.
 
-The name holds while the shop stays in sight, and the next time you open the shop the click is needed again. On a Mac and from a browser LeafPeek does not read this window yet, so there only the first line stands.
+The name holds while the shop stays in sight, and the next time you open the shop the click is needed again. From a browser LeafPeek does not read this window yet, so there only the first line stands.
 Under the name of equipment that can be scrolled stand the stats and enhancements left that your hover read, or `not checked`.
 Below that it lists every item it has recorded, with its icon, what it sold for and what it is listed for, the lowest price now and how the price went over
 the last 7 days. Click an item in any of these lists, or search for it, to see its price history, your own last price and who lists it now. 

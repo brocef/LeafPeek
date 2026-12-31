@@ -27,6 +27,21 @@ function cells(element: HTMLElement, column = 0): string[] {
   return [...element.querySelectorAll("tbody tr.lp-table-row")].map((row) => row.querySelectorAll("td")[column].textContent ?? "");
 }
 
+describe("a plugin from a file", () => {
+  const SENTENCE = "The overlay on your computer is too old to show plugins from files. Get the new one.";
+  const shown = (from: string, tooOld?: boolean) => {
+    const connection = new FakeConnection(view({ elements: 1, plugins: [pluginEntry(NAME, { from })] }));
+    const { unmount } = render(<App connection={connection} look={realLook()} route={{ page: "plugin", name: NAME }} go={() => undefined} overlayTooOldForFiles={tooOld} />);
+    const found = screen.queryByText(SENTENCE) !== null;
+    unmount();
+    return found;
+  };
+
+  it("says that the overlay is too old for it, and for no other plugin or overlay", () => {
+    expect([shown("file", true), shown("file", false), shown("file"), shown("leafpeek", true)]).toEqual([true, false, false, false]);
+  });
+});
+
 describe("Run", () => {
   it("sends turn, and is the only switch: whether a plugin is drawn on the game is the overlay's own", () => {
     const { connection } = page([]);

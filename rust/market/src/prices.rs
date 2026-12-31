@@ -1,10 +1,13 @@
 //! An item's two market values and the rest of what the Market Analyzer's page shows about it. Follows `prices.py`.
 //!
 //! The sold value is what buyers paid: the middle (median) of the shops' prices, from rows that were sold when seen and sales noticed between two visits. The
-//! listed value is what shops ask: the same of what each shop asks in its newest visit that had the item. Each needs 3 shops, a shop counts with one price, prices
-//! far too low or too high are left out, and neither value is ever made from the other's prices. The owner decided on 22 and 23 December 2026: every percent, its
+//! listed value is what shops ask: the same of what each shop asks in its newest visit that had the item. A shop counts with one price, prices far too low or too
+//! high are left out, each value needs 3 shops that are left then, and neither value is ever made from the other's prices. The owner decided on 22 and 23 December 2026: every percent, its
 //! colour and the deals compare with the sold value alone, and another player's shop shows nothing of what shops ask (`GroupPrices::beside`). What a scrolled
 //! piece costs to make (`verdict`) comes from rows for sale all the same.
+//!
+//! What a shop asks or got for its spot is no price of the item (`spot_price`): it counts for nothing that is told here, and only its row stays in the lists. It
+//! is still what the shop has now, so what the shop asked before does not come back. What was paid before still counts.
 //!
 //! Of equipment that needs a hover each price group (`groups`) has its own two values, from the pieces of it whose stats were read. What was sold and what is for
 //! sale is decided before that, for the whole item (`pieces`), and the group only sorts what that gives (`by_group`). The page has such an item from `checked` and
@@ -32,6 +35,7 @@ use crate::field::{Exact, Field};
 use crate::groups::{CLEAN_AVERAGE, Group, group_of};
 use crate::ordered::Ordered;
 use crate::shops::{LeftOut, ShopId};
+use crate::spot_price::SpotPrices;
 use crate::stacks::whole_stack;
 use crate::store::{CheckedListing, InPlaces, Listing, Noticed, SoldPiece, Store, each};
 
@@ -40,6 +44,7 @@ pub const WEEK: f64 = 7.0 * DAY;
 /// How far the prices of equipment that needs a hover look back, on the game and on the page: only checked pieces count, and in 7 days no group is seen in 3
 /// shops. The player's own `lookback_days` counts where it is longer (`look_back`).
 pub const EQUIPMENT_DAYS: i64 = 30;
+/// Shops that are left, once prices far too low or too high were left out.
 const ENOUGH_SHOPS: usize = 3;
 /// A price below a tenth, or above ten times, the first median is left out.
 pub const JOKE: f64 = 10.0;
@@ -235,9 +240,23 @@ pub fn median(prices: impl IntoIterator<Item = f64>) -> Option<f64> {
 
 /// The median, with prices far too low or too high left out. A damaged record can have prices below 0, of which none is left: Python raises there.
 pub fn middle(prices: impl IntoIterator<Item = f64>) -> Answer<f64> {
-    let prices: Vec<f64> = prices.into_iter().collect();
+    Ok(middle_of(prices)?.0)
+}
+
+/// The same, and how many prices it is the middle of.
+fn middle_of(prices: impl IntoIterator<Item = f64>) -> Answer<(f64, usize)> {
+    let mut prices: Vec<f64> = prices.into_iter().collect();
     let first = median(prices.iter().copied()).ok_or(NO_MEDIAN)?;
-    median(prices.into_iter().filter(|price| (first / JOKE..=first * JOKE).contains(price))).ok_or(NO_MEDIAN)
+    prices.retain(|price| (first / JOKE..=first * JOKE).contains(price));
+    Ok((median(prices.iter().copied()).ok_or(NO_MEDIAN)?, prices.len()))
+}
+
+/// What shops give together, and how many of them count for it. None where too few are left: two of three can both be wrong.
+fn of_shops(shops: Vec<f64>) -> Answer<Option<(f64, usize)>> {
+    if shops.len() < ENOUGH_SHOPS {
+        return Ok(None);
+    }
+    Ok(Some(middle_of(shops)?).filter(|(_, left)| *left >= ENOUGH_SHOPS))
 }
 
 const NO_MEDIAN: Trouble = Trouble::Broken("no median for empty data");
@@ -311,6 +330,7 @@ pub fn whole_days(seconds: f64) -> f64 {
 pub struct Recorded {
     listings: Vec<Listing>,
     sales: Vec<Noticed>,
+    spots: SpotPrices,
 }
 
 impl Recorded {
@@ -320,7 +340,7 @@ impl Recorded {
             listings.extend(looks);
             listings.sort_by(|one, two| two.time.total_cmp(&one.time));
         }
-        Ok(Self { listings, sales: store.sales(name, since, world)? })
+        Ok(Self { listings, sales: store.sales(name, since, world)?, spots: SpotPrices::of(name) })
     }
 
     /// The listings without the looks whose title one of these sellers has in a listing of the item.
@@ -333,29 +353,52 @@ impl Recorded {
         })
     }
 
-    /// For what is said of the item for sale. Its sold rows are among them, since a shop that has sold out asks no price any more.
+    /// For what is said of the item for sale. Its sold rows are among them, since a shop that has sold out asks no price any more, and so are those for a spot.
     pub fn offered(&self) -> Vec<&Listing> {
         self.without_those_of(|_| true).collect()
     }
 
     /// Its sold rows, for what is said of what was sold. Here only a seller of whom something was sold takes looks away, or one who only offers the item would take
-    /// away a price that was paid. Such a seller does so by the title of every listing of the item, also of one for sale.
+    /// away a price that was paid. Such a seller does so by the title of every listing of the item, also of one for sale. A sold spot is none of them.
     pub fn sold(&self) -> Vec<&Listing> {
-        let rows = self.listings.iter().filter(|row| row.sold).filter_map(|row| row.seller.as_deref());
-        let sellers: HashSet<&str> = rows.chain(self.sales.iter().map(|sale| sale.seller.as_str())).collect();
-        self.without_those_of(|seller| sellers.contains(seller)).filter(|row| row.sold).collect()
+        let was_sold = |row: &&Listing| row.sold && !self.spots.has(row.each);
+        let rows = self.listings.iter().filter(was_sold).filter_map(|row| row.seller.as_deref());
+        let sellers: HashSet<&str> = rows.chain(self.noticed().map(|sale| sale.seller.as_str())).collect();
+        self.without_those_of(|seller| sellers.contains(seller)).filter(was_sold).collect()
+    }
+
+    /// The noticed sales, but for those of a spot.
+    fn noticed(&self) -> impl Iterator<Item = &Noticed> {
+        self.sales.iter().filter(|sale| !self.spots.has(sale.each))
+    }
+
+    /// The rows for sale that ask a price for the item, in every visit, the newest first.
+    pub fn asked(&self) -> Vec<&Listing> {
+        self.offered().into_iter().filter(|row| !row.sold && !self.spots.has(row.each)).collect()
+    }
+
+    /// The lowest price for one in each shop's newest visit that had the item, or None when no shop lists it.
+    pub fn lowest_now(&self) -> Option<f64> {
+        lowest_of_shops(&self.offered(), &LeftOut::default(), self.spots).into_iter().reduce(f64::min)
+    }
+
+    /// How many prices were for a spot: one for each shop and price, whether it was only asked or paid too.
+    fn for_spots(&self) -> usize {
+        let asked = self.offered().into_iter().map(|row| (row.shop().owned(), Exact(row.each)));
+        let paid = self.sales.iter().map(|sale| (ShopId::Seller(sale.seller.clone()), Exact(sale.each)));
+        asked.chain(paid).filter(|(_, each)| self.spots.has(each.0)).collect::<HashSet<_>>().len()
     }
 
     /// The sold value, from the sold rows and the noticed sales. Each shop has one price, the middle of the different prices it sold at, so that a sale seen in
     /// several visits, or both noticed and seen as a sold row, counts once.
     pub fn sold_value(&self, leave_out: &LeftOut) -> Answer<Option<MarketValue>> {
-        let paid: Vec<Paid> = self.sold().into_iter().map(Paid::row).chain(self.sales.iter().map(Paid::sale)).collect();
+        let paid: Vec<Paid> = self.sold().into_iter().map(Paid::row).chain(self.noticed().map(Paid::sale)).collect();
         value_of_paid(&paid, leave_out)
     }
 
     /// The listed value, from the rows for sale: the lowest price in each shop's newest visit that had the item.
     pub fn listed_value(&self, leave_out: &LeftOut) -> Answer<Option<MarketValue>> {
-        value_of_asked(&self.offered(), leave_out)
+        value_of_asked(&self.offered(), leave_out, self.spots)
     }
 
     /// What LeafPeek saw sold of the item: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. It counts what was
@@ -363,7 +406,7 @@ impl Recorded {
     pub fn seen_sold(&self, places: &InPlaces) -> CountedSeen {
         let mut found = most_in_a_visit(&self.sold(), places);
         let mut noticed: Ordered<(ShopId, Exact), i64> = Ordered::default();
-        for sale in &self.sales {
+        for sale in self.noticed() {
             let key = (ShopId::Seller(sale.seller.clone()), Exact(sale.each));
             let many = noticed.or_default(key.clone());
             *many += 1;
@@ -375,8 +418,7 @@ impl Recorded {
 
     /// What LeafPeek saw for sale of the item, counted in the same way: a row is one, however many visits saw it.
     pub fn seen_listed(&self, places: &InPlaces) -> CountedSeen {
-        let rows: Vec<&Listing> = self.offered().into_iter().filter(|row| !row.sold).collect();
-        most_in_a_visit(&rows, places)
+        most_in_a_visit(&self.asked(), places)
     }
 }
 
@@ -391,10 +433,10 @@ fn newest_by_shop<'a, T: OfShop>(listings: &'a [T], leave_out: &LeftOut) -> Vec<
     listings.iter().filter(|one| is_newest(one.row())).collect()
 }
 
-/// What each shop asks for one now, at the least. Follows `_lowest_of_shops`.
-fn lowest_of_shops<T: OfShop>(listings: &[T], leave_out: &LeftOut) -> Vec<f64> {
+/// What each shop asks for one now, at the least. A shop that has only its spot for sale now asks nothing. Follows `_lowest_of_shops`.
+fn lowest_of_shops<T: OfShop>(listings: &[T], leave_out: &LeftOut, spots: SpotPrices) -> Vec<f64> {
     let mut shops: Ordered<ShopId<&str>, f64> = Ordered::default();
-    for row in newest_by_shop(listings, leave_out).into_iter().map(OfShop::row) {
+    for row in newest_by_shop(listings, leave_out).into_iter().map(OfShop::row).filter(|row| !spots.has(row.each)) {
         let lowest = shops.or_insert_with(row.shop(), || row.each);
         *lowest = lowest.min(row.each);
     }
@@ -435,22 +477,14 @@ fn latest(times: impl Iterator<Item = f64>) -> Option<f64> {
 }
 
 fn value_of_paid(sold: &[Paid], leave_out: &LeftOut) -> Answer<Option<MarketValue>> {
-    let shops = paid_in_shops(sold, leave_out);
-    if shops.len() < ENOUGH_SHOPS {
-        return Ok(None);
-    }
-    let how = format!("sold in {} shops", shops.len());
+    let Some((price, shops)) = of_shops(paid_in_shops(sold, leave_out))? else { return Ok(None) };
     let seen = latest(sold.iter().filter(|one| !leave_out.has(one.shop)).map(|one| one.time));
-    Ok(Some(MarketValue { price: middle(shops)?, how, what: What::Sold, seen }))
+    Ok(Some(MarketValue { price, how: format!("sold in {shops} shops"), what: What::Sold, seen }))
 }
 
-fn value_of_asked<T: OfShop>(listings: &[T], leave_out: &LeftOut) -> Answer<Option<MarketValue>> {
-    let shops = lowest_of_shops(listings, leave_out);
-    if shops.len() < ENOUGH_SHOPS {
-        return Ok(None);
-    }
-    let how = format!("listed by {} shops", shops.len());
-    Ok(Some(MarketValue { price: middle(shops)?, how, what: What::Listed, seen: None }))
+fn value_of_asked<T: OfShop>(listings: &[T], leave_out: &LeftOut, spots: SpotPrices) -> Answer<Option<MarketValue>> {
+    let Some((price, shops)) = of_shops(lowest_of_shops(listings, leave_out, spots))? else { return Ok(None) };
+    Ok(Some(MarketValue { price, how: format!("listed by {shops} shops"), what: What::Listed, seen: None }))
 }
 
 /// An item's two market values in a `world`, looking back `days`, from one reading of its records. `leave_out`: the shop that these values judge.
@@ -494,14 +528,14 @@ pub fn of_group(found: Option<&Pieces>, leave_out: &LeftOut) -> Answer<GroupPric
     let newest = |lines: &[Line]| latest(lines.iter().filter(|line| !leave_out.has(line.row.shop())).map(|line| line.row.time));
     let paid: Vec<Paid> = found.sold.iter().map(|line| Paid::row(&line.row)).collect();
     let sold = value_of_paid(&paid, leave_out)?;
-    let listed = value_of_asked(&found.listed, leave_out)?.map(|value| MarketValue { seen: newest(&found.listed), ..value });
+    let listed = value_of_asked(&found.listed, leave_out, SpotPrices::NONE)?.map(|value| MarketValue { seen: newest(&found.listed), ..value });
     let few = |what, known: bool, mut prices: Vec<f64>, lines: &[Line]| {
         prices.sort_by(f64::total_cmp);
         (!prices.is_empty() && !known).then(|| Few { prices, what, seen: newest(lines) })
     };
     let few = FewPrices {
         sold: few(What::Sold, sold.is_some(), paid_in_shops(&paid, leave_out), &found.sold),
-        listed: few(What::Listed, listed.is_some(), lowest_of_shops(&found.listed, leave_out), &found.listed),
+        listed: few(What::Listed, listed.is_some(), lowest_of_shops(&found.listed, leave_out, SpotPrices::NONE), &found.listed),
     };
     Ok(GroupPrices { values: Values { sold, listed }, few })
 }
@@ -551,11 +585,6 @@ pub fn days<'a>(listings: impl IntoIterator<Item = &'a Listing>, now: f64) -> An
     found.into_values().rev().map(middle).collect()
 }
 
-/// The lowest price for one in each shop's newest visit that had the item, or None when no shop lists it.
-pub fn lowest_now(listings: &[&Listing]) -> Option<f64> {
-    newest_by_shop(listings, &LeftOut::default()).into_iter().map(|row| row.each).reduce(f64::min)
-}
-
 /// A low figure for an item whose listings mix cheap and dear ones of the same name, such as a clean piece of equipment beside scrolled ones (shop rows do not
 /// show stats): the lower quartile of each shop's lowest price in its newest visit that had the item, over `days`, with `leave_out`'s shop left out. That is the
 /// price at position floor((n - 1) / 4) of the n shops' prices, sorted from 0: the lowest for 3 or 4 shops, leaving out the single lowest from 5 shops and the
@@ -564,7 +593,7 @@ pub fn lowest_now(listings: &[&Listing]) -> Option<f64> {
 /// not ask it for those.
 pub fn low(store: &Store, name: &str, now: f64, leave_out: &LeftOut, days: i64, world: Option<&str>) -> Answer<Option<MarketValue>> {
     let recorded = Recorded::of(store, name, now - days as f64 * DAY, world)?;
-    let mut shops = lowest_of_shops(&recorded.offered(), leave_out);
+    let mut shops = lowest_of_shops(&recorded.offered(), leave_out, recorded.spots);
     if shops.len() < ENOUGH_SHOPS {
         return Ok(None);
     }
@@ -592,7 +621,7 @@ pub fn may_be_equipment(name: &str) -> bool {
 }
 
 /// The last price the player listed an item for, from the newest record of their own shop that lists it: of its rows for sale, or of the sold ones when all are
-/// sold. Any of the player's characters counts, and only visits marked as the own shop. None when there is none. It knows nothing of shops on the screen, so that
+/// sold. Any of the player's characters counts, and only visits marked as the own shop. None when there is none, or only prices for the player's own spot. It knows nothing of shops on the screen, so that
 /// it can be asked for an item seen anywhere.
 pub fn own_last(store: &Store, name: &str, world: Option<&str>) -> Answer<Option<OwnLast>> {
     let Some((time, mut rows)) = store.own_listings(name, world)? else { return Ok(None) };
@@ -842,10 +871,15 @@ fn lines(one: &CheckedListing) -> Vec<Line> {
 pub struct ListedLine {
     pub line: Line,
     pub against_sold: Option<i64>,
+    /// It is the price of the shop's spot, and is compared with nothing.
+    pub spot: bool,
 }
 
-fn listed_lines(cheapest: &[Line], sold: Option<&MarketValue>) -> Vec<ListedLine> {
-    let line = |line: &Line| ListedLine { line: line.clone(), against_sold: sold.map(|sold| percent(line.row.each, sold.price)) };
+fn listed_lines(cheapest: &[Line], sold: Option<&MarketValue>, spots: SpotPrices) -> Vec<ListedLine> {
+    let line = |line: &Line| {
+        let spot = spots.has(line.row.each);
+        ListedLine { line: line.clone(), against_sold: sold.filter(|_| !spot).map(|sold| percent(line.row.each, sold.price)), spot }
+    };
     cheapest.iter().take(MOST_LISTINGS).map(line).collect()
 }
 
@@ -883,6 +917,8 @@ pub struct InFull {
     pub summary: Summary,
     pub listings: Vec<ListedLine>,
     pub history: History,
+    /// How many prices were for a spot, and count for nothing else here.
+    pub for_spots: usize,
 }
 
 /// Everything the page shows about an item that needs no hover (else `piece`), from the last 7 days.
@@ -897,23 +933,25 @@ pub fn item(store: &Store, name: &str, now: f64, world: Option<&str>) -> Answer<
     let places = store.in_places(name, since)?;
     let (were_sold, were_listed) = (recorded.seen_sold(&places), recorded.seen_listed(&places));
     let average = |seen: &CountedSeen| mean(seen.keys().map(|(_, each)| each.0));
-    let asked = offered.iter().rev().filter(|row| !row.sold).map(|row| (row.time, row.each)).collect();
+    let asked = recorded.asked().iter().rev().map(|row| (row.time, row.each)).collect();
+    let mut priced = current.iter().map(|line| line.row.each).filter(|each| !recorded.spots.has(*each));
     let paid = in_order(were_sold.iter().map(|((_, each), (first, _))| (*first, each.0)).collect());
     Ok(InFull {
         id,
         category,
         several_items: matches!(equipment::shared(name), Some(Shared::Different | Shared::NotKnown)),
-        listings: listed_lines(&current, values.sold.as_ref()),
+        listings: listed_lines(&current, values.sold.as_ref(), recorded.spots),
         summary: Summary {
             values,
             average_sold: average(&were_sold),
             average_listed: average(&were_listed),
-            lowest_listed: current.first().map(|line| line.row.each),
-            highest_listed: current.last().map(|line| line.row.each),
+            highest_listed: priced.clone().next_back(),
+            lowest_listed: priced.next(),
             seen_sold: how_many(&were_sold),
             seen_listed: how_many(&were_listed),
         },
         history: History { listed: thinned(asked, since, now), sold: thinned(paid, since, now) },
+        for_spots: recorded.for_spots(),
     })
 }
 
@@ -944,7 +982,7 @@ pub fn piece(found: &Checked, group: Option<&Group>, now: f64) -> Answer<Piece> 
     let paid = in_order(own.sold.iter().filter_map(point).collect());
     Ok(Piece {
         highest_listed: own.listed.iter().map(|line| line.row.each).reduce(f64::max),
-        listings: listed_lines(&cheapest_first(own.listed.clone()), values.sold.as_ref()),
+        listings: listed_lines(&cheapest_first(own.listed.clone()), values.sold.as_ref(), SpotPrices::NONE),
         unchecked: cheapest_first([nobody.sold, nobody.listed].concat()),
         history: History { listed: thinned(asked, since, now), sold: thinned(paid, since, now) },
         values,

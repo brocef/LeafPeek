@@ -1,0 +1,11 @@
+# A shop's price for its spot moves no value, and its row says "spot?".
+new: []
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/spot-price
+  changed:
+    - leafpeek.taxonomy/market-value
+  removed: []

@@ -68,7 +68,7 @@ describe("readView", () => {
     });
     const panel = [{ type: "row", pieces: [{ text: "12" }], mono: false, mark: "auto", colour: null, tone: "neutral" }];
     expect(view.plugins).toEqual([{
-      name: "kills", title: "Kill Counter", on: true, problem: "", own_page: false,
+      name: "kills", title: "Kill Counter", from: "leafpeek", on: true, problem: "", own_page: false,
       settings: { started: true, kills_counted: 10 }, entry, panel, excerpt: panel, web_panel: null, overview: null,
     }]);
     expect(view.reading).toEqual({ state: "reading", reason: null, per_second: 4, missed: false });
@@ -83,6 +83,12 @@ describe("readView", () => {
     expect(view.settings).toEqual({ log_files_kept: 1 });
     expect(view.notices).toEqual([{ text: "Hello", tone: "warning" }]);
     expect(view.areas).toEqual(["hp_text", "minimap"]);
+  });
+
+  it("reads where a plugin comes from: what is not said to be LeafPeek's is from a file, but from a host that says nothing of it and no number", () => {
+    const given = (from: unknown, elements?: number) => readView({ elements, plugins: [{ name: "a", from }] }).plugins[0].from;
+    expect([given("leafpeek", 1), given("leafpeek"), given(undefined)]).toEqual(["leafpeek", "leafpeek", "leafpeek"]);
+    expect([given("file", 1), given("file"), given(undefined, 1), given("elsewhere"), given(null, 1), given(1)]).toEqual(Array(6).fill("file"));
   });
 
   it("reads the parts for web pages alone, and gives null when there are none, as from an older host", () => {

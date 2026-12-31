@@ -60,10 +60,10 @@ fn every_file(top: &Path, folder: &Path, found: &mut BTreeMap<String, Vec<u8>>) 
     }
 }
 
-/// A canvas that clicks once on the Tracker's chip, which folds its card, so that the overlay writes its file anew.
+/// A canvas that clicks once on the title bar of the Tracker's card, which folds it, so that the overlay writes its file anew.
 #[derive(Default)]
 struct Folds {
-    chip: Option<Action>,
+    title: Option<Action>,
     clicked: bool,
 }
 
@@ -71,18 +71,18 @@ impl Canvas for Folds {
     fn show(&mut self, _: &GameWindow, shapes: &[Shape]) {
         let button = |text: &str| shapes.iter().find_map(|shape| if let Shape::Button(button) = shape { (button.text == text).then_some(button) } else { None });
         // Once the card shows its lines, where 0.3 left it
-        let there = button("Progression Tracker").is_some_and(|card| (card.x, card.y) == (109.0, 532.0)) && button("Resume").is_some();
-        self.chip = there.then(|| button("Tracker")).flatten().map(|chip| chip.action.clone());
+        let title = button("Progression Tracker").filter(|card| (card.x, card.y) == (109.0, 532.0) && button("Resume").is_some());
+        self.title = title.map(|title| title.action.clone());
     }
 
     fn hide(&mut self) {}
 
     fn wait(&mut self, longest: Duration, act: &mut dyn FnMut(Event)) {
         if !self.clicked
-            && let Some(chip) = self.chip.take()
+            && let Some(title) = self.title.take()
         {
             self.clicked = true;
-            act(Event::Pressed(chip));
+            act(Event::Pressed(title));
         }
         std::thread::sleep(longest); // the pace of the loop, which nothing here wakes
     }
