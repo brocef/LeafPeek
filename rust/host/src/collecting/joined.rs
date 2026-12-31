@@ -11,6 +11,7 @@ use picture::LetterSet;
 use telling::readings_file::{Accepted, Kept as Told, counted, readings_file};
 use types::{Json, ToJson, Value};
 
+use super::tasks::Sort;
 use super::{Clips, Hears, Kept, Pictures, Readings};
 use crate::joining::Reader;
 
@@ -36,12 +37,13 @@ impl Clips for clips::Clips {
 pub struct OfEngine<I> {
     pub reader: Arc<Reader<I>>,
     pub tools: frames::Tools,
+    pub pictures: Sort,
 }
 
 impl<I: FrameInput> Pictures for OfEngine<I> {
     fn kept(&self) -> Option<Box<dyn Kept>> {
         let picture = self.reader.engine.kept_picture()?;
-        Some(Box::new(OfPicture { picture, tools: self.tools.clone() }))
+        Some(Box::new(OfPicture { picture, tools: self.tools.clone(), pictures: self.pictures }))
     }
 
     fn newest_age(&self) -> Option<f64> {
@@ -52,6 +54,7 @@ impl<I: FrameInput> Pictures for OfEngine<I> {
 struct OfPicture {
     picture: Arc<KeptPicture>,
     tools: frames::Tools,
+    pictures: Sort,
 }
 
 /// The values' names in the order in which the readers read them, which is Python's in the file. The engine keeps them in the order of the alphabet.
@@ -93,6 +96,7 @@ impl Kept for OfPicture {
                 LetterSet::Windows => "windows",
             },
             pictures_from: picture.pictures_from.and_then(system::System::word),
+            pictures: self.pictures.word(),
             readings: readings.collect(),
             completed: completed.collect(),
             areas: picture.areas.clone(),

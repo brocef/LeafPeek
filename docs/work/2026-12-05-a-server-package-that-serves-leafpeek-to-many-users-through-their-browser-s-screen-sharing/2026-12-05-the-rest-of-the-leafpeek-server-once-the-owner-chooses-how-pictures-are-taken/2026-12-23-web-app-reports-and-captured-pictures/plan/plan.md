@@ -76,6 +76,12 @@ The riskiest change for what works today, so it stands alone, and can be used be
 
 *Done when* those pass.
 
+**As it was built:**
+
+- The notes of an exact result stay `task <id>`, so what was collected before stays valid; a browser's has `task <id>, pictures browser`.
+- Whether a result counts goes by what its task needs, which each request says, as it says the amount. One that does not count can still be discarded.
+- The five tasks that record or capture while a browser looks on (`seller-info-browser-*`, `shop-hovers-browser-windows`, `shop-selected-row-browser`, `to-sell-browser-mac`) are `exact`, not `browser` as said above: what they collect is the game's own picture, to compare the browser's with. A recording that needs a browser's pictures is a wrong task file, since nothing could collect it.
+
 ## Step 4. What is given out holds none of it: the tests first
 
 Before anything could get into it.

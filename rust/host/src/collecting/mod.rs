@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 
 use board::{Board, Results};
 use files::{Files, Hold};
+use tasks::Sort;
 use types::broke::caught;
 use types::{Json, Object};
 
@@ -122,6 +123,8 @@ pub struct Tools {
     pub local: Arc<dyn Fn() -> Local + Send + Sync>,
     /// For the tries on a thread of its own; it truly waits.
     pub pause: Pause,
+    /// Of which sort the pictures are.
+    pub pictures: Sort,
     pub alone: Alone,
 }
 
@@ -130,6 +133,8 @@ type Work = Option<Arc<Signal>>;
 
 #[derive(Default)]
 struct Moving {
+    /// Which pictures each task needs, as its last request said; None for either sort.
+    needed: BTreeMap<String, Option<Sort>>,
     /// Each task's count of results when last seen, to write "complete" only once.
     counted: BTreeMap<String, usize>,
     /// A line could not be written, and none has been since: so the warning is given once.
@@ -275,7 +280,7 @@ impl TaskCollector {
 
     /// The folder of the task files. From now on the message `tasks` comes to who asks for it, and after every `collected` but a stop's.
     pub fn tell_of(&self, task_files: PathBuf) {
-        *locked(&self.0.board) = Some(Arc::new(Board::new(self.0.tools.files.clone(), task_files)));
+        *locked(&self.0.board) = Some(Arc::new(Board::new(self.0.tools.files.clone(), task_files, self.0.tools.pictures)));
     }
 
     /// `<task>-<n>`, `n` one more than the largest of the highest number kept in `.last`, the highest result there and the highest in its
@@ -337,6 +342,17 @@ impl TaskCollector {
         if !results::is_task(task) {
             return answer(answered(asked_task, kind, "refused", name, "a task's id must be lowercase letters, digits and -, at most 60"));
         }
+        let needed = match message.get("pictures").map(|pictures| pictures.text().unwrap_or_default()) {
+            None => Ok(Some(Sort::Exact)),
+            Some("any") => Ok(None),
+            Some(word) => Sort::of(word).map(Some).ok_or("pictures must be exact, browser or any"),
+        };
+        if let Ok(needed) = needed {
+            let mut moving = locked(&inner.moving);
+            if moving.needed.insert(task.to_owned(), needed).is_some_and(|before| before != needed) {
+                moving.counted.remove(task); // the task file was changed since, so the count of before is of something else
+            }
+        }
         let refuse = |amount: Option<i64>, text: &str| {
             if discards {
                 inner.discard_line(task, "refused", &name, text, amount);
@@ -348,6 +364,9 @@ impl TaskCollector {
         let Some(amount) = message.get("amount").and_then(Json::whole).filter(|amount| (1..=MOST_AMOUNT).contains(amount)) else {
             return refuse(None, &format!("amount must be a whole number from 1 to {MOST_AMOUNT}"));
         };
+        if let Err(why) = needed {
+            return refuse(Some(amount), why);
+        }
         let seconds = message.get("seconds").and_then(Json::number).filter(|seconds| (1.0..=LONGEST).contains(seconds));
         if kind == "record" && seconds.is_none() {
             return refuse(Some(amount), &format!("seconds must be a number from 1 to {LONGEST}"));
@@ -389,7 +408,7 @@ impl TaskCollector {
             Ok(undo) => undo,
             Err(why) => return broken(&tell, &why),
         };
-        let (path, notes) = (inner.folder.join(task).join(&name), format!("task {task}"));
+        let (path, notes) = (inner.folder.join(task).join(&name), inner.tools.pictures.noted(&format!("task {task}")));
         let tell = Arc::new(tell);
         let told: Hears = {
             let (tell, name) = (tell.clone(), name.clone());
@@ -493,10 +512,14 @@ impl Inner {
         if self.files().is_folder(folder) { folder.display().to_string() } else { String::new() }
     }
 
+    fn count(&self, moving: &Moving, task: &str) -> usize {
+        results::count(self.files(), &self.folder, task, moving.needed.get(task).copied().unwrap_or(Some(Sort::Exact)))
+    }
+
     fn count_before(&self, task: &str) {
         let mut moving = locked(&self.moving);
         if !moving.counted.contains_key(task) {
-            let found = results::count(self.files(), &self.folder, task);
+            let found = self.count(&moving, task);
             moving.counted.insert(task.to_owned(), found);
         }
     }
@@ -528,11 +551,11 @@ impl Inner {
         if let Some(written) = written {
             moving.writing.remove(written);
         }
-        let found = results::count(self.files(), &self.folder, task);
+        let found = self.count(&moving, task);
         let after = found as i64;
         let folder = if name.is_empty() { String::new() } else { self.if_there(&self.folder.join(task).join(name)) };
         let fields = Object::new().with("event", "result").with("task", task).with("kind", kind).with("status", status).with("name", name);
-        self.line(&mut moving, fields.with("folder", folder).with("text", cut(text)).with("count", after).with("amount", amount));
+        self.line(&mut moving, fields.with("folder", folder).with("text", cut(text)).with("count", after).with("amount", amount).with("pictures", self.tools.pictures.word()));
         if !matches!(status, "saved" | "failed") {
             return;
         }
@@ -706,6 +729,7 @@ mod tests {
             clock: Arc::new(|| 0.0),
             local,
             pause: Arc::new(|_| ()),
+            pictures: Sort::Exact,
             alone: Alone::Assumed,
         };
         let collector = TaskCollector::new(Path::new("/data/tasks"), tools);

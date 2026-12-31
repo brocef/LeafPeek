@@ -2,8 +2,9 @@
 //! `leafpeek/devtools/development/tasks.py`.
 
 use host::collecting::LONGEST;
-use host::collecting::board::{Listed, minutes};
-use host::collecting::tasks::{Computer, Kind, Task, steps};
+use host::collecting::board::Listed;
+use host::collecting::results::minutes;
+use host::collecting::tasks::{Computer, Kind, Sort, Task, steps};
 use plugin::{Button, Piece, Row};
 use python::general;
 use types::{Json, Object};
@@ -78,6 +79,40 @@ struct Shown {
     at: f64,
 }
 
+/// Why a task cannot be done with this LeafPeek's pictures. One reason is given for each, the first of these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unfit {
+    OtherComputer(Computer),
+    /// Only `leafpeek run` records.
+    Recording,
+    Needs(Sort),
+}
+
+impl Unfit {
+    fn all() -> [Self; 5] {
+        let [mac, windows] = Computer::BOTH.map(Self::OtherComputer);
+        [mac, windows, Self::Recording, Self::Needs(Sort::Exact), Self::Needs(Sort::Browser)]
+    }
+
+    /// `from`: the computer that the pictures come from; None when it is not known.
+    fn of(task: &Task, from: Option<Computer>, pictures: Sort) -> Option<Self> {
+        let other = task.platform.filter(|platform| from.is_some_and(|from| from != *platform));
+        let recording = task.kind == Kind::Recording && pictures == Sort::Browser;
+        let needs = task.pictures.filter(|needed| *needed != pictures);
+        other.map(Self::OtherComputer).or(recording.then_some(Self::Recording)).or(needs.map(Self::Needs))
+    }
+
+    fn told(self, count: i64) -> String {
+        let s = s(count);
+        match self {
+            Self::OtherComputer(computer) => format!("Not shown: {count} task{s} for {}", computer.name()),
+            Self::Recording => format!("Not shown: {count} recording{s}, which only leafpeek run makes"),
+            Self::Needs(Sort::Exact) => format!("Not shown: {count} task{s} for exact pictures, which only leafpeek run has"),
+            Self::Needs(Sort::Browser) => format!("Not shown: {count} task{s} for a browser's pictures"),
+        }
+    }
+}
+
 /// What the host told last of the tasks, in its message `tasks`.
 #[derive(Default)]
 struct Told {
@@ -91,8 +126,8 @@ struct Told {
     tasks: Vec<Listed>,
     /// What is wrong with the other task files.
     problems: Vec<String>,
-    /// How many tasks are not listed, by the computer that they are for.
-    hidden: Vec<(Computer, i64)>,
+    /// How many tasks are not listed, by the reason.
+    hidden: Vec<(Unfit, i64)>,
     /// Folders of results without a task file.
     leftovers: i64,
 }
@@ -127,6 +162,11 @@ fn s(count: i64) -> &'static str {
     if count == 1 { "" } else { "s" }
 }
 
+/// Which pictures the task needs, as a request says it: by this the host counts its results.
+fn needed(task: &Task) -> &'static str {
+    task.pictures.map_or("any", Sort::word)
+}
+
 fn line(parts: Vec<Piece<Action>>) -> Row<Action> {
     Row::new(parts).tone("neutral").wrap()
 }
@@ -151,9 +191,15 @@ impl Panel {
         let text = |name: &str| message.get(name).and_then(Json::text).unwrap_or_default().to_owned();
         let list = |name: &str| message.get(name).and_then(Json::list).unwrap_or_default();
         let yes = |name: &str| message.get(name).and_then(Json::truth) == Some(true);
-        let every = list("tasks").iter().filter_map(Listed::of);
-        let (tasks, others): (Vec<_>, Vec<_>) = every.partition(|listed| self.from.is_none() || listed.task.platform.is_none() || listed.task.platform == self.from);
-        let hidden = Computer::BOTH.map(|computer| (computer, others.iter().filter(|listed| listed.task.platform == Some(computer)).count() as i64));
+        let pictures = Sort::of(&text("pictures")).unwrap_or(Sort::Exact);
+        let mut unfit = Vec::new();
+        let mut tasks: Vec<_> = list("tasks").iter().filter_map(Listed::of).collect();
+        tasks.retain(|listed| {
+            let why = Unfit::of(&listed.task, self.from, pictures);
+            unfit.extend(why);
+            why.is_none()
+        });
+        let hidden = Unfit::all().map(|why| (why, unfit.iter().filter(|one| **one == why).count() as i64));
         let shown = self.task().map(|task| task.id.clone());
         let still = shown.as_ref().and_then(|id| tasks.iter().position(|listed| listed.task.id == *id));
         if shown.is_some() && still.is_none() {
@@ -214,15 +260,16 @@ impl Panel {
             return rows;
         }
         let problems = told.problems.iter().map(|text| said(&**text).tone("bad"));
-        let not_shown = told.hidden.iter().map(|(computer, count)| said(format!("Not shown: {count} task{} for {}", s(*count), computer.name())));
+        let not_shown = told.hidden.iter().map(|(why, count)| said(why.told(*count)));
         let folders = told.leftovers;
         let leftover =
             (folders > 0).then(|| said(format!("Results with no task file: {folders} folder{} in the data folder (leafpeek recording task-folders lists them)", s(folders))));
         let Some(Listed { task, count: done, .. }) = self.listed() else {
             let nothing = match self.from {
-                Some(from) if !told.hidden.is_empty() => {
+                Some(from) if told.hidden.iter().any(|(why, _)| matches!(why, Unfit::OtherComputer(_))) => {
                     format!("No collection tasks for pictures from {}.", if from == Computer::Mac { "a Mac" } else { "Windows" })
                 }
+                _ if !told.hidden.is_empty() => "No collection tasks for these pictures.".to_owned(),
                 _ => "No collection tasks.".to_owned(),
             };
             rows.push(said(nothing));
@@ -309,7 +356,7 @@ impl Panel {
 
     fn start(&mut self) {
         let Some(task) = self.task().filter(|task| self.recording.is_none() && task.kind == Kind::Recording && !self.menu.busy()) else { return };
-        let message = Object::new().with("type", "collect").with("task", task.id.as_str()).with("kind", "record");
+        let message = Object::new().with("type", "collect").with("task", task.id.as_str()).with("kind", "record").with("pictures", needed(task));
         let message = message.with("seconds", task.seconds).with("amount", task.amount);
         let task = task.id.clone();
         self.recording = Some(Recording { number: self.ask(message), task, started: None, until: self.now + START_WAIT });
@@ -325,8 +372,8 @@ impl Panel {
     }
 
     fn ask_capture(&mut self) {
-        let Some((id, amount)) = self.task().map(|task| (task.id.clone(), task.amount)) else { return };
-        let number = self.ask(Object::new().with("type", "collect").with("task", id.as_str()).with("kind", "capture").with("amount", amount));
+        let Some((id, amount, pictures)) = self.task().map(|task| (task.id.clone(), task.amount, needed(task))) else { return };
+        let number = self.ask(Object::new().with("type", "collect").with("task", id.as_str()).with("kind", "capture").with("amount", amount).with("pictures", pictures));
         self.capturing.push(Capture { number, task: id, asked: self.now });
     }
 
@@ -335,7 +382,7 @@ impl Panel {
             return;
         }
         let (Some((name, _)), Some(task)) = (self.confirming.take(), self.task()) else { return };
-        let message = Object::new().with("type", "collect").with("kind", "discard").with("task", task.id.as_str());
+        let message = Object::new().with("type", "collect").with("kind", "discard").with("task", task.id.as_str()).with("pictures", needed(task));
         let message = message.with("name", name.as_str()).with("amount", task.amount);
         self.discarding = Some(Discard { number: self.ask(message), name, until: self.now + DISCARD_WAIT });
     }
@@ -549,6 +596,26 @@ mod tests {
     }
 
     #[test]
+    fn each_request_about_a_task_says_which_pictures_it_needs() {
+        for needed in ["exact", "browser", "any"] {
+            for (kind, actions) in [("capture", vec![Action::Capture]), ("recording", vec![Action::Start]), ("capture", vec![Action::AskDiscard, Action::Discard])] {
+                let mut panel = Panel::new(true, None, 1);
+                let told = format!(
+                    r#"{{"type": "tasks", "folder": "/t", "missing": false, "collects": true, "why": "", "tasks": [{{"id": "a", "title": "T", "kind": "{kind}", "amount": 2, "seconds": 5, "delay": 0, "instructions": "Do.", "platform": null, "pictures": "{needed}", "count": 1, "newest": {{"name": "a-1", "about": "(1 picture)"}}}}], "problems": [], "leftovers": 0, "pictures": "SORT"}}"#
+                );
+                let sort = if needed == "browser" { "browser" } else { "exact" };
+                panel.told(Json::parse(&told.replace("SORT", sort)).unwrap().object().unwrap());
+                panel.tick(1000.0);
+                actions.into_iter().for_each(|action| panel.act(action));
+                let said: Vec<_> = panel.asked().iter().map(|ask| ask.get("pictures").and_then(Json::text).unwrap_or_default().to_owned()).collect();
+                // A browser's pictures are never recorded, so such a task is not offered
+                let expected: &[&str] = if (kind, needed) == ("recording", "browser") { &[] } else { &[needed] };
+                assert_eq!(said, expected, "{kind}");
+            }
+        }
+    }
+
+    #[test]
     fn each_request_has_a_number_of_its_own() {
         let mut panel = panel(41);
         let mut numbers = vec![capture(&mut panel), capture(&mut panel), report(&mut panel, 1000.0)];
@@ -651,5 +718,44 @@ mod tests {
             panel.told(&tasks(&[("a", 2)]));
             assert!(has(&mut panel, 1000.0, "saved a-2") && has(&mut panel, 1000.0, "[Capture]"));
         }
+    }
+
+    #[test]
+    fn what_does_not_fit_these_pictures_is_counted_by_its_reason() {
+        let kinds = [
+            ("a", "capture", "null", "any"),
+            ("b", "capture", "null", "browser"),
+            ("c", "capture", "null", "exact"),
+            ("d", "recording", "null", "exact"),
+            ("e", "recording", "null", "any"),
+        ];
+        let others = [("f", "recording", "\"mac\"", "exact"), ("g", "capture", "\"mac\"", "browser"), ("h", "capture", "\"windows\"", "any")];
+        let listed = |(id, kind, platform, pictures): &(&str, &str, &str, &str)| {
+            let one = Json::from(tasks(&[(id, 0)])).get("tasks").unwrap().list().unwrap()[0].written();
+            Json::parse(&one.replace("\"capture\"", &format!("\"{kind}\"")).replace("null, \"count\"", &format!("{platform}, \"pictures\": \"{pictures}\", \"count\""))).unwrap()
+        };
+        let every: Vec<Json> = kinds.iter().chain(&others).map(listed).collect();
+        let message = |pictures: &str| tasks(&[]).with("tasks", every.clone()).with("pictures", pictures);
+        let told = |from: &str, pictures: &str| {
+            let mut panel = Panel::new(true, Some(from), 1);
+            panel.told(&message(pictures));
+            let ids = panel.tasks().iter().map(|listed| listed.task.id.as_str()).collect::<String>();
+            let rows = shown(&mut panel, 1.0).into_iter().filter(|row| row.starts_with("Not shown")).collect::<Vec<_>>();
+            (ids, rows)
+        };
+        let row = |text: &str| format!("Not shown: {text}");
+        let browser = [row("2 tasks for Mac"), row("2 recordings, which only leafpeek run makes"), row("1 task for exact pictures, which only leafpeek run has")];
+        assert_eq!(told("windows", "browser"), ("abh".to_owned(), browser.to_vec()));
+        assert_eq!(told("windows", "exact"), ("acdeh".to_owned(), vec![row("2 tasks for Mac"), row("1 task for a browser's pictures")]));
+        assert_eq!(told("mac", "exact"), ("acdef".to_owned(), vec![row("1 task for Windows"), row("2 tasks for a browser's pictures")]));
+    }
+
+    #[test]
+    fn when_nothing_fits_it_says_so() {
+        let mut panel = Panel::new(true, Some("windows"), 1);
+        let needs = Json::from(tasks(&[("a", 0)])).written().replace("\"platform\": null", "\"platform\": null, \"pictures\": \"exact\"");
+        panel.told(&Json::parse(&needs).unwrap().object().unwrap().clone().with("pictures", "browser"));
+        let rows = ["[Report]", "No collection tasks for these pictures.", "Not shown: 1 task for exact pictures, which only leafpeek run has"];
+        assert_eq!(shown(&mut panel, 1.0), rows);
     }
 }

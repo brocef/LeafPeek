@@ -6,15 +6,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use files::Files;
-use frames::recording::read_entries;
 use types::{Json, Object};
 
-use super::results::{is_result, name_of, number, without_task_file};
-use super::tasks::{Computer, Kind, Task, read_all};
+use super::results::{Looked, is_result, look, name_of, number, without_task_file};
+use super::tasks::{Computer, Kind, Sort, Task, read_all};
 use crate::core::locked;
-
-/// What the question before a discard says of a result that is damaged, or no recording.
-const UNREAD: &str = "(cannot be read)";
 
 /// A task with how far it has got.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,12 +24,17 @@ pub struct Listed {
 
 impl Listed {
     fn written(&self) -> Object {
-        let Task { id, title, kind, amount, seconds, delay, instructions, platform } = &self.task;
+        let Task { id, title, kind, amount, seconds, delay, instructions, platform, pictures } = &self.task;
         let kind = if *kind == Kind::Recording { "recording" } else { "capture" };
         let newest = self.newest.as_ref().map(|(name, about)| Object::new().with("name", name.as_str()).with("about", about.as_str()));
         let written =
             Object::new().with("id", id.as_str()).with("title", title.as_str()).with("kind", kind).with("amount", *amount).with("seconds", *seconds).with("delay", *delay);
-        written.with("instructions", instructions.as_str()).with("platform", platform.map(Computer::word)).with("count", self.count).with("newest", newest)
+        written
+            .with("instructions", instructions.as_str())
+            .with("platform", platform.map(Computer::word))
+            .with("pictures", pictures.map_or("any", Sort::word))
+            .with("count", self.count)
+            .with("newest", newest)
     }
 
     /// None for what `written` does not write.
@@ -55,59 +56,16 @@ impl Listed {
             delay: whole("delay")?,
             instructions: text("instructions")?,
             platform,
+            pictures: text("pictures").as_deref().and_then(Sort::of),
         };
         let newest = json.get("newest").and_then(|newest| Some((newest.get("name")?.text()?.to_owned(), newest.get("about")?.text()?.to_owned())));
         Some(Self { task, count: whole("count")?, newest })
     }
 }
 
-/// What was found in a result's folder.
-#[derive(Debug, Clone)]
-struct Looked {
-    counts: bool,
-    about: String,
-}
-
-/// Whether a result counts for its task, as `results::count` counts, and what it holds: its pictures, and a recording's length.
-fn look(files: &dyn Files, path: &Path, task: &str) -> Looked {
-    let (mut pictures, mut last, mut counts, mut ours) = (0, 0.0, None, false);
-    for (number, entry) in read_entries(files, path).enumerate() {
-        let unread = |counts: Option<bool>| Looked { counts: counts.unwrap_or(false), about: UNREAD.to_owned() };
-        let Ok(entry) = entry else { return unread(counts) };
-        let kind = entry.get("type").and_then(Json::text);
-        if number == 0 {
-            ours = kind == Some("header") && entry.get("format") != Some(&Json::Bool(true)) && entry.get("notes").and_then(Json::text) == Some(format!("task {task}").as_str());
-        } else if entry.object().is_none() {
-            _ = counts.get_or_insert(false);
-        }
-        if kind == Some("frame") {
-            pictures += 1;
-            _ = counts.get_or_insert(ours);
-        }
-        if kind != Some("header")
-            && let Some(time) = entry.get("t")
-        {
-            let Some(time) = time.number() else { return unread(counts) };
-            last = time;
-        }
-    }
-    let about = match pictures {
-        1 => "(1 picture)".to_owned(),
-        0 => "(0 pictures)".to_owned(),
-        _ => format!("({}, {pictures} pictures)", minutes(last)),
-    };
-    Looked { counts: counts.unwrap_or(false), about }
-}
-
 /// In words what a result holds, as the message `tasks` has it.
 pub fn about(files: &dyn Files, path: &Path, task: &str) -> String {
-    look(files, path, task).about
-}
-
-/// `1:05`
-pub fn minutes(seconds: f64) -> String {
-    let seconds = (seconds as i64).max(0);
-    format!("{}:{:02}", seconds / 60, seconds % 60)
+    look(files, path, task, true).about
 }
 
 /// Where results lie, and which of them are being written: each a task and the name of its result.
@@ -121,13 +79,15 @@ pub struct Board {
     files: Arc<dyn Files>,
     /// The folder of the task files.
     task_files: PathBuf,
+    /// Of which sort this LeafPeek's pictures are.
+    pictures: Sort,
     /// What each result holds, by its task and its name. A saved one never changes and its name is never used again, so it is read once.
     looked: Mutex<BTreeMap<(String, String), Looked>>,
 }
 
 impl Board {
-    pub fn new(files: Arc<dyn Files>, task_files: PathBuf) -> Self {
-        Self { files, task_files, looked: Mutex::default() }
+    pub fn new(files: Arc<dyn Files>, task_files: PathBuf, pictures: Sort) -> Self {
+        Self { files, task_files, pictures, looked: Mutex::default() }
     }
 
     /// The message, as the disk is now. `results`: None when nothing can be counted. `why`: why nothing can be saved, or empty when it can.
@@ -138,7 +98,7 @@ impl Board {
         let tasks: Vec<Json> = tasks.into_iter().map(|task| self.listed(task, results).written().into()).collect();
         let leftovers = results.filter(|_| !missing).and_then(|results| without_task_file(files, results.folder, &self.task_files).ok()).map_or(0, |found| found.len());
         let message = Object::new().with("type", "tasks").with("folder", self.task_files.display().to_string()).with("missing", missing);
-        let message = message.with("collects", why.is_empty()).with("why", why).with("tasks", tasks);
+        let message = message.with("pictures", self.pictures.word()).with("collects", why.is_empty()).with("why", why).with("tasks", tasks);
         message.with("problems", problems).with("leftovers", leftovers as i64).into()
     }
 
@@ -149,7 +109,7 @@ impl Board {
         let written = (results.written)();
         found.retain(|path| is_result(&name_of(path), &task.id));
         let looked: Vec<Looked> = found.iter().map(|path| self.look(path, &task.id, &written)).collect();
-        let count = looked.iter().filter(|looked| looked.counts).count() as i64;
+        let count = looked.iter().filter(|looked| looked.counts(task.pictures)).count() as i64;
         let newest = found.iter().zip(&looked).filter(|(path, _)| self.files.is_folder(path)).max_by_key(|(path, _)| number(&name_of(path), &task.id));
         let newest = newest.map(|(path, looked)| (name_of(path), looked.about.clone()));
         Listed { task, count, newest }
@@ -160,7 +120,7 @@ impl Board {
         if let Some(looked) = locked(&self.looked).get(&its) {
             return looked.clone();
         }
-        let looked = look(&*self.files, path, task);
+        let looked = look(&*self.files, path, task, true);
         if !written.contains(&its) {
             locked(&self.looked).insert(its, looked.clone());
         }
@@ -196,7 +156,7 @@ mod tests {
     }
 
     fn board(files: &Arc<Memory>) -> Board {
-        Board::new(files.clone(), "/repository/tasks".into())
+        Board::new(files.clone(), "/repository/tasks".into(), Sort::Exact)
     }
 
     fn newest(message: &Json) -> (i64, String) {
@@ -204,7 +164,7 @@ mod tests {
         (listed.count, listed.newest.map(|(name, about)| format!("{name} {about}")).unwrap_or_default())
     }
 
-    const SHOPS: &str = "title: A shop\nwork: leafpeek.work/a\nkind: capture\namount: 2\ndelay: 5\nplatform: windows\ninstructions: Open one.\n";
+    const SHOPS: &str = "title: A shop\nwork: leafpeek.work/a\nkind: capture\namount: 2\ndelay: 5\nplatform: windows\npictures: any\ninstructions: Open one.\n";
     const WALK: &str = "title: A walk\nwork: leafpeek.work/b\nkind: recording\nseconds: 30\ninstructions: Walk.\n";
 
     #[test]
@@ -222,10 +182,10 @@ mod tests {
             ("/data/tasks/events.jsonl", ""),
         ]);
         let folder = Json::from(Path::new("/repository/tasks").display().to_string()).written();
-        let expected = r#"{"type": "tasks", "folder": FOLDER, "missing": false, "collects": true, "why": "", "tasks": [
-            {"id": "shops", "title": "A shop", "kind": "capture", "amount": 2, "seconds": 0, "delay": 5, "instructions": "Open one.", "platform": "windows", "count": 2,
+        let expected = r#"{"type": "tasks", "folder": FOLDER, "missing": false, "pictures": "exact", "collects": true, "why": "", "tasks": [
+            {"id": "shops", "title": "A shop", "kind": "capture", "amount": 2, "seconds": 0, "delay": 5, "instructions": "Open one.", "platform": "windows", "pictures": "any", "count": 2,
              "newest": {"name": "shops-10", "about": "(cannot be read)"}},
-            {"id": "walk", "title": "A walk", "kind": "recording", "amount": 1, "seconds": 30, "delay": 0, "instructions": "Walk.", "platform": null, "count": 0, "newest": null}],
+            {"id": "walk", "title": "A walk", "kind": "recording", "amount": 1, "seconds": 30, "delay": 0, "instructions": "Walk.", "platform": null, "pictures": "exact", "count": 0, "newest": null}],
             "problems": ["tasks/wrong.yaml: work must be the full reference of a work item, leafpeek.work/..."], "leftovers": 1}"#;
         assert_eq!(message_of(&board(&files), &[]).written(), Json::parse(&expected.replace("FOLDER", &folder)).unwrap().written());
     }
@@ -234,7 +194,17 @@ mod tests {
     fn a_listed_task_is_read_as_it_was_written() {
         for (platform, newest) in [(None, None), (Some(Computer::Mac), Some(("shops-2".to_owned(), "(1 picture)".to_owned())))] {
             for kind in [Kind::Recording, Kind::Capture] {
-                let task = Task { id: "shops".into(), title: "A".into(), kind, amount: 3, seconds: 4, delay: 5, instructions: "B".into(), platform };
+                let task = Task {
+                    id: "shops".into(),
+                    title: "A".into(),
+                    kind,
+                    amount: 3,
+                    seconds: 4,
+                    delay: 5,
+                    instructions: "B".into(),
+                    platform,
+                    pictures: platform.map(|_| Sort::Browser),
+                };
                 let listed = Listed { task, count: 6, newest: newest.clone() };
                 assert_eq!(Listed::of(&listed.written().into()), Some(listed));
             }
@@ -263,6 +233,8 @@ mod tests {
         let cases = [
             (lines(&[HEADER, FRAME]), 1, "(1 picture)"),
             (lines(&[HEADER, FRAME, FRAME]), 1, "(1:05, 2 pictures)"),
+            (lines(&[&HEADER.replace("shops", "shops, pictures browser"), FRAME]), 1, "(1 picture, from a browser)"),
+            (lines(&[&HEADER.replace("shops", "shops, pictures other"), FRAME]), 0, "(1 picture)"),
             (lines(&[HEADER]), 0, "(0 pictures)"),
             (lines(&[other, FRAME]), 0, "(1 picture)"),
             (lines(&["", HEADER, FRAME]), 1, "(1 picture)"),
@@ -279,7 +251,22 @@ mod tests {
         for (text, counted, about) in cases {
             let files = disk(&[("/repository/tasks/shops.yaml", SHOPS), ("/data/tasks/shops/shops-1/recording.jsonl", &text)]);
             assert_eq!(newest(&message_of(&board(&files), &[])), (counted, format!("shops-1 {about}")), "{text}");
-            assert_eq!(count(&*files, Path::new("/data/tasks"), "shops") as i64, counted, "the collector counts otherwise: {text}");
+            assert_eq!(count(&*files, Path::new("/data/tasks"), "shops", None) as i64, counted, "the collector counts otherwise: {text}");
+        }
+    }
+
+    #[test]
+    fn a_result_counts_only_when_its_pictures_are_what_the_task_needs() {
+        let browser = HEADER.replace("shops", "shops, pictures browser");
+        let sorts = [("exact", HEADER, "(1 picture)"), ("browser", &browser, "(1 picture, from a browser)")];
+        for (needed, exact, browsers) in [("exact", 1, 0), ("browser", 0, 1), ("any", 1, 1)] {
+            for ((sort, header, about), counted) in sorts.into_iter().zip([exact, browsers]) {
+                let task = SHOPS.replace("pictures: any", &format!("pictures: {needed}"));
+                let files = disk(&[("/repository/tasks/shops.yaml", &task), ("/data/tasks/shops/shops-1/recording.jsonl", &format!("{header}\n{FRAME}\n"))]);
+                // It is the newest all the same, so that Discard Last can take it away
+                assert_eq!(newest(&message_of(&board(&files), &[])), (counted, format!("shops-1 {about}")), "{needed} is needed, and it is {sort}");
+                assert_eq!(count(&*files, Path::new("/data/tasks"), "shops", Sort::of(needed)) as i64, counted, "{needed}, {sort}");
+            }
         }
     }
 

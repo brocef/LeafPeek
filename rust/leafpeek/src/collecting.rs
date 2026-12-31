@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use frames::clips;
+use host::collecting::tasks::Sort;
 use host::collecting::{self, Local, TaskCollector};
 use host::joining::CoreLogs;
 use telling::logs::{Level, Record, shown};
@@ -61,6 +62,7 @@ impl Development {
             log: logs.clone(),
             clock: around.clock.clone(),
             local: Arc::new(local),
+            pictures: Sort::Exact,
             alone: collecting::Alone::MadeSure,
             pause: around.sleep.clone(),
         };

@@ -121,7 +121,7 @@ impl Inner {
         let text = {
             let mut moving = locked(&self.moving);
             moving.discarding_task = None;
-            let after = results::count(self.files(), &self.folder, task);
+            let after = self.count(&moving, task);
             moving.counted.insert(task.to_owned(), after);
             let text = cut(&format!("discarded {name}: {after} of {amount} now"));
             let fields = Object::new().with("event", "discard").with("task", task).with("status", "discarded").with("name", name.as_str());
@@ -150,7 +150,7 @@ impl Inner {
     /// Writes a refused or failed discard's line, whose folder is always "".
     pub(super) fn discard_line(&self, task: &str, status: &str, name: &Json, text: &str, amount: Option<i64>) {
         let mut moving = locked(&self.moving);
-        let count = results::count(self.files(), &self.folder, task) as i64;
+        let count = self.count(&moving, task) as i64;
         let fields = Object::new().with("event", "discard").with("task", task).with("status", status).with("name", name.clone()).with("folder", "");
         self.line(&mut moving, fields.with("text", cut(text)).with("count", count).with("amount", amount));
     }

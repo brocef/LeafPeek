@@ -4,6 +4,7 @@ title: UI Size Default on Windows
 work: leafpeek.work/2026-12-01-milestone-1-extension-and-analyzer-interfaces-and-the-status-bar/2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting
 kind: recording        # recording or capture
 platform: windows      # mac, windows or any
+pictures: exact        # exact, browser or any: may they come through a browser's screen sharing
 amount: 1              # how many results finish the task
 seconds: 120           # the longest one recording may last; it stops by itself then
 instructions: |

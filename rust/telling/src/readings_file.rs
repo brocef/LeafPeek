@@ -52,6 +52,8 @@ pub struct Kept<'a> {
     pub height: i64,
     pub font_set: &'a str,
     pub pictures_from: Option<&'a str>,
+    /// `exact`, or `browser` for those of a browser's screen sharing.
+    pub pictures: &'a str,
     /// What the readers read: name, value and reason.
     pub readings: Vec<(&'a str, Json, &'a str)>,
     /// What learning made of some of them.
@@ -99,6 +101,7 @@ pub fn readings_file(kept: &Kept, about: &str, readers: &[&str], created: &str, 
         ("leafpeek", text(version)),
         ("font_set", text(kept.font_set)),
         ("pictures_from", kept.pictures_from.map_or(Json::Null, text)),
+        ("pictures", text(kept.pictures)),
         ("picture", object([("width", Json::Whole(kept.width)), ("height", Json::Whole(kept.height))])),
         ("values", named(kept.readings.iter().map(|(name, value, reason)| (*name, object([("value", withhold(name, value)), ("reason", text(reason))]))).collect())),
         ("completed", named(kept.completed.iter().map(|(name, value)| (*name, object([("value", withhold(name, value))]))).collect())),
