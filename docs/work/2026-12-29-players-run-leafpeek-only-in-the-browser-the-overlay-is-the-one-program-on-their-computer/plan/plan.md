@@ -197,7 +197,8 @@ Built on the Windows PC, by the list that T1 left.
 - **Limit:** the search is by names. A review is still needed for a new `unsafe` call.
 - *Settled while building:* it is a folder, `overlay_alone/`, with `packages.rs`, `source.rs`, `tokens.rs` (which takes a file of Rust apart) and `names.txt`. The names stand in a text file, as those of `check-rules` do, so
   that `check-rules` finds nothing in the test. Code counts as a test only when `#[cfg(test)]` says so, not by a file's name.
-- **`rust/system/src/web.rs` holds the address of the site for items' icons,** which only the developers' packages ask. The finished overlay does not hold it. The source test allows it there, with that reason.
+- **`rust/system/src/web.rs` holds the address of the site for items' icons,** which only the developers' packages ask. The finished overlay does not hold it. The source test allows it there, with that reason. *Kept as it is for now.* It could move
+  to the packages for developers, with the item that takes out the commands that nobody needs; then the exception in the test goes too.
 
 ### 11. The builder
 
@@ -208,7 +209,7 @@ Built on the Windows PC, by the list that T1 left.
 - *Settled while building:* `holdsNoCapture` lies in `tools/what-it-holds.mjs`, which the builder uses. It reads the list of libraries from the file itself on both systems, so a release needs none of Apple's tools for it;
   the test compares that with what `otool -L` and `nm -u` say. A file without libraries, or without the call by which every overlay finds the game's window, is refused: nothing found in it would say nothing.
 - **The test that builds both programs is `npm run test:program`,** in `tests/program/`, and no part of `npm test`: a first build takes minutes. `npm test` tries the check on made-up programs.
-- **The overlay is built and checked, and is in no zip before step 12.** The builder says at its end that what it made is no release.
+- **The overlay was in no zip before step 12.**
 
 ## Giving it out
 
@@ -219,6 +220,11 @@ Built on the Windows PC, by the list that T1 left.
 - **`rust/mac-dev/Cargo.toml`:** the feature `lasting` goes, now that `leafpeek` is for developers only; `rust/dev/Cargo.toml` with it.
 - **`rust/Cargo.toml`:** the working number 0.5.0, as the project writes a version that is not out.
 - **Tests:** what a zip holds, on both systems (criterion 12).
+- *Settled while building:* the number is 0.5.0-dev, as the project writes one between two versions.
+- **The licences** name the overlay's packages, Unicode's data and Rust's own library. The finished program holds none of the game's letters and none of the item data, so neither is named; the builder compares
+  that with the file's own bytes (`licencesFit` in `tools/what-it-holds.mjs`). PyYAML goes too: `rust/yaml` only helps to build the overlay.
+- **"This is no release":** the builder says so at its end, with every reason that it knows of (`missing` in `tools/build-program.mjs`). What it cannot find out by itself stands in `tools/no-release-yet.txt`. Step 14 deletes the
+  line on the documents, and the checks V the line on the real game.
 
 ### 13. The site's words
 

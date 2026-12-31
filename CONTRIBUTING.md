@@ -294,12 +294,18 @@ settings window, and it stays on.
 
 ## Building LeafPeek as it is given out
 
-`node tools/build-program.mjs`, at the repository's top, builds the program for the computer it runs on, from the commit that is checked out, into `build/release/`: a zip with the
-program and `LICENCES.txt`, and `SHA256SUMS.txt`. It takes several minutes, and stops when a built file would tell of this computer's folders or user. So no
-code that players get may hold a folder of whoever built it, such as `env!("CARGO_MANIFEST_DIR")`. Nothing is published by it.
+`node tools/build-program.mjs --site https://example.org`, at the repository's top, builds the overlay for the computer it runs on, from the commit that is checked out, into `build/release/`: a zip with
+`leafpeek-overlay`, `LICENCES.txt` and, for a Mac, `Start the overlay.command`; and `SHA256SUMS.txt`. `--site` names the page that this copy draws for when it is started without `--page`, as by a double click. The program
+`leafpeek` is for developers, and is not given out.
 
-It also builds the overlay, `leafpeek-overlay`, which is not in the zip yet. `--site https://example.org` names the page that this copy draws for when it is started without `--page`. The build stops when the finished
-overlay loads a library or names a function by which it could take pictures or ask another computer, or when it has more than 3,000,000 bytes (`tools/what-it-holds.mjs`).
+It takes about a minute, and publishes nothing. It stops when
+
+- a built file would tell of this computer's folders or user. So no code that players get may hold a folder of whoever built it, such as `env!("CARGO_MANIFEST_DIR")`;
+- the overlay loads a library or names a function by which it could take pictures or ask another computer, or has more than 3,000,000 bytes (`tools/what-it-holds.mjs`);
+- `LICENCES.txt` does not fit what the program holds.
+
+**At its end it says why what it made is no release,** as long as it knows of a reason: the number ends in `-dev`, there is no `--site`, something is not committed, the commit is not in `main`, the release notes are missing or
+some still wait, or a line stands in `tools/no-release-yet.txt`. When a change must not be released before another one, add a line there, and delete it with the change that it waits for.
 
 **The overlay is the one program for a player's computer, and holds no code for more than players were promised** ([design, section 2](docs/design.md#2-rules-that-cannot-be-broken)). Three tests hold it to that:
 
@@ -337,15 +343,15 @@ part to raise:
 5. **Merge** into `main` after the review, and push `main`: the release's links and the install steps use what is there. If anything else reaches `main` before the tag, add its waiting notes to the
    version's file, and run the checks again.
 6. **Ask the owner.** The tag and the release wait for their word on this version.
-7. **The programs** for both systems, built from the commit of `main` that was checked, on each computer ("Building LeafPeek as it is given out", above). Put both zips into one new folder, and make the common file of checksums there:
+7. **The programs** for both systems, built from the commit of `main` that was checked, on each computer ("Building LeafPeek as it is given out", above). Name the site with `--site https://leafpeek.app`. Neither may say "This is no release". Put both zips into one new folder, and make the common file of checksums there:
 
    ```sh
-   shasum -a 256 leafpeek-*.zip > SHA256SUMS.txt
+   shasum -a 256 leafpeek-overlay-*.zip > SHA256SUMS.txt
    ```
 8. **A draft of the release** with these three files. Only those who can write to the repository see a draft. In the folder of the files, with the commit's full number:
 
    ```sh
-   gh release create v<version> --draft --target <commit> --title "LeafPeek <version>" --notes-file <repository>/docs/release-notes/v<version>.md leafpeek-<version>-mac-arm64.zip leafpeek-<version>-windows-x64.zip SHA256SUMS.txt
+   gh release create v<version> --draft --target <commit> --title "LeafPeek <version>" --notes-file <repository>/docs/release-notes/v<version>.md leafpeek-overlay-<version>-mac-arm64.zip leafpeek-overlay-<version>-windows-x64.zip SHA256SUMS.txt
    ```
 
    If there is a draft already, as from a trial, delete that one first. A second one would stand beside it.

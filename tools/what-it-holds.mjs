@@ -3,7 +3,7 @@
 //
 // What this cannot see: a function whose name is put together while the program runs, or that is asked for by a number; a library that is loaded only then, unless its name is forbidden here; and what a function that it
 // does find is used for. So a Mac's program rightly names `posix_spawnp`, for /usr/bin/open, and that it starts nothing else is shown by the source.
-import { Stop } from "./program-parts.mjs";
+import { Stop, namedIn } from "./program-parts.mjs";
 
 /** The most bytes that the finished overlay may have. It has 1.6 to 2.5 million; the program with everything in it has 13 million and more. */
 export const MOST_BYTES = 3_000_000;
@@ -89,6 +89,29 @@ export function holdsNoCapture(data, system) {
   const wrong = [...others.map((one) => `loads ${one}`), ...names.map((one) => `names ${one}`)];
   if (wrong.length) throw new Stop(`The overlay may not be given out, since it could do what players were promised that it cannot. It ${wrong.join(", ")}.`);
   return data;
+}
+
+/** The beginning of the table of letters without a picture of their own in rust/python/src/unicode.rs, as it lies in a program. */
+const UNICODE = Buffer.from(Uint32Array.of(0, 0x1f, 0x7f, 0xa0, 0xad, 0xad, 0x378, 0x379).buffer);
+/** What is no package of cargo's and can be told from the bytes: the name in LICENCES.txt, and whether it is there. The game's letters are rows of # and . in rust/picture. */
+const TOLD_BY_BYTES = [
+  ["Unicode's data on letters", (data) => data.includes(UNICODE)],
+  ["Names and pictures from the game", (data) => /(?=[#.]*#)(?=[#.]*\.)[#.]{30}/.test(data.toString("latin1"))],
+  ["Item, map and equipment data of OSMS Data Explorer", (data) => namesIn(data, ["osmsdataexplorer"]).length > 0],
+  ["SQLite", (data) => data.includes("SQLite format 3")],
+];
+
+/** Gives LICENCES.txt back when it fits what the finished program itself tells. It names, for a panic, the files of many of its packages from outside, but not of all: that none is missing of those that cargo knows is
+ * for the tests to show, which have the list. */
+export function licencesFit(data, licences) {
+  const named = namedIn(licences.toString("utf8")), held = [...new Set([...data.toString("latin1").matchAll(/packages[\\/][^\\/\0]{1,80}[\\/]([a-z0-9_-]+)-(\d+\.\d+\.\d+[^\\/\0]{0,40})[\\/]/g)].map(([, name, version]) => `${name} ${version}`))];
+  if (!held.length) throw new Stop("The program names no package that it was made of, so nothing can be said of its licences.");
+  const begins = (name) => named.some((one) => one.startsWith(`${name} `));
+  const missing = [...held.filter((one) => !named.includes(one)), ...TOLD_BY_BYTES.filter(([name, is]) => is(data) && !begins(name)).map(([name]) => name)];
+  const more = TOLD_BY_BYTES.filter(([name, is]) => !is(data) && begins(name)).map(([name]) => name);
+  if (missing.length) throw new Stop(`LICENCES.txt lacks ${missing.join(", ")}, which the program holds.`);
+  if (more.length) throw new Stop(`LICENCES.txt names ${more.join(", ")}, which the program does not hold.`);
+  return licences;
 }
 
 export function isSmall(data) {

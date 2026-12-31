@@ -2,10 +2,11 @@
 //
 //     node tools/build-program.mjs --site https://example.org        into build/release/<version>/
 //
-// Two programs are built: `leafpeek`, and the overlay for the page at --site, which is searched for what it may not hold (tools/what-it-holds.mjs). The overlay is in no zip yet, so **what this makes is no release**:
-// that is step 12 of docs/work/2026-12-29-players-run-leafpeek-only-in-the-browser-the-overlay-is-the-one-program-on-their-computer/plan/plan.md.
+// That is the overlay, `leafpeek-overlay`, for the page at --site: the one program for a player's computer (docs/design.md, section 2). It is searched for what it may not hold (tools/what-it-holds.mjs). `leafpeek` itself is for
+// developers and not given out; tests/program/ builds it to see that this search finds something.
 //
-// It builds from a fresh copy of the commit that is checked out, so nothing gets in that Git does not hold. In the zip lie the program, LICENCES.txt and, for a Mac, a file to double-click. The files for web pages are made by
+// It builds from a fresh copy of the commit that is checked out, so nothing gets in that Git does not hold. In the zip lie the program, LICENCES.txt and, for a Mac, a file to double-click. At the end it says why this is no
+// release, as long as anything is missing that it knows of (`missing`). The files for web pages are made by
 // tools/build-reader.mjs. No built file may tell who built it or where: each is searched for this computer's folders and the user's name. Nothing is published here.
 // docs/work/2026-12-27-build-and-give-out-leafpeek-as-single-programs/spec/spec.md says why it is so. This needs Node, Rust and Git, and no package of npm's.
 import { spawnSync } from "node:child_process";
@@ -15,18 +16,17 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { crc32, deflateRawSync } from "node:zlib";
-import { holdsNoCapture, isSmall } from "./what-it-holds.mjs";
-import { PARTS, Stop, TREE, asked, askedWith, check, crates, partsOf, telling, textOf, userName, withoutFolders, written } from "./program-parts.mjs";
+import { holdsNoCapture, isSmall, licencesFit } from "./what-it-holds.mjs";
+import { IN_THE_OVERLAY, PARTS, Stop, TREE, asked, askedWith, check, crates, partsOf, telling, userName, withoutFolders, written } from "./program-parts.mjs";
 
 /** Of the repository. Its longest paths, which Windows refuses, are elsewhere. */
-export const NEEDED = ["LICENSE", "docs/brand", "leafpeek", "package-lock.json", "rust", "tools", "web/library/package.json", "web/local-app/package.json"];
-/** What is built: cargo's name for the package, the program's own, and what Windows calls it where it lists programs. */
+export const NEEDED = ["LICENSE", "docs/brand", "leafpeek", "rust", "tools"];
+/** The two programs: cargo's name for the package, the program's own, and what Windows calls it where it lists programs. */
 export const WHOLE = { crate: "leafpeek", name: "leafpeek", title: "LeafPeek" }, OVERLAY = { crate: "leafpeek-overlay-program", name: "leafpeek-overlay", title: "LeafPeek overlay" };
 export const SYSTEMS = { "darwin arm64": "mac-arm64", "win32 x64": "windows-x64" }; // what is given out, by the names that Node has for a computer
 const OLDEST_MAC = "14.0"; // the first with SCScreenshotManager, by which rust/mac-dev takes its pictures
-const SUMS = "SHA256SUMS.txt", LICENCES = "LICENCES.txt", START = "Start LeafPeek.command";
-const IN_THE_PAGE = ["react", "react-dom", "scheduler"]; // the packages from outside in the web page that is in the program
-const REACT_S = "https://github.com/facebook/react";
+const SUMS = "SHA256SUMS.txt", LICENCES = "LICENCES.txt", START = "Start the overlay.command";
+const REASONS = "tools/no-release-yet.txt", NOTES = "docs/release-notes"; // of the commit
 
 function git(tree, words, { input, env = {} } = {}) {
   // A Windows computer may be set to other line ends, which would get into the copy too
@@ -124,22 +124,10 @@ export function needsNothing(data) {
   return data;
 }
 
-/** The packages from outside in the web page that the program holds. A new one stops the build until somebody has added its licence. */
-export function pageS(copy) {
-  const read = (...path) => JSON.parse(readFileSync(join(copy, ...path), "utf8")), locked = read("package-lock.json").packages;
-  const own = ["library", "local-app"].map((name) => read("web", name, "package.json"));
-  const names = own.flatMap((one) => ["dependencies", "peerDependencies"].flatMap((kind) => Object.keys(one[kind] ?? {}))).filter((name) => !name.startsWith("@leafpeek/"));
-  names.push(...IN_THE_PAGE.flatMap((name) => Object.keys(locked[`node_modules/${name}`].dependencies ?? {})));
-  const others = [...new Set(names)].filter((name) => !IN_THE_PAGE.includes(name)).sort();
-  if (others.length) throw new Stop(`The web page holds ${others.join(", ")}, whose licence tools/build-program.mjs does not know.`);
-  const text = textOf(join(copy, PARTS, "licence-react.txt"));
-  return IN_THE_PAGE.map((name) => [{ name, version: locked[`node_modules/${name}`].version, licence: "MIT", source: REACT_S, note: "In the web page inside the program." }, text]);
-}
-
 export function licences(copy, target) {
-  const parts = partsOf(copy, crates(copy, ["leafpeek"], target));
+  const parts = partsOf(copy, crates(copy, [OVERLAY.crate], target), IN_THE_OVERLAY);
   parts[0][0].version = versionOf(copy);
-  return written("The parts of the program LeafPeek, each with its licence.\n", [...parts, ...pageS(copy)]);
+  return written("The parts of LeafPeek's overlay, each with its licence.\n", parts);
 }
 
 function versionOf(copy) {
@@ -190,10 +178,41 @@ export function saysItsSite(data, name, site) {
 
 /** The overlay as it may be given out, or the reason why not. */
 export function overlay(copy, target, system, { jobs, site = "" } = {}) {
-  const data = isSmall(holdsNoCapture(program(copy, target, OVERLAY, { jobs, site }), system)), name = system.startsWith("windows") ? `${OVERLAY.name}.exe` : OVERLAY.name;
+  const data = isSmall(holdsNoCapture(program(copy, target, OVERLAY, { jobs, site }), system)), name = fileOf(system);
   saysItsVersion(data, name, versionOf(copy));
   saysItsSite(data, name, site);
   return data;
+}
+
+const fileOf = (system) => (system.startsWith("windows") ? `${OVERLAY.name}.exe` : OVERLAY.name);
+
+/** What a player finds in the folder after unpacking: each file by its name, with whether it can be started. */
+export function filesFor(copy, target, system, data) {
+  const files = { [fileOf(system)]: [data, true], [LICENCES]: [licencesFit(data, licences(copy, target)), false] };
+  if (!system.startsWith("windows")) files[START] = [Buffer.from(readFileSync(join(copy, PARTS, START), "utf8").replaceAll("\r\n", "\n")), true]; // on Windows the program itself is double-clicked
+  return files;
+}
+
+/** Why what was built is no release, each in a sentence. None: the command knows of nothing, and the owner still decides. */
+export function missing({ version, site, changed, inMain, notes, reasons }) {
+  const waiting = notes.filter((name) => name.startsWith(`${NOTES}/upcoming/`) && !name.endsWith("/README.md")).length;
+  return [
+    version.includes("-") && `The number ${version} is one between two versions.`,
+    !site && "The overlay was built for no page, so a double click ends with an error: name the page with --site.",
+    changed && "There are changes here that are not committed, and so not in what was built.",
+    !inMain && "The commit is not in main.",
+    !version.includes("-") && !notes.includes(`${NOTES}/v${version}.md`) && `There are no release notes, ${NOTES}/v${version}.md.`,
+    waiting && `${waiting} release notes still wait in ${NOTES}/upcoming/.`,
+    ...reasons.split(/\r?\n/).filter((line) => line.trim() && !line.startsWith("#")),
+  ].filter(Boolean);
+}
+
+/** The same for a commit. */
+function missingAt(tree, commit, version, site) {
+  const inside = (branch) => spawnSync("git", ["merge-base", "--is-ancestor", commit, branch], { cwd: tree, stdio: "ignore" }).status === 0;
+  const notes = git(tree, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", commit, "--", `${NOTES}/`]).toString().split("\0").filter(Boolean);
+  const [changed, inMain] = [git(tree, ["status", "--porcelain"]).length > 0, ["main", "origin/main"].some(inside)];
+  return missing({ version, site, changed, inMain, notes, reasons: git(tree, ["show", `${commit}:${REASONS}`]).toString() });
 }
 
 /** Writes the zip and its checksum, in the form that `shasum -c` reads, and says what they are. */
@@ -219,26 +238,20 @@ export function madeFolder(folder) {
 
 function build(tree, to, workIn, jobs, site) {
   const system = SYSTEMS[`${process.platform} ${process.arch}`];
-  if (!system) throw new Stop(`LeafPeek is given out for ${Object.values(SYSTEMS).join(" and ")}, and this computer is ${process.platform} ${process.arch}.`);
+  if (!system) throw new Stop(`The overlay is given out for ${Object.values(SYSTEMS).join(" and ")}, and this computer is ${process.platform} ${process.arch}.`);
   const commit = git(tree, ["rev-parse", "HEAD"]).toString().trim(), when = new Date(Number(git(tree, ["show", "-s", "--format=%ct", commit]).toString()) * 1000);
-  if (git(tree, ["status", "--porcelain"]).length) process.stdout.write("There are changes here that are not committed. They are not in what is built.\n");
   // On a Mac the linker's mark in the program (LC_UUID) depends on how long this folder's name is, so its length never changes
   const work = mkdtempSync(join(madeFolder(workIn), "leafpeek-js"));
   try {
     const copy = copyOf(tree, commit, join(work, "copy")), compiler = asked(copy, "rustc", "-vV"), target = /^host: (\S+)/m.exec(compiler)[1], version = versionOf(copy);
-    process.stdout.write(`LeafPeek ${version} for ${system}, from commit ${commit}, with ${compiler.split("\n")[0]}. This takes several minutes.\n`);
-    const onWindows = system.startsWith("windows"), name = onWindows ? "leafpeek.exe" : "leafpeek";
-    const drawing = overlay(copy, target, system, { jobs, site });
-    const files = { [name]: [program(copy, target, WHOLE, { jobs }), true], [LICENCES]: [licences(copy, target), false] };
-    if (!onWindows) files[START] = [Buffer.from(readFileSync(join(copy, PARTS, START), "utf8").replaceAll("\r\n", "\n")), true]; // on Windows the program itself is double-clicked
-    const tells = telling(homedir(), userName(), [tree, work]);
+    process.stdout.write(`LeafPeek's overlay ${version} for ${system}, from commit ${commit}, with ${compiler.split("\n")[0]}. This takes about a minute.\n`);
+    const files = filesFor(copy, target, system, overlay(copy, target, system, { jobs, site })), tells = telling(homedir(), userName(), [tree, work]);
     // Licences name their authors, one of whom may be called as this computer's user
     for (const [file, [data]] of Object.entries(files)) check(file, data, tells.filter(([what]) => !(file === LICENCES && what.startsWith("the user name"))));
-    check(OVERLAY.name, drawing, tells);
-    saysItsVersion(files[name][0], name, version);
-    const whole = `leafpeek-${version}-${system}`;
+    const whole = `${OVERLAY.name}-${version}-${system}`;
     put(join(to, version), `${whole}.zip`, zipped(whole, files, commit, when), files);
-    process.stdout.write(`The overlay ${site ? `for ${site}` : "for no page of its own"} has ${drawing.length.toLocaleString("en-US")} bytes and holds nothing that it may not. It is not in the zip yet, so this is no release.\n`);
+    const why = missingAt(tree, commit, version, site);
+    process.stdout.write(why.length ? `This is no release:\n${why.map((one) => `- ${one}\n`).join("")}` : "This command knows of nothing that keeps it from being a release. The owner decides (CONTRIBUTING.md, \"Making a version\").\n");
   } finally {
     rmSync(work, { recursive: true, force: true, maxRetries: 10 });
   }

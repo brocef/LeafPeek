@@ -3,13 +3,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
 import { inflateRawSync } from "node:zlib";
-import { NEEDED, OVERLAY, WHOLE, copyOf, flagsFor, flagsOf, licences, madeFolder, needsNothing, pageS, put, saysItsSite, saysItsVersion, shownByWindows, siteOf, zipped } from "../../tools/build-program.mjs";
-import { Stop, TREE, askedWith, check, telling, userName, withoutFolders } from "../../tools/program-parts.mjs";
+import { NEEDED, OVERLAY, WHOLE, copyOf, flagsFor, flagsOf, licences, madeFolder, missing, needsNothing, put, saysItsSite, saysItsVersion, shownByWindows, siteOf, zipped } from "../../tools/build-program.mjs";
+import { Stop, TREE, askedWith, check, namedIn, telling, userName, withoutFolders } from "../../tools/program-parts.mjs";
 
 process.env.CARGO_NET_OFFLINE = "true"; // no test asks the internet, and cargo would for a package that is not here
 
@@ -185,16 +185,27 @@ test("--site takes the address of a page alone", () => {
   }
 });
 
-test("what the web page holds has its licence", (t) => {
-  const parts = pageS(TREE), folder = folderFor(t);
-  assert.deepEqual(parts.map(([{ name }]) => name), ["react", "react-dom", "scheduler"]);
-  assert.ok(parts.every(([, text]) => text.includes("Meta Platforms")));
-  for (const name of ["web/library/package.json", "web/local-app/package.json", "package-lock.json"]) {
-    const what = JSON.parse(readFileSync(join(TREE, name), "utf8"));
-    if (name.includes("local-app")) what.dependencies.another = "1";
-    write(folder, name, JSON.stringify(what));
+test("a Mac's start file starts the overlay beside it, wherever that lies, and with no word", { skip: process.platform === "win32" ? "it is a script of the shell" : false }, (t) => {
+  const folder = join(folderFor(t), "a folder $HOME"), start = join(folder, "Start the overlay.command");
+  write(folder, "leafpeek-overlay", '#!/bin/sh\necho "started with $# words"\nexit 7\n');
+  copyFileSync(join(TREE, "tools", "program-parts", "Start the overlay.command"), start);
+  for (const file of ["leafpeek-overlay", "Start the overlay.command"]) chmodSync(join(folder, file), 0o755);
+  const done = spawnSync(start, { cwd: "/", encoding: "utf8" });
+  assert.deepEqual([done.status, done.stdout], [7, "The overlay runs while this window is open. To end it, use Shut down in its settings, press Ctrl+C here, or close this window.\nstarted with 0 words\n"]);
+});
+
+test("the builder says why what it made is no release, and nothing when it knows of no reason", () => {
+  const right = { version: "0.5.0", site: "https://example.org", changed: false, inMain: true, notes: ["docs/release-notes/v0.5.0.md", "docs/release-notes/upcoming/README.md"], reasons: "# About this file\n\n" };
+  assert.deepEqual(missing(right), []);
+  const wrong = [
+    [{ version: "0.5.0-dev" }, "one between two versions"], [{ site: "" }, "--site"], [{ changed: true }, "not committed"], [{ inMain: false }, "not in main"], [{ notes: ["docs/release-notes/v0.4.0.md"] }, "no release notes, docs/release-notes/v0.5.0.md"],
+    [{ notes: [...right.notes, "docs/release-notes/upcoming/a.md", "docs/release-notes/upcoming/b.md"] }, "2 release notes still wait"], [{ reasons: "# About\r\nOne thing.\r\n" }, "One thing."],
+  ];
+  for (const [change, words] of wrong) {
+    const said = missing({ ...right, ...change });
+    assert.ok(said.length === 1 && said[0].includes(words), `${words}: ${said}`);
   }
-  assert.throws(() => pageS(folder), says("another"));
+  assert.equal(missing({ ...right, reasons: "One.\nTwo.\n" }).length, 2);
 });
 
 const TARGETS = ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"];
@@ -211,13 +222,30 @@ function licencesFor(target) {
   }
 }
 
+// What is in the overlay besides LeafPeek itself: Unicode's data and Rust's own library, and these packages. The list in rust/dev/tests/repository/overlay_alone/packages.rs also has those that only help to build it
+const BESIDES = ["LeafPeek", "Unicode's data on letters", "Rust's standard library"];
+const BOTH = "block-buffer bytes cfg-if chacha20 const-oid cpufeatures crypto-common data-encoding digest getrandom http httparse hybrid-array itoa jiff jiff-core log memchr rand rand_core serde serde_core serde_json sha1 thiserror tungstenite typenum zmij";
+const ONE = {
+  "aarch64-apple-darwin": "bitflags libc objc2 objc2-app-kit objc2-core-foundation objc2-core-graphics objc2-encode objc2-foundation",
+  "x86_64-pc-windows-msvc": "jiff-tzdb jiff-tzdb-platform windows windows-collections windows-core windows-future windows-link windows-numerics windows-reference windows-result windows-strings windows-threading windows-time",
+};
+/** What a text of licences names too much or lacks for this system. */
+function differences(text, target) {
+  const names = new Set(namedIn(text).map((one) => one.replace(/ [^ ]+$/, ""))), wanted = new Set([...BESIDES, ...`${BOTH} ${ONE[target]}`.split(" ")]);
+  return [...[...names].filter((name) => !wanted.has(name)).map((name) => `${name} too much`), ...[...wanted].filter((name) => !names.has(name)).map((name) => `${name} is missing`)];
+}
+
 for (const target of TARGETS) {
-  test(`every part of the program for ${target} has its licence`, { skip: noCargo }, (t) => {
+  test(`every part of the overlay for ${target} has its licence, and nothing else is named`, { skip: noCargo }, (t) => {
     const text = licencesFor(target)?.toString("utf8");
     if (text === undefined) return t.skip(NOT_FETCHED);
-    for (const part of ["LeafPeek 0.4", "PyYAML 6", "Unicode's data on letters 16", "Rust's standard library", "SQLite 3.", "react-dom 19", "serde_json 1", target.includes("windows") ? "windows 0" : "objc2-app-kit 0"]) assert.ok(text.includes(`\n${part}`), part);
-    assert.ok(text.includes("Ingy döt Net") && text.includes("UNICODE LICENSE V3"));
+    assert.deepEqual(differences(text, target), []);
+    assert.ok(text.includes("UNICODE LICENSE V3") && text.includes("Permission is hereby granted"));
     assert.equal(text.includes("Mads Marquart"), target.includes("apple"));
+    // One that is lost and one that is no part of it are noticed
+    const part = /#{78}\nserde_json .+\n(?:.+\n)+?#{78}\n/.exec(text)[0];
+    assert.deepEqual(differences(text.replace(part, ""), target), ["serde_json is missing"]);
+    assert.deepEqual(differences(`${text}\n${part.replace("serde_json 1", "curl 1")}`, target), ["curl too much"]);
   });
 }
 

@@ -8,9 +8,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { SYSTEMS, WHOLE, overlay, program } from "../../tools/build-program.mjs";
+import { SYSTEMS, WHOLE, filesFor, overlay, program } from "../../tools/build-program.mjs";
 import { Stop, TREE, asked, check, telling, userName } from "../../tools/program-parts.mjs";
-import { FORBIDDEN, holdsNoCapture, librariesOf, namesIn } from "../../tools/what-it-holds.mjs";
+import { FORBIDDEN, holdsNoCapture, librariesOf, licencesFit, namesIn } from "../../tools/what-it-holds.mjs";
 
 process.env.CARGO_NET_OFFLINE = "true"; // no test asks the internet, and cargo would for a package that is not here
 
@@ -23,6 +23,11 @@ test("the finished overlay holds nothing that takes pictures or asks another com
   const data = overlay(TREE, TARGET, system, { jobs: 8, site: SITE });
   t.diagnostic(`${data.length.toLocaleString("en-US")} bytes, and loads ${librariesOf(data, system).join(", ")}`);
   check("leafpeek-overlay", data, telling(homedir(), userName(), [TREE]));
+  // What lies in the zip, and that LICENCES.txt fits what the program tells of itself
+  const files = filesFor(TREE, TARGET, system, data);
+  assert.deepEqual(Object.entries(files).map(([name, [, starts]]) => [name, starts]), system === "mac-arm64" ? [["leafpeek-overlay", true], ["LICENCES.txt", false], ["Start the overlay.command", true]] : [["leafpeek-overlay.exe", true], ["LICENCES.txt", false]]);
+  const lacks = Buffer.from(files["LICENCES.txt"][0].toString("utf8").replace(/^tungstenite /m, "another "));
+  assert.throws(() => licencesFit(data, lacks), (error) => error instanceof Stop && error.message.includes("lacks tungstenite "));
   if (system !== "mac-arm64") return;
   // What macOS' own tools say of the file is what the check has read of it
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-finished-")), file = join(folder, "leafpeek-overlay");

@@ -2,8 +2,8 @@
 // tried in tests/program/, which builds both as they are given out.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FORBIDDEN, MOST_BYTES, holdsNoCapture, isSmall, librariesOf, namesIn } from "../../tools/what-it-holds.mjs";
-import { Stop } from "../../tools/program-parts.mjs";
+import { FORBIDDEN, MOST_BYTES, holdsNoCapture, isSmall, librariesOf, licencesFit, namesIn } from "../../tools/what-it-holds.mjs";
+import { Stop, written } from "../../tools/program-parts.mjs";
 
 const says = (words) => (error) => error instanceof Stop && error.message.includes(words);
 const numbers = (...values) => Buffer.concat(values.map((value) => { const four = Buffer.alloc(4); four.writeUInt32LE(value >>> 0); return four; }));
@@ -85,6 +85,22 @@ test("a library that is not in the list is found, however it is loaded", () => {
   }
   assert.throws(() => holdsNoCapture(forWindows([...windows.right, "wininet.dll"], windows.names), "windows-x64"), says("loads wininet.dll."));
   assert.throws(() => holdsNoCapture(forWindows(windows.right, windows.names, ["D3D11.dll"]), "windows-x64"), says("loads D3D11.dll, names d3d11.dll."));
+});
+
+test("licences that lack what the program holds, or name what it does not, are refused", () => {
+  const unicode = Buffer.from(Uint32Array.of(0, 0x1f, 0x7f, 0xa0, 0xad, 0xad, 0x378, 0x379).buffer), text = (...names) => written("A head.\n", names.map((name) => [{ name, version: "1.0.0", licence: "MIT" }, "its text"]));
+  const program = (...more) => Buffer.concat([Buffer.from("\0packages/index.crates.io-1949cf8c6b5b557f/jiff-1.0.0/src/a.rs\0packages\\index.crates.io-1949cf8c6b5b557f\\windows-core-1.0.0\\src\\b.rs\0"), unicode, ...more.map((one) => Buffer.from(one))]);
+  const right = ["jiff", "windows-core", "Unicode's data on letters"], game = "Names and pictures from the game", row = `\0${"..#.".repeat(8)}\0`;
+  licencesFit(program(), text(...right));
+  licencesFit(program(), text(...right, "serde")); // of a package that the file does not tell of, nothing is said
+  licencesFit(program(row), text(...right, game));
+  for (const one of right) assert.throws(() => licencesFit(program(), text(...right.filter((name) => name !== one))), says(`lacks ${one}`));
+  assert.throws(() => licencesFit(program(), written("", [[{ name: "jiff", version: "1.0.1", licence: "MIT" }, "a"], [{ name: "windows-core", version: "1.0.0", licence: "MIT" }, "a"], [{ name: right[2], version: "1", licence: "MIT" }, "a"]])), says("lacks jiff 1.0.0,"));
+  for (const [name, bytes] of [[game, row], ["SQLite", "SQLite format 3\0"], ["Item, map and equipment data of OSMS Data Explorer", "https://osmsdataexplorer.com/"]]) {
+    assert.throws(() => licencesFit(program(bytes), text(...right)), says(`lacks ${name}, which the program holds`));
+    assert.throws(() => licencesFit(program(), text(...right, name)), says(`names ${name}, which the program does not hold`));
+  }
+  assert.throws(() => licencesFit(Buffer.from("nothing of this kind"), text(...right)), says("names no package"));
 });
 
 test("the overlay may not grow past its limit", () => {
