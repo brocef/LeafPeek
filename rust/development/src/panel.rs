@@ -192,6 +192,7 @@ impl Panel {
         let list = |name: &str| message.get(name).and_then(Json::list).unwrap_or_default();
         let yes = |name: &str| message.get(name).and_then(Json::truth) == Some(true);
         let pictures = Sort::of(&text("pictures")).unwrap_or(Sort::Exact);
+        self.from = Computer::of(&text("pictures_from")).or(self.from); // a page knows it only once a share has begun, after this plugin's start
         let mut unfit = Vec::new();
         let mut tasks: Vec<_> = list("tasks").iter().filter_map(Listed::of).collect();
         tasks.retain(|listed| {

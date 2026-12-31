@@ -35,6 +35,10 @@ export interface Called extends Reads, LoadsPlugins {
   may_be_handed(plugin: string): boolean;
   /** The view as it is now, for which a step waited that said so. */
   view(): string;
+  /** What LeafPeek hands out beside the view, one after another, or null when nothing is left. Asked only for a worker that takes it (`More`). */
+  handed_out(): ArrayBuffer | null;
+  /** The answer to something that was handed out. The answer here is a step's. */
+  handed_in(text: string): string;
   /** What a plugin that runs shut in said. The answer is a step's, or empty when nothing follows from it. */
   heard(channel: number, text: string): string;
   /** What such a plugin wants of its files, with what it writes. The answer is as that of `heard`. */
@@ -62,6 +66,9 @@ type ToDo = { start: number; name: string; manifest: Given["manifest"]; tables: 
   /** There is room for the bytes that its guard holds back. */
   | { hand_over: number };
 
+/** Takes what LeafPeek hands out beside the view, during a step: so it may not wait. It can answer at any time later. The players' worker has none, and then nothing is asked for and no answer can come in. */
+export type More = (handedOut: ArrayBuffer, answer: (text: string) => void) => void;
+
 /** LeafPeek, loaded and not started. */
 export interface Program {
   /** The number of what it keeps in a browser (`KEPT_FORMAT`). */
@@ -86,6 +93,9 @@ const plugins = new Channels({ start: (id, handed, port) => tell({ type: "start_
 const fromFiles = new LoadsFromFiles(() => keepsPluginsApart(plugins), () => keeping?.soon());
 const loading = (part: Loading): void => tell({ type: "loading", part });
 let program: (loading: (part: Loading) => void) => Promise<Program>;
+let more: More | undefined;
+/** Hands an answer to the LeafPeek that runs now, which may be another one than the one that asked. */
+let answered: (text: string) => void = () => undefined;
 let take: () => void;
 const asked = new Promise<void>((settle) => (take = settle)); // by the page, for a reader that waits
 const reading = new Reading(tell, () => keeping?.look());
@@ -212,6 +222,7 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
   const steps = (text: string): Step => {
     const { plugins: list, ...step } = JSON.parse(text) as Step & { plugins?: ToDo[] };
     list?.forEach(does);
+    if (more) for (let out = reader.handed_out(); out; out = reader.handed_out()) more(out, (text) => answered(text));
     return step;
   };
 
@@ -278,6 +289,7 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
     }
   }
 
+  if (more) answered = (text) => comes(() => reader.handed_in(text));
   const its = pixels = new Pixels(reader);
   let size: [number, number] | null = null; // of the picture that LeafPeek has
 
@@ -329,9 +341,9 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
   return core;
 }
 
-/** Begins to listen to the page. `gets` loads LeafPeek once the page asks for it. */
-export function work(gets: typeof program): void {
-  program = gets;
+/** Begins to listen to the page. `gets` loads LeafPeek once the page asks for it. `takes` is only for a program that hands something out: it is given here, in the worker's own code, and no message can bring it. */
+export function work(gets: typeof program, takes?: More): void {
+  [program, more] = [gets, takes];
   page.onmessage = ({ data }) => {
     if (data.type === "load") load(data.checking, data.keep, data.waits).then(([core, recovery]) => reading.start(core, recovery, data.checking)).catch((error: unknown) => reading.fail(error));
     else if (data.type === "share") reading.follow(data.pictures, data.browser, data.surface);

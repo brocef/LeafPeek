@@ -16,7 +16,7 @@ use reader::{plain_view, showable};
 use telling::logs::Moment;
 use types::{Json, Object};
 
-use crate::core::{Options, Reads, Refused, Wanted, locked};
+use crate::core::{Options, Reads, Refused, Reporting, Wanted, locked};
 use crate::driven::{Driven, Either, InProgram, Makes, Outside, Steps};
 use crate::given::{Clock, Level, Log, say};
 use crate::held::Shelf;
@@ -103,6 +103,18 @@ pub struct Within {
     pub system: String,
     /// No plugin starts before `begin`.
     pub checking: bool,
+    /// None for every player.
+    pub development: Option<ForDevelopment>,
+}
+
+/// What LeafPeek for development has besides.
+pub struct ForDevelopment {
+    /// It starts no thread.
+    pub collector: Arc<dyn Reporting>,
+    /// The folder in which the folder of the Development plugin's manifest lies.
+    pub plugins: PathBuf,
+    /// Gets the engine, whose newest picture is kept for it.
+    pub reads: Box<dyn FnOnce(Arc<Reader<PushInput>>)>,
 }
 
 struct State {
@@ -136,7 +148,7 @@ pub struct BrowserReader {
 impl BrowserReader {
     /// No plugin has started before the first step.
     pub fn new(within: Within) -> Result<Self, String> {
-        let Within { folder, files, room, loaded, mut manifests, makes, outside, console, showable, clock, now, version, system, checking } = within;
+        let Within { folder, files, room, loaded, mut manifests, makes, outside, console, showable, clock, now, version, system, checking, development } = within;
         files.let_go(); // whoever sent a file has ended
         for from_file in loaded.iter().flat_map(|loaded| loaded.placed()) {
             match manifests.iter_mut().find(|one| one.name == from_file.name) {
@@ -154,6 +166,7 @@ impl BrowserReader {
         let made = Arc::new(Mutex::new(None));
 
         let (wanted_files, wanted_now, wanted_log, wanted_input, kept) = (shared.clone(), now.clone(), for_engine(&logs), input, made.clone());
+        let keep_last_picture = development.is_some(); // and no samples: they would be files among the player's
         let engine = Box::new(move |wanted: &Wanted| -> Result<Arc<dyn Steps>, String> {
             let read = wanted_files.clone();
             let around = Seen { files: wanted_files, read: Arc::new(move |path| read.read(path)), now: Arc::new(move || wanted_now().iso()), log: wanted_log };
@@ -163,6 +176,7 @@ impl BrowserReader {
                 room: room.clone().map(|room| -> HasRoom { Arc::new(move |path, size| room.has(path, size as u64)) }),
                 browser: true,
                 font_set: wanted.font_set.clone(),
+                keep_last_picture,
                 ..Reading::new(around)
             };
             let reader = Arc::new(Reader { engine: Engine::new(wanted_input.clone(), options)?, input: wanted_input });
@@ -175,11 +189,15 @@ impl BrowserReader {
             Some(outside) => Arc::new(Either { inside, outside: outside.clone() }),
             None => Arc::new(inside),
         };
+        let (mut collector, mut plugins, mut reads) = (None, None, None);
+        if let Some(its) = development {
+            (collector, plugins, reads) = (Some(its.collector), Some(its.plugins), Some(its.reads));
+        }
         let options = Options {
             settings_folder: None,
             home: PathBuf::from("/"),
             manifests,
-            development: None,
+            development: plugins,
             browser: true,
             local: false,
             checking,
@@ -189,7 +207,7 @@ impl BrowserReader {
             font_set: None,
             reads: Some(Vec::new()),
             hide: None,
-            collector: None,
+            collector,
             icons: None,
             starts,
             loaded: loaded.clone(),
@@ -204,11 +222,14 @@ impl BrowserReader {
             opening_pause: Arc::new(|_| ()),
             folder: folder.clone(),
         };
-        let host = Driven::new(options, engine).map_err(|refused| match refused {
+        let host = Driven::with_everything(options, engine).map_err(|refused| match refused {
             Refused::Wrong(why) | Refused::StillHeld(_, why) => why,
         })?;
         host.start()?;
         let reader = locked(&made).take().ok_or("the host made no engine")?;
+        if let Some(reads) = reads {
+            reads(reader.clone());
+        }
         let state = Mutex::new(State { last: None, read_well: false, told: String::new() });
         Ok(Self { folder, files, reader, host, logs, showable, outside, loaded, state })
     }
@@ -542,6 +563,7 @@ mod tests {
             version: "0".to_owned(),
             system: "a test".to_owned(),
             checking: false,
+            development: None,
         })?;
         let told = |told: String| Ok::<_, String>(Json::parse(&told)?.get("per_second").and_then(Json::whole));
         assert_eq!(told(reader.step()?)?, Some(2), "until the player chooses");

@@ -202,6 +202,9 @@ pub fn made(name: &str, around: Around, clocks: &Clocks) -> Option<Box<dyn Speak
             kept(Box::new(Runner::new(market::analyzer::Analyzer::new(Rc::new(move || clock())), around)))
         }
         "progression_tracker" => kept(Box::new(Runner::new(tracker::Progression::new(tracker::Outside { date: clocks.date.clone(), web_page: clocks.web_page }), around))),
+        // Its first request's number is of its own in each run: the milliseconds since 1970
+        #[cfg(feature = "development")]
+        "development" => kept(Box::new(Runner::new(development::Development::new(((clocks.seconds)() * 1000.0) as i64), around))),
         _ => return None,
     })
 }

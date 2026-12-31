@@ -145,7 +145,7 @@ struct Built {
 }
 
 /// The features of the package for web pages. The full run has them, since `leafpeek-dev` asks for them. For that package alone cargo would leave them out, and with them most of its tests.
-const OF_WEB: [&str; 3] = ["leafpeek-web/page", "leafpeek-web/proof", "leafpeek-web/tried"];
+const OF_WEB: [&str; 4] = ["leafpeek-web/page", "leafpeek-web/proof", "leafpeek-web/tried", "leafpeek-web/development"];
 
 /// The features that these packages are tested with. Not `--all-features`: that would hold for every package that is named.
 fn features(packages: &[String]) -> impl Iterator<Item = &'static str> {
@@ -405,7 +405,10 @@ mod tests {
         let named: Vec<String> = its.lines().filter(|line| !line.starts_with('#')).filter_map(|line| Some(format!("leafpeek-web/{}", line.split_once(" = ")?.0))).collect();
         assert_eq!(named, OF_WEB);
         let given = |packages: &[&str]| features(&packages.iter().map(|&name| name.to_owned()).collect::<Vec<_>>()).collect::<Vec<_>>();
-        assert_eq!(given(&["leafpeek-host", "leafpeek-web"]), ["--features", "leafpeek-web/page", "--features", "leafpeek-web/proof", "--features", "leafpeek-web/tried"]);
+        assert_eq!(
+            given(&["leafpeek-host", "leafpeek-web"]),
+            ["--features", "leafpeek-web/page", "--features", "leafpeek-web/proof", "--features", "leafpeek-web/tried", "--features", "leafpeek-web/development"]
+        );
         assert!(given(&["leafpeek-host"]).is_empty() && given(&[]).is_empty());
     }
 

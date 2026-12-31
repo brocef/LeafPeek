@@ -73,7 +73,25 @@ impl Kept for OfPicture {
     }
 
     fn readings(&self, about: &str, pictures: Sort, readers: &[String], plugins: &[(String, Json)]) -> Readings {
-        let picture = &*self.picture;
+        let asked = Asked { about, pictures, readers, plugins, written: &(self.tools.local)().written, version: &self.tools.program.version };
+        asked.of(&self.picture)
+    }
+}
+
+/// What a report's `readings.json` says besides what was read.
+pub struct Asked<'a> {
+    pub about: &'a str,
+    pub pictures: Sort,
+    pub readers: &'a [String],
+    pub plugins: &'a [(String, Json)],
+    /// The present time (`Local::written`).
+    pub written: &'a str,
+    /// LeafPeek's version.
+    pub version: &'a str,
+}
+
+impl Asked<'_> {
+    pub fn of(&self, picture: &KeptPicture) -> Readings {
         let named = |from: &engine::learning::Readings| {
             let mut names: Vec<&'static str> = from.keys().copied().collect();
             in_reading_order(&mut names);
@@ -91,15 +109,15 @@ impl Kept for OfPicture {
                 LetterSet::Windows => "windows",
             },
             pictures_from: picture.pictures_from.and_then(system::System::word),
-            pictures: pictures.word(),
+            pictures: self.pictures.word(),
             readings: readings.collect(),
             completed: completed.collect(),
             areas: picture.areas.clone(),
             accepted: accepted.map(|(name, one)| Accepted { name, value: in_view(one.value.as_ref()), read_at: one.read_at, visible: one.visible }).collect(),
         };
-        let readers: Vec<&str> = readers.iter().map(String::as_str).collect();
-        let plugins: Vec<(&str, Json)> = plugins.iter().map(|(name, said)| (name.as_str(), said.clone())).collect();
-        let dump = readings_file(&told, about, &readers, &(self.tools.local)().written, &self.tools.program.version, &plugins);
+        let readers: Vec<&str> = self.readers.iter().map(String::as_str).collect();
+        let plugins: Vec<(&str, Json)> = self.plugins.iter().map(|(name, said)| (name.as_str(), said.clone())).collect();
+        let dump = readings_file(&told, self.about, &readers, self.written, self.version, &plugins);
         Readings { text: indented(&dump, 0) + "\n", counted: counted(&dump) }
     }
 }
