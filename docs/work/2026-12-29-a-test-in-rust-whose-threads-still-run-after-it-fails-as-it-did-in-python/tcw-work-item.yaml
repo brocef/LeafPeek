@@ -1,4 +1,4 @@
 tcw-version: 4.4.2
 title: A test in Rust whose threads still run after it fails, as it did in Python
-stage: request
+stage: spec
 priority: low
