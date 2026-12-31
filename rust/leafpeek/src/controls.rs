@@ -11,11 +11,11 @@ use host::joining::CoreLogs;
 use host::targets::{Answer, Targets};
 use overlay::own_controls::{Around as Now, Captured, Opened, OwnControls};
 use server::web_page::{self, Refused};
-use system::desktop::Desktop;
 use telling::logs::{Level, Record, shown};
 use types::Json;
 
 use crate::around::Around;
+use crate::desktop::{Desktop, Tell};
 use crate::making;
 use crate::program::VERSION;
 
@@ -92,7 +92,7 @@ impl Controls {
 
     fn open(&self, what: Opened, owner: &str) {
         let shown = |path: &Path| shown(path, Some(&self.home));
-        let targets = Targets::Local { host: &self.host, page: &self.page, files: &*self.shelf.files, shown: &shown };
+        let targets = Targets { host: &self.host, page: &self.page, files: &*self.shelf.files, shown: &shown };
         match targets.of(what.word(), owner) {
             Ok(Answer::Say(sentence)) => self.with(|noted, now| noted.tell(sentence, now.now)),
             Ok(Answer::Open(target)) => {
@@ -103,7 +103,7 @@ impl Controls {
                         if let Some(own) = own.upgrade() {
                             own.with(|noted, now| noted.warn(Some(line), now.now));
                         }
-                    }) as system::desktop::Tell),
+                    }) as Tell),
                 );
             }
             Err(why) => {

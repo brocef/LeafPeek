@@ -28,6 +28,8 @@ const NOT_HANDED_ON = ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUST
 /** The files in PARTS with the text of a part that parts.json names. */
 const TEXTS = new Map([["Item, map and equipment data of OSMS Data Explorer", "licence-osms-data-explorer.txt"]]);
 const LINE = "#".repeat(78);
+/** What is in the overlay besides cargo's packages, by its names in LICENCES.txt. It has none of the game's data or pictures, no SQLite, and not the reader of settings, which only helps to build it. */
+export const IN_THE_OVERLAY = ["LeafPeek", UNICODE.name, "Rust's standard library"];
 
 const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 const utf8 = (data) => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
@@ -182,12 +184,17 @@ export function printfS(crate) {
 
 const textFor = (tree, { name, licence }) => (name === "LeafPeek" ? textOf(join(tree, "LICENSE")) : TEXTS.has(name) ? textOf(join(tree, PARTS, TEXTS.get(name))) : (NO_TEXT[licence] ?? ""));
 
-/** All that is in a program with these packages of cargo's, each with the text of its licence. */
-export function partsOf(tree, found) {
+/** All that is in a program with these packages of cargo's, each with the text of its licence. `besides`: the names of what else is in it, or everything that LeafPeek has. */
+export function partsOf(tree, found, besides) {
   const parts = JSON.parse(readFileSync(join(tree, PARTS, "parts.json"), "utf8")).parts.map((one) => [one, textFor(tree, one)]);
   parts.push([{ ...PYYAML }, textOf(join(tree, "rust/yaml/LICENSE-PyYAML"))]);
   parts.push([{ ...UNICODE, version: unicodeS(tree) }, textOf(join(tree, PARTS, "licence-unicode.txt"))]);
   parts.push(ofRustItself(tree));
+  if (besides) {
+    const lost = besides.filter((name) => !parts.some(([one]) => one.name === name));
+    if (lost.length) throw new Stop(`Nobody knows the licence of ${lost.join(", ")}.`);
+    parts.splice(0, parts.length, ...parts.filter(([{ name }]) => besides.includes(name)));
+  }
   const its = textsOf(found, tree);
   found.forEach((crate, at) => {
     const { name, version } = crate;
@@ -197,6 +204,9 @@ export function partsOf(tree, found) {
   });
   return parts;
 }
+
+/** The parts that such a file names, each as "name version". */
+export const namedIn = (text) => [...text.matchAll(/^#{78}\n(.+)\n(?=Licence: )/gm)].map(([, name]) => name);
 
 /** One text file with every part and the text of its licence. A part without one stops the command. */
 export function written(head, parts) {

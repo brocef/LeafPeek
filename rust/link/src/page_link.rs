@@ -1,4 +1,4 @@
-//! The overlay's end of a connection with a page in a browser on this computer (`leafpeek overlay --page`; docs/displays.md, "The overlay for a page in
+//! The overlay's end of a connection with a page in a browser on this computer (the program `leafpeek-overlay`; docs/displays.md, "The overlay for a page in
 //! your browser"). Follows `leafpeek/host/page_link.py`.
 //!
 //! **A person reviews each change to this file and to those in `page_link/`** (design section 2). It is the one place where something outside LeafPeek
@@ -266,7 +266,7 @@ pub struct PageLink {
 impl PageLink {
     /// Takes the port, at 127.0.0.1 alone. The error says that it cannot be had.
     pub fn new(ports: &dyn Ports, given: Given) -> io::Result<Self> {
-        let listener = quiet_server::listen(ports, HERE, given.port, None)?;
+        let listener = quiet_server::listen(ports, HERE, given.port)?;
         let port = listener.local_addr()?.port();
         let Given { address, keys, code, clock, limits, log, .. } = given;
         let state = State { tell: Box::new(|_| ()), open: HashMap::new(), unproved: HashSet::new(), last: 0, closing: false };
@@ -316,7 +316,7 @@ impl PageLink {
         ended.unwrap_or_else(PoisonError::into_inner).0.tell = Box::new(|_| ());
         if let Some(thread) = self.thread.take() {
             // The thread waits for a connection, so it gets one
-            if quiet_server::served(HERE, self.link.port) || thread.is_finished() {
+            if quiet_server::served(self.link.port) || thread.is_finished() {
                 let _ = thread.join(); // it returns nothing
             }
         }

@@ -1,17 +1,16 @@
-//! `leafpeek overlay` and `leafpeek run --overlay` with a made canvas: no window opens, and what would be drawn is only noted.
+//! `leafpeek run --overlay` with a made canvas: no window opens, and what would be drawn is only noted.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;
 
-use std::io::{BufReader, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
 use std::time::Duration;
 
-use common::{Folder, Given, PATIENCE, Run, run_on, run_with};
+use common::{Folder, Given, PATIENCE, Run, run_on};
 use look::Face;
-use system::{Action, Button, Canvas, Child, CommandLine, Event, GameWindow, OpenError, Opener, Place, Rect, Shape, Size, Started, WindowFinder};
+use system::{Action, Button, Canvas, Child, CommandLine, Event, GameWindow, OpenError, Opener, Place, Shape, Size, Started};
 
 /// What the only canvas shows, and the button that is to be pressed next. The tests take turns with it.
 struct Shown {
@@ -118,75 +117,6 @@ fn ended(run: Run) {
     assert_eq!(run.ended.join().unwrap(), 0, "{}", run.errors.lock().unwrap());
 }
 
-const VIEW: &str = r#"{"scale": 1, "picture": [1366, 768], "text_size": null, "plugins": [{"name": "tracker", "title": "Tracker", "on": true, "problem": "it stopped", "panel": [], "shapes": []}]}"#;
-
-#[test]
-fn it_draws_what_comes_on_standard_input_and_says_what_is_clicked() {
-    let _turn = turn();
-    let folder = Folder::new();
-    let (from, mut to) = std::io::pipe().unwrap();
-    let run = run_with(&folder.0, &["overlay"], Box::new(BufReader::new(from)), || Ok(Box::new(Noted)));
-    writeln!(to, "{VIEW}").unwrap();
-    sees("Settings");
-    assert_eq!(run.lines.recv_timeout(PATIENCE).unwrap(), "{\"type\": \"text_size\", \"size\": 1.0}\n");
-    press("Settings");
-    sees("Tracker");
-    press("Open logs");
-    sees("The logs are on the computer that runs LeafPeek's core.");
-    drop(to); // the host at the other end stopped
-    ended(run);
-    let log = std::fs::read_to_string(folder.0.join("logs/overlay.log")).unwrap();
-    assert!(log.contains("LeafPeek's overlay") && log.trim_end().ends_with("LeafPeek's overlay ended"), "{log}");
-}
-
-/// The other program reads what the overlay writes there line by line. Follows `tests/test_settings_window_tools.py`.
-#[test]
-fn the_player_closes_the_overlay_and_its_output_holds_its_messages_alone() {
-    let _turn = turn();
-    let folder = Folder::new();
-    let (from, mut to) = std::io::pipe().unwrap();
-    let run = run_with(&folder.0, &["overlay"], Box::new(BufReader::new(from)), || Ok(Box::new(Noted)));
-    writeln!(to, "{VIEW}").unwrap();
-    press("Settings");
-    sees("Close overlay");
-    let words = words(&shown().shapes);
-    assert!(!["Capture", "View screenshots", "Shut down"].iter().any(|of_the_core| words.contains(of_the_core)), "{words}");
-    press("Report issue");
-    sees("Opening files is not supported on this system yet."); // a test opens nothing
-    press("Close overlay");
-    press("Click again to close");
-    let lines: Vec<String> = run.lines.iter().collect();
-    assert_eq!(lines, ["{\"type\": \"text_size\", \"size\": 1.0}\n", "{\"type\": \"text_size\", \"size\": null}\n"]);
-    ended(run);
-    let log = std::fs::read_to_string(folder.0.join("logs/overlay.log")).unwrap();
-    assert!(log.contains("could not open a place: Opening files is not supported"), "{log}");
-    drop(to); // it was open until now, so it was the player who ended it
-}
-
-#[test]
-fn a_view_that_cannot_be_read_ends_it() {
-    let _turn = turn();
-    let folder = Folder::new();
-    ended(run_with(&folder.0, &["overlay"], Box::new(&b"no view\n"[..]), || Ok(Box::new(Noted))));
-}
-
-#[test]
-fn a_page_is_waited_for_with_a_code_and_the_player_ends_it() {
-    let _turn = turn();
-    let folder = Folder::new();
-    let run = run_with(&folder.0, &["overlay", "--page", "https://example.org", "--port", "0"], Box::new(std::io::empty()), || Ok(Box::new(Noted)));
-    let said = run.lines.recv_timeout(PATIENCE).unwrap();
-    assert!(said.starts_with("Your browser opens example.org: press Connect the overlay there."), "{said}");
-    assert!(said.contains(" It works once, and for 10 minutes. Ctrl+C stops the overlay.\nhttps://example.org/#/overlay/"), "{said}");
-    sees("Your browser could not be opened."); // a test opens none
-    assert!(folder.0.join("overlay-join.html").is_file());
-    run.asked.store(true, Ordering::SeqCst);
-    ended(run);
-    assert!(!folder.0.join("overlay-join.html").exists());
-    let log = std::fs::read_to_string(folder.0.join("logs/overlay.log")).unwrap();
-    assert!(!log.contains("#/overlay/"), "the code is in the log");
-}
-
 #[test]
 fn leafpeek_run_draws_over_the_game_and_shuts_down_from_the_settings_window() {
     let _turn = turn();
@@ -230,14 +160,23 @@ fn a_plugin_of_the_player_s_folder_has_the_sign_and_leafpeek_s_own_have_none() {
 
 #[test]
 fn where_nothing_can_be_drawn_it_says_so_and_nothing_starts() {
-    for words in [&["run", "--overlay", "--port", "0"][..], &["overlay", "--page", "https://example.org", "--port", "0"]] {
-        let folder = Folder::new();
-        let run = run_with(&folder.0, words, Box::new(std::io::empty()), || Err("drawing over the game is not supported on this system yet".to_owned()));
-        assert_eq!(run.ended.join().unwrap(), 1);
-        let errors = run.errors.lock().unwrap();
-        assert!(errors.contains("drawing over the game is not supported on this system yet") && errors.lines().count() == 1, "{errors}");
-        assert!(!folder.0.join("overlay-join.html").exists() && !folder.0.join("plugin-data").exists());
-    }
+    let folder = Folder::new();
+    let given = Given { overlay: || Err("drawing over the game is not supported on this system yet".to_owned()), ..Given::default() };
+    let run = run_on(&folder.0, &["run", "--overlay", "--port", "0"], given);
+    assert_eq!(run.ended.join().unwrap(), 1);
+    let errors = run.errors.lock().unwrap();
+    assert!(errors.contains("drawing over the game is not supported on this system yet") && errors.lines().count() == 1, "{errors}");
+    assert!(!folder.0.join("plugin-data").exists());
+}
+
+/// The overlay for a page in the browser is a program of its own, `leafpeek-overlay`.
+#[test]
+fn leafpeek_has_no_command_overlay() {
+    let folder = Folder::new();
+    let run = run_on(&folder.0, &["overlay", "--page", "https://example.org", "--port", "0"], Given { overlay: || Ok(Box::new(Noted)), ..Given::default() });
+    assert_eq!(run.ended.join().unwrap(), 2);
+    assert!(run.errors.lock().unwrap().contains("invalid choice: 'overlay'"), "{}", run.errors.lock().unwrap());
+    assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
 }
 
 /// Opens nothing, and says what it was asked for.
@@ -317,69 +256,6 @@ fn only_an_error_in_a_window_of_its_own_waits_for_return_and_never_what_programs
     for words in [&["host-process", "players/17"][..], &["plugin", "debugger", "0.4.0"]] {
         assert!(!waits(words, 1, false, true), "{words:?}");
     }
-}
-
-/// The game's window on a screen with two pixels for each point, with its title bar: that of `RETINA` in `tests/test_placing.py`.
-struct Shared;
-
-impl WindowFinder for Shared {
-    fn find_game_window(&self) -> std::io::Result<Option<GameWindow>> {
-        let (screen, frame) = (Rect { x: 50.0, y: 128.0, width: 1366.0, height: 768.0 }, Rect { x: 50.0, y: 100.0, width: 1366.0, height: 796.0 });
-        Ok(Some(GameWindow { id: 7, owner: "wine".to_owned(), title: "MapleStory".to_owned(), screen, drawing: Size { width: 1366, height: 768 }, frame: Some(frame) }))
-    }
-
-    fn refresh(&self, window: &GameWindow) -> std::io::Result<Option<GameWindow>> {
-        Ok(Some(window.clone()))
-    }
-
-    fn backing_scale(&self, _: &GameWindow) -> Option<f64> {
-        Some(2.0)
-    }
-}
-
-/// The overlay for a page, played line by line, for `tests/browser/overlay.test.mjs`, which has a real browser at the other end. It is left out unless asked for by name.
-/// In: `press <button>`, and `stop`. Out, each in a line of its own behind `|`, with what follows as JSON: `drawn` (all words, whenever they change), `opens` and `says`.
-#[test]
-#[ignore = "played by tests/browser/overlay.test.mjs"]
-fn played_by_lines() {
-    let _turn = turn();
-    let named = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set: this is played by tests/browser/overlay.test.mjs"));
-    let (folder, page, port) = (named("LEAFPEEK_PLAYED_FOLDER"), named("LEAFPEEK_PLAYED_PAGE"), named("LEAFPEEK_PLAYED_PORT"));
-    let tell = |what: &str, more: &str| {
-        let mut out = std::io::stdout().lock();
-        writeln!(out, "|{what} {}", python::json::quoted(more, true)).unwrap();
-        out.flush().unwrap();
-    };
-    let (send, opened) = mpsc::channel();
-    let given = Given { overlay: || Ok(Box::new(Noted)), opener: Some(Arc::new(Asked(Mutex::new(send)))), windows: Some(Arc::new(Shared)), ..Given::default() };
-    let run = run_on(std::path::Path::new(&folder), &["overlay", "--page", &page, "--port", &port], given);
-    let (Run { lines, errors, asked, ended }, over, tell) = (run, AtomicBool::new(false), &tell);
-    std::thread::scope(|scope| {
-        scope.spawn(move || opened.iter().for_each(|(_, at)| tell("opens", &at)));
-        scope.spawn(move || lines.iter().for_each(|line| tell("says", &line)));
-        scope.spawn(|| {
-            let mut last = String::new();
-            while !over.load(Ordering::SeqCst) {
-                let (now, _) = CHANGED.wait_timeout_while(shown(), Duration::from_millis(200), |shown| words(&shown.shapes) == last).unwrap();
-                let words = words(&now.shapes);
-                drop(now);
-                if words != last {
-                    tell("drawn", &words);
-                    last = words;
-                }
-            }
-        });
-        for line in std::io::stdin().lines() {
-            match line.unwrap().split_once(' ') {
-                Some(("press", text)) => press(text),
-                _ => break,
-            }
-        }
-        asked.store(true, Ordering::SeqCst);
-        let code = ended.join().unwrap();
-        over.store(true, Ordering::SeqCst);
-        assert_eq!(code, 0, "{}", errors.lock().unwrap());
-    });
 }
 
 /// The settings window's buttons lead to this computer's own files: the core's settings, which stand below the chosen plugin's, and the captures.

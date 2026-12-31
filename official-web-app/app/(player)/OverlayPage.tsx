@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Alert } from "../Problem.tsx";
 import type { Overlay, OverlayNow, Refusal } from "./overlay.ts";
-import { ADDRESS, CONNECT, CONNECT_WITH, FORGET, HOW_TO_COPY, HOW_TO_INSTALL, HOW_TO_UPDATE, INSTALL, NOT_HERE, NOT_NOW, overlaySays, PASTE_IT, REFUSED, startIt, startLine, TITLE, UPDATE_IT, UPDATING, WHAT_IT_IS, WHERE_IT_GOES } from "./overlay-words.ts";
+import { ADDRESS, CONNECT, CONNECT_WITH, doubleClick, DOWNLOAD, DOWNLOAD_IT, FORGET, getIt, HOW_TO_COPY, NOT_HERE, NOT_NOW, overlaySays, PASTE_IT, REFUSED, startLine, TAKE_BACK, TITLE, typeIt, UPDATE_IT, warned, WHAT_IT_IS, WHERE_IT_GOES } from "./overlay-words.ts";
 import type { SharingState } from "./sharing.ts";
 import { CANNOT } from "./sharing-words.ts";
 
@@ -11,6 +11,8 @@ const Typed = ({ text }: { text: string }) => <pre className="site-line"><code>{
 
 /** Edge can send what is typed to a program of its maker that suggests words. React has no name for this attribute. */
 const NO_HELP = { writingsuggestions: "false" };
+
+const Download = () => <p className="lp-card-text"><a href={DOWNLOAD} target="_blank" rel="noopener noreferrer">{DOWNLOAD_IT}</a></p>;
 
 /** For the address that the overlay printed. The browser alone holds what stands in the field: React would write it into the page's HTML. Without a name the field is no part of what a form sends. */
 function Address({ overlay, onMac, pressed }: { overlay: Overlay; onMac: boolean; pressed: () => void }) {
@@ -37,7 +39,7 @@ function Address({ overlay, onMac, pressed }: { overlay: Overlay; onMac: boolean
   );
 }
 
-function State({ overlay, now, reading }: { overlay: Overlay; now: OverlayNow; reading: boolean }) {
+function State({ overlay, now, reading, official }: { overlay: Overlay; now: OverlayNow; reading: boolean; official: boolean }) {
   const { says, warns, press, busy, drops, field, joins, updates } = overlaySays(now, reading);
   const onMac = navigator.platform.startsWith("Mac");
   const title = useRef<HTMLHeadingElement>(null), pressed = useRef(false);
@@ -50,11 +52,20 @@ function State({ overlay, now, reading }: { overlay: Overlay; now: OverlayNow; r
   const does = (what: () => void) => () => { pressed.current = true; what(); };
   return (
     <>
+      {!now.known && ( // a browser that is joined has met the overlay on this computer
+        <section className="lp-card site-profile" aria-label="Get it">
+          <h2 className="lp-card-title">Get it</h2>
+          <Download />
+          <p className="site-promise">{getIt(onMac)}</p>
+        </section>
+      )}
       <section className="lp-card site-profile" aria-label="Start it">
         <h2 className="lp-card-title">Start it</h2>
-        <p className="site-promise">{startIt(onMac)}</p>
+        {official && <p className="site-promise">{doubleClick(onMac)}</p>}
+        {!now.known && <p className="site-promise">{warned(onMac)}</p>}
+        <p className="site-promise">{typeIt(official, joins, onMac)}</p>
         <Typed text={startLine(location.origin, joins, onMac)} />
-        <p className="lp-card-text"><a href={INSTALL} target="_blank" rel="noopener noreferrer">{HOW_TO_INSTALL}</a></p>
+        {onMac && <p className="lp-card-text">{TAKE_BACK}</p>}
       </section>
       <section className="lp-card site-profile" aria-label="This browser">
         <h2 className="lp-card-title" ref={title} tabIndex={-1}>This browser</h2>
@@ -63,7 +74,8 @@ function State({ overlay, now, reading }: { overlay: Overlay; now: OverlayNow; r
         {updates && (
           <>
             <p className="site-promise">{UPDATE_IT}</p>
-            <p className="lp-card-text"><a href={UPDATING} target="_blank" rel="noopener noreferrer">{HOW_TO_UPDATE}</a></p>
+            <p className="site-promise">{warned(onMac)}</p>
+            <Download />
           </>
         )}
         {(press || drops || now.known) && (
@@ -80,7 +92,8 @@ function State({ overlay, now, reading }: { overlay: Overlay; now: OverlayNow; r
   );
 }
 
-export function OverlayPage({ overlay, now, sharing: { cannot, stage } }: { overlay: Overlay; now: OverlayNow; sharing: SharingState }) {
+/** @param official whether this is the official site, for which the overlay that LeafPeek gives out is built */
+export function OverlayPage({ overlay, now, sharing: { cannot, stage }, official }: { overlay: Overlay; now: OverlayNow; sharing: SharingState; official: boolean }) {
   return (
     <>
       <header className="lp-page-head"><h1>{TITLE}</h1></header>
@@ -90,7 +103,7 @@ export function OverlayPage({ overlay, now, sharing: { cannot, stage } }: { over
         <p className="lp-card-text">{WHERE_IT_GOES}</p>
         {cannot && <p className="site-promise" role="status">{cannot === "browser" ? NOT_HERE : CANNOT[cannot]}</p>}
       </section>
-      {now.known !== null && <State overlay={overlay} now={now} reading={stage === "reading"} />}
+      {now.known !== null && <State overlay={overlay} now={now} reading={stage === "reading"} official={official} />}
     </>
   );
 }

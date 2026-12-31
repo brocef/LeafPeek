@@ -104,6 +104,11 @@ fn failure(trouble: Trouble, before: &str) -> CaptureFailure {
     if trouble.refused { CaptureFailure::new(CaptureReason::PermissionMissing, REFUSED) } else { failed(format!("{before}{}", trouble.text)) }
 }
 
+/// The window of a picture: where it is now, with the title of the one that was asked for, as taking a picture reads none.
+pub(crate) fn pictured(asked: &GameWindow, seen: &Seen) -> GameWindow {
+    GameWindow { title: asked.title.clone(), ..window_from(seen) }
+}
+
 impl WinFrameSource {
     pub fn new(windows: Box<dyn Asks>, clock: Clock) -> Self {
         let state = State { session: None, handle: None, place: None, seen_at: f64::NEG_INFINITY, changed_at: f64::NEG_INFINITY, restarted: false, given_at: f64::NEG_INFINITY };
@@ -218,7 +223,7 @@ impl WinFrameSource {
             }
             let pixels = picture.read(drawing_area(&seen, frame)?).ok()?;
             self.gave(picture.arrived());
-            return Frame::new(pixels, picture.arrived(), window_from(&seen)).ok().map(Peeked::Picture);
+            return Frame::new(pixels, picture.arrived(), pictured(window, &seen)).ok().map(Peeked::Picture);
         }
         None
     }
@@ -269,7 +274,7 @@ impl FrameSource for WinFrameSource {
                 failure(trouble, "could not copy the picture: ")
             })?;
             self.gave(picture.arrived());
-            return Frame::new(pixels, picture.arrived(), window_from(&seen)).map_err(|error| failed(error.to_string()));
+            return Frame::new(pixels, picture.arrived(), pictured(window, &seen)).map_err(|error| failed(error.to_string()));
         }
         if self.is_closed() {
             return Err(failed(CLOSED));

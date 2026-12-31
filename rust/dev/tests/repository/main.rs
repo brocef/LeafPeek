@@ -15,6 +15,7 @@ mod kit_answers;
 mod kit_helpers;
 mod kit_states;
 mod look;
+mod overlay_alone;
 mod pictures;
 mod private;
 mod python;

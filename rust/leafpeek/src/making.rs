@@ -11,13 +11,13 @@ use host::held::{Problem, TRIES};
 use host::joining::{CoreLogs, Hiding, Places, Prints, Reader, Sentences, for_engine};
 use host::plugins::{Manifest, Programs, find};
 use server::item_icons::{self, ItemIcons, Time};
-use system::desktop::Desktop;
 use telling::logs::{Level, Record, shown};
 use types::broke::caught;
 
 use crate::around::{Around, Ended, Held};
 use crate::collecting::Development;
 use crate::controls::Controls;
+use crate::desktop::Desktop;
 use crate::ending::Ending;
 use crate::own_plugins::{self, Itself};
 use crate::program::VERSION;
@@ -226,7 +226,7 @@ pub fn desktop(around: &Around, logs: &Arc<CoreLogs>) -> Desktop {
         opener: around.opener.clone(),
         processes: around.processes.clone(),
         home: Some(around.home.clone()),
-        wait: system::desktop::WAIT,
+        wait: crate::desktop::WAIT,
         warn: Arc::new(move |line| warns.write(&Record::new(Level::Warning, "desktop", line))),
     }
 }

@@ -12,7 +12,7 @@ use leafpeek_host::joining::{CoreLogs, Places, Prints, Sentences};
 use leafpeek_host::plugins::find;
 use leafpeek_host::targets::{Answer, ISSUES, Targets};
 use system::Place;
-use system::desktop::Target;
+use system::place::Target;
 use telling::logs::Moment;
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
@@ -79,7 +79,7 @@ fn shown(path: &Path) -> String {
 }
 
 fn asked(host: &Host, files: &Memory, page: &str, what: &str, owner: &str) -> Result<Answer, String> {
-    Targets::Local { host, page, files, shown: &shown }.of(what, owner)
+    Targets { host, page, files, shown: &shown }.of(what, owner)
 }
 
 fn opens(place: Place, at: &str) -> Result<Answer, String> {
@@ -122,29 +122,15 @@ fn a_name_that_is_no_plugin_s_leads_nowhere() -> Tried {
 }
 
 #[test]
-fn elsewhere_only_the_web_opens_and_no_answer_holds_a_path() -> Tried {
+fn the_web_addresses_are_the_same_for_every_owner() -> Tried {
     let files = Arc::new(Memory::new(|| 0.0));
     let host = host(&files)?;
-    let say = |text| Ok(Answer::Say(text));
     for owner in ["core", "rows"] {
-        assert_eq!(Targets::Remote.of("configure", owner), say("The settings are on the computer that runs LeafPeek's core."));
-        assert_eq!(Targets::Remote.of("logs", owner), say("The logs are on the computer that runs LeafPeek's core."));
-        assert_eq!(Targets::Remote.of("screenshots", owner), say("The captures are on the computer that runs LeafPeek's core."));
-        assert_eq!(Targets::Page.of("configure", owner), say("The settings are on LeafPeek's page in your browser, under Settings."));
-        assert_eq!(Targets::Page.of("logs", owner), say("LeafPeek's log is on its page in your browser: Save the log."));
-        assert_eq!(Targets::Page.of("screenshots", owner), say("LeafPeek's page in your browser keeps no captures."));
-        for found in [asked(&host, &files, "", "report", owner), Targets::Remote.of("report", owner), Targets::Page.of("report", owner)] {
-            assert_eq!(found, opens(Place::Web, "https://github.com/brocef/LeafPeek/issues"));
-        }
+        assert_eq!(asked(&host, &files, "", "report", owner), opens(Place::Web, "https://github.com/brocef/LeafPeek/issues"));
     }
     assert_eq!(ISSUES, "https://github.com/brocef/LeafPeek/issues");
     assert_eq!(asked(&host, &files, "http://127.0.0.1:9000", "page", "core"), opens(Place::Web, "http://127.0.0.1:9000"));
-    for found in [asked(&host, &files, "", "page", "core"), Targets::Remote.of("page", "core"), Targets::Page.of("page", "core")] {
-        assert_eq!(found, say("LeafPeek's web page is not on this computer."));
-    }
-    for found in [asked(&host, &files, "", "delete", "core"), Targets::Remote.of("delete", "core"), Targets::Page.of("delete", "core")] {
-        assert!(found.is_err());
-    }
-    assert!(Targets::Local { host: &host, page: "", files: files.as_ref(), shown: &shown }.local() && !Targets::Remote.local() && !Targets::Page.local());
+    assert_eq!(asked(&host, &files, "", "page", "core"), Ok(Answer::Say("LeafPeek's web page is not on this computer.")));
+    assert!(asked(&host, &files, "", "delete", "core").is_err());
     Ok(())
 }

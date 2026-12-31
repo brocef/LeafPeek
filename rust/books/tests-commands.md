@@ -108,6 +108,8 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 
 ## tests/test_overlay_command.py
 
+The overlay that read views from standard input is gone since 2026-12-30, and its own two tests with it. Where a picture has its place is still in the overlay's book.
+
 | Test | Where |
 |---|---|
 | `test_a_share_that_fits_is_drawn_on_the_window_s_frame_with_everything` | The overlay's book (tests-overlay.md) and `following.rs` |
@@ -120,6 +122,9 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_a_view_that_comes_between_the_placing_and_the_shapes_waits_for_the_next_drawing` | The overlay's book (tests-overlay.md) and `following.rs` |
 
 ## tests/test_overlay_page.py
+
+Since 2026-12-30 the overlay for a page is the program `leafpeek-overlay`. Its tests are in `rust/overlay-program/`: what is named `tests/overlay.rs`, `tests/run.rs`, `following.rs` or `controls.rs` below is in its `tests/overlay.rs`, or in `src/page.rs`, `src/drawing.rs`,
+`src/join.rs` and `src/words.rs`. The commands book's cases on `leafpeek overlay` are counted apart: the command is gone.
 
 | Test | Where |
 |---|---|
@@ -137,7 +142,7 @@ In other lists: `tests/test_host_process.py`, `test_host_process_less.py` and `t
 | `test_a_page_that_joined_earlier_draws_while_a_code_waits` | The connection's tests: `rust/link/tests/link.rs` (tests-server.md) |
 | `test_what_kept_a_page_from_joining_is_said_until_one_joins` | `following.rs`: `what_is_shown_follows_from_what_the_page_said`; how a view is read and drawn is in the overlay's book |
 | `test_without_a_view_nothing_is_left_of_what_the_last_one_said` | `following.rs`: `what_is_shown_follows_from_what_the_page_said`; how a view is read and drawn is in the overlay's book |
-| `test_a_page_that_went_silent_before_play_leaves_the_whole_dock` | `src/elsewhere.rs`: `without_a_view_the_dock_is_whole_and_nothing_old_is_said` |
+| `test_a_page_that_went_silent_before_play_leaves_the_whole_dock` | `rust/overlay-program/src/drawing.rs`: `without_a_view_the_dock_is_whole_and_nothing_old_is_said` |
 | `test_the_text_size_is_said_to_each_page_that_does_not_know_it` | `following.rs`: `what_is_shown_follows_from_what_the_page_said`; how a view is read and drawn is in the overlay's book |
 | `test_a_wrong_view_is_told_and_does_not_spoil_what_comes_after` | `following.rs`: `what_is_shown_follows_from_what_the_page_said`; how a view is read and drawn is in the overlay's book |
 | `test_a_wrong_view_s_own_words_are_not_logged` | `overlay/src/over_the_game.rs`: `it_ends_and_closes_its_canvas`. The log has the kind of the mistake and its place, never its words; it is told once for each kind and place |

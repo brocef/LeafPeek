@@ -145,7 +145,7 @@ struct Built {
 /// The features of the package for web pages. The full run has them, since `leafpeek-dev` asks for them. For that package alone cargo would leave them out, and with them most of its tests.
 const OF_WEB: [&str; 3] = ["leafpeek-web/page", "leafpeek-web/proof", "leafpeek-web/tried"];
 
-/// The features that these packages are tested with. Not `--all-features`: that would hold for every package that is named, and one of `leafpeek-mac-dev` is only for the developers' commands.
+/// The features that these packages are tested with. Not `--all-features`: that would hold for every package that is named.
 fn features(packages: &[String]) -> impl Iterator<Item = &'static str> {
     let web = packages.iter().any(|name| name == "leafpeek-web");
     OF_WEB.into_iter().filter(move |_| web).flat_map(|feature| ["--features", feature])

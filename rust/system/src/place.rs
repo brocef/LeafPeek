@@ -1,4 +1,5 @@
-//! What a button of the settings window opens on this computer. `desktop` opens it; whoever only says what to open needs no more than this.
+//! What a button of the settings window opens on this computer. Here it is only named. The program `leafpeek` opens it with its module `desktop`, and the overlay's own
+//! program opens nothing but two addresses.
 
 use crate::Place;
 

@@ -190,12 +190,12 @@ impl World {
 }
 
 fn seen(handle: u64) -> Seen {
-    let (class, title) = (GAME_CLASS.to_owned(), "MapleStory".to_owned());
-    Seen { handle, class, title, visible: true, minimized: false, cloaked: false, inside: INSIDE, on_screen: true, frame: Some(FRAME) }
+    Seen { handle, class: GAME_CLASS.to_owned(), visible: true, minimized: false, cloaked: false, inside: INSIDE, on_screen: true, frame: Some(FRAME) }
 }
 
+/// With a title, which each picture's window keeps.
 fn game() -> GameWindow {
-    window_from(&seen(1))
+    GameWindow { title: "MapleStory".to_owned(), ..window_from(&seen(1)) }
 }
 
 fn moved(by: f64) -> Seen {

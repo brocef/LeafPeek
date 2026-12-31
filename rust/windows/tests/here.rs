@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use leafpeek_windows::WinWindowFinder;
 use leafpeek_windows::disk::{free, names};
+use leafpeek_windows::open::{Ready, open_address};
 use leafpeek_windows::ports::listen_alone;
 use leafpeek_windows::scaling::PhysicalPixels;
 use system::{GameWindow, Rect, Size, WindowFinder};
@@ -66,6 +67,17 @@ fn a_folder_s_disk_has_some_room_and_a_missing_one_has_none() {
     let folder = Folder::new("room \u{fc}");
     assert!(free(&folder.0).is_some_and(|bytes| (1 << 20..1 << 60).contains(&bytes)));
     assert_eq!(free(&folder.0.join("no such folder")), None);
+}
+
+/// A file that is not there, as Windows shows a window of its own for an address in a form that no program has.
+#[test]
+fn what_windows_cannot_open_gives_its_reason() {
+    let folder = Folder::new("open \u{fc}");
+    let why = open_address(&folder.0.join("no such file").to_string_lossy()).unwrap_err();
+    assert_eq!((why.kind(), why.to_string().is_empty()), (ErrorKind::NotFound, false));
+    // The same on a thread that is set up for it, and set up twice
+    let (_first, _second) = (Ready::new(), Ready::new());
+    assert_eq!(open_address(&folder.0.join("no such file").to_string_lossy()).unwrap_err().kind(), ErrorKind::NotFound);
 }
 
 #[test]

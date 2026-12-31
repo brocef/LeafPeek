@@ -1,5 +1,5 @@
 //! LeafPeek on Windows, for developers' programs alone: all of the package `windows`, and what the players' one program, the overlay, must not hold: pictures of
-//! the game's window, starting programs, https, and opening things.
+//! the game's window and its title, starting programs, and https.
 //!
 //! As there, LeafPeek only looks: the window is found and its picture is taken. Nothing is sent to the game (docs/design.md, section 2). `unsafe` is allowed here
 //! too, and beside each use stands why it is right.
@@ -22,6 +22,8 @@ pub mod permissions;
 #[cfg(windows)]
 pub mod processes;
 #[cfg(windows)]
+pub mod titled;
+#[cfg(windows)]
 pub mod web;
 #[cfg(windows)]
 pub mod work;
@@ -39,6 +41,7 @@ mod here {
     use crate::capture::WgcSession;
     use crate::grab::{Asks, Session, Trouble, WinFrameSource};
     use crate::lasting::Lasting;
+    use crate::titled::TitledFinder;
     use crate::{WinCanvas, WinWindowFinder};
 
     /// With the least time between two pictures; None: as Windows has it.
@@ -58,7 +61,7 @@ mod here {
     pub fn platform(clock: Clock) -> Platform {
         crate::scaling::prepare_process();
         Platform {
-            windows: Arc::new(WinWindowFinder::default()),
+            windows: Arc::new(TitledFinder::default()),
             frames: Arc::new(frame_source(clock)),
             permissions: Arc::new(crate::permissions::WinPermissions),
             overlay: || WinCanvas::new().map(|canvas| Box::new(canvas) as Box<dyn Canvas>),

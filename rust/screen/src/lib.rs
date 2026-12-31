@@ -55,7 +55,7 @@ pub enum Answer {
     Say(&'static str),
 }
 
-/// What the settings window's Configure, Open logs, View screenshots, Report issue and Open web UI open: the host's `targets::Targets` with `leafpeek.desktop.open`.
+/// What the settings window's Configure, Open logs, View screenshots, Report issue and Open web UI open: for `leafpeek run` the host's `targets::Targets` with `desktop::Desktop`, for the overlay's own program its `opens::Browser`.
 pub trait Opens {
     /// Whether the core runs in this program, so that Shut down ends LeafPeek and not only this overlay.
     fn local(&self) -> bool;

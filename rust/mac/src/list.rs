@@ -13,12 +13,12 @@ use objc2_app_kit::NSScreen;
 use objc2_core_foundation::{CFArray, CFDictionary, CFRetained, CFString};
 use objc2_core_graphics::{
     CGWindowID, CGWindowListCopyWindowInfo, CGWindowListCreateDescriptionFromArray, CGWindowListOption, kCGNullWindowID, kCGWindowAlpha, kCGWindowBounds, kCGWindowIsOnscreen,
-    kCGWindowLayer, kCGWindowName, kCGWindowNumber, kCGWindowOwnerName, kCGWindowOwnerPID,
+    kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerName, kCGWindowOwnerPID,
 };
 use objc2_foundation::{NSDictionary, NSNumber, NSString};
 use system::{GameWindow, Rect, WindowFinder};
 
-use crate::choose::{WindowInfo, choose, window_from_info};
+use crate::choose::{self, WindowInfo, choose, window_from_info};
 
 /// What a dictionary of the window list holds: its keys are texts, its values objects of several kinds.
 type Entry = NSDictionary<NSString, AnyObject>;
@@ -45,13 +45,12 @@ fn bounds(entry: &Entry, key: &CFString) -> Option<Rect> {
 
 fn info(entry: &Entry) -> WindowInfo {
     // SAFETY: these are constants of Core Graphics, set before the program starts and never changed.
-    let (id, owner, process, title, layer, alpha, on_screen, place) =
-        unsafe { (kCGWindowNumber, kCGWindowOwnerName, kCGWindowOwnerPID, kCGWindowName, kCGWindowLayer, kCGWindowAlpha, kCGWindowIsOnscreen, kCGWindowBounds) };
+    let (id, owner, process, layer, alpha, on_screen, place) =
+        unsafe { (kCGWindowNumber, kCGWindowOwnerName, kCGWindowOwnerPID, kCGWindowLayer, kCGWindowAlpha, kCGWindowIsOnscreen, kCGWindowBounds) };
     WindowInfo {
         number: number(entry, id).map(|number| number.as_i64()),
         owner: text(entry, owner),
         process: number(entry, process).map(|number| number.as_i64()),
-        title: text(entry, title),
         layer: number(entry, layer).map(|number| number.as_i64()),
         alpha: number(entry, alpha).map(|number| number.as_f64()),
         on_screen: number(entry, on_screen).is_some_and(|number| number.as_bool()),
@@ -94,6 +93,11 @@ pub fn window_info(id: u64) -> Option<WindowInfo> {
 pub(crate) fn windows_above(id: u64) -> Vec<WindowInfo> {
     let Ok(id) = CGWindowID::try_from(id) else { return Vec::new() };
     entries(|| CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenAboveWindow, id))
+}
+
+/// Whether macOS names no program at all, so that the game's window cannot be told from others: `choose::nameless`, asked of the list as it is now.
+pub fn nameless() -> bool {
+    choose::nameless(&all_windows(), i64::from(std::process::id()))
 }
 
 pub struct MacWindowFinder;

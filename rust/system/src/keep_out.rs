@@ -8,7 +8,7 @@
 //! and with an older cargo `target/debug/deps`), and every program that has `VARIABLE` in its
 //! environment, which `cargo dev test` sets and `leafpeek/tests/` hands to the programs it starts.
 //!
-//! **What this does not see:** files that a test or a program changes past `files::Disk`, the Market Analyzer's database and `system::desktop`, such as with
+//! **What this does not see:** files that a test or a program changes past `files::Disk`, the Market Analyzer's database and the module `desktop` of the program `leafpeek`, such as with
 //! `std::fs` in the test itself, and tests built with `--release`. On a Mac `cargo dev test` lets macOS itself refuse those (`rust/dev/src/keeping_out.rs`).
 //! Reading is never refused.
 

@@ -14,7 +14,7 @@ use host::targets::Answer;
 use look::Tone;
 use overlay::settings::OverlaySettings;
 use overlay::{Ask, DockDot, DockItem};
-use system::desktop::Target;
+use system::place::Target;
 use system::{Action, Button, Event, Place, ScrollArea, Shape};
 use types::{Json, Object};
 

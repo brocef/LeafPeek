@@ -6,58 +6,43 @@ use std::path::{Component, Path};
 use files::Files;
 use python::json::repr_text;
 use system::Place;
-use system::desktop::Target;
+use system::place::Target;
 
 use crate::core::Host;
 use crate::plugins::CORE;
 
 pub use screen::{Answer, ISSUES};
 
-pub const LOGS_ELSEWHERE: &str = "The logs are on the computer that runs LeafPeek's core.";
-const SETTINGS_ELSEWHERE: &str = "The settings are on the computer that runs LeafPeek's core.";
-const CAPTURES_ELSEWHERE: &str = "The captures are on the computer that runs LeafPeek's core.";
-const SETTINGS_ON_PAGE: &str = "The settings are on LeafPeek's page in your browser, under Settings.";
-const LOG_ON_PAGE: &str = "LeafPeek's log is on its page in your browser: Save the log.";
-/// Said only if asked: without pictures the window has no button for it.
-const NO_CAPTURES: &str = "LeafPeek's page in your browser keeps no captures.";
 /// Said only if asked: without an address the window has no button for it.
 const NO_PAGE: &str = "LeafPeek's web page is not on this computer.";
 
-/// Where the core runs that a settings window belongs to.
-pub enum Targets<'a> {
-    /// In this program (`leafpeek run`), with the address its web page is served at, or "", and how a path is written for the player (`~/…`).
-    Local { host: &'a Host, page: &'a str, files: &'a dyn Files, shown: &'a dyn Fn(&Path) -> String },
-    /// On another computer (`leafpeek overlay`), whose paths are never seen: only the web address opens.
-    Remote,
-    /// In a page of the player's browser (`leafpeek overlay --page`). The page is named and not opened: that would make a second tab, in which no game is
-    /// shared and so no setting shows.
-    Page,
+/// What the buttons of a settings window open whose core runs in this program (`leafpeek run`). The overlay's own program, whose core is a page in the browser, has its
+/// own answers (`rust/overlay-program/src/opens.rs`).
+pub struct Targets<'a> {
+    pub host: &'a Host,
+    /// The address that the web page is served at, or "".
+    pub page: &'a str,
+    pub files: &'a dyn Files,
+    /// How a path is written for the player (`~/…`).
+    pub shown: &'a dyn Fn(&Path) -> String,
 }
 
 impl Targets<'_> {
-    pub fn local(&self) -> bool {
-        matches!(self, Self::Local { .. })
-    }
-
     /// For the button `what` ("configure", "logs", "screenshots", "report" or "page") of `owner`, "core" or a plugin's name. The error is a mistake of the
     /// caller: there is no such button or owner.
     pub fn of(&self, what: &str, owner: &str) -> Result<Answer, String> {
-        let say = |here: &'static str, page: &'static str| Answer::Say(if matches!(self, Self::Page) { page } else { here });
-        Ok(match (what, self) {
-            ("page", Self::Local { page, .. }) if !page.is_empty() => Answer::Open(Target::new(Place::Web, *page)),
-            ("page", _) => Answer::Say(NO_PAGE),
-            ("report", _) => Answer::Open(Target::new(Place::Web, ISSUES)),
-            ("configure", Self::Local { host, shown, .. }) => {
-                let file = host.settings_file(owner).ok_or_else(|| format!("there are no settings of {}", repr_text(owner)))?;
-                let missing = format!("{} does not exist; LeafPeek writes it within a few seconds, or the log says why it cannot", shown(file));
+        Ok(match what {
+            "page" if !self.page.is_empty() => Answer::Open(Target::new(Place::Web, self.page)),
+            "page" => Answer::Say(NO_PAGE),
+            "report" => Answer::Open(Target::new(Place::Web, ISSUES)),
+            "configure" => {
+                let file = self.host.settings_file(owner).ok_or_else(|| format!("there are no settings of {}", repr_text(owner)))?;
+                let missing = format!("{} does not exist; LeafPeek writes it within a few seconds, or the log says why it cannot", (self.shown)(file));
                 Answer::Open(Target { missing, ..Target::new(Place::Edit, file.to_string_lossy()) })
             }
-            ("logs", Self::Local { host, files, .. }) => Answer::Open(log_of(host, *files, owner)?),
+            "logs" => Answer::Open(log_of(self.host, self.files, owner)?),
             // Captures are recordings named capture-… there
-            ("screenshots", Self::Local { host, .. }) => Answer::Open(Target { make: true, ..Target::new(Place::Folder, host.folder().join("recordings").to_string_lossy()) }),
-            ("configure", _) => say(SETTINGS_ELSEWHERE, SETTINGS_ON_PAGE),
-            ("logs", _) => say(LOGS_ELSEWHERE, LOG_ON_PAGE),
-            ("screenshots", _) => say(CAPTURES_ELSEWHERE, NO_CAPTURES),
+            "screenshots" => Answer::Open(Target { make: true, ..Target::new(Place::Folder, self.host.folder().join("recordings").to_string_lossy()) }),
             _ => return Err(format!("there is no button {}", repr_text(what))),
         })
     }

@@ -4,9 +4,8 @@
 use std::io;
 
 use system::{Child, CommandLine, OpenError, Opener, Place, Started};
-use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::core::{HSTRING, PCWSTR};
+
+use crate::open::open_address;
 
 /// `opens`: how Windows is asked to open a place with the program set for it.
 pub struct WinOpener<Opens = fn(&str) -> io::Result<()>> {
@@ -15,7 +14,7 @@ pub struct WinOpener<Opens = fn(&str) -> io::Result<()>> {
 
 impl Default for WinOpener {
     fn default() -> Self {
-        Self { opens: open_as_set }
+        Self { opens: open_address }
     }
 }
 
@@ -31,11 +30,4 @@ impl<Opens: Fn(&str) -> io::Result<()> + Send + Sync> Opener for WinOpener<Opens
             Err(error) => Err(OpenError::System(error)),
         }
     }
-}
-
-/// As `os.startfile`.
-fn open_as_set(at: &str) -> io::Result<()> {
-    // SAFETY: the text ends in 0 and lives until the call is over.
-    let told = unsafe { ShellExecuteW(None, PCWSTR::null(), &HSTRING::from(at), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
-    if told.0 as usize > 32 { Ok(()) } else { Err(io::Error::last_os_error()) }
 }

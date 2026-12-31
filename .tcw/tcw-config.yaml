@@ -25,8 +25,13 @@ work:
         - path: README.md
           trigger: Public-CLI-API
           description: >-
-              [Public-CLI-API] fires when a `leafpeek` command or one of its options is added, removed, renamed or
-              changes what it does. Update the "Commands" section (and "Quick start" if the change touches it).
+              [Public-CLI-API] fires when an option of `leafpeek-overlay` is added, removed, renamed or changes what it does, or
+              what a player presses to start it. Update "The overlay".
+        - path: docs/for-developers.md
+          trigger: Developer-CLI
+          description: >-
+              [Developer-CLI] fires when a `leafpeek` command or one of its options is added, removed, renamed or
+              changes what it does. Update "LeafPeek on your own computer", with its table of commands.
         - path: docs/plugins.md
           trigger: Public-Plugin-API
           description: >-

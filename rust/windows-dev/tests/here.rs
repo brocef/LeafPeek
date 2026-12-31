@@ -12,11 +12,15 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use leafpeek_windows_dev::frame_source;
 use leafpeek_windows_dev::opener::WinOpener;
 use leafpeek_windows_dev::permissions::WinPermissions;
 use leafpeek_windows_dev::processes::WinProcesses;
-use system::{Child, CommandLine, FrameSource, GameWindow, Input, OpenError, Opener, Output, Permissions, Place, Processes, Program, Rect, Size};
+use leafpeek_windows_dev::titled::TitledFinder;
+use leafpeek_windows_dev::{WinWindowFinder, frame_source};
+use system::{Child, CommandLine, FrameSource, GameWindow, Input, OpenError, Opener, Output, Permissions, Place, Processes, Program, Rect, Size, WindowFinder};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPEDWINDOW};
+use windows::core::{HSTRING, PCWSTR, w};
 
 const LONG: Duration = Duration::from_secs(20); // after which a wait fails its test
 
@@ -323,6 +327,33 @@ fn a_place_is_opened_as_windows_has_it_set() {
     }
     assert_eq!(opened(false, Place::Edit), (started, vec![CommandLine::words(["notepad.exe", r"C:\a b"])]));
     assert_eq!(opened(false, Place::Folder), ("The system cannot find the file specified.".to_owned(), Vec::new()));
+}
+
+/// The window is never shown.
+#[test]
+fn the_title_is_read_by_the_finder_for_developers_alone() {
+    let class = "LeafPeekTitled";
+    let name = HSTRING::from(class);
+    // SAFETY: calls for a window of this thread; every value lives until the call is over. Windows' own function answers for the window.
+    let window = unsafe {
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(as_usual), lpszClassName: PCWSTR(name.as_ptr()), ..WNDCLASSW::default() });
+        CreateWindowExW(WINDOW_EX_STYLE(0), &name, w!("Its title \u{fc}"), WS_OVERLAPPEDWINDOW, 0, 0, 900, 700, None, None, None, None).unwrap()
+    };
+    let (screen, drawing) = (Rect { x: 0.0, y: 0.0, width: 800.0, height: 600.0 }, Size { width: 800, height: 600 });
+    let before = GameWindow { id: window.0 as usize as u64, owner: class.to_owned(), title: "before".to_owned(), screen, drawing, frame: None };
+    let titled = TitledFinder(WinWindowFinder { class: class.to_owned() });
+    let (plain, found) = (titled.0.refresh(&before).unwrap().unwrap(), titled.refresh(&before).unwrap().unwrap());
+    assert_eq!((plain.title.as_str(), found.title.as_str()), ("", "Its title \u{fc}"));
+    assert_eq!(GameWindow { title: String::new(), ..found }, plain);
+    assert_eq!((titled.find_game_window().unwrap(), titled.backing_scale(&plain)), (None, Some(1.0))); // it is not visible
+    // SAFETY: the window was made above, on this thread.
+    unsafe { DestroyWindow(window) }.unwrap();
+    assert_eq!(titled.refresh(&before).unwrap(), None);
+}
+
+unsafe extern "system" fn as_usual(window: HWND, message: u32, one: WPARAM, two: LPARAM) -> LRESULT {
+    // SAFETY: Windows calls it for the window of the test above, with what belongs to the message.
+    unsafe { DefWindowProcW(window, message, one, two) }
 }
 
 #[test]
