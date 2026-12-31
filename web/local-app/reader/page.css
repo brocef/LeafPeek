@@ -3,3 +3,4 @@ body { margin: 0; background: var(--canopy); color: var(--vellum); font-family: 
 .strip p { margin: 4px 0; }
 .strip button { margin-right: 8px; }
 .trouble { color: var(--lantern); }
+.strip a { color: inherit; }

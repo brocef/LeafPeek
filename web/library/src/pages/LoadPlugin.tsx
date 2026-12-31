@@ -8,7 +8,7 @@ import { Stranger } from "./Stranger.js";
 import type { Stage } from "./useLoading.js";
 
 /** Shown before each "Load". What it says is held to section 2 of the plugin kit's spec: what shutting a plugin in stops, and what it does not. */
-export const HONEST = "LeafPeek does not know who wrote this plugin, and has not checked it. It cannot reach the internet, your accounts or your files. It can show you wrong numbers, draw something that looks like LeafPeek, and slow your computer down. You can stop or remove it at any time.";
+export const HONEST = "LeafPeek does not know who wrote this plugin, and has not checked it. It cannot reach the internet, your accounts or your files. It can show you wrong numbers, draw something that looks like LeafPeek, and slow your computer down. You can remove it at any time.";
 /** Party Quester is the one plugin whose numbers a page can pass on. */
 const TO_THE_PARTY = "If you share your party quest with your party, the others see the numbers that this plugin gives.";
 

@@ -278,7 +278,8 @@
 .lp-facts dt { color: var(--lichen); }
 .lp-facts dd { margin: 0; }
 .lp-asks-title { margin: 0 0 var(--s2); font-size: inherit; font-weight: var(--type-label-weight); }
-.lp-asks { display: grid; gap: var(--s2); margin: 0; padding-left: var(--s6); }
+.lp-asks { display: grid; gap: var(--s2); margin: 0; padding-left: var(--s6); overflow-wrap: anywhere; }
+.lp-own { padding-left: 0; list-style: none; }
 .lp-kept { display: grid; gap: var(--s5); margin: 0; padding: 0; list-style: none; }
 .lp-warned { margin: 0; padding-left: var(--s4); border-left: var(--s1) solid var(--warning); overflow-wrap: anywhere; }
 .lp-honest { margin: 0; padding: var(--s4) var(--s5); background: var(--understory); border-radius: var(--leaf-btn); }

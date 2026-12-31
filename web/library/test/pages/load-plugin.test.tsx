@@ -42,7 +42,10 @@ describe("before a plugin runs", () => {
     expect(plugins.asked[1]).toEqual(["load", "mine", ["reads:shop", "events:died", "every_picture"], false]);
     await plugins.answers({ answer: null });
     expect(screen.queryByRole("region", { name: /^Load this/ })).toBeNull();
-    expect(document.activeElement?.textContent).toBe("“Kill Counter” was loaded. It starts in a moment.");
+    expect(main()).toContain("was loaded.");
+    expect(document.activeElement?.textContent).toBe("“Kill Counter” was loaded. The list below says whether it runs.");
+    await choose("other.js");
+    expect(main()).not.toContain("was loaded.");
   });
 
   it("the honest words say each thing that it can do and cannot", () => {
@@ -279,6 +282,15 @@ describe("the list", () => {
     expect(card(/“d”/).textContent).toContain("Removed. What it has kept is still in this browser.");
     const own = screen.getByRole("region", { name: "LeafPeek's own plugins" }).textContent!;
     for (const said of ["Debugger: runs.", "Market Analyzer: is off.", "Progression Tracker: stands aside for the one from a file."]) expect(own).toContain(said);
+  });
+
+  it("shows what a plugin said when it could not start, and has the places in its code folded away", async () => {
+    await shown({ plugins: [keptOf({ on: false, why: "Kill Counter could not start: Error: no prices at default (kill.js:8:30) at new Running (blob:null/b25c:4529:18) at blob:null/b2" })] });
+    const folded = card(/Kill Counter/).querySelector("details")!;
+    expect([folded.open, folded.textContent!.includes("kill.js:8:30")]).toEqual([false, true]);
+    folded.remove();
+    expect(card(/Kill Counter/).textContent).toContain("could not start. It said: “Error: no prices”");
+    expect(card(/Kill Counter/).textContent).not.toContain("blob:");
   });
 
   it("asks for what a kept one would now get, before it starts", async () => {

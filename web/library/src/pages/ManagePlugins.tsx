@@ -15,6 +15,8 @@ import { inMarks, Stranger } from "./Stranger.js";
 import { useLoading } from "./useLoading.js";
 
 const COULD_NOT_START = " could not start: ";
+/** Where in its code an error came up, as browsers write it behind the words: " at default (one.js:8:30) at …". Only its writer can use that. */
+const PLACES = /\s+at \S.*?:\d+:\d+.*$/s;
 
 /** Why it does not run, in LeafPeek's words. The title that they begin with, and what the plugin itself said, stand in marks. */
 function Why({ plugin: { why, called, title, stands_in_for } }: { plugin: PluginKept }) {
@@ -22,7 +24,13 @@ function Why({ plugin: { why, called, title, stands_in_for } }: { plugin: Plugin
   if (!its) return <>{why}</>;
   const rest = why.slice(its.length);
   if (!rest.startsWith(COULD_NOT_START)) return <><Stranger>{its}</Stranger>{rest}</>;
-  return <><Stranger>{its}</Stranger> could not start. It said: <Stranger>{rest.slice(COULD_NOT_START.length)}</Stranger></>;
+  const all = rest.slice(COULD_NOT_START.length), said = all.replace(PLACES, "");
+  return (
+    <>
+      <Stranger>{its}</Stranger> could not start. It said: <Stranger>{said}</Stranger>
+      {said !== all && <details className="lp-more"><summary>For whoever wrote it</summary><Stranger>{all}</Stranger></details>}
+    </>
+  );
 }
 
 /** Its title as its file gives it. */
@@ -103,7 +111,7 @@ function Kept({ plugin, theOwn, page, waits, plugins, again, done }: {
     <li className="lp-card" aria-labelledby={id}>
       <h3 id={id} className="lp-card-title"><Sign /><Stranger>{title}</Stranger></h3>
       <p className="lp-card-text"><StateMark state={state} /> {words}{state === "On" && plugin.takes !== null && ` ${takesTime(plugin.takes)}`}</p>
-      {plugin.why !== "" && plugin.asks.length === 0 && <p className="lp-warned"><Why plugin={plugin} /></p>}
+      {plugin.why !== "" && plugin.asks.length === 0 && <div className="lp-warned"><Why plugin={plugin} /></div>}
       {plugin.asks.length > 0 && <Asks words={plugin.asks} seesNames={plugin.asks.includes("names")} isNew />}
       <p className="lp-card-text">
         {plugin.version !== null && `Version ${plugin.version}. `}Loaded from a file{own !== null && `, for the place of LeafPeek's own ${own}`}. Takes {megabytes(plugin.bytes)} in this browser.
@@ -153,7 +161,8 @@ function Manage({ plugins, listed }: { plugins: PluginsFromFiles; listed: readon
     says.current?.focus();
     void refresh();
   };
-  const loading = useLoading(plugins, ({ file }: LookedAt) => tell(`${inMarks(file.title)} was loaded. It starts in a moment.`));
+  const loading = useLoading(plugins, ({ file }: LookedAt) => tell(`${inMarks(file.title)} was loaded. The list below says whether it runs.`));
+  useEffect(() => { if (loading.stage.at !== "nothing") setSaid(""); }, [loading.stage.at]); // another file: what was said of the one before is over
   const { stage } = loading, waits = now.waits !== null, isListed = (name: string) => listed.some((one) => one.name === name);
   return (
     <>
@@ -176,7 +185,7 @@ function Manage({ plugins, listed }: { plugins: PluginsFromFiles; listed: readon
           </section>
           <section className="lp-told" aria-label="LeafPeek's own plugins">
             <h2 className="lp-card-title">LeafPeek's own</h2>
-            <ul className="lp-asks">{list.own.map((plugin) => <Own key={plugin.name} plugin={plugin} page={isListed(plugin.name)} />)}</ul>
+            <ul className="lp-asks lp-own">{list.own.map((plugin) => <Own key={plugin.name} plugin={plugin} page={isListed(plugin.name)} />)}</ul>
           </section>
         </>
       )}
