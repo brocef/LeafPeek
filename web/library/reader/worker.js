@@ -3,7 +3,7 @@
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// 50921cb71628fafba673b7f07e707936e9f31b563014230069175512f45467e6 web/library/src/reader/keeping.ts
+// 95c0b7b07f5b6ab46b6a188fafc9e8dceabaf138b716ad9c38564af259505f9d web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
@@ -21,7 +21,7 @@
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// efe54eac6f2b3eafb584e89d1ccd95d15934705dab74586972f225b4c0e215c5 the rest of this file
+// 0d4436f4b1505f75cd865a7e50f2d762dbbfd264fb0fb7f87047f57d4c855c07 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -394,12 +394,14 @@ var LONGEST$1 = 3e4;
 var STUCK = 3e4;
 var AGAIN$2 = 1e4;
 var LEFT_OUT = "logs/";
+/** The reason of a save when the browser takes no file of that size. More room on the disk does not help then, so a page can compare `why` with it. */
+var FILE_TOO_LARGE = "a file is too large for this browser";
 /** Why something failed, for the player. Chromium gives no words of its own when there is no room, and for what is too large it tells only numbers of bytes. */
 var words$1 = (error) => {
 	if (typeof error === "string" && error) return error;
 	const { name, message } = error ?? {};
 	if (name === "QuotaExceededError") return "there is no more room for this site: the disk is nearly full, or the browser allows no more";
-	if (error instanceof DOMException && /\btoo (large|big)\b/i.test(message ?? "")) return "a file is too large for this browser";
+	if (error instanceof DOMException && /\btoo (large|big)\b/i.test(message ?? "")) return FILE_TOO_LARGE;
 	return message || `the browser gave no reason${name ? ` (${name})` : ""}`;
 };
 var TAKEN_AWAY = "the browser has deleted what was kept, or lost it";

@@ -40,13 +40,16 @@ const STUCK = 30_000; // milliseconds after which a save that has not ended is t
 const AGAIN = 10_000; // milliseconds after a save that failed
 const LEFT_OUT = "logs/"; // they can hold other players' names
 
+/** The reason of a save when the browser takes no file of that size. More room on the disk does not help then, so a page can compare `why` with it. */
+export const FILE_TOO_LARGE = "a file is too large for this browser";
+
 /** Why something failed, for the player. Chromium gives no words of its own when there is no room, and for what is too large it tells only numbers of bytes. */
 const words = (error: unknown): string => {
   if (typeof error === "string" && error) return error;
   const { name, message } = (error ?? {}) as Partial<Error>;
   if (name === "QuotaExceededError") return "there is no more room for this site: the disk is nearly full, or the browser allows no more";
   // It has no name of its own: Chromium and Firefox call it an UnknownError, "... too large (size=... bytes, max=... bytes)".
-  if (error instanceof DOMException && /\btoo (large|big)\b/i.test(message ?? "")) return "a file is too large for this browser";
+  if (error instanceof DOMException && /\btoo (large|big)\b/i.test(message ?? "")) return FILE_TOO_LARGE;
   return message || `the browser gave no reason${name ? ` (${name})` : ""}`;
 };
 const TAKEN_AWAY = "the browser has deleted what was kept, or lost it";
