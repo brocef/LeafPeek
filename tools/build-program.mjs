@@ -178,9 +178,10 @@ export function saysItsSite(data, name, site) {
   if (!well || !text.includes(wanted)) throw new Stop(`The overlay was built, but \`${name} --help\` does not say ${JSON.stringify(wanted)}: ${JSON.stringify(text)}`);
 }
 
-/** The overlay as it may be given out, or the reason why not. */
-export function overlay(copy, target, system, { jobs, site = "" } = {}) {
-  const data = isSmall(holdsNoDevelopment(holdsNoCapture(program(copy, target, OVERLAY, { jobs, site }), system))), name = fileOf(system);
+/** The overlay as it may be given out, or the reason why not.
+ * @param build what gives the program. Only a test hands in another */
+export function overlay(copy, target, system, { jobs, site = "", build = program } = {}) {
+  const data = isSmall(holdsNoCapture(holdsNoDevelopment(build(copy, target, OVERLAY, { jobs, site })), system)), name = fileOf(system);
   saysItsVersion(data, name, versionOf(copy));
   saysItsSite(data, name, site);
   return data;

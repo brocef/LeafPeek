@@ -40,5 +40,9 @@ mac-dev.workspace = true
 [target.'cfg(windows)'.dependencies]
 windows-dev.workspace = true
 
+# The other program that collects into a data folder (tests/beside_a_keeper.rs)
+[dev-dependencies]
+keeper.workspace = true
+
 [build-dependencies]
 python.workspace = true

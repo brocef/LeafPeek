@@ -48,6 +48,14 @@ fn with_geometry(entry: Object, window: &GameWindow, platform: &str) -> Object {
     entry.with("window", i64::try_from(window.id).unwrap_or(i64::MAX)).with("geometry", geometry).with("drawing", drawing)
 }
 
+/// Writes a recording of one picture, taken at this time and of this window. After an error something half-made can be there, as with `Writer::new`.
+pub fn single(tools: &Tools, path: &Path, notes: &str, folder: Folder, (pixels, time, window): (&Pixels, f64, &GameWindow)) -> Result<(), Problem> {
+    let mut writer = Writer::new(tools, path, notes, Some(time), folder)?;
+    let written = writer.frame(pixels, time, window, None);
+    let closed = writer.close();
+    written.map(drop).and(closed)
+}
+
 /// Writes one recording. Times are seconds, counted from the header's moment. Follows `RecordingWriter`.
 pub struct Writer {
     tools: Tools,

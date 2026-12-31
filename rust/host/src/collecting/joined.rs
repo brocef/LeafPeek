@@ -6,7 +6,7 @@ use std::sync::Arc;
 use engine::inputs::FrameInput;
 use engine::view::KeptPicture;
 use frames::clips;
-use frames::recording::{Folder, Writer};
+use frames::recording::{Folder, single};
 use picture::LetterSet;
 use telling::readings_file::{Accepted, Kept as Told, counted, readings_file};
 use types::{Json, ToJson, Value};
@@ -69,10 +69,7 @@ fn in_view(value: Option<&Value>) -> Json {
 impl Kept for OfPicture {
     fn write(&self, folder: &Path, notes: &str) -> Result<(), String> {
         let KeptPicture { pixels, time, window, .. } = &*self.picture;
-        let mut writer = Writer::new(&self.tools, folder, notes, Some(*time), Folder::Made).map_err(|problem| problem.to_string())?;
-        let written = writer.frame(pixels, *time, window, None);
-        let closed = writer.close();
-        written.map(drop).and(closed).map_err(|problem| problem.to_string())
+        single(&self.tools, folder, notes, Folder::Made, (pixels, *time, window)).map_err(|problem| problem.to_string())
     }
 
     fn readings(&self, about: &str, pictures: Sort, readers: &[String], plugins: &[(String, Json)]) -> Readings {

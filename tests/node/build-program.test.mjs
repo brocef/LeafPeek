@@ -8,7 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
 import { inflateRawSync } from "node:zlib";
-import { NEEDED, OVERLAY, WHOLE, copyOf, flagsFor, flagsOf, folderOf, licences, madeFolder, missing, missingAt, needsNothing, put, saysItsSite, saysItsVersion, shownByWindows, siteOf, zipped } from "../../tools/build-program.mjs";
+import { NEEDED, OVERLAY, WHOLE, copyOf, flagsFor, flagsOf, folderOf, licences, madeFolder, missing, missingAt, needsNothing, overlay, put, saysItsSite, saysItsVersion, shownByWindows, siteOf, zipped } from "../../tools/build-program.mjs";
 import { Stop, TREE, askedWith, check, namedIn, telling, userName, withoutFolders } from "../../tools/program-parts.mjs";
 
 process.env.CARGO_NET_OFFLINE = "true"; // no test asks the internet, and cargo would for a package that is not here
@@ -176,6 +176,12 @@ test("an overlay that was built for another page than was asked for stops the bu
   for (const [words, site] of [[none, "https://example.org"], ["(without it: https://example.org)", ""], ["(without it: https://example.org.other)", "https://example.org"]]) {
     assert.throws(() => saysItsSite(built(words), "leafpeek-overlay", site), says("does not say"));
   }
+});
+
+test("the whole tool gives out no overlay that holds a word of LeafPeek for development", () => {
+  const made = (text) => overlay(TREE, "x86_64-pc-windows-msvc", "windows-x64", { build: () => Buffer.from(text) });
+  assert.throws(() => made("Discard Last"), says('The overlay holds "Discard Last"'));
+  assert.throws(() => made("Discard Lost"), (error) => !error.message.includes("Discard")); // it is no program at all, which is said by what looks next
 });
 
 test("--site takes the address of a page alone", () => {
