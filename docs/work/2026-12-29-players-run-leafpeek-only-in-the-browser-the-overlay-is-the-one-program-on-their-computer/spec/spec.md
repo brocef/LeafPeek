@@ -144,7 +144,7 @@ The third test must also fail on the developers' program. Without that, a test t
 
 **Starting.** The player downloads the zip, unpacks it, and double-clicks `Start the overlay.command` on a Mac or `leafpeek-overlay.exe` on Windows. A terminal window opens and says what to do. The first time, and with `--join`, the overlay opens the site in the player's usual browser by itself, and the player presses Connect.
 
-**Ending.** As today: Shut down in its settings, Ctrl+C, or closing its window.
+**Ending.** As today: Close overlay in its settings, Ctrl+C, or closing its window. (Corrected in the implement round: it said "Shut down", which is the button of `leafpeek run`.)
 
 **Updating.** By hand, with a new zip. The link's number (`docs/displays.md`, "The connection's number") already lets the page say when an overlay is too old. This item does not raise it, so the overlay of 0.4.0 goes on working with the site.
 
@@ -181,6 +181,8 @@ The third test must also fail on the developers' program. Without that, a test t
 | `overlay-join.html` | leads the browser on; deleted after joining, or after 10 minutes |
 | `logs/overlay.log`, with `.1` to `.3`, and `.moving` for a moment | its log |
 | `.….tmp` beside the first, third and fourth | for a moment while one of them is written |
+
+Dividing the log also deletes `overlay.log.4` to `.20`, if an overlay with another setting left any. It never makes them. (Added in the implement round; step 9 settled it in the plan.)
 
 **`data_folder`: the overlay no longer reads it.** Today it reads `settings/core.yaml` only to find where its log goes; the key and the places always lie in the LeafPeek folder (`elsewhere.rs`, `from_page` and `settings`). From now on the log lies there too. So an overlay of 0.4.0 stays joined, whatever `data_folder` says, and one file less is read. Who had moved the data folder finds the new log in another place.
 

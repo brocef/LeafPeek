@@ -50,7 +50,7 @@ The overlay is a small program for your computer, and the only one that LeafPeek
 **It is not out yet as a program of its own** (written on 31 December 2026). It comes with the next version. Until then the release page has version 0.4.0, a larger program that takes pictures of the screen itself, and
 [its own README](https://github.com/brocef/LeafPeek/blob/v0.4.0/README.md#beside-the-official-web-app) says how to use that beside the site.
 
-**It was not tried with the running game yet.** If something is wrong, [tell us](https://github.com/brocef/LeafPeek/issues).
+**It was tried with the running game on Windows, and not yet on a Mac.** If something is wrong, [tell us](https://github.com/brocef/LeafPeek/issues).
 
 **Your system warns you at the first start,** because LeafPeek is not signed: neither Apple nor Microsoft can say who made it. The steps
 say what to press. Do it only for a file from [LeafPeek's release page](https://github.com/brocef/LeafPeek/releases/latest). The two archives there named "Source code" are for developers.

@@ -2,8 +2,8 @@ tcw-version: 4.5.0
 name: Draw on the game with one small program beside a page
 Status: Partial
 Gaps: 'No version gives it out yet: it comes with the next one, and until then it
-  is built from the source. It was not tried with the running game yet, on a Mac or
-  on Windows. It finds the game''s window from macOS 27 on; on an older macOS that
+  is built from the source. It was tried with the running game on Windows,
+  and not yet on a Mac. It finds the game''s window from macOS 27 on; on an older macOS that
   gives no programs'' names it cannot find the game, and says so.'
 Subject:
 - leafpeek.taxonomy/overlay
