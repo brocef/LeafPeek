@@ -30,6 +30,8 @@ export class MadeUpFolder implements Folder {
   });
   letGo = vi.fn(() => { this.coming = new Uint8Array(); });
   clear = vi.fn(() => this.files.clear());
+  /** What it was told last of files that are held back. */
+  holdBack = vi.fn<Folder["holdBack"]>();
   /** As LeafPeek writes a file: only the parts that have got other bytes count as changed. */
   write(path: string, data: Uint8Array): void {
     const old = this.files.get(path), number = ++this.version;

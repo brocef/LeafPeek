@@ -1,6 +1,6 @@
 // The script of a plugin's frame. Built by `npm run build:shut-in`: never change it by hand.
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
-// 3c8ce39e80acd1a92dd24c927865be08c23b7247941d02b1553b96e4a318838d web/library/src/reader/plugins/handed.ts
+// 5d82438f1b9358393e50a3dd9a44f5a124535ec5ed9a323b0e28f75f1e7b6f4a web/library/src/reader/plugins/handed.ts
 // 21d38fd64348a98da383d8bc8c539ff8ca7b97ecd1a369d25534e3f32356e32c web/plugin-kit/scripts/shut-in.mjs
 // c5f39da70570d15dce369c0554ba79b38467f0fbba89c6b7495cfc891d3ab400 web/plugin-kit/src/shut-in/browser.ts
 // 4a07587065248386bff8a8c90c8d0b6bddc2b17f2e95b4e1ebd6d9f81b5fb927 web/plugin-kit/src/shut-in/frame-script.ts

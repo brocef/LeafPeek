@@ -8,6 +8,7 @@ import type { Keeping as Told } from "../../src/reader/messages.js";
 import { Pair } from "../../src/reader/pair.js";
 import { Silent } from "../../src/reader/silent.js";
 import { cut, IN_ONE, type List, PART, type Store } from "../../src/reader/store.js";
+import { SMALL } from "../../src/reader/room.js";
 import { MadeUpFolder } from "./made-up-folder.js";
 import { bytes, MadeUpStore, Place, settled, text } from "./made-up-store.js";
 
@@ -47,7 +48,7 @@ it("saves at once when it is asked to, although no save is due", async () => {
 describe("loading", () => {
   it("begins empty in a new browser, and says so", async () => {
     await keeping.load();
-    expect(state()).toEqual({ state: "on", why: null, lost: [], empty: true, files: 0, bytes: 0, savedAt: null });
+    expect(state()).toEqual({ state: "on", why: null, lost: [], empty: true, heldBack: [], files: 0, bytes: 0, savedAt: null });
     await step(5000);
     expect(store.save).not.toHaveBeenCalled(); // nothing to keep, nothing to save
     folder.put("a", "one");
@@ -376,7 +377,7 @@ describe("saving", () => {
     expect(store.all()).toEqual({ a: "one" });
   });
 
-  it.each([["bytes", (n: number) => folder.files.set("big", { data: { length: MOST_KEPT.bytes + n } as Uint8Array, changed: now, version: 99, made: 99, parts: [] })],
+  it.each([["bytes", (n: number) => { for (let one = 0; one < 220; one++) folder.files.set(`big${one}`, { data: { length: SMALL - (one === 0 ? 3 - n : 0) } as Uint8Array, changed: now, version: 99, made: 99, parts: [] }); }],
     ["files", (n: number) => { for (let one = 0; one < MOST_KEPT.files + n; one++) folder.put(`f${one}`, ""); }]] as const)("too many %s: nothing more is saved until it is less", async (what, fill) => {
     folder.put("a", "one");
     await step(1);
@@ -392,6 +393,153 @@ describe("saving", () => {
     expect([state().state, store.all()]).toEqual(["on", { a: "two" }]);
   });
 
+});
+
+describe("a store that has no room any more", () => {
+  const DB = "plugin-data/market_analyzer/scans.sqlite3", SETTINGS = "settings/core.yaml", MB = 1_000_000;
+  const RECORDS = [{ what: "databases", plugin: "market_analyzer" }];
+  const lies = () => store.bytesOf(DB);
+  /** Records of three parts, each full of one letter. */
+  const records = (letters: string, last = PART) => Uint8Array.from([...letters].flatMap((letter, n) => Array<number>(n === letters.length - 1 ? last : PART).fill(letter.charCodeAt(0))));
+  const letters = (data = lies()) => data && [...Array(Math.ceil(data.length / PART)).keys()].map((n) => String.fromCharCode(data[n * PART])).join("");
+
+  /** Another large file takes the rest: only 18 parts and 100 bytes are left for the records and the settings. It holds nothing but zeros, and is made only where it is read. */
+  const LARGE = 180 * MB - 18 * PART - 100;
+  const start = async () => {
+    await keeping.load();
+    folder.write(DB, records("a".repeat(17)));
+    folder.put(SETTINGS, "one");
+    folder.files.set("large", { data: { length: LARGE, slice: (from: number, to: number) => new Uint8Array(to - from) } as Uint8Array, changed: now, version: 1, made: 1, parts: [] });
+    await step(1);
+    expect(state()).toMatchObject({ state: "on", heldBack: [] });
+  };
+
+  it("is held back by itself and stays as it was last, whole; all else is saved, and it comes back by itself with everything", async () => {
+    await start();
+    folder.write(DB, records(`b${"a".repeat(18)}`)); // one part has other bytes, and two are new
+    folder.put(SETTINGS, "two");
+    await step(1000);
+    expect(state()).toMatchObject({ state: "on", heldBack: RECORDS });
+    expect([letters(), store.held!.files.get(DB), text(store.bytesOf(SETTINGS))]).toEqual(["a".repeat(17), 17 * PART, "two"]);
+    expect(folder.holdBack).toHaveBeenLastCalledWith([[DB, 17 * PART]]);
+
+    // It goes on changing, and nothing is saved for that
+    const saves = store.save.mock.calls.length;
+    folder.write(DB, records(`bc${"a".repeat(18)}`));
+    await step(1000);
+    expect([store.save.mock.calls.length, folder.holdBack.mock.calls.length]).toEqual([saves, 1]);
+
+    folder.files.delete("large");
+    await step(1000);
+    expect(letters()).toBe(`bc${"a".repeat(18)}`);
+    expect(state()).toMatchObject({ state: "on", heldBack: [], bytes: 20 * PART + 3 });
+    // Only what had changed since its own last save was given
+    const [changed] = store.save.mock.calls.at(-1)!;
+    expect([...changed.get(DB)!.parts.keys()]).toEqual([0, 1, 17, 18, 19]);
+    expect(folder.holdBack).toHaveBeenLastCalledWith([]);
+  });
+
+  it("the last save of LeafPeek says that all is well, since the player knows what is held back", async () => {
+    await start();
+    folder.write(DB, records("b".repeat(20)));
+    folder.put(SETTINGS, "three");
+    expect(await keeping.last()).toBeNull();
+    expect([letters(), text(store.bytesOf(SETTINGS))]).toEqual(["a".repeat(17), "three"]);
+  });
+
+  it("is saved whole when another program has the files meanwhile, whose numbers say nothing of its last save", async () => {
+    await start();
+    folder.write(DB, records("b".repeat(20)));
+    await step(1000);
+    const large = folder.files.get("large")!;
+    folder.files.delete("large");
+    folder.anew();
+    folder.files.set("large", large);
+    folder.put(SETTINGS, "two");
+    await step(1000); // a save of the new program, with the records still held back
+    expect([letters(), text(store.bytesOf(SETTINGS)), folder.holdBack.mock.calls.length]).toEqual(["a".repeat(17), "two", 2]);
+    folder.files.delete("large");
+    await step(1000);
+    expect([letters(), state().heldBack]).toEqual(["b".repeat(20), []]);
+  });
+
+  it("a new one that never had room is not listed, and nothing is damaged at the next visit", async () => {
+    await start();
+    const other = "plugin-data/debugger/new.sqlite3";
+    folder.write(other, records("c".repeat(20)));
+    folder.put(SETTINGS, "two");
+    await step(1000);
+    expect([store.held!.files.has(other), store.bytesOf(other), text(store.bytesOf(SETTINGS))]).toEqual([false, undefined, "two"]);
+    expect(folder.holdBack).toHaveBeenLastCalledWith([[other, null]]);
+    expect(state().heldBack).toEqual([{ what: "databases", plugin: "debugger" }]);
+  });
+
+  it("stays when LeafPeek deletes it in memory together with one that grew, as with a damaged one that is put aside", async () => {
+    await start();
+    const aside = "plugin-data/market_analyzer/scans-damaged.sqlite3";
+    folder.move(DB, aside);
+    folder.write(DB, records("n".repeat(3)));
+    folder.put(SETTINGS, "two");
+    await step(1000);
+    expect([letters(), store.bytesOf(aside), text(store.bytesOf(SETTINGS))]).toEqual(["a".repeat(17), undefined, "two"]);
+    folder.files.delete("large");
+    await step(1000);
+    expect([letters(), letters(store.bytesOf(aside))]).toEqual(["nnn", "a".repeat(17)]);
+  });
+
+  it("is held back from the first save of the next visit on, when it was over the limit already", async () => {
+    await start();
+    folder.write(DB, records("b".repeat(20)));
+    folder.put(SETTINGS, "two");
+    await step(1000);
+    keeping.close();
+    // The next visit begins with what is kept, to which another file was added meanwhile, as by an older LeafPeek that let more in
+    const next = new MadeUpFolder(() => now), more = 5 * PART;
+    store.files.set("added", new Uint8Array(more));
+    store.held = { ...store.held!, files: new Map([...store.held!.files, ["added", more]]) };
+    next.files.set("large", folder.files.get("large")!);
+    [folder, store.close] = [next, vi.fn()];
+    const read = store.read;
+    store.read = async (path, size, take) => { if (path !== "large") return read(path, size, take); take(0, new Uint8Array(1)); return true; };
+    const took = folder.take;
+    folder.take = vi.fn((path: string, size: number, at: number, given: Uint8Array) => { if (path !== "large") took(path, size, at, given); else folder.files.set("large", { data: { length: LARGE } as Uint8Array, changed: now, version: 1, made: 1, parts: [] }); });
+    keeping = make();
+    await keeping.load();
+    expect(state()).toMatchObject({ state: "on", heldBack: [], lost: [] });
+    folder.write(DB, records("c".repeat(18)));
+    folder.put(SETTINGS, "three");
+    await step(1000);
+    expect([letters(), text(store.bytesOf(SETTINGS)), state().heldBack]).toEqual(["a".repeat(17), "three", RECORDS]);
+  });
+
+  it("is listed with the size that lies there, when the last save of it seemed to have failed", async () => {
+    await start();
+    folder.write(DB, records("b".repeat(18)));
+    const { save } = store, other = store;
+    store.save = vi.fn(async (...given: Parameters<typeof save>) => { await save(...given); throw new Error("the connection was lost"); });
+    await step(1000);
+    expect(state().state).toBe("failing");
+    [store.save, store.gone] = [save, "closed"];
+    find.mockImplementation(async () => { other.gone = null; return other; });
+    await step(1);
+    folder.write(DB, records("c".repeat(20)));
+    folder.put(SETTINGS, "two");
+    await step(10_000);
+    expect([state().state, state().heldBack, letters(), store.held!.files.get(DB), text(store.bytesOf(SETTINGS))]).toEqual(["on", RECORDS, "b".repeat(18), 18 * PART, "two"]);
+  });
+
+  it("a save that failed while it was held back loses nothing of it", async () => {
+    await start();
+    folder.write(DB, records("b".repeat(20)));
+    folder.put(SETTINGS, "two");
+    store.refuses = new Error("not now");
+    await step(1000);
+    expect(state().state).toBe("failing");
+    store.refuses = null;
+    folder.files.delete("large");
+    await step(10_000);
+    expect([letters(), text(store.bytesOf(SETTINGS)), state().state]).toEqual(["b".repeat(20), "two", "on"]);
+  });
 });
 
 describe("a store whose connection the browser has ended", () => {

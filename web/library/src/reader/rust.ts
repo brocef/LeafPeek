@@ -157,6 +157,11 @@ export class Running {
     this.answer(this.unlessItBreaks(() => this.offered.page_clear()));
   }
 
+  /** A program that broke writes nothing more, and the next one is told anew. */
+  holdBack(files: Parameters<Folder["holdBack"]>[0]): void {
+    if (!this.broken) this.call("hold_back", ...files);
+  }
+
   /** Each piece of a file in its turn, and one without bytes for an empty file. What `take` gets of them holds until the next call. */
   eachPiece(path: string, take: (at: number, bytes: Uint8Array) => void): void {
     for (let at = 0; ;) {
@@ -266,6 +271,7 @@ export function programOf(module: WebAssembly.Module, plugins: readonly string[]
       take: (path, size, at, bytes) => running.take(path, size, at, bytes),
       letGo: () => running.letGo(),
       clear: () => running.clear(),
+      holdBack: (files) => running.holdBack(files),
     },
     plugins,
     make: (checking, anew = false) => made(running, checking, plugins, ours, anew),
@@ -305,6 +311,7 @@ function made(running: Running, checking: boolean, plugins: readonly string[], o
       running.eachPiece(path, (at, bytes) => whole.set(bytes, at));
       return whole.buffer;
     },
+    room_asked: (channel, text) => running.call("room_asked", channel, text),
     goodbye: () => running.call("goodbye"),
     guard_answered: (channel) => void running.call("guard_answered", channel),
     plugin_gone: (channel, how, why, log, seconds) => running.call("plugin_gone", channel, how, why, log, seconds),

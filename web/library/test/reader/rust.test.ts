@@ -224,3 +224,14 @@ test("SQLite gets the time, its offset and random bytes", () => {
   expect(random!(0, 200_000)).toBe(0); // more than the browser gives in one call
   expect(new Uint8Array(buffer, 190_000).some((byte) => byte !== 0)).toBe(true);
 });
+
+test("LeafPeek is told which files the browser holds back, and one that broke is told nothing", () => {
+  const program = programOf(null as unknown as WebAssembly.Module), said: string[] = [];
+  answers = (text) => { said.push(text); return ""; };
+  program.folder.holdBack([["a/é.sqlite3", 5], ["b", null]]);
+  program.folder.holdBack([]);
+  expect(said).toEqual(['["hold_back",["a/é.sqlite3",5],["b",null]]', '["hold_back"]']);
+  answers = () => { throw new Error("unreachable"); };
+  expect(() => program.folder.walk()).toThrow(Broke);
+  expect(() => program.folder.holdBack([])).not.toThrow();
+});

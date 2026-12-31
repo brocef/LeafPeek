@@ -17,7 +17,7 @@ const WHY = {
   "no name": 'a file\'s name is one word with an ending, such as "list.json": it has the letters a to z, digits, _ and -, begins with a letter or a digit, and has at most 100 letters. It has no capital letters, since Windows and a Mac take "List.json" and "list.json" for one file, and no folder',
   "name of Windows": "Windows keeps this name for itself, also with an ending, as con, nul and com1",
   "too large": "a file has at most 1,000,000 bytes, and this one would have more. The old one is still there",
-  "no room": "there is no room for it: a plugin's files have at most 5,000,000 bytes together. Remove what is no longer needed. Nothing has changed",
+  "no room": "there is no room for it: a plugin's files have at most 5,000,000 bytes together, and all that LeafPeek keeps in a browser has a limit too. Remove what is no longer needed. Nothing has changed",
   "too many": "a plugin has at most 200 files, and there is no room for another. Remove what is no longer needed",
   "not there": "there is no file of this name",
   "there already": "there is a file of the new name already, and it stays as it is",

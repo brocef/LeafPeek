@@ -14,7 +14,7 @@
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
-// dbddbb5d8603f6415c38d574376522414d152b4b8a6b4ff1e62a29d5cf601a66 web/plugin-kit/src/files.ts
+// d61b5394b91acb43c3402837ea247cf598be293b46dbfa64b967360e32ad1245 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
 // bd12549e3047343fd95860a7f34a56325c7806f22a9697ba099f7c2eb7b99143 web/plugin-kit/src/helpers/covered.ts
@@ -48,7 +48,7 @@
 // e8d17b5e6a036f00ca4e0d69e72c44ec14e88537f2ba080f26381d686d29b2a3 web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// 47dcedf16125c899d462f693dd39f375665d8f9ef8f0ed415db1463d523c40f9 the rest of this file
+// 13da10f65ff86ac8aa18fa1ef589e8aa485087c71a7f37410dbd2928838afba0 the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
@@ -1915,7 +1915,7 @@
 		"no name": "a file's name is one word with an ending, such as \"list.json\": it has the letters a to z, digits, _ and -, begins with a letter or a digit, and has at most 100 letters. It has no capital letters, since Windows and a Mac take \"List.json\" and \"list.json\" for one file, and no folder",
 		"name of Windows": "Windows keeps this name for itself, also with an ending, as con, nul and com1",
 		"too large": "a file has at most 1,000,000 bytes, and this one would have more. The old one is still there",
-		"no room": "there is no room for it: a plugin's files have at most 5,000,000 bytes together. Remove what is no longer needed. Nothing has changed",
+		"no room": "there is no room for it: a plugin's files have at most 5,000,000 bytes together, and all that LeafPeek keeps in a browser has a limit too. Remove what is no longer needed. Nothing has changed",
 		"too many": "a plugin has at most 200 files, and there is no room for another. Remove what is no longer needed",
 		"not there": "there is no file of this name",
 		"there already": "there is a file of the new name already, and it stays as it is",

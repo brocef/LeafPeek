@@ -1,7 +1,7 @@
 // The reader's side of the plugins that run shut in: one channel for each, whose other end goes by the page to the plugin's guard (docs/browser-reader.md, "How a plugin is shut in"). It checks all once more that the
 // guard has checked. Nothing here knows a plugin's name: a message belongs to the channel on which it came.
-import { Allowed, FAILED, FILE, READER_COUNTS_OVER, READY, ROOM, WHY, type Why } from "./allowed.js";
-import type { FileAnswer, Handed, OfGuard, Question } from "./handed.js";
+import { Allowed, FAILED, FILE, isBytes, READER_COUNTS_OVER, READY, ROOM, WHY, type Why } from "./allowed.js";
+import type { FileAnswer, HandOver, Handed, OfGuard, Question } from "./handed.js";
 import { oneLine } from "./one-line.js";
 import { type Asked, type Clock, Watch } from "./watch.js";
 
@@ -13,6 +13,8 @@ export interface Hears {
   said(text: string): void;
   /** It wants something of its files, and hands these bytes over for it. It gets nothing more of them before `Channel.answer` was called. Nobody has looked into the text but for the number of the bytes. */
   file?(text: string, bytes: ArrayBuffer | null): void;
+  /** It wants to write, and there may be no room. The bytes are not here yet: `Channel.handOver` lets them come, and `Channel.answer` refuses them. */
+  asksForRoom?(text: string): void;
   /** It could not start, in its own words, which can be anything, each on one line. `log`: the lines that it had written. */
   failed(why: string, log: string[]): void;
   /** LeafPeek's own files for it could not be loaded, or neither its guard nor a new one ever answered. That is no fault of the plugin's. */
@@ -56,6 +58,14 @@ function ofGuard(data: unknown): OfGuard | null {
     const { answer } = data as { answer: unknown };
     return Number.isSafeInteger(answer) ? { answer: answer as number } : null;
   }
+  if (Object.hasOwn(data, "holds")) {
+    const { holds } = data as { holds: unknown };
+    return typeof holds === "string" && holds.startsWith(FILE) ? { holds } : null;
+  }
+  if (Object.hasOwn(data, "held")) {
+    const { held } = data as { held: unknown };
+    return isBytes(held) ? { held } : null;
+  }
   if (!Object.hasOwn(data, "ended")) return null;
   const ended = WHY.find((why) => why === (data as { ended: unknown }).ended);
   return ended === undefined ? null : { ended };
@@ -73,6 +83,8 @@ export class Channel {
   #answers = 0;
   /** The text that announced the bytes that come next. */
   #announced = "";
+  /** How many bytes the guard holds back, and whether they may come. */
+  #holds: { bytes: number; may: boolean } | null = null;
 
   constructor(port: MessagePort, hears: Hears, now: () => number, room: number, answered: (question: number) => void, ended: () => void) {
     [this.#port, this.#hears, this.#answered, this.#ended] = [port, hears, answered, ended];
@@ -86,11 +98,20 @@ export class Channel {
     if (!this.#over) this.#port.postMessage(text);
   }
 
-  /** Tells the plugin what came of the last thing that it wanted of its files. `bytes` are gone here afterwards. */
-  answer(text: string, bytes?: ArrayBuffer): void {
+  /** Tells the plugin what came of the last thing that it wanted of its files. `bytes` are gone here afterwards.
+   * @param most the most bytes with which its next write may have room. The guard asks before it hands over more */
+  answer(text: string, bytes?: ArrayBuffer, most?: number): void {
     if (this.#over) return;
+    this.#holds = null;
     this.#allowed.answered();
-    this.#port.postMessage({ file: text, ...(bytes && { bytes }) } satisfies FileAnswer, bytes ? [bytes] : []);
+    this.#port.postMessage({ file: text, ...(bytes && { bytes }), ...(most !== undefined && { most }) } satisfies FileAnswer, bytes ? [bytes] : []);
+  }
+
+  /** There is room for what the guard holds back. */
+  handOver(): void {
+    if (this.#over || !this.#holds) return;
+    this.#holds.may = true;
+    this.#port.postMessage({ hand_over: true } satisfies HandOver);
   }
 
   /** Asks the guard, and not the plugin, for an answer. */
@@ -115,12 +136,29 @@ export class Channel {
     this.#hears.ended(why);
   }
 
+  /** The text counts as if the bytes had come with it. Whatever else the plugin says meanwhile comes between, so the bytes are not waited for as the next message. */
+  #asks(text: string): void {
+    const why = this.#allowed.refuses(text, 0), bytes = this.#allowed.awaits;
+    if (why !== null || bytes === null) return this.#stop(why ?? "it announced a file and sent something else");
+    this.#allowed.awaits = null;
+    [this.#announced, this.#holds] = [text, { bytes, may: false }];
+    this.#hears.asksForRoom?.(text);
+  }
+
+  #comes(bytes: ArrayBuffer): void {
+    if (!this.#holds?.may || this.#holds.bytes !== bytes.byteLength) return this.#stop("it announced a file and sent something else");
+    this.#holds = null;
+    this.#hears.file?.(this.#announced, bytes);
+  }
+
   #hear(data: unknown, ports: number): void {
     if (this.#over) return;
     if (typeof data !== "string" && ports === 0 && !(data instanceof ArrayBuffer)) { // the guard's own words can also come between a file's text and its bytes
       const said = ofGuard(data);
       if (said === null) this.#stop("it sent something that is no text");
       else if ("ended" in said) this.#stop(said.ended);
+      else if ("holds" in said) this.#asks(said.holds);
+      else if ("held" in said) this.#comes(said.held);
       // A guard answers what it was asked, and the one that tries a browser once unasked (keeps-apart.ts). Only a plugin without a guard could send more, and without end
       else if ((this.#answers += 1) > this.#asked + 1) this.#stop("it sent something that is no text");
       else this.#answered(said.answer);

@@ -238,6 +238,35 @@ test("a plugin's files go to LeafPeek and back, and at the end the plugins save 
   expect([of(one.did, 1).slice(-1), of(one.did, 2).filter(([, , text]) => text === "bye"), one.did.at(-1)]).toEqual([[["heard", 1, "bye"]], [], ["close"]]);
 });
 
+test("a plugin's bytes for which there may be no room wait for LeafPeek's word, which lets them come or refuses them", async () => {
+  vi.resetModules();
+  vi.stubGlobal("location", { href: "https://example.org/reader/1/worker.js" });
+  vi.stubGlobal("fetch", async () => new Response("text"));
+  vi.stubGlobal("self", { close: () => undefined });
+  const told: FromReader[] = [], asked: unknown[][] = [];
+  vi.stubGlobal("postMessage", (message: FromReader) => void told.push(message));
+  const { work } = await import("../../src/reader/work.js");
+  const step = (plugins: object[] = []) => JSON.stringify({ view: null, refused: null, error: null, per_second: 2, plugins });
+  let steps = 0, room = false;
+  const make = () => ({
+    step: () => step((steps += 1) === 1 ? [{ start: 1, file: 0, name: "one", manifest: { events: [], reads: [] }, tables: [], room: 5_000_000, most: 0 }] : []), guard_answered: () => undefined,
+    room_asked: (channel: number, text: string) => { asked.push(["room", channel, text]); return step([room ? { hand_over: channel } : { answers: channel, text: "refused", most: 0 }]); },
+    file_heard: (channel: number, text: string, bytes: ArrayBuffer) => { asked.push(["file", channel, text, bytes.byteLength]); return step([{ answers: channel, text: "kept", most: 9 }]); },
+  }) as unknown as Called;
+  work(async () => ({ format: 1, folder: {}, make, plugins: ["file"] }) as unknown as Program);
+  (globalThis as unknown as { onmessage(event: { data: unknown }): void }).onmessage({ data: { type: "load", checking: false } });
+  const started = await vi.waitFor(() => { const one = told.find((one) => one.type === "start_plugin"); if (one?.type !== "start_plugin") throw new Error("not yet"); return one; });
+  expect(started.handed.plugin!.given.most).toBe(0);
+  const wants = '{"type":"file","does":"write","name":"a.txt","bytes":1}', came: unknown[] = [];
+  started.port.onmessage = ({ data }) => { if (!("ask" in data)) came.push(data); if (data.hand_over) started.port.postMessage({ held: new ArrayBuffer(1) }); };
+  started.port.postMessage({ holds: wants });
+  await vi.waitFor(() => expect(came).toEqual([{ file: "refused", most: 0 }]));
+  room = true;
+  started.port.postMessage({ holds: wants });
+  await vi.waitFor(() => expect(came.slice(1)).toEqual([{ hand_over: true }, { file: "kept", most: 9 }]));
+  expect(asked).toEqual([["room", 1, wants], ["room", 1, wants], ["file", 1, wants, 1]]);
+});
+
 test("a LeafPeek that breaks while its plugins save is not waited for", async () => {
   vi.resetModules();
   vi.stubGlobal("location", { href: "https://example.org/reader/1/worker.js" });

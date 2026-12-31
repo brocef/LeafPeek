@@ -1,12 +1,12 @@
 // The guard of a plugin. Built by `npm run build:shut-in`: never change it by hand.
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
-// 3c8ce39e80acd1a92dd24c927865be08c23b7247941d02b1553b96e4a318838d web/library/src/reader/plugins/handed.ts
+// 5d82438f1b9358393e50a3dd9a44f5a124535ec5ed9a323b0e28f75f1e7b6f4a web/library/src/reader/plugins/handed.ts
 // 21d38fd64348a98da383d8bc8c539ff8ca7b97ecd1a369d25534e3f32356e32c web/plugin-kit/scripts/shut-in.mjs
 // c5f39da70570d15dce369c0554ba79b38467f0fbba89c6b7495cfc891d3ab400 web/plugin-kit/src/shut-in/browser.ts
 // 79368729de3e37b609eafdb84ccf65c7208c7ce627a7e16cb12d924caa7d943f web/plugin-kit/src/shut-in/guard-script.ts
-// f5ef6dc15c745852610d6937c81c7e38d8083d92566c0cdf9e83932cc58cf5fd web/plugin-kit/src/shut-in/guard.ts
-// 97dca1d5b00c5a8ac92d2b9904d87c5ab0c81d055795ed0d37e5ee56666362af the rest of this file
+// 5d1c2bd08a237c2e95bfdcc4eb0d82b931d93dc6bb7424e0d038e947c2414324 web/plugin-kit/src/shut-in/guard.ts
+// 546bad37b7a57d8756a2676a888da1a07a3c061bad87f380332cee056807d17f the rest of this file
 (function() {
 	/** Letters of such a text. The kit's longest has some 250. */
 	var LONGEST_FILE_TEXT = 1e3;
@@ -102,10 +102,13 @@
 	var workerFrom = ({ Worker, Blob, URL }, script, name) => new Worker(URL.createObjectURL(new Blob([script], { type: "text/javascript" })), { name });
 	// src/shut-in/guard.ts
 	/** @param worker the plugin's, or null for a guard alone, which only answers questions
-	* @param room bytes that the plugin's files may have */
-	function guard(reader, worker, now, room) {
+	* @param room bytes that the plugin's files may have
+	* @param most bytes with which its first write may have room. It asks the reader before it hands over more, so what has no room never leaves the plugins' process */
+	function guard(reader, worker, now, room, most = 1e400) {
 		const allowed = new Allowed(10, now, room);
-		const tell = (said) => reader.postMessage(said);
+		const tell = (said, handedOver = []) => reader.postMessage(said, handedOver);
+		/** A write for which there may be no room: its text, and its bytes once they have come. */
+		let doubtful = null;
 		let over = false;
 		const stop = () => {
 			over = true;
@@ -121,7 +124,14 @@
 				if (over) return;
 				const why = allowed.refuses(data, ports.length);
 				if (why !== null) return end(why);
-				reader.postMessage(data, typeof data === "string" ? [] : [data]);
+				if (typeof data === "string" && allowed.awaits !== null && allowed.awaits > most) doubtful = {
+					text: data,
+					bytes: null
+				};
+				else if (typeof data !== "string" && doubtful) {
+					doubtful.bytes = data;
+					tell({ holds: doubtful.text });
+				} else reader.postMessage(data, typeof data === "string" ? [] : [data]);
 				if (allowed.ready === "failed") stop();
 			};
 			worker.onmessageerror = () => end("it sent something that is no text");
@@ -134,8 +144,15 @@
 			if (typeof data === "string") {
 				if (!over) worker?.postMessage(data);
 			} else if ("ask" in data) tell({ answer: data.ask });
-			else if (!over) {
+			else if (over) return;
+			else if (data.hand_over) {
+				const bytes = doubtful?.bytes;
+				doubtful = null;
+				if (bytes) tell({ held: bytes }, [bytes]);
+			} else {
 				const { bytes } = data;
+				doubtful = null;
+				most = data.most ?? most;
 				allowed.answered();
 				worker?.postMessage(data, bytes ? [bytes] : []);
 			}
@@ -146,7 +163,7 @@
 		scope.onmessage = ({ data, ports }) => {
 			scope.onmessage = null;
 			const plugin = data, worker = plugin && workerFrom(scope, plugin.kit, "LeafPeek plugin");
-			guard(ports[0], worker, () => scope.performance.now(), plugin?.given.room);
+			guard(ports[0], worker, () => scope.performance.now(), plugin?.given.room, plugin?.given.most);
 			worker?.postMessage(plugin.given, tablesOf(plugin.given));
 		};
 	}

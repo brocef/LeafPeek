@@ -37,6 +37,8 @@ export interface Called extends Reads {
   file_heard(channel: number, text: string, bytes: ArrayBuffer | null): string;
   /** A copy of a file of LeafPeek's, which has so many bytes. */
   file(path: string, size: number): ArrayBuffer;
+  /** Such a plugin wants to write, and there may be no room for the bytes. The answer is as that of `heard`. */
+  room_asked(channel: number, text: string): string;
   /** Tells such plugins that they end. The answer is a step's. */
   goodbye(): string;
   /** The guard of such a plugin has answered since it was last asked, a second ago. */
@@ -47,9 +49,11 @@ export interface Called extends Reads {
 }
 
 /** What LeafPeek has the worker do for the plugins that run shut in (`rust/web/src/shut_in.rs`). The number is that of the plugin's channel. */
-type ToDo = { start: number; file: number; name: string; manifest: Given["manifest"]; tables: TableName[]; room: number } | { to: number; text: string } | { end: number }
+type ToDo = { start: number; file: number; name: string; manifest: Given["manifest"]; tables: TableName[]; room: number; most: number } | { to: number; text: string } | { end: number }
   /** What came of the last thing that the plugin wanted of its files. `read`: the file whose bytes go with it. */
-  | { answers: number; text: string; read?: string; size?: number };
+  | { answers: number; text: string; read?: string; size?: number; most: number }
+  /** There is room for the bytes that its guard holds back. */
+  | { hand_over: number };
 
 /** LeafPeek, loaded and not started. */
 export interface Program {
@@ -232,13 +236,14 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
 
   function does(one: ToDo): void {
     if ("to" in one) open.get(one.to)?.send(one.text);
-    else if ("answers" in one) open.get(one.answers)?.answer(one.text, one.read === undefined ? undefined : reader.file(one.read, one.size!));
+    else if ("answers" in one) open.get(one.answers)?.answer(one.text, one.read === undefined ? undefined : reader.file(one.read, one.size!), one.most);
+    else if ("hand_over" in one) open.get(one.hand_over)?.handOver();
     else if ("end" in one) {
       open.get(one.end)?.end();
       open.delete(one.end);
       says.delete(one.end);
     } else {
-      const { start: id, name, manifest, tables, room } = one;
+      const { start: id, name, manifest, tables, room, most } = one;
       const gone = (how: Parameters<Called["plugin_gone"]>[1], why: string, log: string[] = [], seconds = 0): void => {
         open.delete(id);
         says.delete(id);
@@ -246,13 +251,14 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
       };
       const its = new BetweenSteps();
       says.set(id, its);
-      open.set(id, plugins.start(pluginFiles().forPlugin({ name, file: texts[one.file]!, manifest, room }, tables), {
+      open.set(id, plugins.start(pluginFiles().forPlugin({ name, file: texts[one.file]!, manifest, room, most }, tables), {
         ready: () => comes(() => reader.heard(id, READY)),
         said(text) {
           const now = its.takes(text);
           if (now !== null) comes(() => reader.heard(id, now));
         },
         file: (text, bytes) => comes(() => reader.file_heard(id, text, bytes)),
+        asksForRoom: (text) => comes(() => reader.room_asked(id, text)),
         failed: (why, log) => gone("could not start", why, log),
         notLoaded: (why) => gone("not loaded", why),
         ended: (why) => gone("ended", why),
