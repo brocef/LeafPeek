@@ -144,6 +144,7 @@ async function visit() {
     },
     letGo: () => folder.letGo(),
     clear: () => folder.clear(),
+    holdBack: (files) => folder.holdBack(files),
   };
   let said = {}, heard = () => {}, date = Date.now();
   const keeping = new Keeping(new Pair(copiesOf(NAME)), measured, program.format, (told) => {
