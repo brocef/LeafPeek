@@ -164,6 +164,15 @@ That was the first trial, in a program.
 
 The dragged item takes 10 of them with the closed hand looked for in the whole picture, and 6 with the rectangle round the shop and the inventory.
 
+**The three versions in turns on each picture,** every fourth picture, at a load of 36. So the limits say nothing here, and only the differences count:
+
+| | Half of the pictures | 95 of 100 | More than without, in half and in 95 of 100 |
+|---|---|---|---|
+| Own shop, 39 pictures, without the two readers | 18.9 | 24.6 | |
+| Own shop, the closed hand looked for in the rectangle | 28.7 | 33.9 | 10.2 and 12.5 |
+| Own shop, in the whole picture | 32.8 | 39.1 | 15.7 and 18.3 |
+| Other shops, 80 pictures, each of the three | 13.6 to 13.7 | 16.5 to 16.6 | 0.1 and 0.4 |
+
 ## Not measured
 
 - A real drag at 4 pictures a second from a browser.
