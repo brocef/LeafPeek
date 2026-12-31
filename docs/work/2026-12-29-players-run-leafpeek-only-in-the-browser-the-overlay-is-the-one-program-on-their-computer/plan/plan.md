@@ -234,6 +234,7 @@ In `official-web-app/` alone.
 - **For step 11:** the program that is given out has to be built with `--site https://leafpeek.app`, or the double click that the page names ends with an error.
 - **For step 12:** the page names the zips' endings `mac-arm64.zip` and `windows-x64.zip`, and the files `Start the overlay` and `leafpeek-overlay`.
 - **For step 14:** the README has to name the same line, `./leafpeek-overlay --page https://leafpeek.app`. The test that compared the two now compares the page with the program's source.
+- **For step 14 too:** the library's "Update LeafPeek on this computer." (`web/library/src/overlay/link.ts:39`) becomes "Update the overlay on this computer.". `docs/privacy.md` still names the old command, and has to say of the overlay what the site's privacy page says.
 
 ### 14. Documentation Sync
 
