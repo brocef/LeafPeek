@@ -1,6 +1,6 @@
 // Every text about sharing the game that a player reads, apart from the parts that draw them.
 import { numberText, type Sentence } from "@leafpeek/web";
-import { BROKE_AT_ITS_END, FILE_TOO_LARGE, MOST_KEPT } from "@leafpeek/web/reader";
+import { BROKE_AT_ITS_END, FILE_TOO_LARGE, heldBackWords, MOST_FOR_RECORDS, MOST_KEPT } from "@leafpeek/web/reader";
 import type { Seen, SharingState, Trouble } from "./sharing.ts";
 
 export const NO_PICTURE_LEAVES = "Your browser reads the game itself, on this computer. No picture of the game is sent to the site, unless you add one to a problem report.";
@@ -97,15 +97,19 @@ export function keptQuestion(keeping: SharingState["keeping"]): string | null {
 /** What is wrong with what LeafPeek keeps in this browser. */
 export function keepingWords(keeping: SharingState["keeping"]): string[] {
   if (!keeping) return [];
-  const { state, why, files, bytes } = keeping;
+  const { state, why, files, bytes, heldBack } = keeping;
   // Whichever is nearer to its limit is told.
-  const byFiles = files / MOST_KEPT.files > bytes / MOST_KEPT.bytes, share = Math.max(files / MOST_KEPT.files, bytes / MOST_KEPT.bytes);
+  const byFiles = files / MOST_KEPT.files > bytes / MOST_KEPT.bytes;
   const much = byFiles ? `${numberText(files)} files` : `${numberText(Math.round(bytes / 1e6))} MB`, most = numberText(byFiles ? MOST_KEPT.files : MOST_KEPT.bytes / 1e6);
   switch (state) {
     case "failing": return [`LeafPeek cannot save: ${withStop(why ?? "")} What is new is lost when this page closes.${why === FILE_TOO_LARGE ? "" : " Free some space on the disk."}`];
     case "full": return [`LeafPeek keeps at most ${most}${byFiles ? " files" : " MB"} in this browser, and there are ${much} now. Nothing new is kept.`];
     case "off": return [`LeafPeek keeps nothing in this browser now: ${withStop(why ?? "")}`];
-    case "on": return share >= 0.75 ? [`LeafPeek keeps ${much} in this browser. At ${most} it can save no more.`] : [];
+    case "on":
+      if (heldBack.length > 0) return heldBackWords(heldBack).map((text, at) => (heldBack[at]!.what === "databases" ? `${text} The button for that is in your profile.` : text));
+      // The records stop first, long before nothing at all can be saved
+      if (bytes >= 0.75 * MOST_FOR_RECORDS) return [`LeafPeek keeps ${numberText(Math.round(bytes / 1e6))} MB in this browser. At ${numberText(MOST_FOR_RECORDS / 1e6)} it can save no new shop visits.`];
+      return files >= 0.75 * MOST_KEPT.files ? [`LeafPeek keeps ${numberText(files)} files in this browser. At ${numberText(MOST_KEPT.files)} it can save no more.`] : [];
     default: return [];
   }
 }
