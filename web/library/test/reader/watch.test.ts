@@ -7,7 +7,7 @@ class Played implements Asked {
   lived = 0;
   /** It answers each question at once. */
   answers = true;
-  constructor(readonly name: string, private readonly told: (one: Played) => void) {}
+  constructor(readonly name: string, private readonly told: (one: Played) => void, readonly unstarted: (is: boolean) => void) {}
   ask(): void { this.asked += 1; if (this.answers) this.told(this); }
   lives(): void { this.lived += 1; }
 }
@@ -15,17 +15,17 @@ class Played implements Asked {
 function made(...names: string[]) {
   let now = 0, waits: { at: number; does: () => void } | null = null;
   const clock = { now: () => now, after: (milliseconds: number, does: () => void) => { const mine = (waits = { at: now + milliseconds, does }); return () => { if (waits === mine) waits = null; }; } };
-  const guards: { asked: number; answers: () => void; fails: (why: string) => void; over: boolean }[] = [], ended: [number, ...[string, number][]][] = [], lost: [number, string[], string][] = [];
+  const guards: { asked: number; answers: () => void; fails: (why: string) => void; over: boolean }[] = [], ended: [number, ...[string, number][]][] = [], lost: [number, string[], string][] = [], unstarted: [number, string, boolean][] = [];
   const watch: Watch<Played> = new Watch<Played>(clock, (answers, fails) => {
     const guard = { asked: 0, answers, fails, over: false };
     guards.push(guard);
     return { ask: () => { guard.asked += 1; }, lives: () => undefined, end: () => { guard.over = true; } };
   }, (silent) => ended.push([now, ...silent.map(({ one, since }): [string, number] => [one.name, since])]), (ones, why) => lost.push([now, ones.map(({ name }) => name), why]));
-  const all = names.map((name) => new Played(name, (one) => watch.answered(one, true)));
+  const all = names.map((name) => new Played(name, (one) => watch.answered(one, true), (is) => unstarted.push([now, name, is])));
   all.forEach((one) => watch.add(one));
   /** The next look, so many milliseconds late. */
   const look = (late = 0) => { const { at, does } = waits!; [now, waits] = [at + late, null]; does(); };
-  return { watch, all, guards, ended, lost, look, looks: (count: number, late = 0) => { for (let n = 0; n < count; n += 1) look(late); }, waits: () => waits !== null, later: (milliseconds: number) => { now += milliseconds; } };
+  return { watch, all, guards, ended, lost, unstarted, look, looks: (count: number, late = 0) => { for (let n = 0; n < count; n += 1) look(late); }, waits: () => waits !== null, later: (milliseconds: number) => { now += milliseconds; } };
 }
 
 test("each is asked once a second, and one that answers is said to live once for each second", () => {
@@ -268,4 +268,75 @@ test("one that is taken away is asked no more, and without any nobody looks", ()
   expect(waits()).toBe(false);
   watch.add(two!);
   expect(waits()).toBe(true);
+});
+
+test("a frame that has loaded and not said that it runs does not seem to start after five looks, which is told once, and once when it runs after all", () => {
+  const { all: [one, two], look, looks, unstarted, watch } = made("one", "two"); // two runs
+  one!.answers = false;
+  watch.loaded(one!);
+  looks(4);
+  expect(unstarted).toEqual([]);
+  look();
+  expect(unstarted).toEqual([[5000, "one", true]]);
+  watch.loaded(one!);
+  looks(10);
+  watch.runs(one!);
+  watch.runs(one!);
+  one!.answers = true;
+  looks(20);
+  expect(unstarted).toEqual([[5000, "one", true], [15_000, "one", false]]);
+});
+
+test("looks that come late do not count against a frame", () => {
+  const { all: [one], look, looks, unstarted, watch } = made("one");
+  one!.answers = false;
+  watch.loaded(one!);
+  looks(4);
+  looks(4, 501);
+  expect(unstarted).toEqual([]);
+  look();
+  expect(unstarted).toHaveLength(1);
+});
+
+test("a frame of which the browser says nothing has fifteen looks, and five from when it has loaded", () => {
+  const { all: [one, two], looks, unstarted, watch } = made("one", "two");
+  one!.answers = two!.answers = false;
+  looks(12);
+  watch.loaded(two!);
+  looks(3);
+  expect(unstarted).toEqual([[15_000, "one", true]]);
+  looks(2);
+  expect(unstarted).toEqual([[15_000, "one", true], [17_000, "two", true]]);
+});
+
+test("a frame that runs is not said to be unstarted, whatever its guard does, and neither is one whose guard has answered", () => {
+  const { all: [one, two], look, unstarted, lost, waits, watch } = made("one", "two");
+  one!.answers = two!.answers = false;
+  for (const its of [one!, two!]) watch.loaded(its);
+  watch.runs(one!);
+  watch.answered(two!, false); // and the page's word is still on its way
+  for (let n = 0; n < 400 && waits(); n += 1) look();
+  expect([unstarted, lost.length]).toEqual([[], 2]);
+});
+
+test("that a frame does not seem to start ends nothing sooner, and one that is taken away is not told of", () => {
+  const told = (loads: boolean) => {
+    const { all: [one, gone], look, looks, unstarted, guards, lost, waits, watch } = made("one", "gone");
+    one!.answers = gone!.answers = false;
+    if (loads) for (const its of [one!, gone!]) watch.loaded(its);
+    looks(4);
+    watch.remove(gone!);
+    for (let n = 0; n < 100 && waits(); n += 1) look();
+    return [unstarted, [lost, guards.length]];
+  };
+  const [first, without] = told(false), [second, withIt] = told(true);
+  expect([first, second]).toEqual([[[15_000, "one", true]], [[5000, "one", true]]]);
+  expect(withIt).toEqual(without);
+});
+
+test("of two that do not seem to start, one that is taken away over the word on the other is not told of", () => {
+  const { all: [one, two], looks, watch } = made("one", "two"), told: string[] = [];
+  for (const its of [one!, two!]) Object.assign(its, { answers: false, unstarted: () => { told.push(its.name); watch.remove(two!); } });
+  looks(20);
+  expect(told).toEqual(["one"]);
 });

@@ -10,23 +10,23 @@
 // 2cafa3883b5f6123603e1439be2e73dab9e7d04d131740b6169c2cac75bcb342 web/library/src/reader/pixels.ts
 // 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
 // 37abf4e7579d74ba64fc01ba983b282f3aaa915ec61dfd64ab547b419a58977f web/library/src/reader/plugins/between-steps.ts
-// d607073a5db40a0ee50c5790a55153c9759f304c848d90e5241dd3d5128dd28a web/library/src/reader/plugins/channels.ts
+// 11ce06f1981649f80fffdee673152ade3fa5e295c6868bf198aa624bb4439288 web/library/src/reader/plugins/channels.ts
 // 61a49ea294c404c7026f9fb810d7752c86e74097b38ff7f635d1f6b986f2ae95 web/library/src/reader/plugins/files.ts
 // 5d82438f1b9358393e50a3dd9a44f5a124535ec5ed9a323b0e28f75f1e7b6f4a web/library/src/reader/plugins/handed.ts
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
 // 1b26263826b18583a0cd5938a640898ba9d0dba3a1e669563e12381f4bc7b86b web/library/src/reader/plugins/own.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
-// 665cce17de5eed8e062f1b8c7085e8449e322dde1710c64a5e2577a64a03b1ca web/library/src/reader/plugins/watch.ts
+// 8f598794921c96cd41768e0d090d2ef355bc147ce9401f21cfcca07958878adb web/library/src/reader/plugins/watch.ts
 // 64c3910501b8a461fe7baf227aff302d8b03de48fe17c033ea852f3788833071 web/library/src/reader/reading.ts
 // 40875f427b8f3312c66e5c15d15aae79a15d5f1d1185b20db7775e0f4d11e94b web/library/src/reader/room.ts
-// 5b892844a1852a654c980d7317e470406483e2813cd2373aa2d41cebf14b8a1a web/library/src/reader/rust.ts
+// 6395513ebf8cc1c5805451d0d566003eb6fd394960def8aeb20bb159c2f56c1a web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
-// daf101ae2a7c4245fab8dbe044283413148b6705d55a0a23d5b43f804fd7b557 web/library/src/reader/work.ts
+// 48ff63f835ff1c0232559bfac2c0e8914e48cd60f518338b74423dc007a31ea9 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 90dc4e781ad2fa35711180d8ea0a452d767b625d507f05abad05a5e4e1cb9752 the rest of this file
+// 4c15116747ac5562f3c569e2b8235a330775f8ff8a8cfeed7d1ae098d0c79997 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -416,6 +416,7 @@ function made(running, checking, plugins, ours, anew) {
 		room_asked: (channel, text) => running.call("room_asked", channel, text),
 		goodbye: () => running.call("goodbye"),
 		guard_answered: (channel) => void running.call("guard_answered", channel),
+		plugin_unstarted: (channel, is) => void running.call("plugin_unstarted", channel, is),
 		plugin_gone: (channel, how, why, log, seconds) => running.call("plugin_gone", channel, how, why, log, seconds),
 		close: () => void running.call("close")
 	};
@@ -2045,6 +2046,10 @@ var ROUNDS = 3;
 var [FIRST_PATIENCE, LONGEST_PATIENCE] = [3, 30];
 /** After so many new guards in a row without an answer it is given up: for a plugin whose guard has never answered, or when the new ones cannot be loaded, after more than a minute, and else after about four. Under a very heavy load a check took up to four. */
 var [FEW_GUARDS, GUARDS] = [5, 10];
+/** After so many looks that were on time a frame that the browser is done with, and that has not said "ready", does not seem to start. The two come within milliseconds of each other. */
+var STARTS_WITHIN = 5;
+/** The same for a frame of which the browser has said nothing at all. Firefox and WebKit say nothing when the connection breaks, and no browser does while the site is slow to give out the file. So this is longer. */
+var LOADS_WITHIN = 15;
 var Watch = class {
 	#clock;
 	#newGuard;
@@ -2073,7 +2078,9 @@ var Watch = class {
 			answeredAt: this.#clock.now(),
 			spoke: false,
 			everSpoke: false,
-			guards: 0
+			guards: 0,
+			runs: false,
+			left: LOADS_WITHIN
 		});
 		if (this.#forget === null) this.#next();
 	}
@@ -2083,6 +2090,18 @@ var Watch = class {
 		if (this.#seen.size > 0) return;
 		this.#forget?.();
 		this.#forget = null;
+	}
+	/** The browser is done with its frame, whether it shows it or not. */
+	loaded(one) {
+		const seen = this.#seen.get(one);
+		if (seen && !seen.runs && seen.left > 0) seen.left = STARTS_WITHIN;
+	}
+	/** Its frame runs. What its guard and the plugin make of that is another matter. */
+	runs(one) {
+		const seen = this.#seen.get(one);
+		if (!seen || seen.runs) return;
+		seen.runs = true;
+		if (seen.left === 0) one.unstarted?.(false);
 	}
 	/** @param last whether it was the answer to the last question */
 	answered(one, last) {
@@ -2097,18 +2116,20 @@ var Watch = class {
 			guards: 0
 		});
 		this.#clears(one);
+		this.runs(one);
 	}
 	#next() {
 		this.#due = this.#clock.now() + EVERY;
 		this.#forget = this.#clock.after(EVERY, () => this.#look());
 	}
 	#look() {
-		const now = this.#clock.now(), counts = now - this.#due <= LATE$1, live = [], silent = [];
+		const now = this.#clock.now(), counts = now - this.#due <= LATE$1, live = [], silent = [], unstarted = [];
 		this.#next();
 		for (const [one, seen] of this.#seen) {
 			if (counts && seen.waits) seen.leftOut += 1;
 			if (counts && seen.spoke) live.push(one);
 			if (counts) seen.spoke = false;
+			if (counts && !seen.runs && seen.left > 0 && (seen.left -= 1) === 0) unstarted.push(one);
 			seen.waits = true;
 			one.ask();
 			if (seen.leftOut >= LEFT_OUT || now - seen.answeredAt >= LONGEST_SILENCE) silent.push(one);
@@ -2116,6 +2137,7 @@ var Watch = class {
 		if (this.#trial) this.#goesOn(this.#trial, silent, now, counts);
 		else if (silent.length > 0) this.#begins(silent, now);
 		for (const one of live) one.lives();
+		for (const one of unstarted) if (this.#seen.get(one)?.runs === false) one.unstarted?.(true);
 	}
 	#begins(silent, now) {
 		const guard = this.#newGuard(() => this.#answers(trial), (why) => {
@@ -2389,9 +2411,10 @@ var Channels = class {
 			channel,
 			hears,
 			ask: () => channel.ask(question += 1),
-			lives: () => hears.lives?.()
+			lives: () => hears.lives?.(),
+			unstarted: (is) => hears.unstarted?.(is)
 		};
-		this.#open.set(id, channel);
+		this.#open.set(id, watched);
 		handed.then((all) => {
 			if (!this.#open.has(id)) return;
 			begun = true;
@@ -2405,9 +2428,16 @@ var Channels = class {
 		if (this.#closed) channel.end();
 		return channel;
 	}
+	/** What the page says of the frame with this number. One that is over is no longer known. */
+	frame(id, is) {
+		const watched = this.#open.get(id);
+		if (!watched) return;
+		if (is === "ready") this.#watch.runs(watched);
+		else this.#watch.loaded(watched);
+	}
 	/** Ends every plugin, also one that still waits for its files. Also when LeafPeek starts anew after a fault: its clock then begins near 0 again, and a plugin that went on would mix the times of two clocks. */
 	endAll() {
-		for (const channel of [...this.#open.values()]) channel.end();
+		for (const { channel } of [...this.#open.values()]) channel.end();
 	}
 	/** LeafPeek ends for good: ends every plugin, and starts none from now on. */
 	close() {
@@ -3256,6 +3286,7 @@ function coreOf(reader, texts = []) {
 				lives: () => {
 					if (!its.waits) comes(() => (reader.guard_answered(id), ""));
 				},
+				unstarted: (is) => comes(() => (reader.plugin_unstarted(id, is), "")),
 				silent: (seconds) => gone("silent", "", [], seconds)
 			}, room));
 		}
@@ -3319,6 +3350,7 @@ function work(gets) {
 		else if (data.type === "finish") finish();
 		else if (data.type === "send") reading.send(data.ask, data.message);
 		else if (data.type === "hand") reading.hand(data.plugin, data.data);
+		else if (data.type === "plugin_frame") plugins.frame(data.id, data.is);
 		else if (data.type === "picture") reading.picture(data.ask, data.seconds);
 		else if (data.type === "no_picture") reading.noPicture(data.ask);
 		else reading.setHidden(data.hidden);

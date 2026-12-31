@@ -1,6 +1,7 @@
 // The reader's side of the plugins that run shut in: one channel for each, whose other end goes by the page to the plugin's guard (docs/browser-reader.md, "How a plugin is shut in"). It checks all once more that the
 // guard has checked. Nothing here knows a plugin's name: a message belongs to the channel on which it came.
 import { Allowed, FAILED, FILE, isBytes, READER_COUNTS_OVER, READY, ROOM, WHY, type Why } from "./allowed.js";
+import type { OfFrame } from "./frames.js";
 import type { FileAnswer, HandOver, Handed, OfGuard, Question } from "./handed.js";
 import { oneLine } from "./one-line.js";
 import { type Asked, type Clock, Watch } from "./watch.js";
@@ -25,6 +26,8 @@ export interface Hears {
   answered?(question: number): void;
   /** Its guard has answered since it was last asked. Told once a second at most, and only where `silent` is there too. */
   lives?(): void;
+  /** The browser does not seem to start its frame, or does so after all. It ends nothing. Told only where `silent` is there too. */
+  unstarted?(is: boolean): void;
   /** Neither it nor its guard has answered for so many seconds, and a new guard does. Without this nobody asks whether it lives. */
   silent?(seconds: number): void;
 }
@@ -196,7 +199,7 @@ interface Watched extends Asked {
 export class Channels {
   readonly #page: Page;
   readonly #clock: Clock;
-  readonly #open = new Map<number, Channel>();
+  readonly #open = new Map<number, Watched>();
   readonly #watch: Watch<Watched>;
   #last = 0;
   #closed = false;
@@ -232,8 +235,8 @@ export class Channels {
       this.#watch.remove(watched);
       if (begun) this.#page.end(id);
     });
-    const watched: Watched = { channel, hears, ask: () => channel.ask((question += 1)), lives: () => hears.lives?.() };
-    this.#open.set(id, channel);
+    const watched: Watched = { channel, hears, ask: () => channel.ask((question += 1)), lives: () => hears.lives?.(), unstarted: (is) => hears.unstarted?.(is) };
+    this.#open.set(id, watched);
     handed.then((all) => {
       if (!this.#open.has(id)) return;
       begun = true;
@@ -248,9 +251,17 @@ export class Channels {
     return channel;
   }
 
+  /** What the page says of the frame with this number. One that is over is no longer known. */
+  frame(id: number, is: OfFrame): void {
+    const watched = this.#open.get(id);
+    if (!watched) return;
+    if (is === "ready") this.#watch.runs(watched);
+    else this.#watch.loaded(watched);
+  }
+
   /** Ends every plugin, also one that still waits for its files. Also when LeafPeek starts anew after a fault: its clock then begins near 0 again, and a plugin that went on would mix the times of two clocks. */
   endAll(): void {
-    for (const channel of [...this.#open.values()]) channel.end();
+    for (const { channel } of [...this.#open.values()]) channel.end();
   }
 
   /** LeafPeek ends for good: ends every plugin, and starts none from now on. */

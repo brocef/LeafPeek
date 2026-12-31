@@ -4,6 +4,8 @@
 // times, a second apart, and an old one not once, the old one has ended. It shares their process where that still lives, so it is as slow as they are. The second between leaves time to an old one that is slow by itself alone.
 //
 // When new guards do not answer either, nobody can tell what has ended: the frame's file may be gone, or the page's policy forbids it. After several of them the plugin counts as one that could not be loaded.
+//
+// That takes more than a minute. So long before it the player is told that a frame does not seem to start. This goes by the looks as well, and ends nothing: a wrong guess is a sentence that goes again.
 
 /** Milliseconds between two questions. */
 const EVERY = 1000;
@@ -22,6 +24,10 @@ const ROUNDS = 3;
 const [FIRST_PATIENCE, LONGEST_PATIENCE] = [3, 30];
 /** After so many new guards in a row without an answer it is given up: for a plugin whose guard has never answered, or when the new ones cannot be loaded, after more than a minute, and else after about four. Under a very heavy load a check took up to four. */
 const [FEW_GUARDS, GUARDS] = [5, 10];
+/** After so many looks that were on time a frame that the browser is done with, and that has not said "ready", does not seem to start. The two come within milliseconds of each other. */
+const STARTS_WITHIN = 5;
+/** The same for a frame of which the browser has said nothing at all. Firefox and WebKit say nothing when the connection breaks, and no browser does while the site is slow to give out the file. So this is longer. */
+const LOADS_WITHIN = 15;
 
 export interface Clock {
   /** Milliseconds, and it never goes back. */
@@ -35,6 +41,8 @@ export interface Asked {
   ask(): void;
   /** Its guard has answered since the last look. At most once a second. */
   lives(): void;
+  /** Its frame does not seem to start, or does so after all. The second only after the first. */
+  unstarted?(is: boolean): void;
 }
 
 /** What has ended, and for how many milliseconds it had been silent. */
@@ -49,6 +57,10 @@ interface Seen {
   everSpoke: boolean;
   /** So many new guards beside it did not answer either. */
   guards: number;
+  /** Its frame runs. */
+  runs: boolean;
+  /** Looks on time without that which are left until it does not seem to start. */
+  left: number;
 }
 
 interface Trial<One> {
@@ -87,7 +99,7 @@ export class Watch<One extends Asked> {
   }
 
   add(one: One): void {
-    this.#seen.set(one, { waits: false, leftOut: 0, answeredAt: this.#clock.now(), spoke: false, everSpoke: false, guards: 0 });
+    this.#seen.set(one, { waits: false, leftOut: 0, answeredAt: this.#clock.now(), spoke: false, everSpoke: false, guards: 0, runs: false, left: LOADS_WITHIN });
     if (this.#forget === null) this.#next();
   }
 
@@ -99,12 +111,27 @@ export class Watch<One extends Asked> {
     this.#forget = null;
   }
 
+  /** The browser is done with its frame, whether it shows it or not. */
+  loaded(one: One): void {
+    const seen = this.#seen.get(one);
+    if (seen && !seen.runs && seen.left > 0) seen.left = STARTS_WITHIN;
+  }
+
+  /** Its frame runs. What its guard and the plugin make of that is another matter. */
+  runs(one: One): void {
+    const seen = this.#seen.get(one);
+    if (!seen || seen.runs) return;
+    seen.runs = true;
+    if (seen.left === 0) one.unstarted?.(false);
+  }
+
   /** @param last whether it was the answer to the last question */
   answered(one: One, last: boolean): void {
     const seen = this.#seen.get(one);
     if (!seen) return;
     Object.assign(seen, { waits: seen.waits && !last, leftOut: 0, answeredAt: this.#clock.now(), spoke: true, everSpoke: true, guards: 0 });
     this.#clears(one);
+    this.runs(one);
   }
 
   #next(): void {
@@ -113,12 +140,13 @@ export class Watch<One extends Asked> {
   }
 
   #look(): void {
-    const now = this.#clock.now(), counts = now - this.#due <= LATE, live: One[] = [], silent: One[] = [];
+    const now = this.#clock.now(), counts = now - this.#due <= LATE, live: One[] = [], silent: One[] = [], unstarted: One[] = [];
     this.#next();
     for (const [one, seen] of this.#seen) {
       if (counts && seen.waits) seen.leftOut += 1;
       if (counts && seen.spoke) live.push(one);
       if (counts) seen.spoke = false;
+      if (counts && !seen.runs && seen.left > 0 && (seen.left -= 1) === 0) unstarted.push(one);
       seen.waits = true;
       one.ask();
       if (seen.leftOut >= LEFT_OUT || now - seen.answeredAt >= LONGEST_SILENCE) silent.push(one);
@@ -126,6 +154,7 @@ export class Watch<One extends Asked> {
     if (this.#trial) this.#goesOn(this.#trial, silent, now, counts);
     else if (silent.length > 0) this.#begins(silent, now);
     for (const one of live) one.lives(); // last, since anything can follow from it
+    for (const one of unstarted) if (this.#seen.get(one)?.runs === false) one.unstarted?.(true); // and some of it may have been its end
   }
 
   #begins(silent: One[], now: number): void {

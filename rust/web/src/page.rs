@@ -143,6 +143,7 @@ impl Page {
             "view" => Ok(self.started()?.view()),
             "plugin_gone" => self.plugin_gone(given),
             "guard_answered" => self.guard_answered(given),
+            "plugin_unstarted" => self.plugin_unstarted(given),
             "room_asked" => {
                 let channel = given.first().and_then(Json::whole).ok_or("the call needs a channel's number")?;
                 let wanted = text(given, 1)?;
@@ -182,6 +183,15 @@ impl Page {
         let channel = given.first().and_then(Json::whole).ok_or("the call needs a channel's number")?;
         if let Some(shut_in) = &self.shut_in {
             shut_in.guard_answered(channel);
+        }
+        Ok(String::new())
+    }
+
+    /// The browser does not seem to start such a plugin's frame, or does so after all: the number of its channel, and which of the two.
+    fn plugin_unstarted(&self, given: &[Json]) -> Result<String, String> {
+        let channel = given.first().and_then(Json::whole).ok_or("the call needs a channel's number")?;
+        if let Some(shut_in) = &self.shut_in {
+            shut_in.unstarted(channel, given.get(1) == Some(&Json::Bool(true)));
         }
         Ok(String::new())
     }
