@@ -145,7 +145,7 @@ mod canvas {
     }
 
     pub fn shapes(shapes: Vec<Shape>, size: (usize, usize)) -> Result<Pixels<4>, String> {
-        in_memory(Content::Shapes(shapes), size, FINE as f64, 1).ok_or_else(|| NO_ROOM.to_owned())
+        in_memory(Content::Shapes(shapes, (0.0, 0.0)), size, FINE as f64, 1).ok_or_else(|| NO_ROOM.to_owned())
     }
 
     /// The settings window, with the Mac overlay's own views, which are windows of their own on the game.

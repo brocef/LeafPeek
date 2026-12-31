@@ -21,12 +21,26 @@ pub fn canvas_scale(window: &GameWindow) -> f64 {
     if window.drawing.width == 0 { 1.0 } else { window.screen.width / f64::from(window.drawing.width) }
 }
 
+/// How much of the game the window may cover that a canvas draws in. Clicks go through it in both cases.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Cover {
+    /// All of it, so that no window changes its size while drawings come and go in play.
+    #[default]
+    Game,
+    /// No more than the shapes that are drawn. While no game is read, the player may have to pick the game's window for the browser, and macOS lets them pick the topmost window
+    /// under the mouse.
+    Shapes,
+}
+
 /// A see-through window over the game. It lets clicks through to the game, except those on buttons, dialogs and scroll areas, and never takes the
 /// keyboard. Only for the program's main thread. Follows `Canvas` in `leafpeek/platform/base.py`, which says more on what lies above what.
 ///
 /// A dialog and its contents lie above everything else, buttons too. Of overlapping buttons the first in the list lies on top. Sizes are in pixels of
 /// the game's picture; a canvas adds nothing but the scale of its screen.
 pub trait Canvas {
+    /// How much of the game the next `show`, and each one after it, may cover. A canvas whose windows never stand in the way of picking the game's need not care.
+    fn cover(&mut self, _cover: Cover) {}
+
     /// Lays itself over the area where the game draws and shows these shapes. It hides when the game is not on the screen.
     fn show(&mut self, window: &GameWindow, shapes: &[Shape]);
 
