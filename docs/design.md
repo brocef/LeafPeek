@@ -267,7 +267,7 @@ platform layer and, if the game's system-drawn text looks different there, addin
 ## 5. Platform layer
 
 The core talks to the operating system only through these interfaces, defined in the package `rust/system/`, which calls no system itself. Each operating system has a package that fulfils them: `rust/mac/`
-and `rust/windows/`. What a player's overlay must not hold is in two packages for developers beside them, `rust/mac-dev/` and `rust/windows-dev/`: taking pictures, its permission, https and starting programs in general. Only these four may have `unsafe` code, besides the two files that a web page calls. The program `leafpeek` picks the one for the system that it was built for.
+and `rust/windows/`. What a player's overlay must not hold is in two packages for developers beside them, `rust/mac-dev/` and `rust/windows-dev/`: taking pictures, its permission, https, starting programs in general, and on a Mac window titles. Only these four may have `unsafe` code, besides the two files that a web page calls. The program `leafpeek` picks the one for the system that it was built for.
 
 ```rust
 pub trait WindowFinder {
@@ -426,6 +426,10 @@ assume the picture is clean.
   taken for the game). The window layer is not used (it changes between runs),
   and the largest match wins. The window's bounds include the macOS title bar, which the frame source leaves
   out.
+- **No titles are read for the overlay** (2026-12-30). `rust/mac` asks for no window's title, and `GameWindow.title` is empty from it. For developers' commands such as `doctor`, the finder in
+  `rust/mac-dev/src/titled.rs` asks the plain one, and then macOS for the title of the one window that it found. A picture keeps the title of the window that it was asked for.
+- **When macOS names no program at all,** the game's window cannot be told from others. `list::nameless` says so: the list holds windows of other programs, and none has its program's name. LeafPeek's own windows
+  do not count. A list with names but no game only means that the game is not open.
 - **What macOS hands out** is freed at once: asking for the window list, and each drawing of the overlay, have an "autorelease pool" of their own, as have a text's width and the screen's scale (a scope at whose end macOS frees what it
   handed out in it). A program that closes none keeps it all: about 290 MB an hour for an overlay with six buttons, 29 for the engine, and 240 while the game was looked for (measured 2026-12-25). The overlay still grew by about 30 MB an hour with the first two pools: about 4 to 6 come from
   its `wait`, and where the rest comes from isn't known. The overlay holds each font it uses: macOS sometimes gives

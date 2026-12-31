@@ -58,6 +58,8 @@ impl Placed {
         let gone = || CaptureFailure::new(CaptureReason::WindowGone, "");
         let info = info.ok_or_else(gone)?;
         let (bounds, current) = (info.bounds.ok_or_else(gone)?, window_from_info(&info).ok_or_else(gone)?);
+        // A title is read when the window is looked for, and not for each picture.
+        let current = GameWindow { title: window.title.clone(), ..current };
         Ok(Self { bounds, current, scale: scale_at(bounds, &screens) })
     }
 

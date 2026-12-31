@@ -6,16 +6,13 @@
 //! `mac-dev`, for developers.
 //!
 //! LeafPeek only looks: nothing is sent to the game, and no key and no movement of the mouse is ever made (docs/design.md, section 2). What it reads is macOS'
-//! list of windows (list.rs): of each window that it asks for the number, the owner's name and process number, the title, the layer, how see-through it is,
-//! whether it is on the screen, and its place. macOS gives titles only to a program that may take pictures of the screen. The players' overlay is not given out
-//! before titles are in `mac-dev` alone.
+//! list of windows (list.rs): of each window that it asks for the number, the owner's name and process number, the layer, how see-through it is,
+//! whether it is on the screen, and its place. No window's title is read: that is in `mac-dev`, for the game's window alone.
 //!
 //! `unsafe` marks a call whose correctness Rust cannot check by itself, which holds for most calls of a system. It is allowed in this package, in `windows`,
 //! and in the two for developers beside them alone, and beside each use stands why it is right.
 
 pub mod choose;
-#[cfg(target_os = "macos")]
-pub mod disk;
 pub mod keeping;
 #[cfg(unix)]
 pub mod posix;

@@ -1,5 +1,5 @@
 //! LeafPeek on a Mac, for developers' programs alone: all of the package `mac`, and what the players' one program, the overlay, must not hold. That is taking
-//! pictures of the game's window and the permission to do so, https, how much memory is left, and starting programs.
+//! pictures of the game's window and the permission to do so, https, how much memory and room on a disk is left, the title of the game's window, and starting programs.
 //!
 //! LeafPeek only looks: a picture of the window is taken, and nothing is sent to the game (docs/design.md, section 2). For `unsafe` the same holds as in `mac`.
 //!
@@ -18,11 +18,14 @@ mod processes;
 #[cfg(target_os = "macos")]
 mod capture;
 #[cfg(target_os = "macos")]
+pub mod disk;
+#[cfg(target_os = "macos")]
 pub mod list;
 #[cfg(target_os = "macos")]
 pub mod probe;
 #[cfg(all(target_os = "macos", feature = "lasting"))]
 pub mod stream;
+pub mod titled;
 #[cfg(target_os = "macos")]
 pub mod web;
 
@@ -42,14 +45,14 @@ mod here {
 
     use system::{Canvas, Clock, Platform};
 
+    use crate::MacCanvas;
     pub use crate::capture::MacFrameSource;
     use crate::permissions::MacPermissions;
-    use crate::{MacCanvas, MacWindowFinder};
 
     /// Everything of the Mac. `clock` gives the time of each frame.
     pub fn platform(clock: Clock) -> Platform {
         Platform {
-            windows: Arc::new(MacWindowFinder),
+            windows: Arc::new(crate::titled::finder()),
             frames: Arc::new(MacFrameSource::new(clock)),
             permissions: Arc::new(MacPermissions),
             overlay: || MacCanvas::new().map(|canvas| Box::new(canvas) as Box<dyn Canvas>),

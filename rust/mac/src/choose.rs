@@ -1,7 +1,7 @@
 //! Which window is the game's, from what macOS says of all windows. No call of the system: `list` asks it. Follows `leafpeek/platform/mac/windows.py`,
 //! whose first lines tell what was seen of the game's windows, and when.
 //!
-//! - Only the name of the application that owns a window counts. Titles do not: a chat about the game was once taken for the game.
+//! - Only the name of the application that owns a window counts. Titles are not read: a chat about the game was once taken for the game.
 //! - The application also has thin strips and a hidden window of 500 x 500. What is smaller than the game's smallest size is left out, and so is the
 //!   launcher, by its exact size.
 //! - The title bar is what a window is higher than one of the game's sizes.
@@ -31,8 +31,6 @@ pub struct WindowInfo {
     pub owner: Option<String>,
     /// The number of the application's process.
     pub process: Option<i64>,
-    /// Hidden by macOS until screen recording is allowed.
-    pub title: Option<String>,
     pub layer: Option<i64>,
     pub alpha: Option<f64>,
     pub on_screen: bool,
@@ -49,7 +47,7 @@ fn title_bar(width: f64, height: f64) -> f64 {
     GAME_SIZES.iter().find_map(above).unwrap_or(0.0)
 }
 
-/// The window as LeafPeek knows it, or None when macOS gave no number or no place for it.
+/// The window as LeafPeek knows it, without a title, or None when macOS gave no number or no place for it.
 pub fn window_from_info(info: &WindowInfo) -> Option<GameWindow> {
     let bounds = info.bounds?;
     let bar = title_bar(bounds.width, bounds.height);
@@ -57,7 +55,7 @@ pub fn window_from_info(info: &WindowInfo) -> Option<GameWindow> {
     Some(GameWindow {
         id: info.number?.try_into().ok()?,
         owner: info.owner.clone().unwrap_or_default(),
-        title: info.title.clone().unwrap_or_default(),
+        title: String::new(),
         screen: Rect { x: bounds.x, y: bounds.y + bar, width, height },
         drawing: Size { width: width as u32, height: height as u32 },
         frame: Some(bounds),
@@ -77,6 +75,13 @@ pub fn choose(infos: &[WindowInfo]) -> Option<GameWindow> {
     let area = |info: &WindowInfo| info.bounds.map_or(0.0, |bounds| bounds.width * bounds.height);
     let largest = infos.iter().filter(|info| is_game(info)).reduce(|best, info| if area(info) > area(best) { info } else { best })?;
     window_from_info(largest)
+}
+
+/// Whether the list holds windows of other programs and none of them has its program's name. Then nobody can tell which window is the game's, and waiting for
+/// it is of no use. `own` is the number of LeafPeek's process, whose windows say nothing about the others.
+pub fn nameless(infos: &[WindowInfo], own: i64) -> bool {
+    let mut others = infos.iter().filter(|info| info.process != Some(own)).peekable();
+    others.peek().is_some() && others.all(|info| info.owner.as_deref().is_none_or(str::is_empty))
 }
 
 /// Whether a window of another program, among those above the game's, lies over it. `own` is the number of LeafPeek's process.
@@ -106,4 +111,32 @@ pub fn backing_scale(window: &GameWindow, screens: &[(Rect, f64)]) -> Option<f64
     let y = main_height - (window.screen.y + window.screen.height / 2.0);
     let holds = |place: &Rect| place.x <= x && x < place.x + place.width && place.y <= y && y < place.y + place.height;
     screens.iter().find(|(place, _)| holds(place)).map(|&(_, scale)| scale)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OWN: i64 = 5;
+
+    /// Windows by the number of their program and its name.
+    fn list(windows: &[(i64, Option<&str>)]) -> Vec<WindowInfo> {
+        windows.iter().map(|&(process, owner)| WindowInfo { process: Some(process), owner: owner.map(str::to_owned), ..WindowInfo::default() }).collect()
+    }
+
+    #[test]
+    fn a_list_in_which_no_other_program_has_a_name_is_nameless() {
+        assert!(nameless(&list(&[(1, None), (2, None)]), OWN));
+        assert!(nameless(&list(&[(1, None), (2, Some(""))]), OWN));
+        // LeafPeek's own name, which macOS may well give, does not help to find the game
+        assert!(nameless(&list(&[(OWN, Some("leafpeek-overlay")), (1, None)]), OWN));
+    }
+
+    #[test]
+    fn a_list_with_a_name_or_without_other_programs_is_not() {
+        assert!(!nameless(&list(&[(1, Some("Finder")), (2, Some("Chat"))]), OWN)); // the game is not open yet
+        assert!(!nameless(&list(&[(1, None), (2, Some("Finder")), (3, None)]), OWN));
+        assert!(!nameless(&[], OWN));
+        assert!(!nameless(&list(&[(OWN, None), (OWN, Some("leafpeek-overlay"))]), OWN));
+    }
 }

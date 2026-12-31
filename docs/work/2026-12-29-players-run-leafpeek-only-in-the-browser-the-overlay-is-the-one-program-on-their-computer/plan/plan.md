@@ -151,6 +151,7 @@ Built on the Windows PC, by the list that T1 left.
 - **New:** `rust/mac/src/open.rs` as in T2, and `rust/windows/src/open.rs` with the call that `opener.rs` makes today. `windows-dev`'s opener then calls the latter, so there is one such call.
 - Each takes an address and gives back nothing or why it failed. It decides nothing about which address is right; that is step 9's.
 - **One form on both systems** (settled while building, 30 December 2026): `pub fn open_address(address: &str) -> io::Result<()>`, so that step 9 can hand either one in, and a test's own in their place. The error's text is what a person reads. It may take up to 10 seconds, so the overlay calls it on a thread of its own.
+- **On the Mac a word that is empty or begins with "-" is refused** (added while building): `open` would take it for an option, and some options start any program.
 - **Tests:** on the Mac, a file that is not there gives an error with words. On Windows, an address in a form that nobody has registered does; it must open no window there, else that test only checks the text that is handed over.
 
 **The person looks at:** the two files, in full. `/usr/bin/open` is a constant, the address is one word, and there is no shell.
@@ -161,6 +162,7 @@ Built on the Windows PC, by the list that T1 left.
 - **New:** `rust/mac-dev/src/titled.rs` and `rust/windows-dev/src/titled.rs`: a finder that asks the plain one, and adds the title of that one window. `platform` uses it. So `doctor` and recordings show titles as before.
 - **Also new in `rust/mac`:** `list::nameless`, whether the list holds windows of other programs and none has its program's name. `rust/mac/src/choose.rs` decides it from a given list, so that it can be tested.
 - **One form on both systems** (settled while building, 30 December 2026): `GameWindow.title` in `rust/system` stays, and is empty from the plain finder. In `mac` and `windows` no other type holds a title. The finder of `titled.rs` puts it in, and a picture keeps the title of the window that it was asked for, so taking one reads no title.
+- **On the Mac also moved:** `disk.rs` to `mac-dev`, since only the developers' recorder asks for the room on a disk. The developers' probe (`mac-dev/src/probe.rs`) no longer prints the title of every window that could be the game's, but only that of the game's.
 - **Tests:** a list without names, a list with names and no game, an empty list, and a list of LeafPeek's own windows only. The books `mac` and Windows' own keep their titles, read through the new finder.
 
 **The person looks at:** that what is read has become less in `mac` and `windows`, and that `titled.rs` asks for one window only.

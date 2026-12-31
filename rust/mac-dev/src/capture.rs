@@ -506,6 +506,17 @@ mod tests {
         assert_eq!((source.asked(), source.knows()), ((1, 2), vec![7]));
     }
 
+    /// macOS' answer for a picture has no title, and nobody asks for one: the finder of `titled` read it when it looked for the window.
+    #[test]
+    fn a_picture_keeps_the_title_of_the_window_that_it_was_asked_for() {
+        let (source, titled) = (source(), GameWindow { title: "MapleStory".to_owned(), ..game() });
+        let looked = source.grab(&titled, PLENTY).map(|frame| frame.window().clone());
+        assert_eq!(looked, Ok(titled.clone()));
+        source.answers(Answers::Grey(2));
+        let Peeked::Picture(between) = source.peek(&titled, Instant::now() + PLENTY) else { unreachable!("macOS gave one") };
+        assert_eq!(between.window(), &titled);
+    }
+
     #[test]
     fn one_that_fails_leaves_the_list_of_windows_to_the_looks() {
         let source = source();
