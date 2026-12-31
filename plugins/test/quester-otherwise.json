@@ -1,0 +1,41 @@
+[
+  {
+    "line": 1754,
+    "run": "made: the ages and the end that a page hands over",
+    "reason": "the age of two numbers is written 60.0",
+    "answer": {
+      "type": "draw",
+      "shapes": [],
+      "panel": [{"type": "table", "columns": ["Member", "Glowing Dust"], "rows": [{"cells": ["Ann", "12"]}, {"cells": ["Ben", "9"]}, {"cells": ["Cem", "9, typed 1 min ago"]}]}, {"type": "row", "pieces": [{"text": "Total Glowing Dust: 30"}], "wrap": true}, {"type": "row", "pieces": [{"text": "Just handed over? Then it can count twice for a while"}], "wrap": true}],
+      "data": {"party_quest": {"asked": [4001024], "counts": [{"item": 4001024, "name": "Glowing Dust", "count": 12, "age": 0, "how": "read", "at_least": false}, {"item": 4001001, "name": "Coupon", "count": null, "age": null, "how": null, "at_least": false}, {"item": 4001002, "name": "Pass", "count": null, "age": null, "how": null, "at_least": false}]}},
+      "web_panel": [{"type": "section", "title": "Your party", "parts": [{"type": "table", "columns": ["Member", "Glowing Dust"], "rows": [{"cells": ["Ann", "12"]}, {"cells": ["Ben", "9"]}, {"cells": ["Cem", "9, typed 1 min ago"]}]}, {"type": "row", "pieces": [{"text": "Total Glowing Dust: 30"}], "wrap": true}, {"type": "row", "pieces": [{"text": "The numbers stand here as each player's LeafPeek says. What was handed over can count twice until both have looked at their inventory again."}], "wrap": true}]}, {"type": "section", "title": "Glowing Dust", "parts": [{"type": "row", "pieces": [{"text": "Glowing Dust: 12"}], "tone": "neutral"}, {"type": "input", "id": "typed 4001024", "button": "Set", "placeholder": "How many you hold: Glowing Dust"}, {"type": "row", "pieces": [{"text": ""}, {"button": "I have none", "id": "no 4001024"}], "wrap": true}]}, {"type": "row", "pieces": [{"text": "A number that is read takes the place of the one you typed."}], "wrap": true}, {"type": "row", "pieces": [{"text": "The party's counts are on leafpeek.app, which passes them between players."}], "wrap": true}],
+      "overview": [{"type": "table", "columns": ["Member", "Glowing Dust"], "rows": [{"cells": ["Ann", "12"]}, {"cells": ["Ben", "9"]}, {"cells": ["Cem", "9, typed 1 min ago"]}]}, {"type": "row", "pieces": [{"text": "Total Glowing Dust: 30"}], "wrap": true}]
+    }
+  },
+  {
+    "line": 1763,
+    "run": "made: the ages and the end that a page hands over",
+    "reason": "the seconds until the party ends are written 2.0",
+    "answer": {
+      "type": "draw",
+      "shapes": [],
+      "panel": [{"type": "table", "columns": ["Member", "Glowing Dust"], "rows": [{"cells": ["Ben", "1"]}]}, {"type": "row", "pieces": [{"text": "Total Glowing Dust: 1"}], "wrap": true}],
+      "data": {"party_quest": {"asked": [4001024], "counts": [{"item": 4001024, "name": "Glowing Dust", "count": 12, "age": 0, "how": "read", "at_least": false}, {"item": 4001001, "name": "Coupon", "count": null, "age": null, "how": null, "at_least": false}, {"item": 4001002, "name": "Pass", "count": null, "age": null, "how": null, "at_least": false}]}},
+      "web_panel": [{"type": "section", "title": "Your party", "parts": [{"type": "table", "columns": ["Member", "Glowing Dust"], "rows": [{"cells": ["Ben", "1"]}]}, {"type": "row", "pieces": [{"text": "Total Glowing Dust: 1"}], "wrap": true}, {"type": "row", "pieces": [{"text": "The numbers stand here as each player's LeafPeek says. What was handed over can count twice until both have looked at their inventory again."}], "wrap": true}]}, {"type": "section", "title": "Glowing Dust", "parts": [{"type": "row", "pieces": [{"text": "Glowing Dust: 12"}], "tone": "neutral"}, {"type": "input", "id": "typed 4001024", "button": "Set", "placeholder": "How many you hold: Glowing Dust"}, {"type": "row", "pieces": [{"text": ""}, {"button": "I have none", "id": "no 4001024"}], "wrap": true}]}, {"type": "row", "pieces": [{"text": "A number that is read takes the place of the one you typed."}], "wrap": true}, {"type": "row", "pieces": [{"text": "The party's counts are on leafpeek.app, which passes them between players."}], "wrap": true}],
+      "overview": [{"type": "table", "columns": ["Member", "Glowing Dust"], "rows": [{"cells": ["Ben", "1"]}]}, {"type": "row", "pieces": [{"text": "Total Glowing Dust: 1"}], "wrap": true}]
+    }
+  },
+  {
+    "line": 2333,
+    "run": "made: what a page hands over that is as it should not be",
+    "reason": "a member's number is written 1.0",
+    "answer": {
+      "type": "draw",
+      "shapes": [],
+      "panel": [{"type": "table", "columns": ["Member", "Glowing Dust"], "rows": [{"cells": ["Ann", "12"]}, {"cells": ["Ben", "1"]}]}, {"type": "row", "pieces": [{"text": "Total Glowing Dust: 13"}], "wrap": true}, {"type": "row", "pieces": [{"text": "Just handed over? Then it can count twice for a while"}], "wrap": true}],
+      "data": {"party_quest": {"asked": [4001024], "counts": [{"item": 4001024, "name": "Glowing Dust", "count": 12, "age": 0, "how": "read", "at_least": false}, {"item": 4001001, "name": "Coupon", "count": null, "age": null, "how": null, "at_least": false}, {"item": 4001002, "name": "Pass", "count": null, "age": null, "how": null, "at_least": false}]}},
+      "web_panel": [{"type": "section", "title": "Your party", "parts": [{"type": "table", "columns": ["Member", "Glowing Dust"], "rows": [{"cells": ["Ann", "12"]}, {"cells": ["Ben", "1"]}]}, {"type": "row", "pieces": [{"text": "Total Glowing Dust: 13"}], "wrap": true}, {"type": "row", "pieces": [{"text": "The numbers stand here as each player's LeafPeek says. What was handed over can count twice until both have looked at their inventory again."}], "wrap": true}]}, {"type": "section", "title": "Glowing Dust", "parts": [{"type": "row", "pieces": [{"text": "Glowing Dust: 12"}], "tone": "neutral"}, {"type": "input", "id": "typed 4001024", "button": "Set", "placeholder": "How many you hold: Glowing Dust"}, {"type": "row", "pieces": [{"text": ""}, {"button": "I have none", "id": "no 4001024"}], "wrap": true}]}, {"type": "row", "pieces": [{"text": "A number that is read takes the place of the one you typed."}], "wrap": true}, {"type": "row", "pieces": [{"text": "The party's counts are on leafpeek.app, which passes them between players."}], "wrap": true}],
+      "overview": [{"type": "table", "columns": ["Member", "Glowing Dust"], "rows": [{"cells": ["Ann", "12"]}, {"cells": ["Ben", "1"]}]}, {"type": "row", "pieces": [{"text": "Total Glowing Dust: 13"}], "wrap": true}]
+    }
+  }
+]

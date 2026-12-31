@@ -49,13 +49,18 @@
 			}
 		}
 		handle @file {
+			# The frame in which a plugin runs has a policy of its own in the place of the other files': a browser holds to both when it gets two.
+			# The file itself holds the checksum of its one script, which Caddy cannot work out.
+			@frame path_regexp ^/reader/[^/]+/plugin-frame\.html$
+			@loads not path_regexp ^/reader/[^/]+/plugin-frame\.html$
+			header @frame Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts"
 			# What the reader's worker may do. The host stands there because 'self' cannot be narrowed to a folder.
-			header Content-Security-Policy "default-src 'none'; script-src {hostport}/reader/{re.version.1}/ 'wasm-unsafe-eval'; connect-src {hostport}/reader/{re.version.1}/"
+			header @loads Content-Security-Policy "default-src 'none'; script-src {hostport}/reader/{re.version.1}/ 'wasm-unsafe-eval'; connect-src {hostport}/reader/{re.version.1}/"
 			header X-Content-Type-Options nosniff
-			# A worker has the policy that its file came with, so the browser asks each time whether it still has the right one.
-			@worker path_regexp ^/reader/[^/]+/worker\.js$
-			@other not path_regexp ^/reader/[^/]+/worker\.js$
-			header @worker Cache-Control no-cache
+			# A worker and a frame have the policy that their file came with, so the browser asks each time whether it still has the right one.
+			@asked path_regexp ^/reader/[^/]+/(worker\.js|plugin-frame\.html)$
+			@other not path_regexp ^/reader/[^/]+/(worker\.js|plugin-frame\.html)$
+			header @asked Cache-Control no-cache
 			header @other Cache-Control "public, max-age=31536000, immutable"
 			root * /srv
 			file_server {

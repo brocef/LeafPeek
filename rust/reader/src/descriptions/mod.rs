@@ -252,6 +252,13 @@ fn without_dot(x: i64, line: usize, number: i64, context: &Context) -> NotFound 
     NotFound { reason: code, unread: vec![Unread { part: "box", code, facts: vec![("box", Fact::Whole(number))], place: Some(place) }] }
 }
 
+/// The corner of the hovered item's description, which is the one farthest left. The panel's place is another one where a worn item's description beside it begins
+/// higher, since that is the smallest column and the smallest row of all.
+pub(crate) fn hovered_corner(context: &Context) -> Option<PanelPlace> {
+    let found = few_dots(context.whole, context.browser)?;
+    found.iter().min().map(|(x, y)| PanelPlace { x: *x as i64 - DOT_AT.0 as i64, y: *y as i64 - DOT_AT.1 as i64 })
+}
+
 /// The descriptions, by the item under the mouse. Follows `DescriptionPanel`.
 pub struct DescriptionPanel;
 

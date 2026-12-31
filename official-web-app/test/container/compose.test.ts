@@ -357,6 +357,15 @@ describe("the reader's files", () => {
       "default-src 'none'; script-src localhost/reader/v1/ 'wasm-unsafe-eval'; connect-src localhost/reader/v1/", "nosniff"]);
   });
 
+  it("the frame for plugins has one policy and not two, also when the browser asks whether it is still right", async () => {
+    const policy = "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts"; // two would have a comma between them
+    const { etag, theirs } = await both("/reader/v1/plugin-frame.html");
+    expect(theirs.headers).toEqual(["text/html; charset=utf-8", "no-cache", policy, "nosniff"]);
+    const again = await both("/reader/v1/plugin-frame.html", { "if-none-match": etag! });
+    expect([again.theirs.status, again.theirs.headers[2]]).toEqual([304, policy]);
+    expect((await app.headersByHttp2("/reader/v1/plugin-frame.html"))["content-security-policy"]).toBe(policy);
+  });
+
   it("asked whether worker.js is still right, the proxy says so with the policy", async () => {
     const { etag } = await both("/reader/v1/worker.js");
     const { theirs } = await both("/reader/v1/worker.js", { "if-none-match": etag! });

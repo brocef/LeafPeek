@@ -23,7 +23,9 @@ The dock is the bar at the top of the game. A plugin's place in it has, from lef
 
 ## Where a press counts
 
-The power sign's area begins right of the dot and ends where the name's begins. It is at least the look's smallest thing to click (20 interface pixels) wide and as high as the dock's buttons. The two never overlap. The dot is part of neither: it only shows, and a press there goes to the game, as between two buttons. Otherwise a press on the dot, which used to be harmless, would now turn a plugin off.
+The power sign's area begins right of the dot and ends where the name's begins. It is at least the look's smallest thing to click (20 interface pixels) wide and as high as the dock's buttons. The name's button is the rest of the plugin's place, the dot included. So a press on the dot does what the name does, which is harmless, and never turns a plugin off by mistake.
+
+**Changed while it was built (91e8ee0bc):** the dot was first to be part of neither button, and a press there was to go to the game. But no press on a plugin's place in the dock may reach the game.
 
 ## A dock with no room
 
@@ -42,4 +44,4 @@ fit, the mark and Hide stay. Which plugins are left out follows from the plugins
 
 ## Not wanted
 
-A press on the dot that does something; a question before a plugin is turned off.
+A press on the dot that does something of its own; a question before a plugin is turned off.

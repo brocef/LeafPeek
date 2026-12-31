@@ -27,6 +27,9 @@ After any change here, run `npm test` and `npm run test:full`. After a change to
 - The browser has no window and is not your own, and no request leaves the computer: Discord is a made-up one, whose certificate only the sign-in program trusts.
 - **All test files share the one sign-in program,** so each makes players of its own (`test/discord.ts`). Tables of ours are in a database of each test's own.
 - One test needs the ports 54329 and 9999, and is skipped while `npm run dev` has them.
+- **The hostile plugin** (`test/browser/plugin-ways-out.test.ts`) also runs in Playwright's own Firefox and WebKit where they are on the computer, and is skipped in the others. `npx playwright install firefox webkit` fetches them.
+  This version of Playwright drives a WebKit of an older one too, but not a Firefox. To use an older Firefox that is there already, name the package that belongs to it:
+  `LEAFPEEK_PLAYWRIGHT=<folder of playwright-core> npx vitest run --project browser test/browser/plugin-ways-out.test.ts`.
 - **For the tests of sharing** (`test/browser/share.test.ts`): Rust, which compiles the reader before the first of them (`test/build-reader.ts`). Without it, tests are skipped and say why.
 - **No test shares a real window.** `test/browser/canvas.ts` takes the browser's `getDisplayMedia` away before the page loads, and puts a canvas with a made picture in its place. A test that shares goes through it.
 
