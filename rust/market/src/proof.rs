@@ -1,6 +1,7 @@
 //! Plays the steps of the answer book of the visits (`tools/answers_market_visits.py`, which tells its form) and says what they gave, in Python's form.
 
 pub mod evening;
+pub mod folder;
 pub mod store;
 pub mod together;
 pub mod watched;
