@@ -157,8 +157,8 @@ test("files above 64 KB lie in parts, and a save writes only what it is given", 
     assert.deepEqual([small, same], [{ puts: [...little, ...little], asked: 0 }, [true, true]]);
   });
 
-  await t.test("a copy that is behind gets all parts, each with memory of its own", () => {
-    assert.deepEqual(seen["a copy that is behind"], { puts: 489 + 1 + 1 + 1, larger: 0, same: true });
+  await t.test("a new file, and a copy that is behind, get all parts, each with memory of its own", () => {
+    assert.deepEqual(seen["a copy that is behind"], { puts: [489 + 1, 489 + 1 + 1 + 1], larger: 0, same: true });
   });
 
   await t.test("a file is read in pieces of at most 1 MB, and one value counts before parts that lie beside it", () => {

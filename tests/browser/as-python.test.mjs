@@ -119,7 +119,7 @@ const [FIREFOX] = OTHERS;
 for (const [browser, without, how] of [["Chromium", false, {}], ["Firefox", FIREFOX.program ? false : "Playwright keeps no Firefox on this computer", { start: FIREFOX.start(FIREFOX.program) }]]) {
   test(`it says and keeps what Python did, in ${browser}`, { skip: skip || without }, async (t) => {
     const [rust] = await playedBy(t, [{ start: { who: "rust" }, steps: askedOfRust(BOOK.steps.first) }], how), python = BOOK.runs.find(({ name }) => name === "first");
-    assert.equal(rust.start.format, BOOK.format);
+    assert.deepEqual([rust.start.format, BOOK.format], [2, 1]); // large files lie in parts since then (web/library/src/reader/store.ts), and what has 1 is still opened
     assert.equal(JSON.stringify(askedOfRust(BOOK.steps.first)).split("99").length, 2, "one step asks for 99");
     const refused = BOOK.steps.first.flatMap(({ picture: shown }, n) => (shown === "/huge.png" ? [JSON.parse(rust.steps[n].answer).refused] : []));
     assert.equal(refused.length, 1);

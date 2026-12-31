@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Pair } from "../../src/reader/pair.js";
 import { type After, Silent } from "../../src/reader/silent.js";
-import { cut, type List, type Store } from "../../src/reader/store.js";
+import { type Changed, cut, IN_ONE, type List, PART, type Store } from "../../src/reader/store.js";
 import { bytes, MadeUpStore, Place, settled } from "./made-up-store.js";
 
 const listOf = (files: Record<string, string>, savedAt = 100): List => ({ format: 1, savedAt, files: new Map(Object.entries(files).map(([path, what]) => [path, what.length])) });
@@ -466,12 +466,172 @@ describe("saving", () => {
     expect([first.there!.all(), second.there!.all()]).toEqual([{ a: "one" }, { a: "one" }]);
   });
 
+  it("tells the first one's reason when both refuse, each for another", async () => {
+    const store = await pair.open();
+    [first.there!.refuses, second.there!.refuses] = [new Error("the disk is full"), new Error("the bucket is closed")];
+    await expect(store.save(map({ a: "one" }), [], listOf({ a: "one" }))).rejects.toThrow("the disk is full");
+  });
+
   it.each([["cannot be read", () => void first.there!.unreadable.add("a")], ["was cut short", () => void first.there!.files.set("a", bytes("o"))]])("never passes on a file that %s", async (_, harm) => {
     first.holds(8, { a: "one", b: "two" });
     const store = await pair.open();
     harm();
     await store.save(map({ b: "TWO" }), [], listOf({ a: "one", b: "TWO" }));
     expect([second.there!.all(), first.there!.held!.count]).toEqual([{}, 9]);
+  });
+});
+
+describe("large files, of which a save has only the changed parts", () => {
+  const LARGE = 25 * PART, never = 255;
+  /** A file whose parts are each filled with one number. */
+  const made = (...parts: number[]) => Uint8Array.from(parts.flatMap((one) => Array<number>(PART).fill(one)));
+  const PLAIN = Array.from({ length: 25 }, (_, n) => n);
+  /** The file with other numbers in these parts, and what a save gets of it: these parts alone. */
+  const other = (from: Uint8Array, change: Record<number, number>, size = from.length): [Uint8Array, Changed] => {
+    const now = from.slice(0, size), parts = Object.entries(change).map(([part, fill]): [number, Uint8Array] => [Number(part), new Uint8Array(PART).fill(fill)]);
+    for (const [part, data] of parts) now.set(data, part * PART);
+    return [now, { size, parts: new Map(parts), all: false }];
+  };
+  const list = (files: Record<string, Uint8Array>): List => ({ format: 2, savedAt: 1, files: new Map(Object.entries(files).map(([path, { length }]) => [path, length])) });
+  /** Both copies hold just these files, with the count of the same save. */
+  const bothHold = (files: Record<string, Uint8Array>) => {
+    for (const { there } of [first, second]) expect(Object.fromEntries([...there!.files.keys(), ...there!.parts.keys()].sort().map((path) => [path, there!.bytesOf(path)]))).toEqual(files);
+    expect(first.there!.held).toEqual(second.there!.held);
+    expect(Object.fromEntries(first.there!.held!.files)).toEqual(Object.fromEntries(Object.entries(files).map(([path, { length }]) => [path, length])));
+  };
+  const X = made(...PLAIN), Z = made(...PLAIN.map((n) => n + 100));
+  let store: Store;
+  beforeEach(async () => {
+    store = await pair.open();
+    await store.save(new Map([["x", cut(X)], ["z", cut(Z)], ["gone", cut(Z)]]), [], list({ x: X, z: Z, gone: Z }));
+  });
+
+  describe.each([["first", () => first.there!], ["second", () => second.there!]] as const)("the %s copy refuses a save, and a later one changes something else", (_, refusing) => {
+    /** A save that one copy refuses, then another one a minute later that both take. */
+    const both = async (one: () => Promise<void>, then: () => Promise<void>) => {
+      refusing().refuses = new Error("no room there");
+      await one();
+      [refusing().refuses, now] = [null, 60_000];
+      expect(store.behind()).toBe(true);
+      await then();
+      expect(store.behind()).toBe(false);
+    };
+
+    it("of the same file", async () => {
+      const [one, change] = other(X, { 3: never }), [two, later] = other(one, { 7: never });
+      await both(() => store.save(new Map([["x", change]]), [], list({ x: one, z: Z, gone: Z })), () => store.save(new Map([["x", later]]), [], list({ x: two, z: Z, gone: Z })));
+      bothHold({ gone: Z, x: two, z: Z });
+    });
+
+    it("of another file", async () => {
+      const [one, change] = other(X, { 3: never }), [two, later] = other(Z, { 7: never });
+      await both(() => store.save(new Map([["x", change]]), [], list({ x: one, z: Z, gone: Z })), () => store.save(new Map([["z", later]]), [], list({ x: one, z: two, gone: Z })));
+      bothHold({ gone: Z, x: one, z: two });
+    });
+
+    it("nothing at all", async () => {
+      const [one, change] = other(X, { 3: never });
+      await both(() => store.save(new Map([["x", change]]), [], list({ x: one, z: Z, gone: Z })), () => store.save(new Map(), [], list({ x: one, z: Z, gone: Z })));
+      bothHold({ gone: Z, x: one, z: Z });
+    });
+
+    it.each([["the same file", "x"], ["another file", "z"]] as const)("after a cut at the end of a part and a deletion, here of %s", async (_, path) => {
+      const [one, change] = other(X, {}, 20 * PART), [two, later] = other(path === "x" ? one : Z, { 7: never }), after = { x: one, z: Z, [path]: two };
+      await both(() => store.save(new Map([["x", change]]), ["gone"], list({ x: one, z: Z })), () => store.save(new Map([[path, later]]), [], list(after)));
+      bothHold(after);
+    });
+
+    it("which grows, shrinks, or becomes small in the save that both take", async () => {
+      const [one, change] = other(X, { 3: never }), grown = made(...PLAIN.slice(0, 3), never, ...PLAIN.slice(4), 77, 78), small = made(1, 2);
+      const more: Changed = { size: grown.length, parts: new Map([25, 26].map((n) => [n, grown.slice(n * PART, (n + 1) * PART)])), all: false }, [shorter, less] = other(Z, {}, 18 * PART);
+      await both(() => store.save(new Map([["x", change]]), [], list({ x: one, z: Z, gone: Z })), () => store.save(new Map([["x", more], ["z", less], ["gone", cut(small)]]), [], list({ x: grown, z: shorter, gone: small })));
+      bothHold({ gone: small, x: grown, z: shorter });
+    });
+  });
+
+  it("a copy that is behind never gets a file of which a part is not known", async () => {
+    second.there!.refuses = new Error("no room there");
+    await store.save(new Map([["x", other(X, { 3: never })[1]]]), [], list({ x: X, z: Z, gone: Z }));
+    [second.there!.refuses, now] = [null, 60_000];
+    const before = second.there!.bytesOf("x"), grown = made(...PLAIN, 77, 78), hole: Changed = { size: grown.length, parts: new Map([[26, new Uint8Array(PART)]]), all: false };
+    second.there!.save.mockClear();
+    await store.save(new Map([["x", hole]]), [], list({ x: grown, z: Z, gone: Z }));
+    expect([second.there!.save.mock.calls.length, second.there!.bytesOf("x")]).toEqual([0, before]);
+    expect(warn.mock.calls.length).toBe(1);
+  });
+
+  it("a copy that is behind never gets a file of another size than the good one has, when nobody says that it changed", async () => {
+    second.there!.refuses = new Error("no room there");
+    await store.save(new Map([["z", other(Z, { 3: never })[1]]]), [], list({ x: X, z: Z, gone: Z }));
+    [second.there!.refuses, now] = [null, 60_000];
+    second.there!.save.mockClear();
+    await store.save(new Map(), [], list({ x: X.slice(0, 20 * PART), z: Z, gone: Z }));
+    expect(second.there!.save).not.toHaveBeenCalled();
+  });
+
+  it.each([["missing", () => { second.there = null; }], ["empty", () => { second.there = new MadeUpStore(); }]])("a copy that is %s when a visit begins is made whole by a save of one part", async (_, harm) => {
+    harm();
+    store = await new Pair([first, second], { clock: () => now, after, warn }).open();
+    const [one, change] = other(X, { 3: never });
+    await store.save(new Map([["x", change]]), [], list({ x: one, z: Z, gone: Z }));
+    bothHold({ gone: Z, x: one, z: Z });
+  });
+
+  it("one that is deleted during the visit is not made anew", async () => {
+    second.there = null;
+    const found = (await pair.find())!, [one, change] = other(X, { 3: never });
+    now = 1_000_000;
+    await found.save(new Map([["x", change]]), [], list({ x: one, z: Z, gone: Z }));
+    expect([second.there, first.there!.bytesOf("x"), found.behind()]).toEqual([null, one, false]);
+  });
+
+  describe("which files need all their parts", () => {
+    /** As version 0.4 left it: one value, however large. */
+    const asBefore = (there: MadeUpStore) => { there.files.set("x", X); there.parts.delete("x"); };
+    const named = () => [...store.asOneValue()].sort();
+
+    it.each([["first", () => first.there!, () => second.there!], ["second", () => second.there!, () => first.there!]] as const)("those that lie as one value in any copy, here the %s, and not in one that is behind", async (_, which, good) => {
+      expect(named()).toEqual([]);
+      asBefore(which());
+      expect(named()).toEqual(["x"]);
+      const [one, change] = other(X, { 3: never });
+      which().refuses = new Error("no room there");
+      await store.save(new Map([["x", cut(one)]]), [], list({ x: one, z: Z, gone: Z }));
+      expect([named(), which().files.has("x")]).toEqual([[], true]);
+      // The good copy goes on with single parts for as long as the other one refuses
+      await store.save(new Map([["x", change]]), [], list({ x: one, z: Z, gone: Z }));
+      expect(good().save.mock.lastCall![0].get("x")!.parts.size).toBe(1);
+    });
+
+    it("still those after a save that both refused, and none once it is made", async () => {
+      for (const { there } of [first, second]) { asBefore(there!); there!.refuses = new Error("no"); }
+      const [one] = other(X, { 3: never }), save = () => store.save(new Map([["x", cut(one)]]), [], list({ x: one, z: Z, gone: Z }));
+      await expect(save()).rejects.toThrow("no");
+      expect(named()).toEqual(["x"]);
+      for (const { there } of [first, second]) there!.refuses = null;
+      await save();
+      expect(named()).toEqual([]);
+      bothHold({ gone: Z, x: one, z: Z });
+    });
+
+    it("small ones always, and in a browser with one copy its own", async () => {
+      const small = new Uint8Array(IN_ONE), alone = await new Pair([first], { after }).open();
+      await alone.save(new Map([["x", cut(small)]]), [], list({ x: small, z: Z, gone: Z }));
+      expect([...alone.asOneValue()]).toEqual(["x"]);
+    });
+  });
+
+  it("a file of which piece after piece comes may take longer than 30 seconds, and after a silence no piece is handed on", async () => {
+    let give: (at: number) => void = () => undefined;
+    first.there!.read = (_path, _size, take) => new Promise(() => (give = (at) => take(at, new Uint8Array(1))));
+    const took = vi.fn(), seen = vi.fn();
+    store.read("x", LARGE, took).catch(seen);
+    const [begun] = limits.keys();
+    give(0);
+    expect([limits.size, limits.has(begun), [...limits.values()]]).toEqual([1, false, [30_000]]); // it began anew
+    await tooLate();
+    expect(() => give(1)).toThrow(Silent);
+    expect([took.mock.calls.length, seen.mock.calls]).toEqual([1, [[expect.any(Silent)]]]);
   });
 });
 

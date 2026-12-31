@@ -131,7 +131,7 @@ const CASES = {
   },
   async "a copy that is behind"() {
     const size = 2_000_000, bytes = made(size, 1), [first, second] = copiesOf("behind"), one = await first.open();
-    await one.save(new Map([[PATH, cut(bytes)]]), [], { ...listOf({ [PATH]: size }), count: 1 });
+    const { puts: before } = await counted(() => one.save(new Map([[PATH, cut(bytes)]]), [], { ...listOf({ [PATH]: size }), count: 1 }));
     one.close();
     const store = await new Pair([first, second]).open();
     bytes[5 * 4096] ^= 1;
@@ -139,7 +139,7 @@ const CASES = {
     store.close();
     const other = await second.find(), same = alike(await wholeOf(other, PATH, size), bytes);
     other.close();
-    return { puts: puts.length, larger: puts.filter(([, length, behind]) => length !== behind).length, same };
+    return { puts: [before.length, puts.length], larger: [...before, ...puts].filter(([, length, behind]) => length !== behind).length, same };
   },
   async "how it is read"() {
     const store = await openStore("read"), size = 2_500_000, bytes = made(size, 1), seen = {};
