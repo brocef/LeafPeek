@@ -99,7 +99,7 @@ mod tests {
             for colour in [DARK, PALE, [0; 3], [255; 3], [85, 160, 120]] {
                 let sent = sent(Pixels::by_rows(5, 7, |_, into| into.fill(colour)).view(), sender, start);
                 assert_eq!((sent.height(), sent.width()), (2 * (5 + start.0), 2 * (7 + start.1)));
-                assert!(sent.view().rows().flatten().all(|pixel| off(*pixel, colour) <= 3), "{sender:?} {start:?} {colour:?}: {:?}", sent.view().pixel(0, 0));
+                assert!(sent.view().rows().flatten().all(|pixel| off(*pixel, colour) <= 2), "{sender:?} {start:?} {colour:?}: {:?}", sent.view().pixel(0, 0));
             }
         }
     }
@@ -113,7 +113,7 @@ mod tests {
             let row = sent.view().row(8);
             for (column, pixel) in row.iter().enumerate() {
                 let drawn = if column < 12 + across { DARK } else { PALE };
-                assert!((light(*pixel) - light(drawn)).abs() <= 3.0, "{sender:?} {across} column {column}: {pixel:?}");
+                assert!((light(*pixel) - light(drawn)).abs() <= 1.0, "{sender:?} {across} column {column}: {pixel:?}");
             }
             let near = row.iter().enumerate().filter(|(column, _)| column.abs_diff(12) <= 2);
             assert!(near.map(|(column, pixel)| off(*pixel, if column < 12 + across { DARK } else { PALE })).any(|off| off >= 3), "{sender:?} {across}");

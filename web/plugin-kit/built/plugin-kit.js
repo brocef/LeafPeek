@@ -13,7 +13,7 @@
 // 4427d354d7f85b087f08caa9c558e1377fbab9c8f19e5d65b71a78effa29d3ac web/plugin-kit/src/equipment.ts
 // 5e30d279d5ae7128359ec71d7d1b230c4d15e065f76ccc7101cbf872b928ce7c web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
-// 9752a0d80db2951f923b980a969accd0f4c98382453955fb2742b2d371ea2ce7 web/plugin-kit/src/fields.ts
+// dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
 // bd12549e3047343fd95860a7f34a56325c7806f22a9697ba099f7c2eb7b99143 web/plugin-kit/src/helpers/covered.ts
@@ -46,7 +46,7 @@
 // 2e9f83340cc2ac521fdc042375ae41f2a737a1cfc4db21020ddda4dcad0a8ffc web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// 3f36aab76b2ea9ea71fc9e4cd2a22faa58f643a563c2515562ba5c596e694279 the rest of this file
+// 9048f1e984b75421c1d6387ade256a94c32bc5e3ea4bc068b1c4ef835c620009 the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
@@ -1484,7 +1484,9 @@
 				slot: null,
 				picture: null
 			}),
-			unknown: null
+			unknown: null,
+			near: null,
+			at_description: null
 		}),
 		inventory: kind()("the value of inventory", {
 			tab: null,
