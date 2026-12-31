@@ -140,7 +140,7 @@ anything but pictures and the window list. Plugins and extensions receive values
 pictures; never a window handle or any path back to the game's computer.
 
 **The overlay joined to a page in the browser** (decided 2026-12-23, in the place of an overlay joined to a sign-in on a server). The overlay can be joined to one page that is open in a browser
-on the same computer (`leafpeek overlay --page`). It listens on 127.0.0.1 alone, receives only views to draw, and sends only display messages. It reads nothing of the game but its window's place, which is
+on the same computer (`leafpeek-overlay`, a program of its own since 2026-12-30, in `rust/overlay-program/`). It listens on 127.0.0.1 alone, receives only views to draw, and sends only display messages. It reads nothing of the game but its window's place, which is
 already allowed, and it sends no pictures and no values. Its network code (the package `rust/link`: `src/page_link.rs`, `src/page_link/`, and `src/port.rs`, which takes the port) and the WebSocket package that it needs are
 reviewed by a person like the platform layer. How the two know each other is in `docs/displays.md`, "The overlay for a page in your browser".
 
@@ -517,7 +517,7 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
     game that is itself topmost, ours lie directly beneath that window, topmost too. A walk up the windows that does not reach
     the top (1000 windows, one met twice, or one gone meanwhile) keeps the placement before it, and is logged once, and a placement
     Windows refuses (the window above the game gone meanwhile) is made again at the next drawing. The game's window is only
-    ever asked about. **Another LeafPeek's overlay over the same game** (`leafpeek overlay` beside `leafpeek run --overlay`) covers nothing and is
+    ever asked about. **Another LeafPeek's overlay over the same game** (`leafpeek-overlay` beside `leafpeek run --overlay`) covers nothing and is
     never placed beneath. It is known by its window class, `LeafPeekOverlay`, which every version has had and which must stay. Beside one, ours are made topmost only
     when they are not already, since each would else rise above the other at every drawing. So beside one, ours do not rise again above another program's topmost window
     that opened over them without covering the game; alone they do, where it touches the game. One older LeafPeek, which does not know this, comes to rest too: it
@@ -2665,8 +2665,8 @@ when no picture is certain, so no display guesses or holds a table of names.
 - **On the web page** every row of a column with items keeps a place of 36 pixels while icons are on, so nothing moves when one arrives. The page sends each
   missing ID at most once a minute, and at once after a lost connection or once icons are turned on again, since the host may have forgotten. A folded section asks for nothing.
 - **On the overlay** the place is 20 interface pixels, growing with the text size, and a row with one is that high. It asks only for icons of rows it draws: not
-  for what is behind a card's "more", or in a folded or hidden card. It takes the pixels from memory. `leafpeek overlay`, whose host is on another computer,
-  has no way to get them yet and shows names alone.
+  for what is behind a card's "more", or in a folded or hidden card. It takes the pixels from memory. The overlay for a page in the browser
+  gets no pictures and shows names alone.
 - **Nothing waits for it.** Views and requests look only in memory. Reading the folder and downloading have threads of their own, no lock is held
   meanwhile, and LeafPeek does not wait for them when it ends.
 - **A stranger's file** is checked before OpenCV sees it: size, check sums, form, and how much it unpacks to. Only a picture that LeafPeek has
@@ -3417,7 +3417,7 @@ run in each:
 
 All local keeps the web app too: it is prebuilt and served by `leafpeek run` with no Node (since 2026-12-16 the page is always served, and `--page` is no longer needed). The app is built in the repository with `npm run build:app` into `leafpeek/host/web/app/` and committed, with `built-from.json` holding the hash of every input (the files Git tracks under `web/library/` and `web/local-app/`, and the root's `package.json` and `package-lock.json`) and every output; a Python test fails, naming that command, when the build is older than its sources, and the server reads that list on each load of the page, so a rebuild shows on the next reload (decided 2026-12-16, web redesign part 3). In "local overlay only"
 the player shares the game's window with a web app that somebody hosts, and runs the overlay on the same computer. The overlay draws every plugin's
-shapes and cards, and sends clicks and settings back; it takes no pictures. Whoever makes such a server connects the two themselves ([displays.md](displays.md), "The overlay for a host somewhere else").
+shapes and cards, and sends clicks and settings back; it takes no pictures. This was `leafpeek overlay` on standard input. Nobody used it, and it is gone since 2026-12-30.
 
 **A fourth way since then: the player's browser reads** (decided by the owner, 2026-12-22, and built). The core and the plugins run in a worker of a web page, compiled to WebAssembly (`DrivenHost`, below).
 The server gives out files, and gets no picture. The official web app works this way, in the place of "Server only"; it gets a picture only when a player adds one to a problem report. The other ways stay supported: all local, and a server that somebody makes with the library.
@@ -3426,7 +3426,7 @@ The server gives out files, and gets no picture. The official web app works this
 |---|---|---|---|
 | Browser reads | nothing; the overlay, for drawings on the game | core, plugins, web app, and the saved data | nothing of LeafPeek: it gives out the files |
 
-- **The overlay** draws what such a page reads when both run on the same computer and the player has joined them once (`leafpeek overlay --page`; decided 2026-12-23). Nothing of it goes through the server. The official web app
+- **The overlay** draws what such a page reads when both run on the same computer and the player has joined them once (`leafpeek-overlay`; decided 2026-12-23). Nothing of it goes through the server. The official web app
   takes part.
 - **Why a program and not the browser's own small window** (Document Picture-in-Picture): that window cannot be see-through, a page cannot lay it on the game, and it takes clicks. So it could show cards, and never a mark on a shop's row.
 - **Less is read** from a browser's pictures than from LeafPeek's own ([compatibility.md](compatibility.md)).
@@ -3461,7 +3461,7 @@ What it asks of the browser and what it never does stands at the top of `share.t
 - **The page stays in front** after the choice, as in the first trial, because the check of what is read comes next.
 - **Turned down:** a way for browsers without `MediaStreamTrackProcessor` on the page. It would double the code to review, for browsers in which LeafPeek was never seen working.
 
-**The page's end of the overlay's connection** (`@leafpeek/web/overlay`, in `web/library/src/overlay/`; decided 2026-12-23) lets a page that reads the game in the browser draw on it through `leafpeek overlay --page`.
+**The page's end of the overlay's connection** (`@leafpeek/web/overlay`, in `web/library/src/overlay/`; decided 2026-12-23) lets a page that reads the game in the browser draw on it through `leafpeek-overlay`.
 The messages and the proofs are in [displays.md](displays.md), "The overlay for a page in your browser".
 
 - **Only the port can be chosen,** never the address: it connects to 127.0.0.1 and nowhere else.
@@ -3753,11 +3753,11 @@ computer, all plugins share the host's overlay.
 - **Any other share leaves the dock alone,** with a warning that says what to share: no shapes, no cards, and no account of what was read. A drawing in the wrong place marks the wrong thing, so it is hidden and not stretched. The
   cards go too, since they would move back and forth with areas that lie somewhere else.
 - **A size that does not fit is told after 2 seconds,** because a window that is being resized does not fit for a moment. The drawings go at once.
-- **Only `leafpeek overlay` does this.** `leafpeek run --overlay` takes its pictures itself.
+- **Only `leafpeek-overlay` does this.** `leafpeek run --overlay` takes its pictures itself.
 - **Not measured yet:** that Chrome's picture of a window on Windows is just the visible frame. If it is not, nothing is drawn on the game in a window. In full screen both are the
   whole screen.
 
-**The overlay for a page in the browser** (decided 2026-12-23; the program's side is `rust/link/src/page_link.rs`). `leafpeek overlay --page` draws what a page on the same computer reads. When nothing has come from that page for 5 seconds after
+**The overlay for a page in the browser** (decided 2026-12-23; the program's side is `rust/link/src/page_link.rs`). `leafpeek-overlay` draws what a page on the same computer reads. When nothing has come from that page for 5 seconds after
 a view, or the connection ends, all drawings go and the dock stays, with one line that says what to do. An overlay joined to a player's sign-in on a server, planned before, is not needed for this and is not built.
 
 **The shared look** (decided 2026-12-15, the overlay and web redesigns). LeafPeek's colours, tones, type, spacing and
@@ -3839,7 +3839,7 @@ Settings opens the **settings window**, a `Dialog` shape: a rectangle with its o
 The commands of `leafpeek` are for everybody. Those of `cargo dev` are for LeafPeek's own developers, in a working copy (CONTRIBUTING.md), and no player gets them.
 
 - `leafpeek run`: the host (section 12.5).
-- `leafpeek overlay`: shows on top of the game what a host somewhere else sends.
+- `leafpeek-overlay`: a program of its own, which shows on top of the game what a page in the browser on the same computer reads (`docs/displays.md`).
 - `leafpeek host-process`: one player's host, driven through standard input and output, with `--checking` for reading before any plugin
   runs, and told by a message which system the player's browser runs on (`docs/displays.md`).
 - `leafpeek browser-share`, `browser-app` and `browser-check`: share the game from a browser on this computer, run LeafPeek and
@@ -4053,6 +4053,7 @@ LeafPeek/
     link/                  # the overlay's connection with a page in the browser, and taking a port
     server/                # the local page's server, and item icons
     overlay/               # where everything on the overlay stands, without a call to the system
+    overlay-program/       # the program `leafpeek-overlay`, which draws what a page in the browser reads. It uses no package that takes pictures or starts programs
     system/                # what LeafPeek asks of an operating system (section 5)
     mac/  windows/         # how each system does it: finding the game's window, drawing over it, being asked to stop
     mac-dev/  windows-dev/ # the same for developers' programs: taking pictures, https, starting programs. These four are the only places with system calls

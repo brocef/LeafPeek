@@ -156,7 +156,7 @@ computer. The rest differs:
 | **The web page** | given out by LeafPeek on that computer | given out by the site | given out by the server |
 | **Saved data** | on the player's computer | in the player's browser | on the server |
 | **Pictures of the game go** | nowhere | nowhere, unless the page's maker sends them; the official web app sends one only when the player adds it to a problem report | to the server |
-| **The overlay** | with `--overlay` | with [`leafpeek overlay --page`](#beside-the-official-web-app), if the page takes part, as the official web app does | [`leafpeek overlay`](docs/displays.md#the-overlay-for-a-host-somewhere-else), which the developer connects to the server |
+| **The overlay** | with `--overlay` | with [`leafpeek overlay --page`](#beside-the-official-web-app), if the page takes part, as the official web app does | none |
 
 **The official LeafPeek web app** reads in the browser. The site gives out files and keeps the account; the game's pictures stay with the player, but for one that they add to a problem report:
 

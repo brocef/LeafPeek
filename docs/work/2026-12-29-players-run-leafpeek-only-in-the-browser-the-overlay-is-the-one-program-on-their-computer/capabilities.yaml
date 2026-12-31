@@ -15,6 +15,7 @@ changed:
   - leafpeek.capabilities/tools/price
   - leafpeek.capabilities/tools/read
   - leafpeek.capabilities/tools/record
+  - leafpeek.capabilities/tools/settings-window
   - leafpeek.capabilities/tools/web-page-controls
 removed: []
 taxonomy:

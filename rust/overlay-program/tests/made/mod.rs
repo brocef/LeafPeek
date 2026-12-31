@@ -5,7 +5,7 @@
 
 pub mod page;
 
-use std::net::{SocketAddrV4, TcpListener};
+use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -185,12 +185,12 @@ impl WindowFinder for Game {
     }
 }
 
-/// Takes the port that is asked for, and tells where it listens then.
+/// Tells at which address a port is asked for, and takes it at this computer's own in any case: a Mac may ask its user about a program that listens on all.
 struct Tells(Mutex<Sender<SocketAddrV4>>);
 
 impl Ports for Tells {
     fn listen(&self, address: SocketAddrV4) -> std::io::Result<TcpListener> {
-        let listener = TcpListener::bind(address)?;
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, address.port()))?;
         let port = listener.local_addr()?.port();
         _ = held(&self.0).send(SocketAddrV4::new(*address.ip(), port));
         Ok(listener)

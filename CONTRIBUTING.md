@@ -48,6 +48,7 @@ Run every command of this page **in the folder `rust/`**, unless it says otherwi
 
 ```sh
 cargo run --release -p leafpeek -- run --overlay     # LeafPeek from the source
+cargo run -p leafpeek-overlay-program -- --page http://localhost:3000   # the overlay for a page in the browser on this computer
 cargo dev                                            # lists the developers' commands
 ```
 

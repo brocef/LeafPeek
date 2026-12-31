@@ -1,0 +1,8 @@
+tcw-version: 4.5.0
+name: Draw on the game with one small program beside a page
+Status: Partial
+Gaps: 'It is not given out yet: it is built from the source. It was not tried on the
+  game yet, on a Mac or on Windows. On a macOS that gives no programs'' names it cannot
+  find the game, and says so.'
+Subject:
+- leafpeek.taxonomy/overlay

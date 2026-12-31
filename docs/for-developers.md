@@ -210,7 +210,7 @@ send("M", Buffer.from(JSON.stringify({ type: "click", plugin: "progression_track
 ```
 
 - **On a web page,** `@leafpeek/web` has the finished parts in React: single tables, charts and figures (`Parts`), or all pages (`App`).
-- **On the game,** `leafpeek overlay` draws the views that your program gives it ([displays.md](displays.md#the-overlay-for-a-host-somewhere-else)).
+- **On the game,** the program `leafpeek-overlay` draws the views of a page that is open in a browser on the same computer ([displays.md](displays.md#the-overlay-for-a-page-in-your-browser)).
   A site of your own can be newer than the overlay on a player's computer. `@leafpeek/web/overlay` then sends what that overlay knows, and a line in the place of a newer part ([displays.md](displays.md#the-pages-end-leafpeekweboverlay)).
 - **Limits:** a display that ignores certain keys shows something wrong, such as an old value as a new one. [displays.md](displays.md#the-view-and-the-messages) names them.
 

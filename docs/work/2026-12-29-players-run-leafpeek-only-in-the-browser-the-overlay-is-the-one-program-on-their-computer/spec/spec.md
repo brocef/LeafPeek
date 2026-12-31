@@ -193,7 +193,7 @@ The overlay finds the game by the name of the program that owns a window, and by
 
 **Which macOS** (decided). Supported is macOS 27, which the development Mac has run since 8 December. macOS 26 and older are untested, and cannot be tried here. The site works on them without the overlay. No trial on them holds anything up. The program is still built for macOS 14 and up, as today.
 
-**When macOS gives no program's name at all,** the overlay says so instead of waiting for ever: "macOS does not tell the overlay which window is the game's. The overlay works from macOS 27 on; the page in your browser works without it." It says this when the list holds windows of other programs and none has a name. A forum report says that macOS 26 is like that; it is known here only from search results. It never asks for the permission.
+**When macOS gives no program's name at all,** the overlay says so instead of waiting for ever: "macOS does not tell the overlay which window is the game's. The overlay works from macOS 27 on; the page in your browser works without it." It says this once where it was started, and in its log, when the list holds windows of other programs and none has a name. (Not in the dock, as first planned: the dock is drawn on the game's window, which cannot be found then.) A forum report says that macOS 26 is like that; it is known here only from search results. It never asks for the permission.
 
 *Rejected: finding the window by its size alone.* Any other window of that size would be taken for the game, and drawings would land on it.
 
