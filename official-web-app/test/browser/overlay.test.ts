@@ -19,7 +19,7 @@ import { Front, NAMES } from "./front.ts";
 const SITE = "https://play.example";
 const HOME = `${SITE}/`;
 const LIMIT = 20_000;
-const LINE = "./leafpeek overlay --page https://play.example";
+const LINE = "./leafpeek-overlay --page https://play.example";
 const ASKS = "LeafPeek's overlay on this computer wants to draw what this page reads. Go on only if you have just started it yourself.";
 const JOINED = "Joined. The overlay is connected, LeafPeek 9.8.7.";
 const BLOCKED = /^Your browser does not let this site reach the overlay\. Open the site's settings beside the address, /;

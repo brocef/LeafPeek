@@ -2,6 +2,7 @@
 //!
 //! The host and the overlay's program both stand on it. So it knows neither of them, and no reader, engine or plugin.
 
+pub mod folder;
 pub mod given;
 pub mod log;
 #[cfg(not(target_arch = "wasm32"))]

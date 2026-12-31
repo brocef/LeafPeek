@@ -8,7 +8,7 @@ pub(super) const LONGEST_LINE: usize = 8192;
 const MOST_HEADERS: usize = 128;
 
 /// The line to print for an address that is none. It does not repeat what was given: somebody may have pasted an address with a code in it.
-pub const NOT_A_PAGE: &str = "leafpeek overlay: --page takes the address of a page that starts with https:// (or http://localhost or http://127.0.0.1), for example \
+pub const NOT_A_PAGE: &str = "leafpeek-overlay: --page takes the address of a page that starts with https:// (or http://localhost or http://127.0.0.1), for example \
                               https://example.org.";
 
 /// The page's address as a browser writes it in `Origin`: scheme, name and port alone. None for anything else (`NOT_A_PAGE`).

@@ -1,6 +1,6 @@
 //! The logs of the core and of each plugin (design section 12.5; docs/plugins.md says what a log may keep). Follows `leafpeek/host/logs.py`.
 //!
-//! Each log is one file in the logs folder: `core.log` for the core, `plugins/<name>.log` for each plugin, and `overlay.log` for `leafpeek overlay`.
+//! Each log is one file in the logs folder: `core.log` for the core, `plugins/<name>.log` for each plugin, and `overlay.log` for the overlay's own program.
 //! When a file would grow past its size, it becomes `.1` (the older ones move up one, and any beyond those kept is deleted) and a new one is begun.
 //! Every line starts with its local time and its offset from UTC, and the home folder is written as `~`. Nothing here fails: a log that cannot be
 //! written is said once, and its lines are dropped.

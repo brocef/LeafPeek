@@ -1,5 +1,5 @@
 //! What LeafPeek asks of the operating system, without a call of any system: the packages `mac` and `windows` fulfil it. It follows
-//! `leafpeek/platform/base.py`, the parts of `leafpeek/platform/__init__.py` that are the same everywhere, `leafpeek/desktop.py`, and the shapes of
+//! `leafpeek/platform/base.py`, the parts of `leafpeek/platform/__init__.py` that are the same everywhere, and the shapes of
 //! `leafpeek/overlay.py`, which are the list of what to draw over the game.
 //!
 //! There are two kinds of position (docs/design.md, section 5.1). Screen positions are in the system's own units (points on a Mac), and serve only to
@@ -7,7 +7,6 @@
 
 mod actions;
 mod canvas;
-pub mod desktop;
 mod drawing;
 pub mod home;
 pub mod keep_out;

@@ -12,6 +12,6 @@ mod unicode;
 
 pub use json::{Json, Object};
 pub use letters::{apart, case_folded, count, digit, is_alphanumeric, is_digit, is_shown, is_space, lower, split_at, start, together, words};
-pub use numbers::{float, int, rounded};
+pub use numbers::{float, general, int, rounded};
 pub use sums::sum;
 pub use unicode::VERSION as UNICODE;

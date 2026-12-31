@@ -902,7 +902,7 @@ it.each(["the button", "the browser"])("a share that %s ends leads back to the f
   expect((await calls(page)).every(({ inPress, readers }) => inPress && readers === 1)).toBe(true); // one reader all along
 }, 120_000);
 
-it("a slow computer is told what it misses for as long as it is slow, and one that is too slow where the faster LeafPeek is", async () => {
+it("a slow computer is told what it misses for as long as it is slow, and is sent to no other program", async () => {
   const page = await signedIn();
   await toReading(page);
   const [FEWER, TOO_SLOW] = ["This computer reads fewer pictures, so some gain messages can be missed.", "This computer is too slow to read the game in the browser."];
@@ -910,7 +910,7 @@ it("a slow computer is told what it misses for as long as it is slow, and one th
   await says(page, FEWER);
   await set(page, { slow: "too slow" });
   await says(page, TOO_SLOW);
-  expect(await page.getByRole("link", { name: "LeafPeek installed on the computer is faster.", exact: true }).getAttribute("href")).toBe("https://github.com/brocef/LeafPeek");
+  expect(await page.getByText(/installed on the computer/).count()).toBe(0);
   await set(page, { slow: null });
   await saysNoMore(page, TOO_SLOW);
   expect(await running(page)).toBe(1);

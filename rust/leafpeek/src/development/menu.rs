@@ -5,7 +5,7 @@ use plugin::{Button, Piece, Row};
 use types::Object;
 
 use super::panel::Action;
-use crate::events::general;
+use python::general;
 
 /// What a report can be about: its id (sent as `about`), its button's text, and the readers that it concerns (sent as `readers`).
 pub type Kind = (&'static str, &'static str, &'static [&'static str]);

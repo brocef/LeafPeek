@@ -3,7 +3,7 @@
 - Progression Tracker: if you only turn the pages of one player's shop for two minutes, your session now says that you seem to be away and leaves that time out, until it goes on by itself at your next sign, such as the mouse on another item or a window that you open or close. Until now this was so only with the Market Analyzer and the Debugger off.
 - Where LeafPeek's folder cannot be locked, as on some network drives, the Market Analyzer and the Progression Tracker now stay off and say why: LeafPeek cannot see there whether another LeafPeek uses the folder too, and two could spoil their records. A new start tries again, and on a disk where it works they run as before. Your settings for them stay.
 
-- When the Market Analyzer's records are full in your browser, they alone get nothing new. Your settings, your sessions and everything else are still saved, and a line on every page says what is full. Until now nothing at all was saved from 200 MB on; the records stop at 180 MB now, and all the rest goes on up to 220 MB. Records that are larger already open as before.
+- When the Market Analyzer's records are full in your browser, they alone get nothing new. Your settings, your sessions and everything else are still saved, and a line on every page says what is full. Until now nothing at all was saved any more once there was too much. The records stop at 180 MB, and all the rest goes on up to 220 MB. Records that are larger already open as before.
 
 ## For plugin authors
 

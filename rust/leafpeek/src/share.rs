@@ -14,10 +14,11 @@ use host::core::locked;
 use host::given::Clock;
 use server::http::{Answer, Request, TEXT};
 use server::quiet_server::{NOT_FOUND, Place, QuietServer, Site, network_address, own_host, own_post, who};
-use system::desktop::{Desktop, Target, WAIT as OPENING};
+use system::place::Target;
 use types::{Json, Object};
 
 use crate::around::{Around, Done, Ended};
+use crate::desktop::{Desktop, Tell, WAIT as OPENING};
 
 const PAGE: &str = include_str!("../../../leafpeek/tools/browser_share.html");
 pub const LOOK: &str = include_str!("../../../leafpeek/look/look.css");
@@ -153,7 +154,7 @@ pub fn is_png(body: &[u8]) -> bool {
 pub fn open(around: &Around, address: String) {
     let (opener, processes, home) = (around.opener.clone(), around.processes.clone(), Some(around.home.clone()));
     let desktop = Desktop { opener, processes, home, wait: OPENING, warn: Arc::new(|_| ()) };
-    desktop.open(&Target::new(system::Place::Web, address), &(Arc::new(|_: &str| ()) as system::desktop::Tell));
+    desktop.open(&Target::new(system::Place::Web, address), &(Arc::new(|_: &str| ()) as Tell));
 }
 
 impl Site for Share {

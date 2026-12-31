@@ -8,7 +8,7 @@ use picture::Pixels;
 use system::{CaptureFailure, CaptureReason, Clock, GameWindow};
 
 use crate::choose::{reason, window_from};
-use crate::grab::{Asks, Picture, Session, drawing_area, size_problem};
+use crate::grab::{Asks, Picture, Session, drawing_area, pictured, size_problem};
 
 /// A picture may come this part of the time between two pictures too early. Windows' own times are not even.
 const EARLY: f64 = 0.25;
@@ -91,7 +91,7 @@ impl Lasting {
             (Some((why, detail)), _) => Err(CaptureFailure::new(why, detail)),
             (None, None) => Err(CaptureFailure::new(CaptureReason::WindowGone, "")),
             (None, Some(seen)) => {
-                let now = window_from(&seen);
+                let now = pictured(&self.window, &seen);
                 if now.drawing == self.window.drawing { Ok(now) } else { Err(failed("the game's window has another size now".to_owned())) }
             }
         }

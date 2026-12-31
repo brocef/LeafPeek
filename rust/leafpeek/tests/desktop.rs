@@ -9,8 +9,8 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
-use leafpeek_system as system;
-use system::desktop::{Desktop, Target, WAIT};
+use commands::desktop::{Desktop, Tell, WAIT};
+use system::place::Target;
 use system::{Child, CommandLine, OpenError, Opener, Output, Place, Processes, Program, Started};
 
 type Done = Result<(), Box<dyn Error>>;
@@ -122,12 +122,12 @@ impl Opener for Opens {
 struct Bench {
     desktop: Desktop,
     starter: Arc<Starter>,
-    report: system::desktop::Tell,
+    report: Tell,
     said: Receiver<String>,
     warned: Receiver<String>,
 }
 
-fn tell() -> (system::desktop::Tell, Receiver<String>) {
+fn tell() -> (Tell, Receiver<String>) {
     let (sender, receiver) = mpsc::channel();
     let sender = Mutex::new(sender);
     let tell = move |text: &str| {

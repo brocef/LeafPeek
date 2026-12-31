@@ -3,7 +3,7 @@
 use telling::logs::Record;
 
 use crate::around::{Around, Ended};
-use crate::{doctor, elsewhere, events, items, own_plugins, pages, price, read, recording, recordings, rules, served, words};
+use crate::{doctor, events, items, own_plugins, pages, price, read, recording, recordings, rules, served, words};
 
 /// The version that is printed and written into recordings.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -47,7 +47,7 @@ pub fn main(given: &[String], width: usize, around: &Around) -> i32 {
             return exit.code;
         }
     };
-    if matches!(given.text("command"), Some("run" | "overlay" | "browser-share" | "browser-app" | "host-process" | "record")) {
+    if matches!(given.text("command"), Some("run" | "browser-share" | "browser-app" | "host-process" | "record")) {
         around.goes_on_unheard();
     }
     let done = match given.text("command") {
@@ -56,7 +56,6 @@ pub fn main(given: &[String], width: usize, around: &Around) -> i32 {
             Ok(0)
         }
         Some("run") => pages::run(&given, around, clicked),
-        Some("overlay") => elsewhere::run(&given, around),
         Some("browser-share") => pages::browser_share(&given, around),
         Some("browser-app") => pages::browser_app(&given, around),
         Some("browser-check") => pages::browser_check(&given, around),

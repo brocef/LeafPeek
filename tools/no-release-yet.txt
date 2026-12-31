@@ -1,0 +1,2 @@
+# Why no version may be given out yet, one reason on each line. tools/build-program.mjs says them after each build. Whoever does what a line waits for deletes it in the same change; without a line this file stays.
+The finished overlay was not tried with the real game yet (the checks V in docs/work/2026-12-29-players-run-leafpeek-only-in-the-browser-the-overlay-is-the-one-program-on-their-computer/plan/plan.md).

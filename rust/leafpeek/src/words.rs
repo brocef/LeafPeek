@@ -7,8 +7,6 @@ use crate::arguments::{Act, Argument, Count, Kind, Parser, Value};
 pub const PAGE_PORT: u16 = 8770;
 pub const CHECK_PORT: u16 = 8771;
 pub const SHARE_PORT: u16 = 8772;
-/// The port at which a page looks for the overlay.
-pub const LINK_PORT: u16 = 8773;
 const SHARE: &str = "127.0.0.1:8772";
 /// The values of `--font-set`.
 pub const FONT_SETS: [&str; 3] = ["auto", "crossover", "windows"];
@@ -40,15 +38,6 @@ fn run() -> Vec<Argument> {
         // It changes nothing. Older commands and notes have it, from before the page was always shown
         Argument { hidden: true, ..Argument::flag("--page", "page", "") },
         font_set(),
-    ]
-}
-
-fn overlay() -> Vec<Argument> {
-    let page = "draw what this page reads in a browser on this computer, such as https://example.org";
-    vec![
-        Argument { metavar: Some("ADDRESS"), ..Argument::option("--page", "page", Kind::Text, page) },
-        Argument::flag("--join", "join", "with --page: join the page anew, as in another browser or when it does not know this overlay any more"),
-        port(LINK_PORT, &format!("with --page: another port than {LINK_PORT}, where a page looks for the overlay (for tests)")),
     ]
 }
 
@@ -184,7 +173,6 @@ pub fn program(version: &str) -> Parser {
     let command = |name: &'static str, help: &str, arguments| Parser::new(&format!("leafpeek {name}"), name, help, arguments);
     let commands = vec![
         command("run", "Read the running game, run the plugins and show them on a web page on this computer; --overlay also draws on top of the game", run()),
-        command("overlay", "Show on top of the game what a host somewhere else sends on standard input, or with --page what a page in your browser reads", overlay()),
         command("read", "Show the level, EXP, HP, MP, name and job read from the game or a recording", following()),
         command("events", "Show what changes in the game, or in a recording, as it happens", following()),
         command("record", "record the game window to a recording", record()),

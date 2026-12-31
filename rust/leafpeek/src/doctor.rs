@@ -10,8 +10,8 @@ use system::{Platform, System};
 
 use crate::arguments::Given;
 use crate::around::{Around, Done, Ended};
-use crate::events::general;
 use crate::following;
+use python::general;
 
 const TIMED_CAPTURES: u32 = 20;
 /// How long the system may take for a picture.

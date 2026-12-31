@@ -3,10 +3,10 @@
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// c08465001d7f203c14b5ce30c34a0edc15e03c6a8e6cba006ce09d5de07d46df web/library/src/reader/keeping.ts
+// eb397a35d25fe4d8191841884a2855e3c097677622d9e6defaf6f6ef24ac96bf web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
-// 9262a9b01899e9669343cee5fc9fd9c62b76dcf6b9d2ae0775aea16bdcecfc1b web/library/src/reader/pair.ts
+// b5877f4a4d68dd2eedbcaf757d000aaac392c3e6badc069c18a782d80ffbe86e web/library/src/reader/pair.ts
 // 2cafa3883b5f6123603e1439be2e73dab9e7d04d131740b6169c2cac75bcb342 web/library/src/reader/pixels.ts
 // 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
 // 37abf4e7579d74ba64fc01ba983b282f3aaa915ec61dfd64ab547b419a58977f web/library/src/reader/plugins/between-steps.ts
@@ -25,7 +25,7 @@
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// a2b8666990f5e1bb5b871e9a8bf73f4c28f9afb816e68b3f54ce7d59ad2e3d46 the rest of this file
+// 8bac39f192961cae8d158153f06fdc1fb5ae921c8333461993d594f9faf69763 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -972,29 +972,51 @@ var Keeping = class {
 	* A file that is not whole never comes into the folder. The whole ones are there before the player has answered; when nothing is to be kept, the folder is empty afterwards. */
 	async load() {
 		let list, paths;
+		/** The files that came whole into the folder with the opening, each with its size. */
+		const came = /* @__PURE__ */ new Map();
+		let takes = true;
+		const none = () => {
+			takes = false;
+			came.clear();
+			try {
+				this.folder.clear();
+			} catch {}
+		};
+		const stop = (why) => {
+			none();
+			this.stop(why);
+		};
 		try {
-			this.store = await this.stores.open();
+			this.store = await this.stores.open({
+				take: (path, size, at, bytes) => {
+					if (!takes) return;
+					try {
+						this.folder.take(path, size, at, bytes);
+						if (at + bytes.length === size) came.set(path, size);
+					} catch {
+						none();
+					}
+				},
+				none
+			});
+			takes = false;
 			list = await this.store.list();
 			if (list && !(list.format <= this.format)) {
+				none();
 				await this.ask({ state: "newer" });
 				return this.stop("what is kept here is from a newer LeafPeek");
 			}
 			if (!(list?.files instanceof Map)) list = null;
 			paths = await this.store.paths();
 		} catch (error) {
-			return this.stop(notLoaded(error));
+			return stop(notLoaded(error));
 		}
 		const listed = list?.files ?? /* @__PURE__ */ new Map(), whole = /* @__PURE__ */ new Map();
-		const stop = (why) => {
-			try {
-				this.folder.clear();
-			} catch {}
-			this.stop(why);
-		};
+		if ([...came].some(([path, size]) => listed.get(path) !== size)) none();
 		const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
 		try {
 			for (const [path, size] of listed) {
-				if (await this.loaded(path, size)) {
+				if (came.has(path) || await this.loaded(path, size)) {
 					whole.set(path, size);
 					continue;
 				}
@@ -1307,15 +1329,16 @@ var Pair = class {
 		this.warn = given.warn ?? ((line) => console.warn(line));
 	}
 	/** Makes the copies that are not there, and writes nothing into any. Only what somebody has deleted in the first copy alone is deleted in the second one too. */
-	async open() {
-		return await this.both((copy) => copy.open(), true);
+	async open(into) {
+		return await this.both((copy) => copy.open(), true, into);
 	}
 	/** Null when there is none. It makes none. */
 	find() {
 		return this.both((copy) => copy.find());
 	}
-	/** @param starts whether it is the start of a visit, where it may be that somebody has deleted the first copy alone */
-	async both(ask, starts = false) {
+	/** @param starts whether it is the start of a visit, where it may be that somebody has deleted the first copy alone
+	* @param into gets the first copy's files while they are looked at, since that copy is taken nearly always */
+	async both(ask, starts = false, into) {
 		const get = async (copy, how = ask) => {
 			const store = await answered(how(copy), this.after, PATIENCE$1, (late) => late?.close());
 			return store && this.patient(store);
@@ -1339,7 +1362,7 @@ var Pair = class {
 		let one, two, ahead = 0;
 		try {
 			first.store = await get(first.copy);
-			one = await lookAt(first.store);
+			one = await lookAt(first.store, into);
 			try {
 				second.store = await get(second.copy);
 				two = await lookAt(second.store);
@@ -1368,6 +1391,7 @@ var Pair = class {
 		const [its, others] = taken === first ? [one, two] : [two, one];
 		const mayStandIn = others.format === its.format || its.format !== void 0 && its.format <= this.format && others.format !== void 0 && others.format < its.format;
 		if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && mayStandIn) taken = taken === first ? second : first;
+		if (taken !== first) into?.none();
 		for (const each of ones) each.behind = each !== taken && !(!byTime && one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
 		return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
 	}
@@ -1510,7 +1534,7 @@ function laidOver(path, old, size, parts) {
 	};
 }
 /** Fails when the browser has ended the connection: nobody knows then whether the copy is whole, and an older one must not stand in for it. */
-async function lookAt(store) {
+async function lookAt(store, into) {
 	const list = await store?.list() ?? null, paths = await store?.paths() ?? [];
 	if (list === null) return {
 		count: paths.length === 0 ? NOTHING : -1,
@@ -1521,7 +1545,7 @@ async function lookAt(store) {
 	};
 	const files = list.files;
 	let whole = files instanceof Map && files.size === paths.length;
-	for (const path of whole ? paths : []) whole &&= list.files.has(path) && await store.read(path, list.files.get(path), () => void 0).catch(async (error) => {
+	for (const path of whole ? paths : []) whole &&= list.files.has(path) && await store.read(path, list.files.get(path), (at, bytes) => into?.take(path, list.files.get(path), at, bytes)).catch(async (error) => {
 		unlessSilent(error);
 		await store.list();
 		return false;

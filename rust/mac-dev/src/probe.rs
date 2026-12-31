@@ -8,12 +8,13 @@ use std::fmt::Write;
 use std::time::Duration;
 
 use picture::Pixels;
-use system::Clock;
+use system::{Clock, WindowFinder};
 
 use crate::capture::MacFrameSource;
 use crate::choose::{WindowInfo, choose};
 use crate::grab::{Asks, scale_at};
 use crate::list;
+use crate::titled::finder;
 
 /// Of owners only: titles once matched a chat about the game.
 const KEYWORDS: [&str; 3] = ["maplestory", "wine", "crossover"];
@@ -37,13 +38,15 @@ pub fn told(clock: Clock) -> (String, Vec<(&'static str, Pixels)>) {
     let windows: Vec<_> = all.iter().filter(could_be).collect();
     line(format!("\nwindow list: {} candidate window(s)", windows.len()));
     windows.iter().for_each(|info| line(format!("  {info:?}")));
-    let game = choose(&all).and_then(|game| Some((game.id, all.iter().find(|info| info.number == i64::try_from(game.id).ok())?.bounds?)));
-    let Some((id, bounds)) = game else {
+    let game = choose(&all).and_then(|game| Some((game.clone(), all.iter().find(|info| info.number == i64::try_from(game.id).ok())?.bounds?)));
+    let Some((game, bounds)) = game else {
         line("\nno window matches the game rule".to_owned());
         return (text, pictures);
     };
     let scale = scale_at(bounds, &screens);
-    line(format!("\nlargest: id {id}, {scale} pixels to a point"));
+    let id = game.id;
+    let title = finder().refresh(&game).ok().flatten().unwrap_or(game).title;
+    line(format!("\nlargest: id {id}, title {title:?}, {scale} pixels to a point"));
     for (label, scale) in [("at point size", 1.0), ("at pixel size", scale as f64)] {
         let shot = source.shot(id, (bounds.width * scale) as usize, (bounds.height * scale) as usize, Duration::from_secs(5));
         match shot.map_err(|failure| format!("{:?} {}", failure.reason, failure.detail)).and_then(|shot| Ok(shot.taken()?.pixels())) {

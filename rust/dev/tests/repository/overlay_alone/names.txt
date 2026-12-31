@@ -1,0 +1,318 @@
+# What the source of the overlay's packages may not name (source.rs, beside this file). The names stand here, and not in Rust, so that `leafpeek check-rules` finds nothing in the test itself.
+#
+# Under the name of each rule in [ ] stands one thing on each line, as it is written in Rust. Spaces and line ends in the source do not matter. A name counts as a whole word, and with a * behind it every word that
+# begins so; with a * in front as well, every word that holds it. A text in "" is found in any text that holds it. The rules that are marked "also in texts" find their names in texts too, since macOS and Windows can be asked for something by its name.
+# Where one of these is right, ALLOWED in source.rs says so with the reason.
+
+[takes a picture, also in texts]
+# macOS
+ScreenCaptureKit
+objc2_screen_capture_kit
+SCStream*
+SCShareableContent*
+SCScreenshot*
+SCContentFilter*
+SCDisplay
+SCWindow
+SCRecording*
+CGWindowListCreateImage*
+CGDisplayStream*
+CGDisplayCreateImage*
+CGDisplayCapture*
+CGPreflightScreenCaptureAccess
+CGRequestScreenCaptureAccess
+CGSHWCaptureWindow*
+AVCaptureScreenInput
+initWithFocusedViewRect
+"screencapture"
+# Windows
+GraphicsCapture*
+Graphics::Capture
+"Graphics.Capture"
+Direct3D11*
+Direct3D11CaptureFramePool
+ID3D11*
+D3D11*
+Dxgi*
+IDXGI*
+CreateDXGI*
+BitBlt
+StretchBlt
+MaskBlt
+PlgBlt
+TransparentBlt
+GetDC
+GetDCEx
+GetWindowDC
+GetDCOrg
+GetPixel
+CreateDCA
+CreateDCW
+CreateICW
+PrintWindow
+DwmRegisterThumbnail
+DwmGetDxSharedSurface
+MagInitialize
+MagSetImageScalingCallback
+"d3d11"
+"dxgi"
+
+[reads a title, also in texts]
+kCGWindowName
+InternalGetWindowText
+GetWindowText*
+AXUIElement*
+WM_GETTEXT*
+
+[asks another computer, also in texts]
+NSURL*
+NSMutableURL*
+CFURL*
+*ContentsOfURL*
+CFHTTP*
+CFHost*
+CFSocket*
+CFStreamCreatePair*
+NSHost
+NSStream
+initByReferencingURL*
+nw_connection*
+WinHttp*
+WinInet
+InternetOpen*
+InternetConnect*
+HttpOpenRequest*
+HttpClient
+URLDownload*
+"winhttp"
+"wininet"
+"urlmon"
+getaddrinfo
+GetAddrInfo*
+gethostbyname
+DnsQuery*
+ToSocketAddrs
+to_socket_addrs
+lookup_host
+osmsdataexplorer
+
+[opens a connection]
+connect
+connect_timeout
+connect_with_config
+connectx
+WSAConnect*
+ConnectEx
+UdpSocket
+UnixStream
+UnixDatagram
+send_to
+sendto
+WSASendTo
+sendmsg
+sendmmsg
+syscall
+# or listens, which is right at this computer alone
+bind
+listen
+UNSPECIFIED
+"0.0.0.0"
+
+[starts or opens something]
+Command
+CommandExt
+posix_spawn*
+fork
+vfork
+forkpty
+exec
+execl
+execle
+execlp
+execlpe
+execv
+execve
+execveat
+execvp
+execvpe
+execvP
+fexecve
+popen
+CreateProcess*
+ShellExecute*
+WinExec
+CoCreateInstance*
+CoGetObject
+ActivateApplication*
+IShellDispatch*
+IShellLink*
+LoadLibrary*
+dlopen
+libloading
+openURL*
+openFile*
+LSOpen*
+# a name for a function that is not its own
+link_name
+# what stands behind the program, and what is to be done with the address
+arg
+args
+arg0
+lpParameters
+lpVerb
+lpDirectory
+"/bin/"
+"cmd.exe"
+"powershell"
+# whatever fulfils one of these can start programs
+Processes for
+Processes as
+Opener for
+Opener as
+
+[goes past the packages, also in texts]
+# a function that is declared here by its own name, or by a number
+extern "" {
+extern {
+link!
+# a class or a function of macOS that is asked for by its name, or declared
+AnyClass
+objc_getClass
+objc_lookUpClass
+objc_getRequiredClass
+NSClassFromString
+NSSelectorFromString
+sel_registerName
+class!
+msg_send!
+msg_send_id!
+extern_class!
+extern_methods!
+extern_protocol!
+# macOS' classes that load a library, start a program or run a script
+NSBundle
+CFBundle*
+NSTask
+NSUserUnixTask*
+NSWorkspace*
+NSAppleScript*
+NSUserScriptTask*
+
+[hands an address to the system]
+open_address
+OpenAddress
+
+[touches a file by itself]
+fs
+read_dir
+read_link
+canonicalize
+symlink_metadata
+try_exists
+CreateFile*
+CreateDirectory*
+DeleteFile*
+MoveFile*
+CopyFile*
+NSFileManager
+NSFileHandle
+*ContentsOfFile*
+writeToFile*
+writeToURL*
+fopen
+openat
+unlink
+File::
+OpenOptions*
+metadata
+
+[takes source from another place]
+#[path
+cfg_attr
+include!
+
+# The names of the package `libc` that may be used, and only so: `libc::name`.
+[libc]
+R_OK SIGHUP SIGINT SIGTERM SIG_DFL SIG_ERR SIG_IGN access c_char c_int fsync sighandler_t signal sysctlbyname uname utsname
+
+# What has to stand in a file once, word for word but for spaces: the rules count that something is called, and here is with what.
+[stands]
+rust/link/src/port.rs | pub const HERE:Ipv4Addr=Ipv4Addr::LOCALHOST;
+rust/link/src/port.rs | TcpStream::connect_timeout(&SocketAddr::from((HERE,port)),ANSWERS_WITHIN)
+rust/link/src/port.rs | ports.listen(SocketAddrV4::new(address,port))
+rust/link/src/page_link.rs | use crate::port::{self as quiet_server,HERE,Ports};
+rust/link/src/page_link.rs | quiet_server::listen(ports,HERE,given.port)
+rust/windows/src/ports.rs | S_addr:u32::from_ne_bytes(address.ip().octets())
+rust/mac/src/draw.rs | msg_send![class!(NSFont),monospacedDigitSystemFontOfSize:points,weight:weight]
+rust/mac/src/draw.rs | msg_send![class!(NSFont),monospacedSystemFontOfSize:points,weight:weight]
+rust/mac/src/open.rs | const OPEN:&str="/usr/bin/open";
+rust/mac/src/open.rs | Command::new(OPEN);open.arg(address).stdin(Stdio::null());
+rust/look/build.rs | #[path="src/source.rs"]
+rust/look/src/lib.rs | include!(concat!(env!("OUT_DIR"),
+rust/picture/src/letters.rs | include!(concat!(env!("OUT_DIR"),
+rust/telling/src/now/words.rs | include!(concat!(env!("OUT_DIR"),
+rust/windows/src/open.rs | lpFile:PCWSTR(address.as_ptr()),
+rust/overlay-program/src/opens.rs | [ISSUES,&self.join].into_iter().find(|own|*own==address)
+
+# One wrong line for each rule and more, as somebody could write it: the rule, the file that it is put into, and the line. "\n" is a line's end. Each has to be found, and once.
+[planted]
+takes a picture | rust/mac/src/list.rs | fn a() { let _ = unsafe { objc2_core_graphics::CGWindowListCreateImage(a, b, c, d) }; }
+takes a picture | rust/overlay/src/dock.rs | fn a() { let kind = AnyClass::get(c"SCScreenshotManager"); }
+takes a picture | rust/windows/src/look.rs | use windows::Graphics::\n    // where it stands\n    Capture;
+takes a picture | rust/windows/src/paint.rs | fn a() { unsafe { BitBlt(to, 0, 0, 9, 9, from, 0, 0, SRCCOPY) }; }
+takes a picture | rust/windows/src/paint.rs | const LIBRARY: &str = r#"C:\Windows\d3d11.dll"#;
+reads a title | rust/mac/src/list.rs | fn a() { text(entry, unsafe { kCGWindowName }); }
+reads a title | rust/windows/src/look.rs | fn a() { unsafe { InternalGetWindowText(handle, &mut text) }; }
+reads a title | rust/mac/src/list.rs | fn a() { text(entry, "kCGWindowName"); }
+asks another computer | rust/system/src/home.rs | fn a() { ("example.org", 443).to_socket_addrs(); }
+asks another computer | rust/mac/src/views.rs | fn a() { NSData::dataWithContentsOfURL(&address); }
+takes a picture | rust/mac/src/draw.rs | const KIND: &CStr = c"SC\x53creenshotManager";
+takes a picture | rust/mac/src/draw.rs | keep! { #[cfg(test)] fn a() { unsafe { CGWindowListCreateImage(a, b, c, d) }; } }
+asks another computer | rust/mac/src/posix.rs | fn a() { NSDictionary::dictionaryWithContentsOfURL(&address); }
+asks another computer | rust/mac/src/draw.rs | fn a() { NSBitmapImageRep::imageRepsWithContentsOfURL(&address); }
+asks another computer | rust/mac/src/draw.rs | fn a() { NSURL::URLWithString(&address); }
+opens a connection | rust/link/src/port.rs | fn a() { TcpListener::bind(([0, 0, 0, 0], 80)); }
+opens a connection | rust/link/src/port.rs | fn a() { TcpListener::bind("[::]:80"); }
+opens a connection | rust/link/src/page_link.rs | fn a(ports: &dyn Ports) { quiet_server::listen(ports, Ipv4Addr::from([0; 4]), 80); }
+goes past the packages | rust/mac/src/posix.rs | use libc::{system as run};
+goes past the packages | rust/mac/src/posix.rs | use libc as c;
+goes past the packages | rust/mac/src/posix.rs | fn a() { unsafe { libc::system(line) }; }
+goes past the packages | rust/mac/src/posix.rs | fn a() { unsafe { libc::sendmsg(socket, &message, 0) }; }
+goes past the packages | rust/mac/src/posix.rs | extern "C" { fn system(line: *const c_char) -> c_int; }
+goes past the packages | rust/mac/src/posix.rs | unsafe extern "C-unwind" { fn CGPostMouseEvent(place: CGPoint, moves: bool, buttons: u32, down: bool); }
+goes past the packages | rust/windows/src/ports.rs | extern { fn joined(); }
+goes past the packages | rust/windows/src/ports.rs | windows::core::link!("ws2_32.dll" "system" "connect" fn joined(socket: SOCKET) -> i32);
+goes past the packages | rust/windows/src/ports.rs | windows_link::link!("ws2_32.dll" "system" ordinal(4) fn joined(socket: SOCKET) -> i32);
+goes past the packages | rust/mac/src/draw.rs | fn a() { AnyClass::get(c"NSOther"); }
+goes past the packages | rust/mac/src/draw.rs | const KIND: &CStr = c"NSTask";
+goes past the packages | rust/mac/src/draw.rs | fn a() { class!(NSOther); }
+goes past the packages | rust/mac/src/draw.rs | fn a() { unsafe { NSBundle::bundleWithPath(&path).unwrap().load() }; }
+opens a connection | rust/link/src/port.rs | fn a() { TcpStream::connect(("192.0.2.1", 80)); }
+opens a connection | rust/link/src/port.rs | fn a() { TcpStream::connect_timeout(&other, ANSWERS_WITHIN); }
+opens a connection | rust/overlay-program/src/page.rs | fn a() { std::net::TcpStream\n    ::\n    connect(there); }
+opens a connection | rust/windows/src/ports.rs | fn a() { unsafe { WSAConnect(socket, place, 16) }; }
+opens a connection | rust/link/src/port.rs | fn a() { TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)); }
+starts or opens something | rust/overlay-program/src/start.rs | fn a() { std::process::Command::new("calc"); }
+starts or opens something | rust/mac/src/open.rs | fn a() { Command::new("/usr/local/program"); }
+starts or opens something | rust/mac/src/open.rs | fn a(open: &mut Process) { open.arg("-a"); }
+starts or opens something | rust/files/src/disk.rs | use std::process::{self as p, Command as C};
+starts or opens something | rust/mac/src/posix.rs | fn a() { unsafe { libc::posix_spawnp(id, name, a, b, c, d) }; }
+starts or opens something | rust/mac/src/posix.rs | fn a() { unsafe { libc::fork() }; }
+starts or opens something | rust/mac/src/posix.rs | fn a() { unsafe { libc::execvp(name, words) }; }
+starts or opens something | rust/windows/src/processes.rs | fn a() { unsafe { CreateProcessW(None, line, None, None, false, how, None, None, &a, &mut b) }; }
+starts or opens something | rust/windows/src/canvas.rs | fn a() { unsafe { ShellExecuteW(None, None, name, None, None, SW_SHOWNORMAL) }; }
+starts or opens something | rust/windows/src/open.rs | fn a() { unsafe { ShellExecuteExW(&mut other) }; }
+starts or opens something | rust/windows/src/canvas.rs | fn a() { unsafe { WinExec(name, 1) }; }
+starts or opens something | rust/overlay-program/src/start.rs | impl system::Processes for Starter {}
+starts or opens something | rust/screen/src/lib.rs | impl<T: Send> Processes for Starter<T> {}
+starts or opens something | rust/mac/src/draw.rs | const SHELL: &str = "/bin/sh";
+hands an address to the system | rust/overlay-program/src/drawing.rs | fn a(around: &Around) { (around.open_address)("https://example.org"); }
+hands an address to the system | rust/overlay-program/src/page.rs | fn a(around: &Around) { (around.open_address)("https://example.org"); }
+hands an address to the system | rust/overlay-program/src/start.rs | fn a() { mac::open::open_address("https://example.org"); }
+touches a file by itself | rust/overlay-program/src/join.rs | fn a() { std::fs::write("a.txt", "a"); }
+touches a file by itself | rust/screen/src/icons.rs | use std::{fmt, fs::File};
+touches a file by itself | rust/mac/src/posix.rs | fn a() { std::fs::read("/etc/hosts"); }
+touches a file by itself | rust/files/src/lib.rs | fn a() { File::create("a.txt"); }
+touches a file by itself | rust/overlay-program/src/join.rs | fn a(path: &Path) { path.metadata(); }
+takes source from another place | rust/mac/src/lib.rs | #[path = "../../mac-dev/src/capture.rs"]\nmod capture;
+takes source from another place | rust/screen/src/lib.rs | include!("../../mac-dev/src/capture.rs");
