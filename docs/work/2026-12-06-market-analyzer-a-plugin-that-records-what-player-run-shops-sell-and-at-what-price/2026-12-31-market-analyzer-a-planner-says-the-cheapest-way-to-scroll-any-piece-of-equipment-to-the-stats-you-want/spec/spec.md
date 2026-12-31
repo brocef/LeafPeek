@@ -24,16 +24,19 @@ Which scroll comes after a failure. When to give up. What bad luck costs. Whethe
 
 ### The calculation works for all equipment
 
-Tried on 31 December 2026 over the whole table `leafpeek/tables/equipment.json`, with made-up prices. `resources/figures.mjs` in this item's folder does it again: `node figures.mjs`, about a minute. It also works out the figures of the criteria.
+Tried on 31 December 2026 over the whole table `leafpeek/tables/equipment.json`, with made-up prices. `resources/figures.mjs` in this item's folder does it again: `node figures.mjs`, about half a minute.
+
+It holds two calculations that share no code. The second one is for one wanted stat.
 
 | | Result |
 |---|---|
-| One stat at +3, +10 and +20, for every piece and stat: 12,417 plans | the same as a second calculation in the script that shares no code with the first; median 0.04 ms, longest 1.3 ms |
-| An overall with 10 slots, two stats at +8 each | 5 ms |
-| Three stats at +8 each | 62 ms |
-| Four stats at +8 each | 424 ms |
+| The dagger of the criteria, ten goals from 75 to 87 | both give the same average, chance, and scroll and cost in every situation; the numbers of scrolls used and the plays for "9 of 10" are the second one's own |
+| One stat at +3, +10 and +20, for every piece and stat: 12,417 plans | the same average in both (plans above 10^13 mesos were not compared); median 0.05 ms, longest 1.4 ms |
+| An overall with 10 slots, at +8 each | two stats 8 ms, three 100 ms, four 650 ms |
 
-The script is written to be read and not to be fast. An earlier version with plain arrays took 17 ms for the four stats; it was not kept. The five plans of criteria 1 and 2, there with Blue Avenger in place of Red Kendo Robe, were compared with the plugin's own `cost` too and were the same; that test was not kept either.
+**What the second one does not check:** plans for two stats (Red Kendo Robe in criterion 2), and the made-up scrolls of section 9. A reviewer's own script gave the same figures for the robe.
+
+The script is written to be read and not to be fast. An earlier version with plain arrays took 17 ms for the four stats; it was not kept. The averages of criterion 1, of the gloves and of a Blue Avenger were compared with the plugin's own `cost` too and were the same; that test was not kept either.
 
 ## Goals
 
@@ -191,7 +194,11 @@ With two or more wanted stats a line points to "Where you are".
 - Without "left" nothing changes, and a line asks for it. More slots than the item has are refused.
 - Its clean roll may have been higher or lower than the average. A piece that rolled low needs more than the goal does from an average one; the calculation covers that.
 
-**Buttons:** "It worked", "It failed", for a Chaos scroll also "It was destroyed", and "Start again", which sets a clean, average piece. After "It was destroyed" the piece is a clean, average one too.
+**Buttons:** "It worked", "It failed", for a Chaos scroll also "It was destroyed", and "Start again".
+
+**A new piece has to be bought first.** After "It was destroyed" and "Start again", and when an item was just chosen, there is no piece yet. The next step is then "Buy a clean one", and what is still to be paid is C, with the price of that piece in it. A button "I have it" makes it the player's: a clean, average piece with all slots, which costs from here C less the clean price.
+
+So a piece counts as bought when the player clicked "I have it", typed it, or took it with "Start with this".
 
 **The value of any start,** the player's own piece or one for sale:
 
@@ -237,28 +244,23 @@ So the player sees where a further point becomes dear, and where buying a finish
 
 **The plugin plays the plan 10,000 times** with numbers from a fixed start, so that the same plan always shows the same figure. The figure is the lowest cost that at least 9,000 of them do not pass. It is marked as approximate.
 
-**Where one clean piece has a chance below 3%** playing every piece would take too long. Then each of the 10,000 plays has two parts:
+**Every piece is played, scroll by scroll,** down to a chance of 0.1% for one clean piece. In the trial 10,000 plays took 0.06 s at a chance of 6.7%, 0.3 s at 0.84%, and 1.6 to 1.9 s at 0.14%. In steps of 10 ms that is a few seconds at most, in which the other figures are there already.
+
+**Below 0.1%** it would take too long. Then each of the 10,000 plays has two parts:
 
 - **The failed pieces:** their number is drawn from its distribution, and each counts at the average cost of a failed piece.
 - **The piece that succeeds** is played scroll by scroll, with the chances that hold for a piece of which it is known that it succeeds.
 
-So the cost of the piece that succeeds is in it. It can be much larger than that of the others: with a first scroll that is free and works in 2%, and a second for 1,000,000 that always works, 9 of 10 pay at most 1,000,114, of which the failed pieces are 113.
+The figure then says "roughly".
 
-**Why the average is enough for the failed ones.** There are more than 30 on average, and it is their number that makes the unlucky case. Tried on 31 December 2026 against plays of every piece:
-
-| Goal | Chance of one piece | Figure | Share of the full plays that cost no more |
-|---|---|---|---|
-| 84 | 0.84% | 59.2 million | 90.0% of 200,000 |
-| 87 | 0.14% | 402.8 million | 90.0% of 60,000 |
-
-10,000 plays took 11 to 54 ms in all, in both ways.
+**Its limit.** An average is wrong where a few of the failed pieces cost very much, however many failed ones there are. An example with a clean piece at 1: a scroll for 1 that works in 2%, then one for 1,000,000 that works in half of the cases. The chance is 1%. Four of the dear scrolls are needed so that 9 of 10 get there, so the right figure is 4 million. The average gives 3.3 million, which only 87.5% do not pass. At 1% every piece is played, so the planner is right there. Below 0.1% a plan of this kind would be shown too low. A very dear Chaos scroll could lead to one; how often that happens with real prices is not known. For the dagger at 88 (0.08%), with the prices of the criteria, 89.9% of 20,000 full plays cost no more than the rough figure.
 
 ### 10. It never makes the labels late
 
 The Market Analyzer draws the labels beside a shop's rows in the same worker. So:
 
 - **The plan is worked out when something it rests on changes,** and kept until then: the item, goal, prices, world, and for section 8 the pieces for sale. A drawing never works one out.
-- **All of the work goes in steps of at most 10 ms,** with a pause after each in which a new state is answered first. That holds for the plan itself, the values of section 6, the table of section 7, and the playing. The largest plan that the limit lets through takes many passes, so its passes are divided too.
+- **All of the work goes in steps of at most 10 ms,** with a pause after each in which a new state is answered first. That holds for the plan itself, the values of section 6, the table of section 7, and the playing of section 9. The largest plan that the limit lets through takes many passes, so its passes are divided too.
 - **Until a figure is there it says "…".** A change ends the work that it makes pointless.
 
 ### 11. Room on the page
@@ -293,7 +295,7 @@ The planner therefore works on timers, needs no value of the game, and takes a s
 
 **The page does not show it.** Until a game was shared since the page was opened, the library's `App` puts "Here you see a plugin's own page, while a game is shared." in the place of every plugin's page (`web/library/src/pages/App.tsx:94`, `NotShared.tsx`), and the reader gives no view (`web/library/src/reader/reader.ts:401`). The official site makes a reader only for a share, and starts no plugin before the player presses Start (`official-web-app/app/(player)/sharing.ts`, its first lines). It does so on purpose: no page is to draw the game or a plugin before.
 
-**So planning with the game closed needs a change outside this plugin:** the library and the site show a plugin's page without a share, from what the plugin has kept. That concerns every plugin, and the site's rule about Start. It is an item of its own, and it is not filed yet (Open for the owner, 2). Until it is there, the planner works from the first share on. In the library it goes on after a share has ended, as long as the page is open (`shared`, `reader.ts:108`).
+**So planning with the game closed needs a change outside this plugin:** the library and the site show a plugin's page without a share, from what the plugin has kept. That concerns every plugin, and the site's rule about Start. It is an item of its own, `leafpeek.work/2026-12-31-a-plugin-s-page-is-there-without-a-shared-game-in-the-library-and-on-the-official-site`, and waits for the owner's yes (Open for the owner, 2). It does not block this one: step 1 can be built without it. Until it is there, the planner works from the first share on. In the library it goes on after a share has ended, as long as the page is open (`shared`, `reader.ts:108`).
 
 ## Acceptance criteria
 
@@ -310,7 +312,11 @@ The planner therefore works on timers, needs no value of the game, and takes a s
 5. **The same as the cost to make.** This tests the inner function and not the overlay, which gives it only the slots that the piece used (`verdict.rs:185`). For the stats, slots and prices of every case of the answer books that has a figure, the planner's calculation gives that figure.
 6. **What is used adds up** to the average cost for the plans of criteria 1 and 2. For the dagger at 79 it is 13.02 Intermediate, 2.06 Lesser and 0.69 Greater scrolls, as the separate calculation has them too.
 7. **"What next"** has for the dagger at 79 the two lines of section 5, and every other entry is that of the separate calculation.
-8. **9 of 10.** For the dagger at 75, 79, 81, 84 and 87 the figure is compared with the reference: plays of every piece by the separate calculation, begun with another number than the plugin's; 200,000 of them, and 60,000 for 87. At least 88.7% of these cost no more than the figure, and at most 91.3% cost less. That is four times the spread at 90%: 0.3 points from the plugin's 10,000 plays, and up to 0.12 from the reference's. For the made-up scrolls of section 9 the figure lies between 1,000,109 and 1,000,121, which is the same span.
+8. **9 of 10.** The figure is compared with plays of every piece by the separate calculation, with its own rule and begun with another number than the plugin's.
+
+    - For the dagger at 75, 79, 81, 84 (200,000 plays) and 87 (60,000): at least 88.7% of these cost no more than the figure, and at most 91.3% cost less. That is four times the spread at 90%: 0.3 points from the plugin's 10,000 plays, and up to 0.12 from the reference's.
+    - **Dear failures:** the example of section 9, at a chance of 1%, gives between 4,000,000 and 4,001,000. It is a test of its own.
+    - For the dagger at 88 the figure says "roughly", and lies between 88.5% and 91.5% of 20,000 plays.
 9. **The ways to write a goal:** each of section 3 gives the goal that it says, and words that are not understood leave it as it was.
 10. **"Plan scrolling"** in an item's details sets the section to that item.
 11. **Where you are.** Each is shown with the next step and "from here", for the dagger at 79:
@@ -325,7 +331,7 @@ The planner therefore works on timers, needs no value of the game, and takes a s
     | 74, 0 left | start with a new one, since this one cannot reach it | 1,587,219 |
 
     With a clean price of 500,000, C is 3,292,530, and a piece that rolled low, 67 with 7 left, goes on with Intermediate and costs 3,083,796 from here.
-12. **The buttons:** from 72 with 4 left, "It worked" leads to 74 with 3 left and "It failed" to 72 with 3 left. "Start again", and "It was destroyed" after a Chaos scroll, lead to 68 with 7 left. "It was destroyed" is there for Chaos scrolls only.
+12. **The buttons:** from 72 with 4 left, "It worked" leads to 74 with 3 left and "It failed" to 72 with 3 left. "It was destroyed" is there for Chaos scrolls only. It and "Start again" lead to "Buy a clean one", with 1,587,219 still to be paid. "I have it" then leads to 68 with 7 left, 1,537,219 from here, and Intermediate next.
 13. **After a restart** the item, goal, own piece and typed prices are there again, also when the database is full or cannot be opened.
 14. **A missing price.** Without the Greater scroll the average is "at most" 1,613,244, "Type the price of …" names it above the figures, "9 of 10" does not say "at most", and no percent is shown. The same is tested without the Lesser one, and without the Intermediate one. Without the clean price one line asks for it, and once it is typed the plan is there.
 15. **Few shops:** a scroll seen in two shops says so with the lowest price, and does not count until "Take" was clicked.
@@ -336,13 +342,13 @@ The planner therefore works on timers, needs no value of the game, and takes a s
 20. **A goal beyond reach** (the dagger at 104) says that 103 is the most.
 21. **Names:** Red Cloth Vest is one item and takes recorded prices. Blue Moon offers both by type, takes no recorded price for either, and keeps the typed prices of the two apart.
 22. **The overlay's other figure:** for a hovered dagger with 79 attack and 2 slots left the cost to make is 7,113,714, the plan for 79 is 1,587,219, and the line of section 12 stands under the plan.
-23. **Speed.** While the largest plan that the limit lets through is worked out (an overall with 10 slots, +9 on each of STR, DEX, INT and LUK) and a full shop is open, the time from a state to its labels is within 50 ms at 95 of 100. It is measured on the computer and in the way of the Market Analyzer's trial, from the choice of the goal to the last figure.
+23. **Speed.** While the largest plan that the limit lets through is worked out (an overall with 10 slots, +9 on each of STR, DEX, INT and LUK) and a full shop is open, the time from a state to its labels is within 50 ms at 95 of 100. It is measured on the computer and in the way of the Market Analyzer's trial, from the choice of the goal to the last figure. The last figure is there within 10 seconds. That limit is chosen and not measured.
 
 ### Step 1, without the game
 
 These have the numbers 31 and 32, so that the others keep theirs.
 
-31. **No picture at all:** the plugin gets only states without a picture, one a second (`picture_time` is null, no world, no values). An item, a goal and all prices are typed. Within a second after the work is done every figure of section 5 is in its drawing, "9 of 10" among them, and nothing says "…". The same runs once in the library's reader, begun without a share.
+31. **No picture at all:** the plugin gets only states without a picture, one a second (`picture_time` is null, no world, no values). An item, a goal and all prices are typed. Within a second after the work is done every figure of section 5 that belongs to the step that is built is in its drawing, "9 of 10" among them, and nothing says "…". The same runs once in the library's reader, begun without a share.
 32. **On the page:** a browser opens the page and shares nothing. The player opens the Market Analyzer's page, types item, goal and prices, and sees the same figures. This one can be met only after the change of section 13; until then it is said to be open, and not passed over.
 
 ### Step 2
@@ -357,7 +363,7 @@ These have the numbers 31 and 32, so that the others keep theirs.
     | 70, 4 left, 100,000 | not listed, and counted in the line below | |
 
     They stand in the order of "in all". With a clean price of 500,000, one that rolled low (67, 7 left, for 450,000) is 3,533,796 in all, 7% more. The example by hand is 19,762 in all, 10% less.
-25. **What is left out:** the player's own shop, spots, unread pieces, and shops of the other world, each shown by a test.
+25. **What is left out,** each shown by a test: the player's own shop, spots, unread pieces, shops of the other world, a piece that a shop's newest visit no longer has, and visits older than 30 days.
 26. **"Start with this"** makes the piece the one of "Where you are".
 27. **A point more or less:** around 79 the dagger's table has 593,333, 774,187, 1,039,469, 1,587,219, 2,318,447, 4,659,304 and 7,473,505 for 76 to 82, with their differences. "Cheapest for sale" for 79 is the finished piece of criterion 24. A click on 80 makes it the goal.
 28. **While a scroll has no price,** "For sale now" has no percent and stands in the order of its prices.
@@ -383,7 +389,7 @@ These have the numbers 31 and 32, so that the others keep theirs.
 What is assumed stands with each. The first two are settled before the plan stage, and the others hold nothing up.
 
 1. **Does a failed scroll use up its slot in the game?** Assumed: yes.
-2. **Should a plugin's page be there without a shared game?** Proposed: yes, as an item of its own for the library and the site, done before step 1 is given to players. It changes the site's rule that no plugin is drawn before Start.
+2. **Should a plugin's page be there without a shared game?** Proposed: yes, as the item named in section 13, done before step 1 is given to players. It changes the site's rule that no plugin is drawn before Start.
 3. **Should the overlay say, beside a hovered piece, what it costs in all to your goal?** Assumed: not in this item, but as the next one.
 4. **Should the planner wait for the move to TypeScript?** Assumed: yes. The price of not waiting is writing it twice.
 5. **Should Weapon Attack and Magic Attack count for the price of gloves?** Proposed: yes, as a small item of its own. Not part of this one.
