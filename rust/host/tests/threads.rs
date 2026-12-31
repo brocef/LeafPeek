@@ -1095,3 +1095,67 @@ fn every_answer_repeats_the_number_of_its_request() -> Tried {
     assert_eq!(answers.recv_timeout(LONGEST)?.get("number").and_then(Json::whole), Some(16));
     Ok(())
 }
+
+/// The next message `tasks`: whether anything can be collected, and why not.
+fn collects(answers: &Receiver<Json>) -> Result<(bool, String), Box<dyn std::error::Error>> {
+    let message = answers.recv_timeout(LONGEST)?;
+    let yes = message.get("collects").and_then(Json::truth).ok_or("it is no message `tasks`")?;
+    Ok((yes, message.get("why").and_then(Json::text).unwrap_or_default().to_owned()))
+}
+
+/// Each request that would write something is refused with this sentence, and nothing is there but the lock.
+fn refuses_all(collector: &TaskCollector, clips: &Recorder, files: &Memory, why: &str) -> Tried {
+    let (tell, answers) = channel::<Json>();
+    let before = files.list(Path::new("/data/tasks"))?;
+    let report = Object::new().with("type", "collect").with("kind", "report").with("about", "unread").with("readers", Vec::<Json>::new());
+    for asked in [capture(2), capture(2).with("kind", "record").with("seconds", 5), discard("shops-1"), report] {
+        ask(collector, asked, &tell);
+        assert_eq!(status(&answers)?, ("refused".to_owned(), why.to_owned()));
+        assert_eq!(collects(&answers)?, (false, why.to_owned()));
+    }
+    ask(collector, Object::new().with("type", "collect").with("kind", "stop").with("task", ""), &tell);
+    assert_eq!(status(&answers)?.1, "nothing is being recorded");
+    assert!(locked(&clips.told).is_empty() && !files.exists(Path::new("/data/reports")));
+    assert_eq!(files.list(Path::new("/data/tasks"))?, before);
+    Ok(())
+}
+
+#[test]
+fn while_another_collects_into_the_folder_nothing_is_written_and_once_it_ended_this_one_can() -> Tried {
+    let (collector, clips, files) = telling(Box::new(|_, _| Ok(())))?;
+    let (tell, answers) = channel();
+    files.make_folders(Path::new("/data/tasks"))?;
+    let lock = Path::new("/data/tasks/collecting.lock");
+    files.write(lock, b"")?; // in memory a file that is there is held
+    ask(&collector, tasks(), &tell);
+    let why = "Another LeafPeek collects into this folder. This one can once that one has ended: then turn this plugin off and on again.".to_owned();
+    assert_eq!(collects(&answers)?, (false, why.clone()));
+    refuses_all(&collector, &clips, &files, &why)?;
+    files.remove(lock)?;
+    refuses_all(&collector, &clips, &files, &why)?; // the plugin has not started again
+    ask(&collector, tasks(), &tell);
+    assert_eq!(collects(&answers)?, (true, String::new()));
+    saved(&collector, &clips, (&tell, &answers), 1)?;
+    assert_eq!(collects(&answers)?, (true, String::new()));
+    ask(&collector, tasks(), &tell);
+    assert_eq!(collects(&answers)?, (true, String::new()), "it still holds the folder itself");
+    Ok(())
+}
+
+#[test]
+fn on_a_disk_without_locks_nothing_is_collected() -> Tried {
+    for (error, why) in [
+        (io::ErrorKind::Unsupported, "The disk with the data folder knows no locks, so LeafPeek cannot tell whether another one collects there too, and collects nothing."),
+        (io::ErrorKind::PermissionDenied, "LeafPeek could not make sure that it alone collects here: "),
+    ] {
+        let hook: Hook = Box::new(move |_, path| if path.ends_with("collecting.lock") { Err(error.into()) } else { Ok(()) });
+        let (collector, clips, files) = telling(hook)?;
+        files.make_folders(Path::new("/data/tasks"))?;
+        let (tell, answers) = channel();
+        ask(&collector, tasks(), &tell);
+        let (yes, said) = collects(&answers)?;
+        assert!(!yes && said.starts_with(why), "{said}");
+        refuses_all(&collector, &clips, &files, &said)?;
+    }
+    Ok(())
+}

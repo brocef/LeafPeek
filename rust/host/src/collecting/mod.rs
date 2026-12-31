@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use board::{Board, Results};
-use files::Files;
+use files::{Files, Hold};
 use types::broke::caught;
 use types::{Json, Object};
 
@@ -37,6 +37,10 @@ pub const DISCARDED: &str = "discarded";
 const LAST: &str = ".last";
 /// In the tasks folder: a line for each result, and for each task that reaches its amount, for agents to watch.
 pub const EVENTS: &str = "events.jsonl";
+/// In the tasks folder: held by whoever collects into it, since two could give the same number to two results. It stays there when its holder ends, and holds nothing then.
+pub const LOCK: &str = "collecting.lock";
+const ANOTHER: &str = "Another LeafPeek collects into this folder. This one can once that one has ended: then turn this plugin off and on again.";
+const NO_LOCKS: &str = "The disk with the data folder knows no locks, so LeafPeek cannot tell whether another one collects there too, and collects nothing.";
 /// Letters of a result's text that its line keeps, so that a line is written whole.
 const LONGEST_TEXT: usize = 300;
 /// Beside `tasks/` in the data folder: a folder for each report, kept until an agent deletes it.
@@ -139,6 +143,16 @@ struct Telling {
     work: Work,
 }
 
+/// Whether this one may collect into the folder.
+enum Writer {
+    /// Nobody has looked yet.
+    Unknown,
+    /// Yes, for as long as this is kept.
+    Alone(#[allow(dead_code, reason = "it is held, and let go with this")] Hold),
+    /// Why not.
+    Not(String),
+}
+
 struct Inner {
     tools: Tools,
     folder: PathBuf,
@@ -150,6 +164,7 @@ struct Inner {
     /// None: nobody is told of the tasks.
     board: Mutex<Option<Arc<Board>>>,
     telling: Mutex<Telling>,
+    writer: Mutex<Writer>,
 }
 
 /// Does what a task asks, with the result's path in `folder / <task>` and the notes `task <task>`.
@@ -230,7 +245,17 @@ impl TaskCollector {
     pub fn new(folder: &Path, tools: Tools) -> Self {
         let reports = folder.parent().unwrap_or(folder).join(REPORTS);
         let (folder, moving) = (folder.to_path_buf(), Mutex::default());
-        Self(Arc::new(Inner { tools, folder, reports, moving, pictures: Mutex::default(), plugins_say: Mutex::default(), board: Mutex::default(), telling: Mutex::default() }))
+        Self(Arc::new(Inner {
+            tools,
+            folder,
+            reports,
+            moving,
+            pictures: Mutex::default(),
+            plugins_say: Mutex::default(),
+            board: Mutex::default(),
+            telling: Mutex::default(),
+            writer: Mutex::new(Writer::Unknown),
+        }))
     }
 
     /// The engine whose newest picture reports save.
@@ -257,6 +282,7 @@ impl TaskCollector {
         let inner = &self.0;
         let (kind, tells) = (message.get("kind").and_then(Json::text), locked(&inner.board).is_some());
         if tells && kind == Some("tasks") {
+            inner.look_for_others(true);
             return inner.tell_tasks(answer);
         }
         // What the plugin numbered its request with stands in every answer to it, so that an answer ends no other request's wait
@@ -275,6 +301,10 @@ impl TaskCollector {
         let (kind, task, asked_task) = (text("kind"), text("task"), if_text(message.get("task")));
         if !KINDS.contains(&kind) {
             return answer(answered(asked_task, if_text(message.get("kind")), "refused", "", &format!("kind must be one of {}", KINDS.join(", "))));
+        }
+        // Nothing is written then, not even a line of the events: that is for who holds the folder
+        if tells && let Some(why) = inner.look_for_others(false) {
+            return answer(answered(asked_task, kind, "refused", if_text(message.get("name")), &why));
         }
         if kind == "report" {
             return self.save_miss(message, answer); // it names no task, so the checks below do not apply
@@ -373,6 +403,32 @@ enum Undo {
 }
 
 impl Inner {
+    /// Why nothing may be collected into the folder; None when it is this one's. `again`: looks again when it was another's, as at each start of the plugin.
+    fn look_for_others(&self, again: bool) -> Option<String> {
+        let mut writer = locked(&self.writer);
+        if matches!(*writer, Writer::Unknown) || again && matches!(*writer, Writer::Not(_)) {
+            *writer = self.hold();
+        }
+        match &*writer {
+            Writer::Not(why) => Some(why.clone()),
+            _ => None,
+        }
+    }
+
+    fn hold(&self) -> Writer {
+        let (files, lock) = (self.files(), self.folder.join(LOCK));
+        let held = files.make_folders(&self.folder).and_then(|()| match files.hold(&lock, true) {
+            Err(error) if files::meant(&error) == io::ErrorKind::AlreadyExists => files.hold(&lock, false),
+            held => held,
+        });
+        match held {
+            Ok(held) => Writer::Alone(held),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Writer::Not(ANOTHER.to_owned()),
+            Err(error) if files::knows_no_locks(&error) => Writer::Not(NO_LOCKS.to_owned()),
+            Err(error) => Writer::Not(format!("LeafPeek could not make sure that it alone collects here: {}", files::said(&error, &lock))),
+        }
+    }
+
     /// Sends the message `tasks`, made from the disk after this call, on a thread of its own: it reads many small files.
     fn tell_tasks(self: &Arc<Self>, answer: Answer) {
         let mut telling = locked(&self.telling);
@@ -401,7 +457,8 @@ impl Inner {
             let (Some(answer), Some(board)) = (answer, locked(&self.board).clone()) else { return };
             let made = caught(|| {
                 let written = locked(&self.moving).writing.clone(); // before the disk is read, so that what is written meanwhile is not taken for whole
-                answer(board.message(Some(&Results { folder: &self.folder, written }), ""));
+                let why = self.look_for_others(false).unwrap_or_default();
+                answer(board.message(Some(&Results { folder: &self.folder, written }), &why));
             });
             if let Err(why) = made {
                 self.say(Level::Error, format!("the collection tasks could not be read: {why}"));

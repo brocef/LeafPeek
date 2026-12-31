@@ -3296,7 +3296,9 @@ pictures come from, so the plugin shows only the tasks for it, and counts the ot
 (decided 2026-12-31, so that it can be the same one in a browser): the host tells it of the tasks in a third message, `tasks`, when it asks with `collect` and `kind` `tasks`, which it does at each
 start, and right after every `collected` but a `stop`'s. It is made from the disk on a thread of its own (`rust/host/src/collecting/board.rs`) and holds `folder` and `missing` (the task files' folder, and
 whether there is none), `collects` and `why` (whether anything can be saved, else the reason), `tasks` (each with its task file's fields, `count`, and `newest`, the newest result's `name` and `about`, or
-null), `problems` (a sentence for each wrong task file) and `leftovers` (folders of results without a task file). Between a `collected` and its `tasks` the panel offers no Discard Last. The collector also appends one line of JSON to `<data folder>/tasks/events.jsonl` for each result
+null), `problems` (a sentence for each wrong task file) and `leftovers` (folders of results without a task file). Between a `collected` and its `tasks` the panel offers no Discard Last.
+One program alone collects into a data folder, since two could give two results the same number: it holds `tasks/collecting.lock` there. Another one, or one on a disk without locks, refuses every
+request that would write something and says so in `why`; it looks again at each start of the plugin. The system frees the lock when its holder ends in any way, and the file stays. The collector also appends one line of JSON to `<data folder>/tasks/events.jsonl` for each result
 of a `capture` or `record` (saved, failed or refused), one for each discard, and one when a task's count of results reaches its
 amount (again only after a discard took it below), so that
 agents can watch it (decided 2026-12-11; docs/recordings.md, "Watching for results"); a failure to write it is warned about once
