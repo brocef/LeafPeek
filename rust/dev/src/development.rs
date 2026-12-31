@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use commands::development::Development;
+use ::development::Development;
 use files::Disk;
 use plugin::{Around, Runner};
 use types::{Json, Object};

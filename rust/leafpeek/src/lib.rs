@@ -8,7 +8,6 @@ mod collecting;
 pub mod computer;
 mod controls;
 pub mod desktop;
-pub mod development;
 mod doctor;
 mod ending;
 pub mod events;
