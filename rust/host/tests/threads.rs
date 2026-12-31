@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -115,11 +115,15 @@ fn clock() -> Clock {
 }
 
 fn started() -> Result<Running, Box<dyn std::error::Error>> {
+    started_with(None)
+}
+
+fn started_with(collector: Option<Arc<dyn Reporting>>) -> Result<Running, Box<dyn std::error::Error>> {
     let files = Arc::new(Memory::new(|| 1.8e12));
     files.make_folders(Path::new("/data/plugins/tells"))?;
     files.write(Path::new("/data/plugins/tells/plugin.yaml"), b"title: Tells\ncommand: [python, tells.py]\n")?;
     let (options, heard, go) = options(files.clone());
-    let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
+    let host = Host::new(Options { collector, ..options }).map_err(|why| format!("{why:?}"))?;
     host.start()?;
     Ok(Running { host, files, heard, go })
 }
@@ -684,6 +688,27 @@ fn status(answers: &Receiver<Json>) -> Result<(String, String), Box<dyn std::err
     let answer = answers.recv_timeout(LONGEST)?;
     let text = |name: &str| answer.get(name).and_then(Json::text).unwrap_or_default().to_owned();
     Ok((text("status"), text("text")))
+}
+
+/// The plugins hold the collector, and it asks them for its reports. When both held each other, neither ever went.
+#[test]
+fn the_plugins_go_with_the_host_and_its_collector() -> Tried {
+    let (collector, ..) = collector();
+    let Running { host, heard, .. } = {
+        let running = started_with(Some(Arc::new(collector)))?;
+        running.next("state")?;
+        running
+    };
+    host.stop();
+    drop(host);
+    // The plugins, and what starts them, hold the other end
+    loop {
+        match heard.recv_timeout(LONGEST) {
+            Ok(_) => {}
+            Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            Err(RecvTimeoutError::Timeout) => return Err("something still holds the plugins".into()),
+        }
+    }
 }
 
 #[test]
