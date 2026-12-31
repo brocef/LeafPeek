@@ -371,9 +371,9 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 
 ### 7a+. A player soon reads that the browser starts no frame
 
-A small step of its own beside 7a, found in the review of 4d and not built yet.
+A small step of its own beside 7a, found in the review of 4d. Built on 31 December 2026: see "As it was built" at its end.
 
-**Today it takes 83 seconds.** Until then the plugin's page is empty and the plugin counts as on. The time is LeafPeek's own patience (`web/library/src/reader/plugins/watch.ts`): after 3 seconds it starts new guards to compare with, five in a row, which get 3, 6, 12, 24 and 30 seconds. A slow computer must not count as an end.
+**Before this step it took 83 seconds.** Until then the plugin's page is empty and the plugin counts as on. The time is LeafPeek's own patience (`web/library/src/reader/plugins/watch.ts`): after 3 seconds it starts new guards to compare with, five in a row, which get 3, 6, 12, 24 and 30 seconds. A slow computer must not count as an end.
 
 **Measured on 31 December 2026,** in Chromium on the Mac, with the frame refused once by the page's policy and once by its own:
 
@@ -387,7 +387,21 @@ A small step of its own beside 7a, found in the review of 4d and not built yet.
 2. When a frame has loaded and "ready" has not come after 5 looks that were on time, the plugin's page says: "The browser does not seem to start it. LeafPeek goes on trying." Late looks do not count.
 3. The sentence goes when the frame answers. Nothing ends earlier than today, so a wrong guess costs one sentence for a moment.
 
-**Open:** Firefox, WebKit, and an extension that blocks frames. In each of them it has to be measured first whether `load` comes at all.
+**Open when this was planned:** Firefox, WebKit, and an extension that blocks frames. In each of them it had to be measured first whether `load` comes at all.
+
+**As it was built** (31 December 2026), where it differs from the above:
+
+- **`load` does not always come.** The table is in `docs/browser-reader.md`, "When a plugin goes wrong".
+  - Firefox says `error` in its place when the page's policy refuses the frame. The page takes either for the same.
+  - Firefox and WebKit say nothing when the connection breaks, and no browser does while the server does not answer.
+- **So there is a second, longer count:** 15 looks on time without a word from the browser. Without it the player would read nothing for 83 seconds in those cases.
+- **An answer of the guard counts as "ready" too,** should the page's word come later than that.
+- **What the page shows when there is more to say:** the sentence takes the place of the words for the last end ("Party Quester stopped"). Once the plugin could not be loaded, the words for that stay while it is tried again, since they also say what the player can do.
+- **A look that the sentence depends on is the reader's own,** the one that asks the guards. The page has no clock for it.
+- **Tests:** `watch.test.ts`, `plugins.test.ts` and `work.test.ts` in `web/library/test/reader/`, `rust/web/src/shut_in/tests.rs`, `tests/browser/plugin-unstarted.test.mjs` in three browsers, and the last test of `tests/browser/party-quester-in-a-page.test.mjs`.
+- **Still open:**
+  - No real extension was tried, since none may be installed for it. In Chromium a request that the browser itself refuses gives `load`.
+  - A frame that runs, but whose guard never answers, still takes 83 seconds. No browser was seen to do that.
 
 ### 7b. The library's functions and pages
 
