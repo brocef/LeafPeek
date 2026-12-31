@@ -1,0 +1,8 @@
+tcw-version: 4.5.0
+title: 'Market Analyzer: a planner says the cheapest way to scroll any piece of equipment
+  to the stats you want'
+stage: spec
+priority: medium
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
+blocked-by:
+- leafpeek.work/2026-12-29-the-market-analyzer-is-written-with-the-plugin-kit
