@@ -1339,6 +1339,9 @@ limits went over 1 MB. Send large parts only when they are asked for, and page l
 200,000 bytes as JSON) is sent in the same message, so it shares that 1 MB with the drawing: a drawing at every limit leaves
 little room for it.
 
+A message of any type, also one that LeafPeek does not know, may have about 359,000 of the signs `[`, `{` and `,` outside of its texts. No drawing within the limits
+comes near. One with more is refused with "too much data" before it is read.
+
 Ids counting as letters is new: before UI parts only texts were counted, so a drawing from before that was near 20,000
 letters with buttons may now pass the limit.
 
