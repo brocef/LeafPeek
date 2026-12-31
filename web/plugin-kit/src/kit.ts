@@ -231,7 +231,7 @@ export class Running {
     const { data, draw, webPanel, overview, report } = this.#given;
     const message: Draw = { type: "draw", shapes: [], panel: [], data: null };
     // Before `draw`, as in Rust: one that counts how often it is asked must count the same there
-    if (data) this.#call("data", () => { message.data = plain(data() ?? null, "data"); });
+    if (data) this.#call("data", () => { message.data = plain(data(state) ?? null, "data"); });
     let failed: unknown[] = [];
     const drawer: Drawer = { clicked: this.#given.clicked !== undefined, noDate: (time) => this.#clocks.noDate(time) };
     this.#uses = new Map();

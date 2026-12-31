@@ -29,7 +29,7 @@
 // b1f059675fcb0837a2da86989f30bc728173189605734e37e96d4ac7b86978f1 web/plugin-kit/src/helpers/whereabouts.ts
 // 403d1ab15576fb8b0cc7ad4389a67b62952d5d9de2d56d10377d6c70e4ffdbef web/plugin-kit/src/in-words.ts
 // 963715c89593f2b0debc3b608da8db74070cc1b2a17c3ef8291ff22d65665ef5 web/plugin-kit/src/items.ts
-// 0995cb730d88b00c8d05ad93ed715f201dcb1602b791085d11365c36da93939f web/plugin-kit/src/kit.ts
+// ba8932610fff2295ffa7006f75b6964d1c151c9cddc16a1f56867dbdfd57a19b web/plugin-kit/src/kit.ts
 // 00ea350f2908653b245b5c76dfa65644dd16f52b3fc8456ac355275fa9106651 web/plugin-kit/src/language.ts
 // 9adc655c64759991841327b3a387ccb994a82b9939f31aa022d0bf10873aa139 web/plugin-kit/src/limits.ts
 // bfe270748b99b4cd317d98b3c82befaa035646b217d2ae0adcb0e67d563b214b web/plugin-kit/src/look.ts
@@ -46,7 +46,7 @@
 // 2e9f83340cc2ac521fdc042375ae41f2a737a1cfc4db21020ddda4dcad0a8ffc web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// 0531ac37c45753088824ecfdf3849d047714c61d22f257281d4513ad4ce7dbcd the rest of this file
+// 3f36aab76b2ea9ea71fc9e4cd2a22faa58f643a563c2515562ba5c596e694279 the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
@@ -4432,7 +4432,7 @@
 				data: null
 			};
 			if (data) this.#call("data", () => {
-				message.data = plain(data() ?? null, "data");
+				message.data = plain(data(state) ?? null, "data");
 			});
 			let failed = [];
 			const drawer = {
