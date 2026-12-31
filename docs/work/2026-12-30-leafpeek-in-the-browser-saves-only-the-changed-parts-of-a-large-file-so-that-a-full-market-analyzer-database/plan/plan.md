@@ -45,7 +45,9 @@ One step, since `page_file` gives the address of the whole file, which no longer
 - `Found` gets `version`, the file's "changed". `walk` gives the folder's counter with the list, from under the same lock. New: `changed_since(path, version)`: the parts whose number is greater, and whether these are all because "made" is greater.
 - New: `take(path, size, at, bytes)` for a file that comes in pieces. They lie beside the files, in no list, until the last one; then the file takes its place in one step.
   - The first piece asks for all memory, so that a refusal shows early. The later ones can end the program all the same, since each access calls `needs_memory`.
-  - One file comes at a time. The first piece of a next one lets go of what is unfinished, and so does the start of LeafPeek. A piece that does not follow the one before is refused.
+  - An empty file has one piece without bytes, which is its first and its last.
+  - One file comes at a time. A piece at 0 always begins anew and lets go of what is unfinished, also when it is for the same path. Any other piece that does not follow the one before is refused.
+  - New: `let_go()` gives back what is unfinished, and the start of LeafPeek does so too. `Keeping` calls it after a damaged file, and `clear` includes it. Step 5a of the kit calls it when a plugin ends in the middle of a file.
 - The rule of `all()` stays: nothing is asked for while the lock is held that can end the program.
 
 ### Between the program and the worker
@@ -55,7 +57,7 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - New `page_changed(version)`: the path stands in the room; the answer is what `changed_since` says.
   - `page_file` becomes `page_piece(at)`: the bytes from there to the end of the piece of 64 KB, where they lie.
   - `page_put_back` becomes `page_take(path length, size, at)`: at most 1 MB of a file. Step 5a of the kit uses this same function.
-  - New `page_clear`: empties the folder.
+  - New `page_clear`: empties the folder. New `page_let_go`: gives back an unfinished file.
 - **Changed:** `web/library/src/reader/rust.ts`: the calls for these, and `program`, a number that is another one after `anew`. `anew` copies piece by piece.
 - **Until step 4** the `folder` that `Keeping` gets stays as it is: `walk`, `read(path)` and `write(path, bytes)`. In `rust.ts` two small functions join the pieces for `read` and cut them for `write`. Step 4 removes both.
 
@@ -68,7 +70,7 @@ One step, since `page_file` gives the address of the whole file, which no longer
 - **Tests in Rust:**
   - `rust/files/tests/both.rs` goes on as it is: memory and disk behave alike.
   - New `rust/files/tests/parts.rs`: criterion 11 against plain lists of bytes, the random changes and each single case that it names; a file that grows a thousand times (criterion 13), with an allocator that counts; a refused piece of memory leaves the file as it was.
-  - In the same file, for `take`: before the last piece the old file, the list and the numbers are as they were; with it only the parts with other bytes get a number; a piece out of order; a next file.
+  - In the same file, for `take`: before the last piece the old file, the list and the numbers are as they were; with it only the parts with other bytes get a number; a piece out of order; a next file; an empty file over a full one; the same path begun again; `let_go` gives the memory back, and the old file stays.
   - `rust/host/tests/handed.rs` and `breaks.rs`.
 - **Tests with the real program:** `after-a-fault.test.mjs` passes with its checks unchanged. New there: the program breaks between two pieces over an old file (`breaks.mjs` with "stack" at the second `page_take`). The old file is whole, before and after `anew` (criterion 12).
 - **The site's own tests with the real reader:** in `official-web-app/`, `npm run library`, `npm test`, `npm run test:full`.
@@ -104,7 +106,7 @@ One step, since `page_file` gives the address of the whole file, which no longer
 ## 4. Saving and loading by parts
 
 - **Changed:** `web/library/src/reader/keeping.ts`
-  - **`Folder` gets its last form:** `walk` with the counter, `changed(path, since)`, `read(path, at, length)`, `take(path, size, at, bytes)`, `clear()` and `program`. What `read` gives has memory of its own.
+  - **`Folder` gets its last form:** `walk` with the counter, `changed(path, since)`, `read(path, at, length)`, `take(path, size, at, bytes)`, `letGo()`, `clear()` and `program`. What `read` gives has memory of its own.
   - **The state is taken in one go** at the beginning of `save`: `asOneValue()`, the list of files, the folder's counter, `program`, and copies of the changed parts. Nothing waits in between, so no step of LeafPeek comes into it. The copies are held until both copies of the store have them.
   - **`saved` has for each path the counter of its last confirmed save,** in place of a `Found`, or null where that is not known, as today. When the save is confirmed, its files get the counter that was taken at its beginning, never the one of that moment. `program` is remembered in the same way.
   - **What is saved:** a file whose `version` is greater than its number in `saved`, with the parts that `changed` names, also when there are none. All parts of such a file when `asOneValue()` has its path, and when it has at most 64 KB. All parts, too, for a path that is not in `saved` or is null there, and for every file after another `program`.
@@ -126,6 +128,7 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - The page's functions can write a file, but not append, rename or remove one. So the test builds the program with one function more, which does that to the same folder. It has a feature of its own in `rust/web/Cargo.toml`, `tried`, that is never in what is given out. `make` in `tools/build-reader.mjs` can be asked for it.
   - LeafPeek itself is not started, so only the test changes files. `soon()` begins each save, and the worker waits for what `Keeping` tells.
   - The special sequences of the criterion come in a fixed order, and changes by chance with a set start between them.
+  - One of them is there for the boundary, so that both faults are noticed for certain. Parts P and Q are changed, Q last, and saved: Q has the number N of that save. Then P alone is changed, which gets N + 1, and saved with nothing in between. Exactly P is put. "Greater or equal" puts Q too, and one number too far leaves P out.
   - The worker counts what is put, and measures each handing over (criterion 13).
 - **Done when:** `npm test` passes, and the reader's browser tests (`whole-chain`, `reader`, `after-a-fault`, `deleting`) pass and were not skipped. The site's tests of step 2 pass again. Planted faults that must be noticed: the counter taken at the end of the save (criterion 16); in `changed_since` "greater or equal", and one number too far (criterion 18).
 
