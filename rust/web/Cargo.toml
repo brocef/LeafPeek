@@ -34,6 +34,8 @@ miniz_oxide = { workspace = true, optional = true }
 page = ["dep:debugger", "dep:files", "dep:host", "dep:market", "dep:plugin", "dep:quester", "dep:telling", "dep:tracker"]
 # The single functions, for the comparison with Python's books. Never in what is given out.
 proof = ["dep:engine", "dep:files", "dep:helpers", "dep:look", "dep:market", "dep:miniz_oxide", "dep:overlay", "dep:plugin", "dep:python", "dep:system", "dep:tracker", "market/proof"]
+# One function more, for the test of what is kept in a browser (tests/browser/whole-chain.test.mjs): it changes the files as LeafPeek does. Never in what is given out.
+tried = ["page"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

@@ -1,6 +1,6 @@
 // Stores without a browser, for keeping.test.ts, pair.test.ts and deleting.test.ts.
 import { type Mock, vi } from "vitest";
-import { type Changed, checked, type Copy, IN_ONE, type List, partsIn, sizesIn, type Store } from "../../src/reader/store.js";
+import { type Changed, checked, type Copy, IN_ONE, lengthOf, type List, PART, partsIn, sizesIn, type Store } from "../../src/reader/store.js";
 
 export const bytes = (text: string) => new TextEncoder().encode(text);
 export const text = (data: Uint8Array | undefined) => data && new TextDecoder().decode(data);
@@ -18,7 +18,11 @@ export class MadeUpStore implements Store {
   /** Saves wait for `settle` when this is set. */
   waits = false;
   settle: () => void = () => undefined;
-  list = async () => this.held;
+  /** As the real one, which answers nothing once its connection has ended. */
+  private answers(): void {
+    if (this.gone) throw new DOMException("The database connection is closing.", "InvalidStateError");
+  }
+  list = async () => { this.answers(); return this.held; };
   paths = async () => [...new Set([...this.files.keys(), ...this.parts.keys()])];
   /** The bytes of a file in either form, or undefined. A part that is missing leaves a hole of nothing. */
   bytesOf(path: string): Uint8Array | undefined {
@@ -26,8 +30,18 @@ export class MadeUpStore implements Store {
     return this.files.get(path) ?? (parts && Uint8Array.from([...parts].sort(([one], [two]) => one - two).flatMap(([, part]) => [...part])));
   }
   read: Store["read"] = async (path, size, take) => {
+    this.answers();
     if (this.unreadable.has(path)) throw new Error("NotReadableError");
-    const data = this.bytesOf(path);
+    const data = this.files.get(path), parts = this.parts.get(path);
+    if (!data && parts) { // as the real one, which finds a part of a wrong length only when it comes to it
+      if (parts.size !== partsIn(size)) return false;
+      for (let number = 0; number < parts.size; number++) {
+        const part = parts.get(number);
+        if (part?.length !== lengthOf(number, size)) return false;
+        take(number * PART, part);
+      }
+      return true;
+    }
     if (data?.length !== size) return false;
     take(0, data);
     return true;

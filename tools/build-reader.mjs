@@ -43,9 +43,10 @@ export function bare(wasm) {
   return Buffer.concat(kept);
 }
 
-/** The program. Places in this computer's folders are not in it: the same source gives the same bytes in any folder. */
-function built(tree) {
-  const said = asked(tree, "cargo", "build", "--release", "--locked", "--quiet", "--message-format=json", "-p", PROGRAM, "--features", FEATURE, "--target", TARGET,
+/** The program. Places in this computer's folders are not in it: the same source gives the same bytes in any folder.
+ * @param more features beside the page's. Such a program is built in a folder of its own, since cargo gives both the same name, and another run may be reading the page's */
+function built(tree, more) {
+  const said = asked(tree, "cargo", "build", "--release", "--locked", "--quiet", "--message-format=json", "-p", PROGRAM, "--features", [FEATURE, ...more].join(), "--target", TARGET, ...(more.length ? ["--target-dir", join("target", more.join("-"))] : []),
     "--config", `target.${TARGET}.rustflags=${JSON.stringify(withoutFolders(tree))}`);
   const made = said.split("\n").filter((line) => line.startsWith("{")).flatMap((line) => JSON.parse(line).filenames ?? []).filter((file) => file.endsWith("leafpeek_web.wasm"));
   if (!made.length) throw new Stop("cargo did not say where it put the program.");
@@ -66,10 +67,11 @@ export function versionOf(tree, files) {
   return version;
 }
 
-/** The version, and every file of it by name. Nothing is written but what cargo writes. */
-export function make(tree = TREE) {
+/** The version, and every file of it by name. Nothing is written but what cargo writes.
+ * @param more features that only a test asks for (`tried` in rust/web/Cargo.toml). They are never in what is given out */
+export function make(tree = TREE, more = []) {
   const forPlugins = pluginFiles(tree), tables = Object.keys(forPlugins).filter((name) => name.startsWith("table-"));
-  const files = { [FILE]: built(tree), "worker.js": Buffer.from(at(tree, WORKER).replaceAll("\r\n", "\n")), ...forPlugins };
+  const files = { [FILE]: built(tree, more), "worker.js": Buffer.from(at(tree, WORKER).replaceAll("\r\n", "\n")), ...forPlugins };
   const parts = partsOf(tree, crates(tree, [PROGRAM, "--features", FEATURE], TARGET));
   /** The packages of cargo's are in the program alone. */
   const others = (name) => (name === "LeafPeek" ? ["worker.js", ...Object.keys(forPlugins)] : / data of |^Names and pictures from the game$/.test(name) ? tables : []);

@@ -2,22 +2,34 @@
 import { Broke } from "./broke.js";
 import type { Keeping as Told } from "./messages.js";
 import { unlessSilent } from "./silent.js";
-import { cut, type List, type Store, wholeOf } from "./store.js";
+import { type Changed, IN_ONE, lengthOf, type List, PART, partsIn, type Store } from "./store.js";
 
 /** A file of LeafPeek's folder: its path below it, its size, and when it was last changed, in milliseconds since 1970. */
 export interface Found {
   path: string;
   size: number;
   changed: number;
+  /** The number of its last change of any kind. A write of the same bytes is none, though it moves the time. */
+  version: number;
 }
 
-/** What is needed of LeafPeek's folder. */
+/** What is needed of LeafPeek's folder. It counts its changes, and each has a higher number than those before it (rust/files/src/memory.rs). Nothing here waits. */
 export interface Folder {
-  walk(): Found[];
-  /** A copy of its bytes. */
-  read(path: string): Uint8Array;
-  /** Also makes the folders that it lies in. */
-  write(path: string, bytes: Uint8Array): void;
+  /** Which program has the files now. With each new one the numbers of the changes begin again. */
+  readonly program: number;
+  /** Every file, and the number of the folder's last change: they have every change up to it, and none after it. */
+  walk(): { version: number; files: Found[] };
+  /** The parts of a file, by their numbers from 0, that have got other bytes since the folder had this number. `all`: the file is new at its path since then, and these are all its parts. */
+  changed(path: string, since: number): { all: boolean; parts: number[] };
+  /** A copy of so many bytes of a file, with memory of its own. They must lie in one piece of 64 KB, as each part does. */
+  read(path: string, at: number, length: number): Uint8Array;
+  /** Takes in a file of this size, piece by piece in their order, at most 1 MB at once. Also makes the folders that it lies in. The file takes its place with its last piece, and until then an old one
+   * stays. An empty file has one piece without bytes. */
+  take(path: string, size: number, at: number, bytes: Uint8Array): void;
+  /** Gives back what came of a file that will not be finished. */
+  letGo(): void;
+  /** Empties the folder. */
+  clear(): void;
 }
 
 /** How the store is reached. */
@@ -61,8 +73,10 @@ export type Answer = "without the lost files" | "keep nothing";
 export class Keeping {
   private store: Store | null = null;
   private told = OPENING;
-  /** What the store holds, as the folder's files were then. Null for one of which only the path is known, so that it is written anew or taken away. */
-  private saved = new Map<string, Found | null>();
+  /** What the store holds: of each file the number that the folder had when the state of its last confirmed save was taken. Null for one of which only the path is known, so that it is written anew or taken away. */
+  private saved = new Map<string, number | null>();
+  /** The program whose numbers these are. Those of another one say nothing. */
+  private program: number | null = null;
   /** The save, or the search for a store that was lost, that is under way. */
   private saving: Promise<void> | null = null;
   private began = 0;
@@ -83,7 +97,8 @@ export class Keeping {
   constructor(private readonly stores: Stores, private readonly folder: Folder, private readonly format: number, private readonly tell: (told: Told) => void,
     private readonly clock: () => number = () => performance.now(), private readonly date: () => number = Date.now) {}
 
-  /** Puts what was kept into the folder. Until it is settled nothing may use the folder. It waits for the player's answer when it must not decide by itself, and never fails. */
+  /** Puts what was kept into the folder. Until it is settled nothing may use the folder. It waits for the player's answer when it must not decide by itself, and never fails.
+   * A file that is not whole never comes into the folder. The whole ones are there before the player has answered; when nothing is to be kept, the folder is empty afterwards. */
   async load(): Promise<void> {
     let list: List | null, paths: string[];
     try {
@@ -98,33 +113,61 @@ export class Keeping {
     } catch (error) {
       return this.stop(notLoaded(error));
     }
-    const listed = list?.files ?? new Map<string, number>(), whole = new Map<string, Uint8Array>();
+    const listed = list?.files ?? new Map<string, number>(), whole = new Map<string, number>();
+    const stop = (why: string): void => {
+      try {
+        this.folder.clear();
+      } catch { /* only a program that broke does not do it, and LeafPeek does not run in that one */ }
+      this.stop(why);
+    };
     // Of a file that is not listed nobody can say whether it belongs to the others, so it is not taken for good. Without a list that is each of them.
     const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
     try {
       for (const [path, size] of listed) {
-        const bytes = await wholeOf(this.store, path, size).catch(unlessSilent);
-        if (bytes) whole.set(path, bytes);
-        else lost.push(path);
+        if (await this.loaded(path, size)) {
+          whole.set(path, size);
+          continue;
+        }
+        lost.push(path);
+        this.folder.letGo();
       }
     } catch (error) {
-      return this.stop(notLoaded(error));
+      return stop(this.store.lost() === "deleted" ? TAKEN_AWAY : notLoaded(error)); // a folder that is there in part must never replace what is kept
     }
     if (lost.length > 0 && this.store.lost() !== "deleted") {
       const answer = await this.ask({ state: "damaged", lost, files: all });
-      if (answer === "keep nothing") return this.stop("you chose so");
+      if (answer === "keep nothing") return stop("you chose so");
     }
     // Somebody can have deleted it meanwhile, as in a tab of an earlier version that this one takes over from. Then none of it may come back, and the page must not mark it as kept again.
-    if (this.store.lost() === "deleted") return this.stop(TAKEN_AWAY);
+    if (this.store.lost() === "deleted") return stop(TAKEN_AWAY);
     try {
-      for (const [path, bytes] of whole) this.folder.write(path, bytes);
-      this.saved = new Map([...paths, ...listed.keys()].map((path) => [path, null]));
-      const now = this.date();
-      for (const file of this.kept()) if (whole.has(file.path)) this.saved.set(file.path, surely(file, now));
+      const { version } = this.folder.walk();
+      this.saved = new Map([...paths, ...listed.keys()].map((path) => [path, whole.has(path) ? version : null]));
+      this.program = this.folder.program;
     } catch (error) {
-      return this.stop(notLoaded(error)); // a folder that is there in part must never replace what is kept
+      return stop(notLoaded(error));
     }
-    this.say({ state: "on", lost: [], empty: list === null && paths.length === 0, savedAt: list?.savedAt ?? null, ...sum([...whole.values()].map(({ length }) => length)) });
+    this.say({ state: "on", lost: [], empty: list === null && paths.length === 0, savedAt: list?.savedAt ?? null, ...sum([...whole.values()]) });
+  }
+
+  /** Puts one file into the folder, and says whether it was there whole. One that cannot be read counts as not whole. But this fails when the folder does not take it, and when the browser has ended the
+   * connection: no file is damaged for that. The error can come before `lost()` tells of the end, so the list is asked for once more. */
+  private async loaded(path: string, size: number): Promise<boolean> {
+    let refused: { why: unknown } | null = null;
+    const whole = await this.store!.read(path, size, (at, bytes) => {
+      try {
+        this.folder.take(path, size, at, bytes);
+      } catch (why) {
+        refused = { why };
+        throw why;
+      }
+    }).catch(async (error: unknown) => {
+      if (refused) throw refused.why;
+      unlessSilent(error);
+      await this.store!.list();
+      return false;
+    });
+    return whole;
   }
 
   /** The player's answer, in the states `newer` and `damaged`. */
@@ -192,21 +235,28 @@ export class Keeping {
   }
 
   private save(): void {
-    const began = this.began = this.clock(), now = this.date();
+    // A save is known by its time (`isNewest`), so it never has that of the one before it, whatever becomes of the computer's clock
+    const began = this.began = this.clock(), date = this.date(), now = date === this.told.savedAt ? date + 1 : date;
     try {
-      const found = this.kept(), size = sum(found.map((file) => file.size));
+      // All of this is taken in one go. LeafPeek goes on while the browser writes, and what changes then is not in this save.
+      const { program } = this.folder, { version, files } = this.folder.walk(), one = this.store!.asOneValue();
+      const found = files.filter(({ path }) => !path.startsWith(LEFT_OUT)), size = sum(found.map((file) => file.size));
       if (size.bytes > MOST_KEPT.bytes || size.files > MOST_KEPT.files) {
         this.due = began + EVERY;
         return this.say({ state: "full", why: "it holds as much as LeafPeek keeps in a browser", ...size });
       }
-      const changed = found.filter((file) => !same(file, this.saved.get(file.path)));
+      const changed = new Map<string, Changed>();
+      for (const file of found) {
+        const since = (program === this.program ? this.saved.get(file.path) : null) ?? null;
+        if (since === null || file.version > since) changed.set(file.path, this.partsOf(file, one.has(file.path) ? null : since));
+      }
       const there = new Set(found.map(({ path }) => path)), gone = [...this.saved.keys()].filter((path) => !there.has(path));
-      if (changed.length === 0 && gone.length === 0 && !this.store!.behind()) return this.say({ state: "on", why: null, ...size });
-      const copies = new Map(changed.map(({ path }) => [path, cut(this.folder.read(path))]));
-      const list: List = { format: this.format, savedAt: now, files: new Map(found.map((file) => [file.path, copies.get(file.path)?.size ?? file.size])) };
+      if (changed.size === 0 && gone.length === 0 && !this.store!.behind()) return this.say({ state: "on", why: null, ...size });
+      const list: List = { format: this.format, savedAt: now, files: new Map(found.map(({ path, size }) => [path, size])) };
       this.tried.add(now);
-      this.saving = this.store!.save(copies, gone, list).then(() => {
-        this.saved = new Map(found.map((file) => [file.path, surely(file, now)]));
+      this.saving = this.store!.save(changed, gone, list).then(() => {
+        this.saved = new Map(found.map(({ path }) => [path, version])); // and not the number that the folder has by now
+        this.program = program;
         this.tried.clear();
         const ended = this.clock();
         this.due = Math.max(began + EVERY, Math.min(began + TIMES * (ended - began), ended + LONGEST));
@@ -216,6 +266,13 @@ export class Keeping {
       if (error instanceof Broke) throw error; // no save has failed: whoever runs LeafPeek takes its files out and starts it again
       this.failed(error);
     }
+  }
+
+  /** What a save gets of a file that has changed since this number, with copies of the bytes. Null: all of it, whatever has changed. */
+  private partsOf({ path, size }: Found, since: number | null): Changed {
+    const some = since === null || size <= IN_ONE ? null : this.folder.changed(path, since), all = some?.all ?? true;
+    const numbers = all ? Array.from({ length: partsIn(size) }, (_, number) => number) : some!.parts;
+    return { size, parts: new Map(numbers.map((number) => [number, this.folder.read(path, number * PART, lengthOf(number, size))])), all };
   }
 
   /** The state before stays in the store, whole. */
@@ -261,10 +318,6 @@ export class Keeping {
     return true;
   }
 
-  private kept(): Found[] {
-    return this.folder.walk().filter(({ path }) => !path.startsWith(LEFT_OUT));
-  }
-
   private ask(told: Partial<Told>): Promise<Answer> {
     const answered = new Promise<Answer>((answer) => (this.answer = answer));
     this.say(told);
@@ -287,6 +340,3 @@ export class Keeping {
 }
 
 const sum = (sizes: number[]) => ({ files: sizes.length, bytes: sizes.reduce((all, one) => all + one, 0) });
-const same = (file: Found, before: Found | null | undefined): boolean => !!before && file.size === before.size && file.changed === before.changed;
-/** One that changed in the very millisecond of the look can change once more within it, and nobody would see that. So it counts as unknown. */
-const surely = (file: Found, now: number): Found | null => (file.changed === now ? null : file);

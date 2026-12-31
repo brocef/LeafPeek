@@ -1,11 +1,12 @@
 // @vitest-environment node
 // One store made of two copies (src/reader/pair.ts), with made-up copies. tests/browser/store.test.mjs has the real ones, in a browser that is killed.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type Found, Keeping } from "../../src/reader/keeping.js";
+import { Keeping } from "../../src/reader/keeping.js";
 import type { Keeping as Told } from "../../src/reader/messages.js";
 import { Pair } from "../../src/reader/pair.js";
 import { type After, Silent } from "../../src/reader/silent.js";
 import { type Changed, cut, IN_ONE, type List, PART, type Store } from "../../src/reader/store.js";
+import { MadeUpFolder } from "./made-up-folder.js";
 import { bytes, MadeUpStore, Place, settled } from "./made-up-store.js";
 
 const listOf = (files: Record<string, string>, savedAt = 100): List => ({ format: 1, savedAt, files: new Map(Object.entries(files).map(([path, what]) => [path, what.length])) });
@@ -141,6 +142,14 @@ describe("what is taken at the start", () => {
     await expect(pair.open()).rejects.toThrow("the database does not open");
     first.holds(4, { a: "new" }).list = async () => { throw new Error("the list cannot be read"); };
     await expect(pair.open()).rejects.toThrow("the list cannot be read");
+  });
+
+  it("nothing, when the browser ends the first one's connection while it is looked at: it is not damaged, and the older second one must not stand in", async () => {
+    const newest = first.holds(8, { a: "new" });
+    second.holds(7, { a: "old" });
+    newest.read = async () => { newest.gone = "closed"; throw new DOMException("The database connection is closing.", "InvalidStateError"); };
+    await expect(pair.open()).rejects.toThrow("The database connection is closing.");
+    expect([newest.close, second.there!.close].map((close) => close.mock.calls.length > 0)).toEqual([true, false]); // the second was not opened yet
   });
 
   it("the only one, where a browser has no second storage", async () => {
@@ -485,12 +494,11 @@ describe("saving", () => {
 
 describe("copies of different formats, as after the first save of a new version", () => {
   const LARGE = new Uint8Array(IN_ONE + 1).fill(7);
-  let told: Told[], folder: Map<string, { data: Uint8Array; changed: number }>;
+  let told: Told[], folder: MadeUpFolder;
   /** A visit of a LeafPeek that keeps the format 2, up to where it goes on or asks. */
   async function visit(): Promise<Keeping> {
-    [told, folder] = [[], new Map()];
-    const files = { walk: () => [...folder].map(([path, { data, changed }]) => ({ path, size: data.length, changed })), read: (path: string) => folder.get(path)!.data.slice(), write: (path: string, data: Uint8Array) => void folder.set(path, { data, changed: 1 }) };
-    const keeping = new Keeping(new Pair([first, second], { clock: () => now, after, warn, format: 2 }), files, 2, (one) => told.push(one), () => now, () => 1000 + now);
+    [told, folder] = [[], new MadeUpFolder(() => now)];
+    const keeping = new Keeping(new Pair([first, second], { clock: () => now, after, warn, format: 2 }), folder, 2, (one) => told.push(one), () => now, () => 1000 + now);
     void keeping.load();
     await settled();
     return keeping;
@@ -509,10 +517,10 @@ describe("copies of different formats, as after the first save of a new version"
     for (const path of ["changes", "stays"]) { old.files.set(path, LARGE); old.held!.files.set(path, LARGE.length); }
     const keeping = await visit();
     expect(told.map(({ state, lost }) => [state, lost])).toEqual([["on", []]]);
-    expect([...folder].map(([path, { data }]) => [path, data])).toEqual([["a", bytes("old")], ["b", bytes("two")], ["changes", LARGE], ["stays", LARGE]]);
+    expect([...folder.files].map(([path, { data }]) => [path, data])).toEqual([["a", bytes("old")], ["b", bytes("two")], ["changes", LARGE], ["stays", LARGE]]);
 
     const next = LARGE.slice().fill(9, 5000, 5001);
-    folder.set("changes", { data: next, changed: 2 });
+    folder.write("changes", next);
     now = 5000;
     keeping.look();
     await settled();
@@ -538,7 +546,7 @@ describe("copies of different formats, as after the first save of a new version"
     now = 60_000;
     keeping.look();
     await keeping.last();
-    expect([saves(), folder.size, first.there!.held!.format, second.there!.all()]).toEqual([[0, 0], 0, 3, { a: "old", b: "two" }]);
+    expect([saves(), folder.files.size, first.there!.held!.format, second.there!.all()]).toEqual([[0, 0], 0, 3, { a: "old", b: "two" }]);
   });
 
   it("one of a higher format never stands in for a damaged one", async () => {
@@ -557,7 +565,7 @@ describe("copies of different formats, as after the first save of a new version"
     expect(saves()).toEqual([0, 0]);
     keeping.goOn("without the lost files");
     await settled();
-    expect([...folder].map(([path, { data }]) => [path, data])).toEqual([["a", bytes("new")]]);
+    expect([...folder.files].map(([path, { data }]) => [path, data])).toEqual([["a", bytes("new")]]);
   });
 });
 

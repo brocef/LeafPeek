@@ -263,11 +263,18 @@ function laidOver(path: string, old: Uint8Array, size: number, parts: ReadonlyMa
   return { size, parts: all, all: true };
 }
 
+/** Fails when the browser has ended the connection: nobody knows then whether the copy is whole, and an older one must not stand in for it. */
 async function lookAt(store: Store | null): Promise<Look> {
   const list = await store?.list() ?? null, paths = await store?.paths() ?? [];
   if (list === null) return { count: paths.length === 0 ? NOTHING : -1, uncounted: false, savedAt: 0, format: undefined, whole: false };
   const files: unknown = list.files;
   let whole = files instanceof Map && files.size === paths.length;
-  for (const path of whole ? paths : []) whole &&= list.files.has(path) && await store!.read(path, list.files.get(path)!, () => undefined).catch(unlessSilent) === true;
+  for (const path of whole ? paths : []) {
+    whole &&= list.files.has(path) && await store!.read(path, list.files.get(path)!, () => undefined).catch(async (error: unknown) => {
+      unlessSilent(error);
+      await store!.list();
+      return false;
+    });
+  }
   return { count: list.count ?? 0, uncounted: list.count === undefined, savedAt: list.savedAt, format: list.format, whole };
 }

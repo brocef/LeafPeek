@@ -103,7 +103,7 @@ test("in Node, whenever it breaks, its files are whole and it goes on with them"
 
 /** What a page with this script gets: the reader's files with the test's own workers beside them, and the library. */
 function filesOfAPage(own, more) {
-  const inside = { ...reader().files, ...scripts("breaks.mjs", "broken.mjs", "broken-worker.js", "breaking-worker.js"), ...filesOf("lib/") };
+  const inside = { ...reader().files, ...scripts("breaks.mjs", "broken.mjs", "whole-files.mjs", "broken-worker.js", "breaking-worker.js"), ...filesOf("lib/") };
   return { "index.html": pageWith("/page.js", '<script src="/tells.js"></script>'), "page.js": own, ...filesOf("lib/"), ...Object.fromEntries(Object.entries(inside).map(([name, data]) => [`reader/1-0/${name}`, data])), ...more };
 }
 
