@@ -105,7 +105,7 @@ A copy takes a moment in which the worker goes on: a click is handled, but no ot
 
 ## How a plugin is shut in
 
-Plugins that a player loads from a file will come from strangers. Each will run so, and LeafPeek's own too. **No page starts one yet:** what follows is there and tested, and the reader does not use it so far.
+Plugins that a player loads from a file will come from strangers. Each will run so, and LeafPeek's own too. **No page has one yet:** the reader can run them, and only the tests give it any.
 
 ```
 the page ── hidden frame, sandbox="allow-scripts"
@@ -138,7 +138,31 @@ default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ances
 
 **How much is too much:** 200 messages or 4,000,000 letters a second. The guard counts them over 10 seconds and the reader over 20. Both can stand still for a while in a hidden page on a busy computer, and what an honest plugin said meanwhile then comes all at once. `allowed.ts` works the numbers out: a plugin that writes 100 lines a second, the most that the kit lets out, and draws 25 times a second is not ended when each of the two stands still for 5 seconds. LeafPeek asks for 5 drawings a second at most.
 
-**A plugin's own words** on why it could not start, and the lines that it had written by then, are put on one line each by the reader. Marks that turn the direction of writing, and characters that control a screen, are replaced. So a plugin cannot write what looks like a line of LeafPeek's own.
+**A plugin's own words** on why it could not start, and the lines that it had written by then, are put on one line each by the reader. Marks that turn the direction of writing, and characters that control a screen, are replaced, and so is half a letter, which JavaScript's texts can hold. So a plugin cannot write what looks like a line of LeafPeek's own.
+
+**How LeafPeek speaks to it.** The page's worker carries JSON texts between LeafPeek's program and the plugin's channel (`rust/web/src/shut_in.rs`, `web/library/src/reader/work.ts`).
+
+- **LeafPeek never waits for a plugin.** It sends what the picture says and reads on. Only the view waits for the drawings, 50 ms at most.
+- **A drawing that comes later** is shown as well: the view is made once more, in which all that are late have their drawings, and not once for each. A plugin that still owes an answer from an earlier look, or that still loads, is waited for neither with the look nor with those that are late, until it has caught up.
+- **Of a plugin's log** at most 1,000 lines, or 7,260,000 bytes as they are sent, are read between two of LeafPeek's steps, and reading them may take a fifth of the time. What is more is left out, and the log says once how many lines are missing. An honest plugin loses none by this: the kit lets out 100 lines a second of 2,000 letters each, and 600 of the longest gather at most while somebody stands still for 5 seconds.
+- **One state is on its way at a time.** Behind it only the newest waits, so a plugin that stood still does not have to catch up with old ones. Events and clicks all go to it, in their order.
+- **Whose a drawing is** goes by the channel on which it came, and by nothing that is written in it. Each start has a new channel. What still comes on an old one is dropped, also when LeafPeek itself was started again in between.
+- **A plugin that is turned off** has 2 seconds to end by itself. It is started again only when the old one is gone.
+- **A file of the kit that cannot be loaded** is not the plugin's fault: it is tried again every 10 seconds, and the plugin stays on.
+
+**What it costs,** measured in Chromium on a Mac with a shop open (2026-12-30): the last drawing of one plugin was there 0.5 ms after the look and those of four after 0.6 ms, each the middle of 64 looks. LeafPeek's own work for a look, about 8 ms, was not measurably longer.
+
+**What a flood costs,** measured on the same day and Mac: 2,000 texts, as many as a plugin gets through at once before its guard ends it, were given to LeafPeek's program one right after the other, in a worker in Chromium and in the way in which the reader hands them over. Each kind was tried 15 times, and the time is that of all 2,000 together.
+
+| 2,000 texts | Median | Longest |
+|---|---|---|
+| Lines for the log of 12,000 letters | 55 ms | 56 ms |
+| Lines for the log of 2,000 letters, each written as `\u0061` | 56 ms | 58 ms |
+| The same two before the lines were limited | 90 to 107 ms | 111 ms |
+| Drawings of 20,000 letters, 40,000,000 together | 33 ms | 45 ms |
+| The same with letters that take three bytes each, such as Korean ones | 85 ms | 93 ms |
+
+The longest of all was 98 ms, for 40 drawings of nearly 1,000,000 such letters each.
 
 **What is no protection:** the kit takes every name away from the plugin's worker that no plugin is promised, such as `fetch`. That is so that plugins do not come to rest on it. WebGPU, by which a plugin could use the graphics processor, goes with them. A plugin that got around the kit would have it in Safari.
 
@@ -166,6 +190,7 @@ They run in Chromium, and in the Firefox and WebKit that Playwright keeps, where
 - **`tests/browser/plugin-ways-out.test.mjs`** has a hostile plugin try every way out that we know, in a worker that still has all its names. It tries each way in an ordinary worker too, to show that the test would have seen it. In Chromium and Firefox the site has the player's permissions there, such as that for notifications, and the plugin has none of them. These tests can give WebKit neither permissions nor a certificate, so there it is tried without them and over http alone.
 - **`tests/browser/plugin-apart.test.mjs`** has two plugins look for what they share.
 - **`tests/browser/plugin-channel.test.mjs`** has plugins send what they should not, loop without end, and be honest while everybody else stands still.
+- **`tests/browser/plugin-draws.test.mjs`** has the whole reader run both examples, a plugin that is always late and one that hangs. LeafPeek is made to break over what a plugin says, and the window is shared a second time.
 
 ## When it breaks
 

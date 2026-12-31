@@ -131,7 +131,7 @@ export function declared(text: string): Known {
   if (typeof kit !== "bigint" || kit < 1) throw wrong(`it needs the number of the kit that the plugin is written for: "kit: ${KIT}"`);
   if (kit > KIT) throw wrong(`the plugin needs a newer LeafPeek: it says "kit: ${kit}", and this one has ${KIT}`);
   truth(given.on ?? undefined, "on", true, "its ");
-  if (truth(every_picture ?? undefined, "every_picture", false, "its ")) throw wrong(`it asks for "every_picture", which LeafPeek does not take yet from a plugin with the kit`);
+  truth(every_picture ?? undefined, "every_picture", false, "its ");
   if (reads === undefined) throw wrong(`it needs "reads": a list of the panels that the plugin reads, if only as [], or all`);
   const groups = declarations(given.groups, "groups", ["description", "shown"], LONGEST_GROUP);
   if (groups.length > MOST_GROUPS) throw wrong(`it has more than ${MOST_GROUPS} "groups"`);

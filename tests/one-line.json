@@ -1,0 +1,23 @@
+{
+  "what": "A plugin's own words, and how LeafPeek writes them on one line. oneLine in web/library/src/reader/plugins/one-line.ts and one_line in rust/web/src/shut_in.rs are both held to this.",
+  "cases": [
+    ["plain", "plain"],
+    ["", ""],
+    [" \t ", ""],
+    ["  before and after  ", "  before and after"],
+    ["a \r\n\n  b\t c", "a b  c"],
+    ["\n a", " a"],
+    ["a\n", "a"],
+    ["a\u000bb\u000cc\rd", "a b c d"],
+    ["a\u2028LeafPeek: b\u2029c\u0085d", "a LeafPeek: b c d"],
+    ["\u202eabc\u0007\u001b[2J\u061c", "\ufffdabc\ufffd\ufffd[2J\ufffd"],
+    ["\u200e\u200f\u202a\u202b\u202c\u202d\u2066\u2067\u2068\u2069", "\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd"],
+    ["a\ufeff\n\ufeffb\ufeffc\ufeff", "a b\ufeffc"],
+    ["\ufeffa", "\ufeffa"],
+    ["a\n\ufeff\nb", "a b"],
+    ["a\u00a0\u1680\u2000\u200a\u202f\u205f\u3000\n\u00a0\u1680\u2000\u200a\u202f\u205f\u3000b", "a b"],
+    ["a\u200b\n\u200bb\u180e\n\u2060c", "a\u200b \u200bb\u180e \u2060c"],
+    ["a\u001c\n\u001fb\u0000\u007f\u009f", "a\ufffd \ufffdb\ufffd\ufffd\ufffd"],
+    ["Kerning City \ud83c\udf41 \u00e9\n\ud83c\udf41", "Kerning City \ud83c\udf41 \u00e9 \ud83c\udf41"]
+  ]
+}

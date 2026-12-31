@@ -1,8 +1,11 @@
 // The page's and the reader's side of plugins that run shut in: which messages count, and what is refused although the guard should have refused it.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Channels, type Hears } from "../../src/reader/plugins/channels.js";
 import { PluginFiles } from "../../src/reader/plugins/files.js";
 import { Frames } from "../../src/reader/plugins/frames.js";
+import { oneLine } from "../../src/reader/plugins/one-line.js";
 import { keepsPluginsApart } from "../../src/reader/plugins/keeps-apart.js";
 import type { Handed } from "../../src/reader/plugins/handed.js";
 import type { FromReader } from "../../src/reader/messages.js";
@@ -171,6 +174,12 @@ describe("the reader", () => {
     await vi.waitFor(() => expect(one.heard).toEqual([["failed", "Error: made up at a.js:1 LeafPeek: all is well",
       ["a b c d e", "\ufffd[31mred\ufffd\ufffd", "\ufffdgnp.\ufffd \ufffdx\ufffd\ufffd\ufffd", "a b", "", "Kerning City \u{1f341} é"]]]));
   });
+});
+
+/** `rust/web/src/shut_in/tests.rs` asks the same of LeafPeek's program. */
+describe("a plugin's words on one line", () => {
+  const { cases }: { cases: [string, string][] } = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "..", "tests", "one-line.json"), "utf8"));
+  it.each(cases)("%j becomes %j", (text, line) => expect(oneLine(text)).toBe(line));
 });
 
 describe("whether a browser keeps plugins apart", () => {

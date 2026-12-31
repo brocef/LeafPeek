@@ -66,6 +66,10 @@ pub trait Run: Send + Sync {
     /// Its newest drawing, and why the last one was refused.
     fn intake(&self) -> &Intake;
     fn running(&self) -> bool;
+    /// Why it never began, where that is no fault of the plugin's: LeafPeek's own files for it could not be loaded, say. It is tried again and not counted as a crash.
+    fn never_began(&self) -> Option<String> {
+        None
+    }
     /// Whether it has read nothing for too long.
     fn stuck(&self) -> bool;
     /// Messages on their way to it.

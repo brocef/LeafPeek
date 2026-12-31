@@ -174,6 +174,12 @@ pub extern "C" fn page_call() -> usize {
     answered(with_the_room(|room| PAGE.with(|page| page.borrow_mut().call(room))).map(String::into_bytes))
 }
 
+/// What a plugin that is shut in said: its text stands in the room, as it came (`Page::heard`). In a call of `page_call` it would be written as JSON once more.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_heard(channel: u32) -> usize {
+    answered(with_the_room(|text| PAGE.with(|page| page.borrow().heard(channel.into(), text))).map(String::into_bytes))
+}
+
 /// A step with the picture that stands in the room.
 #[unsafe(no_mangle)]
 pub extern "C" fn page_picture(width: usize, height: usize) -> usize {

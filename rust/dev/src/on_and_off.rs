@@ -77,6 +77,7 @@ impl Page {
                     _ => Box::new(Runner::new(Progression::new(Outside { date: Arc::new(String::new), web_page: true }), around)),
                 })
             }),
+            outside: None,
             console: Arc::new(|_, _| ()),
             showable: Box::new(|_, _| Ok(None)),
             clock: Arc::new(move || *locked(&clock)),

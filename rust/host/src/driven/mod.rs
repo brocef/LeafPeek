@@ -1,13 +1,18 @@
 //! A host that its owner drives step by step, where no thread and no program can be started, as in a browser (design section 12.5).
-//! Its plugins run in the same program: `Driven` is the host, `Direct` one run of a plugin. Follows `leafpeek/host/driven.py`.
+//! Its plugins run in the same program: `Driven` is the host, `Direct` one run of a plugin. Follows `leafpeek/host/driven.py`. `Outside` is for those that a web page
+//! shuts in.
 
 mod direct;
+mod outside;
 
 use std::sync::{Arc, Mutex};
 
 use types::Json;
 
+pub(crate) use outside::Either;
+
 pub use direct::{Direct, InProgram, Makes, Speaks};
+pub use outside::Outside;
 
 use crate::core::{Host, Options, Reads, Refused, Wanted, locked};
 

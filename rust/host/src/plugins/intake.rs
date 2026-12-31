@@ -22,7 +22,7 @@ const MOST_LINES: i64 = 1_000;
 /// drawings in it; with one check the second would wait a step, and the plugin stay a step behind.
 const MOST_CHECKS: usize = 2;
 /// The share of the host's time that a run's reading and checking may take: about a fifth of a core.
-const MOST_SHARE: f64 = 0.2;
+pub const MOST_SHARE: f64 = 0.2;
 
 pub struct Intake {
     title: String,
@@ -131,6 +131,11 @@ impl Intake {
                 (shared.work, shared.renewed_at) = (0.0, Some(now));
             }
         });
+    }
+
+    /// Whether another line may be read before the next renewal, for one that nobody reads as it comes.
+    pub fn has_room(&self) -> bool {
+        self.shared().room()
     }
 
     /// One line from the plugin (cut at `LONGEST` bytes). A `draw` goes in the box, replacing one not checked yet; a `collect` is handled at once; a line that is

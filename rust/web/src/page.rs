@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use files::Memory;
+use host::driven::Outside;
 use host::given::{CoreLog, Line, Log};
 use host::in_browser::{BrowserReader, Within, put_back, what_may_be_shown};
 use host::joining::Console;
@@ -15,6 +16,7 @@ use telling::logs::Moment;
 use types::{Json, Object};
 
 use crate::plugins;
+use crate::shut_in::{Gone, ShutIn, Then};
 
 /// Where LeafPeek writes everything. The worker names files by their path below it.
 const FOLDER: &str = "/leafpeek-data";
@@ -44,6 +46,8 @@ pub struct Page {
     files: Arc<Memory>,
     around: Surroundings,
     reader: Option<BrowserReader>,
+    /// Only for a page that has plugins to shut in.
+    shut_in: Option<Arc<ShutIn>>,
 }
 
 fn text(given: &[Json], at: usize) -> Result<&str, String> {
@@ -52,15 +56,15 @@ fn text(given: &[Json], at: usize) -> Result<&str, String> {
 
 impl Page {
     pub fn new(files: Arc<Memory>, around: Surroundings) -> Self {
-        Self { files, around, reader: None }
+        Self { files, around, reader: None, shut_in: None }
     }
 
     fn started(&self) -> Result<&BrowserReader, String> {
         self.reader.as_ref().ok_or_else(|| "LeafPeek has not been started".to_owned())
     }
 
-    /// Makes the reader. What the browser kept must be back in its folder before (`file_back`).
-    fn start(&mut self, system: &str, checking: bool) -> Result<(), String> {
+    /// Makes the reader. What the browser kept must be back in its folder before (`file_back`). `plugins`: the files of those that the page shuts in.
+    fn start(&mut self, system: &str, checking: bool, plugins: &[&str]) -> Result<(), String> {
         if self.reader.is_some() {
             return Err("LeafPeek was started before".to_owned());
         }
@@ -81,10 +85,13 @@ impl Page {
             seconds: Arc::new(move || date() / 1000.0),
             web_page: true,
         };
+        let (manifests, numbers) = plugins::with_files(plugins, &log)?;
+        self.shut_in = (!numbers.is_empty()).then(|| Arc::new(ShutIn::new(numbers, steady.clone())));
         self.reader = Some(BrowserReader::new(Within {
             folder: PathBuf::from(FOLDER),
             files: self.files.clone(),
-            manifests: plugins::manifests(&log)?,
+            manifests,
+            outside: self.shut_in.clone().map(|shut_in| shut_in as Arc<dyn Outside>),
             makes: Box::new(move |manifest, around| plugins::made(&manifest.name, around, &clocks)),
             console,
             showable: Box::new(what_may_be_shown),
@@ -103,7 +110,10 @@ impl Page {
         let [name, given @ ..] = asked.list().unwrap_or_default() else { return Err("a call is a list that begins with a name".to_owned()) };
         let nothing = || Ok(String::new());
         match name.text().unwrap_or_default() {
-            "start" => self.start(text(given, 0)?, given.get(1) == Some(&Json::Bool(true))).and_then(|()| nothing()),
+            "start" => {
+                let plugins: Vec<&str> = given.get(2).and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).collect();
+                self.start(text(given, 0)?, given.get(1) == Some(&Json::Bool(true)), &plugins).and_then(|()| nothing())
+            }
             "shared_from" => {
                 self.started()?.shared_from(text(given, 0)?, given.get(1).and_then(Json::text));
                 nothing()
@@ -119,12 +129,42 @@ impl Page {
             "showable" => Ok(self.started()?.showable()),
             "send" => Ok(self.started()?.send(text(given, 0)?)),
             "hand" => Ok(self.started()?.hand(text(given, 0)?, text(given, 1)?).to_string()),
+            "view" => Ok(self.started()?.view()),
+            "plugin_gone" => self.plugin_gone(given),
             "close" => {
                 self.started()?.close();
                 nothing()
             }
             other => Err(format!("LeafPeek knows no call {other:?}")),
         }
+    }
+
+    /// What a plugin that is shut in said, on the channel with this number. The answer is as that of a step, or empty when nothing follows for the page.
+    pub fn heard(&self, channel: i64, text: &[u8]) -> Result<String, String> {
+        self.after(|shut_in| shut_in.heard(channel, text))
+    }
+
+    /// Such a plugin does not run any more: the number of its channel, how it went, why, and what it had written before it was ready. The last two can be the plugin's
+    /// own words. Whatever is in them, this never fails over them: the plugin would count as running for ever.
+    fn plugin_gone(&self, given: &[Json]) -> Result<String, String> {
+        let channel = given.first().and_then(Json::whole).ok_or("the call needs a channel's number")?;
+        let why = given.get(2).and_then(Json::mended_text).unwrap_or("LeafPeek was not told why".into());
+        let gone = match text(given, 1)? {
+            "could not start" => Gone::CouldNotStart(&why, given.get(3).and_then(Json::list).unwrap_or_default().iter().filter_map(Json::mended_text).collect()),
+            "not loaded" => Gone::NotLoaded(&why),
+            "ended" => Gone::Ended(&why),
+            other => return Err(format!("LeafPeek knows no end {other:?} of a plugin")),
+        };
+        self.after(|shut_in| shut_in.gone(channel, &gone))
+    }
+
+    fn after(&self, comes: impl FnOnce(&ShutIn) -> Then) -> Result<String, String> {
+        let reader = self.started()?;
+        Ok(match self.shut_in.as_deref().map_or(Then::Nothing, comes) {
+            Then::Nothing => String::new(),
+            Then::News => reader.without_a_view(),
+            Then::View => reader.view(),
+        })
     }
 
     /// A step with a new picture: red, green, blue and opacity of each pixel, row by row.

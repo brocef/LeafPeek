@@ -14,13 +14,13 @@ mod threads;
 use reader::analysis::ALL;
 
 pub use drawing::{Drawing, Told};
-pub use intake::Intake;
+pub use intake::{Intake, MOST_SHARE};
 pub use manifest::{Manifest, find, told_apart};
 pub use package::{KIT, Package};
 pub use portion::{OF_THE_ENGINE, Portion};
 pub use program::Programs;
 pub use run::{Run, Start, Starts};
-pub use running::{Collector, Events, Given, News, Plugins, Running, ToShow};
+pub use running::{Collector, Events, Given, News, PATIENCE, Plugins, Running, ToShow};
 /// The owner of the core's settings, so no plugin may have this name.
 pub use types::ui::check::CORE;
 

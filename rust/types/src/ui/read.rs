@@ -6,6 +6,8 @@
 
 mod kinds;
 
+use std::borrow::Cow;
+
 use super::Number;
 use super::check::{
     ANCHORS, BIGGEST, CHART_KINDS, DEEPEST, EARLIEST_TIME, FARTHEST, FEWEST_SPARK, LABEL_STYLES, LATEST_TIME, MARKS, MOST_DECIMALS, MOST_SPARK, SERIES_STYLES, STRONGEST, THICKEST,
@@ -17,11 +19,7 @@ pub use kinds::*;
 
 /// A text. Half a letter in it, which Python carries along and no display can draw, is written as "�".
 fn text(value: Option<&Json>) -> Option<String> {
-    match value? {
-        Json::Text(text) => Some(text.clone()),
-        Json::HalfLetter(letters) => Some(letters.iter().map(|&letter| char::from_u32(letter).unwrap_or(char::REPLACEMENT_CHARACTER)).collect()),
-        _ => None,
-    }
+    value?.mended_text().map(Cow::into_owned)
 }
 
 /// The word when it is one of these, else `default`.

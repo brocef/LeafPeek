@@ -12,6 +12,7 @@ interface Offered {
   page_answer(): number;
   page_went_well(): number;
   page_call(): number;
+  page_heard(channel: number): number;
   page_picture(width: number, height: number): number;
   page_picture_room(bytes: number): number;
   page_picture_copied(width: number, height: number): number;
@@ -59,6 +60,11 @@ export class Running {
   /** Calls a method of `BrowserReader`. */
   call(name: string, ...given: unknown[]): string {
     return this.asked(new TextEncoder().encode(JSON.stringify([name, ...given])), () => this.offered.page_call());
+  }
+
+  /** What a plugin that runs shut in said. */
+  heard(channel: number, text: string): string {
+    return this.asked(new TextEncoder().encode(text), () => this.offered.page_heard(channel));
   }
 
   picture(pixels: Uint8ClampedArray, width: number, height: number): string {
@@ -183,20 +189,22 @@ function forSqlite(memory: () => ArrayBuffer): Record<string, (...given: never[]
   };
 }
 
-export async function rust(loading: (part: Loading) => void): Promise<Program> {
+/** @param plugins the files of the plugins that are not in the program. They run shut in */
+export async function rust(loading: (part: Loading) => void, plugins: readonly string[] = []): Promise<Program> {
   loading("leafpeek");
   const here = new URL(".", location.href).href;
   const answer = await fetch(`${here}leafpeek.wasm`);
   if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
-  return programOf(await WebAssembly.compileStreaming(answer));
+  return programOf(await WebAssembly.compileStreaming(answer), plugins);
 }
 
-export function programOf(module: WebAssembly.Module): Program {
+export function programOf(module: WebAssembly.Module, plugins: readonly string[] = []): Program {
   let running = new Running(module);
   return {
     format: running.format,
     folder: { walk: () => running.walk(), read: (path) => running.readFile(path), write: (path, bytes) => running.writeFile(path, bytes) },
-    make: (checking) => made(running, checking),
+    plugins,
+    make: (checking) => made(running, checking, plugins),
     anew() {
       const next = new Running(module);
       for (const { path } of running.walk()) next.writeFile(path, running.readFile(path));
@@ -205,8 +213,8 @@ export function programOf(module: WebAssembly.Module): Program {
   };
 }
 
-function made(running: Running, checking: boolean): Called {
-  running.call("start", "a web page", checking);
+function made(running: Running, checking: boolean, plugins: readonly string[]): Called {
+  running.call("start", "a web page", checking, ...(plugins.length > 0 ? [plugins] : []));
   return {
     shared_from: (browser, surface) => void running.call("shared_from", browser, surface ?? null),
     picture: (pixels, width, height) => running.picture(pixels, width, height),
@@ -224,6 +232,9 @@ function made(running: Running, checking: boolean): Called {
     begin: () => running.call("begin"),
     send: (message) => running.call("send", message),
     hand: (plugin, data) => running.call("hand", plugin, data) === "true",
+    view: () => running.call("view"),
+    heard: (channel, text) => running.heard(channel, text),
+    plugin_gone: (channel, how, why, log) => running.call("plugin_gone", channel, how, why, log),
     close: () => void running.call("close"),
   };
 }
