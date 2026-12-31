@@ -504,9 +504,9 @@ impl Running {
                     return;
                 }
                 if let Some(why) = self.given.starts.barred(&self.manifest) {
-                    locked(&self.state).on = false; // known only now
+                    self.is_barred(&why); // known only now. First, so that no page sees it off without its reason
+                    locked(&self.state).on = false;
                     self.forget();
-                    self.is_barred(&why);
                     return;
                 }
                 match self.start(now) {
