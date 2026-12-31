@@ -101,6 +101,7 @@ windows-threading = "Brought by windows: work on Windows' own threads"
 windows-time = "Brought by windows: dates and lengths of time"
 
 [network]
+"dev/tests/repository/overlay_alone/packages.rs" = "Lists the packages that the overlay is built from, tungstenite among them, and opens no connection"
 "dev/src/server.rs" = "The comparison with Python: names the kind of address in a case, and opens no connection"
 "overlay-program/Cargo.toml" = "Names tungstenite for the tests alone: a page of their own"
 "overlay-program/src/ports.rs" = "On Windows: hands the port that windows/src/ports.rs took to the connection with a page"
