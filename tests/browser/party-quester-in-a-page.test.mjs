@@ -10,11 +10,13 @@ const skip = noBrowser() || noLibrary() || noReader();
 const LIMIT = 180; // seconds for one visit
 const NAMES = ["Mjirthagon", "Pljinkettsby", "Vexqrell"];
 const under = (version, files) => Object.fromEntries(Object.entries(files).map(([name, data]) => [`reader/${version}/${name}`, data]));
+/** A picture without a map, for the visits that type numbers. On windows.png the map reads: it is Kerning City, outside of the quest, where the plugin offers no field and forgets what was typed a moment before. */
+const NO_MAP = { "picture.png": picture("nothing.png") };
 const filesFor = (visit, more = {}) => ({ "index.html": pageWith("/party-quester.js", '<body><script src="/tells.js"></script>'), ...scripts("party-quester.js"), ...filesOf("lib/"), "picture.png": picture("windows.png"),
   "visit.json": JSON.stringify({ visit, names: NAMES, ...more }), ...under("1-0", reader().files) });
 
 test("all that reached it in the program reaches it shut in, and what a player set is there at the next visit", { skip }, async (t) => {
-  const files = filesFor("ways"), page = await givenOut(t, files), profile = join(folderFor(t), "profile");
+  const files = { ...filesFor("ways"), ...NO_MAP }, page = await givenOut(t, files), profile = join(folderFor(t), "profile");
   const visit = async () => { const { where, what } = await page.visit(profile, () => page.get(LIMIT), { gently: true }); assert.equal(where, "/told"); return what; };
   const { lines, ...told } = await visit();
   assert.deepEqual(told.checking.slice(1), [0, 0]); // while the page checks, no plugin runs
@@ -41,7 +43,7 @@ test("after a fault of LeafPeek's it runs again, and has the party", { skip }, a
 });
 
 test("a page that is open while the site gets a new version keeps it running, says why a new start fails, and has it again once it is loaded anew", { skip }, async (t) => {
-  const files = { ...filesFor("deployed", { versions: ["1-0", "2-0"] }), ...under("2-0", reader().files) };
+  const files = { ...filesFor("deployed", { versions: ["1-0", "2-0"] }), ...NO_MAP, ...under("2-0", reader().files) };
   // As the page asks for this, the older version goes
   Object.defineProperty(files, "new-version", { enumerable: true, get() {
     for (const name of Object.keys(files)) if (name.startsWith("reader/1-0/")) delete files[name];
