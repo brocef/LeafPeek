@@ -453,7 +453,7 @@ fn drawn(given: &Value) -> Option<Value> {
 
     let content = given.get("content")?;
     let content = match (text_of(given, "kind")?, content) {
-        ("shapes", content) => Content::Shapes(shapes(content)?),
+        ("shapes", content) => Content::Shapes(shapes(content)?, (0.0, 0.0)),
         ("button", Value::Null) => Content::EmptyButton,
         (_, content) => match shape(content)? {
             Shape::Button(button) => Content::Button(button),

@@ -1,5 +1,5 @@
 tcw-version: 4.5.0
 title: Before a game is shared, the overlay covers no more of it than its handle,
   so that the game can be picked on a Mac
-stage: request
+stage: qa
 priority: medium
