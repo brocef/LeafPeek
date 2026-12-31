@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { PAGE, everything, listening, serverOf } from "../../tools/reader-page.mjs";
-import { TESTS, closed, filesOf, folderFor, givenOut, noBrowser, noLibrary, noReader, pageWith, picture, played, reader, script, scripts } from "./page.mjs";
+import { TESTS, afterwards, closed, filesOf, folderFor, givenOut, noBrowser, noLibrary, noReader, pageWith, picture, played, reader, script, scripts } from "./page.mjs";
 import { pixelsOf } from "../../tools/pixels.mjs";
 
 const skip = noBrowser() || noLibrary() || noReader();
@@ -39,7 +39,7 @@ test("the small page reads a canvas and shows what it read", { skip: skip || (ex
 test("the reader's worker reaches nothing but what lies beside it", { skip: noBrowser() }, async (t) => {
   // The browser's policy is that of the file that a worker was loaded from, so another worker beside the reader's shows it
   const other = serverOf({ open: "open" }), port = await listening(other);
-  t.after(() => closed(other));
+  afterwards(t, () => closed(other));
   const ways = ["/index.html", "/reader.json", "/reader/2-0/worker.js", "/reader/1-0/../2-0/worker.js", `http://127.0.0.1:${port}/open`, "https://example.invalid/", `ws://127.0.0.1:${port}/open`];
   const { beside, ...found } = await played(t, {
     "index.html": pageWith("/doors-page.js"), ...scripts("doors-page.js"), "reader.json": "{}", "doors.json": JSON.stringify({ worker: "/reader/1-0/doors.js", beside: "/reader/1-0/packages.json", ways }),

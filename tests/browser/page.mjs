@@ -68,16 +68,29 @@ export function filesOf(address, folder = BUILT) {
   }
 }
 
-/** A new folder, which goes with the test. */
+const LATER = new WeakMap();
+
+/** Does this after the test, the last one that was asked for first: so a browser ends before its folder is removed and before its server closes. Node's own `t.after` begins with the first. All are done, also when one fails. */
+export function afterwards(t, does) {
+  if (LATER.has(t)) return void LATER.get(t).push(does);
+  const all = [does], wrong = [];
+  LATER.set(t, all);
+  t.after(async () => {
+    while (all.length) {
+      try {
+        await all.pop()();
+      } catch (error) {
+        wrong.push(error);
+      }
+    }
+    if (wrong.length) throw wrong.length === 1 ? wrong[0] : new AggregateError(wrong, wrong.map(({ message }) => message).join("\n"));
+  });
+}
+
+/** A new folder, which goes with the test. The test fails where it cannot be removed, since something that the test started then still uses it. */
 export function folderFor(t) {
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-browser-"));
-  t.after(() => {
-    try {
-      rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // a program that a killed browser had started may write for a moment
-    } catch (error) {
-      t.diagnostic(`${folder} could not be removed: ${error.message}`);
-    }
-  });
+  afterwards(t, () => rmSync(folder, { recursive: true, force: true }));
   return folder;
 }
 
@@ -126,12 +139,18 @@ export const closed = (server) => new Promise((settle) => {
   server.closeAllConnections();
 });
 
-/** Waits for a browser's end, for at most `TO_END` seconds. Says whether it came. */
+/** Waits until a browser and all that it started have ended, for at most `TO_END` seconds. Says whether they have. */
 export async function hasEnded(browser) {
   let timer;
-  const over = await Promise.race([browser.ended.then(() => true), new Promise((settle) => { timer = setTimeout(settle, TO_END * 1000, false); })]);
+  const over = await Promise.race([browser.gone.then(() => true), new Promise((settle) => { timer = setTimeout(settle, TO_END * 1000, false); })]);
   clearTimeout(timer);
   return over;
+}
+
+/** Kills a browser, and fails where it or something that it started is still there after `TO_END` seconds. */
+export async function killed(browser) {
+  browser.kill("SIGKILL");
+  assert.ok(await hasEnded(browser), `the browser, or something that it started, had not ended ${TO_END} seconds after it was killed`);
 }
 
 class Page {
@@ -171,8 +190,7 @@ class Page {
         browser.kill();
         hung = !(await hasEnded(browser));
       }
-      browser.kill("SIGKILL");
-      await browser.ended;
+      await killed(browser);
       if (hung) assert.fail(`Visit ${number}: the browser did not end within ${TO_END} seconds after it was asked to`);
     }
   }
@@ -220,7 +238,7 @@ export async function givenOut(t, files, how = {}) {
     answered(answer, 204);
   }, how);
   const port = await listening(server);
-  t.after(() => closed(server));
+  afterwards(t, () => closed(server));
   return new Page(files, server, port, said, steps, how.secure);
 }
 
