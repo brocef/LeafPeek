@@ -74,7 +74,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
             pause: Arc::new(|_| ()),
         },
     );
-    collector.read_from(Arc::new(OfEngine { reader, tools, pictures: Sort::Exact }));
+    collector.read_from(Arc::new(OfEngine { reader, tools }));
     let answers: Arc<Mutex<Vec<Json>>> = Arc::default();
     let heard = answers.clone();
     let of = |name: &str| given.get(name).cloned().unwrap_or(Json::Null);

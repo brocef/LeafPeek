@@ -95,7 +95,7 @@ The owner's rule for plugins excepts "perhaps … the debugging and development 
 
 ### 4. The door of the local site
 
-**Address:** a name in the reader's own folder, `/reader/<version>/results`, in a file that is a route only in development (`.reader.ts`, `official-web-app/next.config.mjs:23`). Three reasons: the worker's policy lets it go there and need not be widened; the library finds it beside its own file and has to name no site; and `proxy.ts` leaves out addresses of this form (`:43`), so Next.js does not cut the body at its 10 MB, which a picture of 2560x1440 exceeds.
+**Address:** a name in the reader's own folder, `/reader/<version>/development-results`, in a file that is a route only in development (`.reader.ts`, `official-web-app/next.config.mjs:23`). Three reasons: the worker's policy lets it go there and need not be widened; the library finds it beside its own file and has to name no site; and `proxy.ts` leaves out addresses of this form (`:43`), so Next.js does not cut the body at its 10 MB, which a picture of 2560x1440 exceeds.
 
 **A `GET`** gives the run's secret and nothing else, with `no-store`. **A `POST`** carries one request to the keeper.
 

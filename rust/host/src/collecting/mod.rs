@@ -75,7 +75,8 @@ pub trait Clips: Send + Sync {
 pub trait Kept: Send {
     /// Writes it as a recording of one picture into this folder, which is there and empty. The error is in Python's words.
     fn write(&self, folder: &Path, notes: &str) -> Result<(), String>;
-    fn readings(&self, about: &str, readers: &[String], plugins: &[(String, Json)]) -> Readings;
+    /// `pictures`: of which sort the picture is.
+    fn readings(&self, about: &str, pictures: Sort, readers: &[String], plugins: &[(String, Json)]) -> Readings;
 }
 
 /// What a report says was read: `leafpeek.host.readings_file`.
@@ -700,7 +701,7 @@ mod tests {
         fn write(&self, _: &Path, _: &str) -> Result<(), String> {
             Ok(())
         }
-        fn readings(&self, _: &str, _: &[String], _: &[(String, Json)]) -> Readings {
+        fn readings(&self, _: &str, _: Sort, _: &[String], _: &[(String, Json)]) -> Readings {
             Readings { text: "{}\n".to_owned(), counted: (0, 0) }
         }
     }

@@ -646,7 +646,7 @@ impl Kept for Slow {
         _ = self.begun.send(());
         locked(&self.go).recv_timeout(LONGEST).map_err(|error| error.to_string())
     }
-    fn readings(&self, _: &str, _: &[String], _: &[(String, Json)]) -> Readings {
+    fn readings(&self, _: &str, _: Sort, _: &[String], _: &[(String, Json)]) -> Readings {
         Readings { text: "{}\n".to_owned(), counted: (1, 0) }
     }
 }
@@ -676,6 +676,10 @@ fn collector_with(hook: Hook) -> Collects {
 }
 
 fn collector_as(alone: Alone, hook: Hook) -> Collects {
+    collector_of(Sort::Exact, alone, hook)
+}
+
+fn collector_of(pictures: Sort, alone: Alone, hook: Hook) -> Collects {
     let files = Arc::new(Memory::new(|| 0.0));
     let clips = Arc::new(Recorder { files: files.clone(), told: Mutex::default() });
     let local = Arc::new(|| Local { written: "2026-12-08T14:03:12-05:00".to_owned(), stamp: "20261208-140312".to_owned() });
@@ -686,7 +690,7 @@ fn collector_as(alone: Alone, hook: Hook) -> Collects {
         clock: clock(),
         local,
         pause: Arc::new(|_| ()),
-        pictures: Sort::Exact,
+        pictures,
         alone,
     };
     (TaskCollector::new(Path::new("/data/tasks"), tools), clips, files)
@@ -875,7 +879,7 @@ impl Kept for Breaks {
         Ok(())
     }
     #[allow(clippy::panic, reason = "the test is about a panic")]
-    fn readings(&self, _: &str, _: &[String], _: &[(String, Json)]) -> Readings {
+    fn readings(&self, _: &str, _: Sort, _: &[String], _: &[(String, Json)]) -> Readings {
         panic!("the readings broke off")
     }
 }
@@ -1245,5 +1249,73 @@ fn a_task_is_complete_only_with_the_pictures_that_it_needs() -> Tried {
     let (tell, answers) = channel::<Json>();
     ask(&collector, capture(1).with("pictures", "chrome"), &tell);
     assert_eq!(status(&answers)?, ("refused".to_owned(), "pictures must be exact, browser or any".to_owned()));
+    Ok(())
+}
+
+/// A picture that is written at once, and whose readings hold what they are told of it.
+struct AtOnce(Arc<Memory>);
+
+impl Kept for AtOnce {
+    fn write(&self, folder: &Path, notes: &str) -> Result<(), String> {
+        self.0.write(&folder.join("recording.jsonl"), recording(notes).as_bytes()).map_err(|error| error.to_string())
+    }
+    fn readings(&self, _: &str, pictures: Sort, _: &[String], _: &[(String, Json)]) -> Readings {
+        Readings { text: format!("{{\"pictures\": \"{}\"}}\n", pictures.word()), counted: (1, 0) }
+    }
+}
+
+impl Pictures for AtOnce {
+    fn kept(&self) -> Option<Box<dyn Kept>> {
+        Some(Box::new(Self(self.0.clone())))
+    }
+    fn newest_age(&self) -> Option<f64> {
+        Some(0.1)
+    }
+}
+
+#[test]
+fn what_a_browsers_collector_saves_says_so_everywhere_and_counts_only_where_such_pictures_are_needed() -> Tried {
+    let notes = |files: &Memory, folder: &str| -> Result<String, Box<dyn std::error::Error>> {
+        let text = String::from_utf8(files.read(&Path::new("/data").join(folder).join("recording.jsonl"))?)?;
+        let header = Json::parse(text.lines().next().unwrap_or_default())?;
+        Ok(header.get("notes").and_then(Json::text).unwrap_or_default().to_owned())
+    };
+    for (needed, count) in [("exact", 0), ("browser", 1), ("any", 1)] {
+        let (collector, clips, files) = collector_of(Sort::Browser, Alone::Assumed, Box::new(|_, _| Ok(())));
+        collector.read_from(Arc::new(AtOnce(files.clone())));
+        let (tell, answers) = channel::<Json>();
+        ask(&collector, capture(1).with("pictures", needed), &tell);
+        std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told("saved", "a picture"));
+        assert_eq!(status(&answers)?.0, "saved");
+        ask(&collector, Object::new().with("type", "collect").with("kind", "report").with("about", "unread").with("readers", Vec::<Json>::new()), &tell);
+        assert_eq!(status(&answers)?.0, "saved");
+        assert_eq!(notes(&files, "tasks/shops/shops-1")?, "task shops, pictures browser");
+        assert_eq!(notes(&files, "reports/report-unread-20261208-140312")?, "report unread, pictures browser");
+        assert_eq!(files.read(Path::new("/data/reports/report-unread-20261208-140312/readings.json"))?, files::as_text("{\"pictures\": \"browser\"}\n"));
+        let events = String::from_utf8(files.read(Path::new("/data/tasks/events.jsonl"))?)?;
+        let lines = events.lines().map(Json::parse).collect::<Result<Vec<_>, _>>()?;
+        let of = |event: &str| lines.iter().filter(|line| line.get("event").and_then(Json::text) == Some(event)).collect::<Vec<_>>();
+        for event in ["result", "report"] {
+            assert_eq!(of(event).iter().map(|line| line.get("pictures").and_then(Json::text)).collect::<Vec<_>>(), [Some("browser")], "{needed}, {event}");
+        }
+        assert_eq!(of("result").first().and_then(|line| line.get("count")).and_then(Json::whole), Some(count), "{needed}");
+        assert_eq!(of("complete").len() as i64, count, "{needed}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_task_that_needs_other_pictures_than_before_is_counted_anew() -> Tried {
+    let (collector, clips, files) = collector();
+    let (tell, answers) = channel::<Json>();
+    // The first does not count; once the task file says "exact" it does, before the second is taken. So the second completes nothing
+    for (needed, count) in [("browser", 0), ("exact", 2)] {
+        ask(&collector, capture(1).with("pictures", needed), &tell);
+        std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told("saved", "a picture"));
+        assert_eq!(status(&answers)?.0, "saved");
+        let events = String::from_utf8(files.read(Path::new("/data/tasks/events.jsonl"))?)?;
+        assert!(events.contains(&format!(r#""count": {count}, "amount": 1"#)), "{needed}: {events}");
+        assert!(!events.contains(r#""event": "complete""#), "{needed}: {events}");
+    }
     Ok(())
 }
