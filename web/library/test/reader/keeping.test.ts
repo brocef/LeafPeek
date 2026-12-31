@@ -727,7 +727,7 @@ describe("with two copies", () => {
   });
   const begin = async () => {
     const both = pair();
-    keeping = new Keeping({ open: () => both.open(), find: () => both.find() }, folder, 1, (one) => told.push(one), () => now, () => now);
+    keeping = new Keeping({ open: (into) => both.open(into), find: () => both.find() }, folder, 1, (one) => told.push(one), () => now, () => now);
     await keeping.load();
   };
   beforeEach(() => { places = [new Place(), new Place()]; });
@@ -787,6 +787,122 @@ describe("with two copies", () => {
     copy.refuses = null;
     await step(10_000);
     expect([state().state, given(copy), lies(copy), copy.files.size]).toEqual(["on", { [DATABASE]: "all" }, inFolder(), 0]);
+  });
+
+  describe("the first one's files go into the folder while it is looked at", () => {
+    /** How often each copy was asked for a file. */
+    let reads: Mock<Store["read"]>[];
+    const holds = (first: [number, Record<string, string>], second: [number, Record<string, string>]) => {
+      reads = [first, second].map(([count, files], n) => {
+        const there = places[n].holds(count, files), read = vi.fn(there.read);
+        there.read = read;
+        return read;
+      });
+    };
+    const seen = () => [state().state, folder.all(), ...reads.map((read) => read.mock.calls.length)];
+
+    it("and are not read again, when that one is taken", async () => {
+      holds([7, { a: "one", b: "two" }], [7, { a: "one", b: "two" }]);
+      await begin();
+      expect(seen()).toEqual(["on", { a: "one", b: "two" }, 2, 2]);
+      await step(1000);
+      expect(copies().map(({ save }) => save.mock.calls.length)).toEqual([0, 0]); // nor saved anew
+      folder.put("a", "ONE");
+      await step(1000);
+      for (const copy of copies()) expect([given(copy), copy.all()]).toEqual([{ a: "all" }, { a: "ONE", b: "two" }]);
+    });
+
+    it("and are out of it again when the second one is newer, also a file that only the first one has", async () => {
+      holds([7, { a: "old", gone: "x" }], [8, { a: "new" }]);
+      await begin();
+      expect(seen()).toEqual(["on", { a: "new" }, 2, 2]);
+    });
+
+    it("and are out of it again when the second one stands in for the damaged first one", async () => {
+      holds([8, { a: "new", b: "two", c: "three" }], [7, { a: "old", b: "two" }]);
+      copies()[0].files.set("b", bytes("t"));
+      await begin();
+      expect(seen()).toEqual(["on", { a: "old", b: "two" }, 2, 4]);
+    });
+
+    it("and a damaged one of them is not there, when the player is asked", async () => {
+      holds([8, { a: "one", b: "two", c: "three" }], [5, { a: "old" }]);
+      copies()[0].files.set("b", bytes("t"));
+      const beginning = begin();
+      await settled();
+      expect([...seen(), state().lost]).toEqual(["damaged", { a: "one", c: "three" }, 4, 1, ["b"]]); // "a" is not read again
+      keeping.goOn("without the lost files");
+      await beginning;
+      expect([state().state, folder.all()]).toEqual(["on", { a: "one", c: "three" }]);
+    });
+
+    it.each([[true], [false]])("piece by piece: a large one with a last part of the right length (%s) counts only when all of it came", async (right) => {
+      holds([7, { a: "one" }], [7, { a: "one" }]);
+      for (const copy of copies()) {
+        copy.parts.set(DATABASE, new Map(cut(large(1)).parts));
+        copy.held!.files.set(DATABASE, 100_000);
+        if (!right) copy.parts.get(DATABASE)!.set(24, new Uint8Array(5));
+      }
+      const beginning = begin();
+      await settled();
+      expect([state().state, state().lost, folder.files.has(DATABASE), folder.files.has("a")]).toEqual(right ? ["on", [], true, true] : ["damaged", [DATABASE], false, true]);
+      if (right) expect([lies(copies()[0]), reads[0].mock.calls.length]).toEqual([inFolder(), 2]);
+      keeping.goOn("without the lost files");
+      await beginning;
+      expect(folder.files.has(DATABASE)).toBe(right);
+    });
+
+    it("and are read once more when the folder did not take one of them, which says nothing about the copy", async () => {
+      holds([8, { a: "new", b: "two" }], [7, { a: "old", b: "two" }]);
+      const { take } = folder;
+      let refuses = true;
+      folder.take = vi.fn((path, size, at, data) => {
+        if (path === "b" && refuses) {
+          refuses = false;
+          throw new Error("not now");
+        }
+        take(path, size, at, data);
+      });
+      await begin();
+      expect(seen()).toEqual(["on", { a: "new", b: "two" }, 4, 2]);
+    });
+
+    it("and none of them stays when they are from a newer LeafPeek", async () => {
+      holds([7, { a: "one" }], [7, { a: "one" }]);
+      for (const copy of copies()) copy.held!.format = 2;
+      const beginning = begin();
+      await settled();
+      expect([state().state, folder.all()]).toEqual(["newer", {}]);
+      keeping.goOn("keep nothing");
+      await beginning;
+      expect([state().state, folder.all()]).toEqual(["off", {}]);
+    });
+
+    it("and none of them stays when the browser ends the connection in the middle", async () => {
+      holds([7, { a: "one", b: "two" }], [7, { a: "one", b: "two" }]);
+      const [first] = copies();
+      reads[0].mockImplementation(async (path, _, take) => {
+        if (path === "a") take(0, bytes("one"));
+        else first.gone = "closed";
+        return path === "a" || Promise.reject(new Error("a read"));
+      });
+      await begin();
+      expect([state().state, state().lost, folder.all()]).toEqual(["off", [], {}]);
+      expect(state().why).toContain("The database connection is closing");
+    });
+
+    it("and none of them stays when the folder does not take one, which is told as its error and not as damage", async () => {
+      holds([7, { a: "one", b: "two" }], [7, { a: "one", b: "two" }]);
+      const { take } = folder;
+      folder.take = vi.fn((path, size, at, data) => {
+        if (path === "b") throw new Error("the folder is full");
+        take(path, size, at, data);
+      });
+      await begin();
+      expect([state().state, state().lost, folder.all()]).toEqual(["off", [], {}]);
+      expect(state().why).toContain("the folder is full");
+      expect(copies().map(({ save }) => save.mock.calls.length)).toEqual([0, 0]);
+    });
   });
 });
 
