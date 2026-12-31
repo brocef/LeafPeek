@@ -195,6 +195,9 @@ Built on the Windows PC, by the list that T1 left.
 - **Source:** the rules of the spec, section 1, over the packages that the first half found. It leaves out folders named `tests` and code marked as a test.
 - **It is tried on made-up source too:** one bad line for each rule, each found. That is how criteria 1 and 2 are met without changing the real packages.
 - **Limit:** the search is by names. A review is still needed for a new `unsafe` call.
+- *Settled while building:* it is a folder, `overlay_alone/`, with `packages.rs`, `source.rs`, `tokens.rs` (which takes a file of Rust apart) and `names.txt`. The names stand in a text file, as those of `check-rules` do, so
+  that `check-rules` finds nothing in the test. Code counts as a test only when `#[cfg(test)]` says so, not by a file's name.
+- **`rust/system/src/web.rs` holds the address of the site for items' icons,** which only the developers' packages ask. The finished overlay does not hold it. The source test allows it there, with that reason.
 
 ### 11. The builder
 
@@ -202,6 +205,10 @@ Built on the Windows PC, by the list that T1 left.
 - **`tests/node/build-program.test.mjs`:** `holdsNoCapture` on made-up bytes, one for each name. Then both programs are built as they are given out: the overlay passes, and `leafpeek` fails. The comparison with Python's builder is gone by then.
 - **Size:** criterion 4, with the number from T1.
 - **Windows' icon and version** say "LeafPeek overlay".
+- *Settled while building:* `holdsNoCapture` lies in `tools/what-it-holds.mjs`, which the builder uses. It reads the list of libraries from the file itself on both systems, so a release needs none of Apple's tools for it;
+  the test compares that with what `otool -L` and `nm -u` say. A file without libraries, or without the call by which every overlay finds the game's window, is refused: nothing found in it would say nothing.
+- **The test that builds both programs is `npm run test:program`,** in `tests/program/`, and no part of `npm test`: a first build takes minutes. `npm test` tries the check on made-up programs.
+- **The overlay is built and checked, and is in no zip before step 12.** The builder says at its end that what it made is no release.
 
 ## Giving it out
 
