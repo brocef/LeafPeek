@@ -28,6 +28,7 @@ test("all that reached it in the program reaches it shut in, and what a player s
   assert.equal(typeof told.cameBack, "string");
   assert.equal(told.finished, null);
   assert.ok(lines.length > 0);
+  // LeafPeek's own lines. The plugin's are in its own log, which plugins/test/party-quester.test.ts looks at
   for (const name of NAMES) assert.ok(!lines.some((line) => line.includes(name)), `a log names a player of the party: ${lines.find((line) => line.includes(name))}`);
 
   files["visit.json"] = JSON.stringify({ visit: "later" });
