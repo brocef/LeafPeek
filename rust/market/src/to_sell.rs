@@ -24,6 +24,13 @@ const COSMETIC: &str = "deco";
 /// A pixel of a slot's picture that is not the item's (`types::dragged_item`), and how many letters a pixel has.
 const NOT_ITS_OWN: &[u8] = b"------";
 const PIXEL: usize = 6;
+/// How much blue, green and red count in brightness.
+const LIGHT: [f64; 3] = [0.114, 0.587, 0.299];
+/// From a browser: how far one item's picture in its description may be from the one in its slot, in the mean over its own pixels: in brightness, and then by how much the
+/// one is bluer, greener and redder as a whole. One item was at most 2.1 off, and 5.4, 1.1 and 4.1. Brightness alone took a Speed Potion for a Sniper Potion, which are 1.8
+/// off there, and 28 in blue.
+const NEAR_LIGHT: f64 = 2.4;
+const NEAR_COLOUR: [f64; 3] = [10.0, 3.0, 6.0];
 
 /// The item that the window is for, as its description showed it.
 #[derive(Debug, Clone, PartialEq)]
@@ -109,7 +116,9 @@ impl Picture {
         let numbers = first("equipment_numbers");
         // Taken as one at the edge unless both say that it is not
         let at_edge = [first("descriptions"), numbers].iter().any(|one| one.and_then(|one| one.get("at_edge")).and_then(Json::truth) != Some(false));
-        let elsewhere = numbers.and_then(|numbers| numbers.get("mouse")).is_none_or(|mouse| *mouse == Json::Null);
+        // From a browser the numbers never say it, but the inventory does. At the picture's edge the box is not beside the mouse, and any hand counts, as there
+        let at_description = inventory.as_ref().and_then(|inventory| inventory.at_description).is_some_and(|there| there || at_edge);
+        let elsewhere = !at_description && numbers.and_then(|numbers| numbers.get("mouse")).is_none_or(|mouse| *mouse == Json::Null);
         let described = first("descriptions").and_then(|one| {
             let (name, id) = (one.get("name")?.text().filter(|name| !name.is_empty())?, one.get("id").and_then(Json::whole));
             let tab = inventory.as_ref().and_then(|inventory| inventory.tab.as_deref());
@@ -130,11 +139,32 @@ impl Picture {
     }
 }
 
-/// Whether the slot holds the item that the description showed: each pixel that is the item's own in the slot is the same there.
-pub fn same_item(described: &str, slot: &str) -> bool {
+/// Whether the slot holds the item that the description showed: each pixel that is the item's own in the slot is the same there. `near`: from a browser, where they are only
+/// alike as a whole.
+pub fn same_item(described: &str, slot: &str, near: bool) -> bool {
     let (described, slot) = (described.as_bytes().as_chunks::<PIXEL>().0, slot.as_bytes().as_chunks::<PIXEL>().0);
     let mut own = described.iter().zip(slot).filter(|(_, pixel)| *pixel != NOT_ITS_OWN).peekable();
-    described.len() == slot.len() && own.peek().is_some() && own.all(|(one, other)| one == other)
+    let all_there = described.len() == slot.len() && own.peek().is_some();
+    all_there && if near { alike(own) } else { own.all(|(one, other)| one == other) }
+}
+
+/// Whether these pixels, each in both pictures, are of one item, as far as a browser's pictures tell it.
+fn alike<'a>(own: impl Iterator<Item = (&'a [u8; PIXEL], &'a [u8; PIXEL])>) -> bool {
+    let (mut count, mut light, mut colour) = (0.0, 0.0, [0.0; 3]);
+    for (one, other) in own {
+        let (Some(one), Some(other)) = (colour_of(one), colour_of(other)) else { return false };
+        let off = [one[0] - other[0], one[1] - other[1], one[2] - other[2]];
+        count += 1.0;
+        light += off.iter().zip(LIGHT).map(|(off, weight)| off * weight).sum::<f64>().abs();
+        colour.iter_mut().zip(off).for_each(|(sum, off)| *sum += off);
+    }
+    light <= NEAR_LIGHT * count && colour.iter().zip(NEAR_COLOUR).all(|(sum, most)| sum.abs() <= most * count)
+}
+
+/// Blue, green and red of a written pixel.
+fn colour_of(pixel: &[u8; PIXEL]) -> Option<[f64; 3]> {
+    let [_, blue, green, red] = u32::from_str_radix(std::str::from_utf8(pixel).ok()?, 16).ok()?.to_be_bytes();
+    Some([blue, green, red].map(f64::from))
 }
 
 /// A tab of the inventory and the part of it in sight.
@@ -149,6 +179,8 @@ struct Note {
     view: Option<InSight>,
     /// The description was surely of the hand's moment: away from the picture's edge, or the same in two pictures in a row.
     sure: bool,
+    /// From a browser. There a picture of the item is no proof that the description was of the hand's moment, so only one that is `sure` counts.
+    near: bool,
     /// No picture of the drag was seen yet.
     first: bool,
     /// The first one showed the closed hand on the slot, after a description that was `sure`.
@@ -228,8 +260,10 @@ impl Following {
         if let Some(ticked) = *window {
             if !self.was_open {
                 self.item = note.and_then(|note| note.known(ticked));
-            } else if inventory.is_some_and(|inventory| inventory.hand.as_deref() == Some(DRAGS) && !inventory.fits.is_empty()) {
-                self.item = None; // something is dragged, so by the next picture this can be another window
+            } else if inventory.is_some_and(|inventory| inventory.hand.as_deref() == Some(DRAGS) && (!inventory.fits.is_empty() || *description)) {
+                // Something is dragged, so by the next picture this can be another window. While a description still stands no slot is tried, but then something was just
+                // picked up. A closed hand alone is a click, as on the window's own buttons
+                self.item = None;
             }
         } else if *description {
             let counts = !elsewhere && !self.left_over.now;
@@ -243,6 +277,7 @@ impl Following {
                     picture: inventory.described.clone()?,
                     view: self.view.clone(),
                     sure: again || !at_edge,
+                    near: inventory.near,
                     first: true,
                     seen: false,
                     confirmed: false,
@@ -271,7 +306,7 @@ impl Note {
             self.seen |= self.first && self.sure && now.mouse == Some(self.slot);
         } else {
             let fitting = now.fits.iter().find(|fitting| fitting.slot == self.slot)?;
-            if !same_item(&self.picture, &fitting.picture) {
+            if !same_item(&self.picture, &fitting.picture, self.near) {
                 return None;
             }
             self.confirmed = true;
@@ -283,7 +318,7 @@ impl Note {
 
     /// The item, when the window opens with its box ticked or not.
     fn known(self, ticked: Option<bool>) -> Option<Item> {
-        let certain = self.confirmed && (self.seen || self.others.is_empty());
+        let certain = self.confirmed && (self.sure || !self.near) && (self.seen || self.others.is_empty());
         (certain && ticked.is_none_or(|ticked| ticked == self.item.whole)).then_some(self.item)
     }
 }
@@ -343,7 +378,27 @@ mod tests {
         played(pictures, EVERY)
     }
 
+    /// The same from a browser: each pixel of a description is a little off.
+    fn from_a_browser(picture: &Picture) -> Picture {
+        let mut picture = picture.clone();
+        if let Some(inventory) = &mut picture.inventory {
+            inventory.near = true;
+            let off = |pixel: &[u8]| format!("{:06x}", u32::from_str_radix(std::str::from_utf8(pixel).unwrap(), 16).unwrap() ^ 0x0001_0201);
+            inventory.described = inventory.described.take().map(|shown| shown.as_bytes().chunks(PIXEL).map(off).collect::<String>());
+        }
+        picture
+    }
+
+    /// In both kinds of pictures. From a browser it can be none where there is one else, but only with a description at the picture's edge.
     fn played(pictures: &[Picture], every: f64) -> Vec<Option<String>> {
+        let exact = played_as_they_are(pictures, every);
+        let near = played_as_they_are(&pictures.iter().map(from_a_browser).collect::<Vec<_>>(), every);
+        let edge = pictures.iter().any(|one| one.at_edge);
+        assert!(near.iter().zip(&exact).all(|(near, exact)| near == exact || edge && near.is_none()), "{near:?} from a browser, {exact:?} else");
+        exact
+    }
+
+    fn played_as_they_are(pictures: &[Picture], every: f64) -> Vec<Option<String>> {
         let (mut following, mut time) = (Following::default(), 100.0);
         let mut take = |picture: &Picture| {
             time += every;
@@ -439,6 +494,41 @@ mod tests {
         assert_eq!(after(&[at_edge(7, 8), at_edge(7, 8)], &twins).as_deref(), Some("Bazlud (+7)"));
         assert_eq!(after(&[at_edge(7, 8)], &twins[..1]).as_deref(), Some("Bazlud (+7)"), "no other slot fits");
         assert_eq!(after(&[Picture { at_edge: false, ..at_edge(7, 8) }], &twins).as_deref(), Some("Bazlud (+7)"));
+    }
+
+    /// Two vials that differ in colour alone fit each other from a browser. The box of the one can still stand there at the edge while the hand is on the other.
+    #[test]
+    fn from_a_browser_a_description_at_the_edge_counts_only_when_two_pictures_say_it() {
+        let (red, blue) = ("404070------", "be4040------");
+        let at_edge = |name, look, slot| Picture { at_edge: true, ..described(name, look, slot) };
+        let drag = |look| [dragged("use", None, &[(9, look)], &[]), window(Some(false))];
+        let after = |before: &[Picture], look| played_as_they_are(&[before, &drag(look)].concat().iter().map(from_a_browser).collect::<Vec<_>>(), EVERY).pop().unwrap();
+        let red_vial = at_edge("Red Vial", red, 9);
+        assert_eq!(after(std::slice::from_ref(&red_vial), red), None, "once");
+        assert_eq!(after(&[red_vial.clone(), nothing(), red_vial.clone()], red), None, "not in a row");
+        assert_eq!(after(&[red_vial.clone(), red_vial.clone()], red).as_deref(), Some("Red Vial"));
+        assert_eq!(after(&[Picture { at_edge: false, ..red_vial.clone() }], red).as_deref(), Some("Red Vial"), "away from the edge");
+        // The hand is on the blue one already, whose slot is the one that fits
+        assert_eq!(after(&[at_edge("Red Vial", red, 8), red_vial.clone()], blue), None);
+        assert_eq!(after(&[at_edge("Red Vial", red, 8), red_vial.clone(), at_edge("Blue Vial", blue, 9)], blue), None);
+        assert_eq!(after(&[red_vial.clone(), red_vial], blue), None, "they are not one item, though as bright");
+    }
+
+    /// The window is cancelled and the next item picked up while its description still stands, and its window opens before any picture without one.
+    #[test]
+    fn an_item_does_not_outlive_its_window() {
+        let closed = |mut one: Picture| {
+            one.inventory.as_mut().unwrap().hand = Some(DRAGS.into());
+            Picture { window: Some(Some(true)), ..one }
+        };
+        let mut pictures = a_drag();
+        pictures.extend([closed(described("Bazlud", RED, 3)), window(Some(true)), window(Some(true))]);
+        assert_eq!(each(&pictures).iter().map(Option::as_deref).collect::<Vec<_>>(), [None, None, None, FOUND, FOUND, None, None, None]);
+        // One that does not read counts as well
+        assert_eq!(with(|all| all.push(closed(Picture { description: true, ..nothing() }))), None);
+        // The open hand over an item is no drag, and a closed one alone is a click
+        assert_eq!(with(|all| all.push(Picture { window: Some(Some(true)), ..described("Bazlud", RED, 3) })).as_deref(), FOUND);
+        assert_eq!(with(|all| all.push(closed(nothing()))).as_deref(), FOUND);
     }
 
     #[test]
@@ -566,10 +656,20 @@ mod tests {
     }
 
     #[test]
+    fn from_a_browser_a_slot_shows_the_item_when_it_is_as_bright_and_of_the_colour() {
+        let same = |described: &str, slot: &str| same_item(described, slot, true);
+        assert!(same("424041808080", "404040808080") && !same_item("424041808080", "404040808080", false));
+        assert!(!same("4a4a4a", "404040"), "brighter");
+        assert!(!same("504040", "404040"), "as bright, and bluer");
+        assert!(same("504040304040", "404040404040"), "once bluer and once less, as at an edge of colour");
+        assert!(same("ffffff404040", "------404040") && !same("ffffff", "------") && !same("", "") && !same("404040", "404040404040"));
+    }
+
+    #[test]
     fn a_slot_shows_the_item_by_its_own_pixels_alone() {
-        assert!(same_item(&shown(RED), RED));
-        assert!(!same_item(&shown(RED), ORANGE) && !same_item(&shown(RED), "------------------") && !same_item("", ""));
-        assert!(!same_item(&shown(RED), "111111222222"));
+        assert!(same_item(&shown(RED), RED, false));
+        assert!(!same_item(&shown(RED), ORANGE, false) && !same_item(&shown(RED), "------------------", false) && !same_item("", "", false));
+        assert!(!same_item(&shown(RED), "111111222222", false));
     }
 
     fn state(time: f64, areas: &str, values: &str) -> State {
@@ -611,6 +711,12 @@ mod tests {
         assert_eq!(whole("[10, 20]", "use", "2070003"), named(true), "throwing stars");
         assert_eq!(whole("[10, 20]", "use", "2000000"), named(false));
         assert!(elsewhere("null") && !elsewhere("[10, 20]"));
+        // From a browser the numbers have no mouse, and the inventory says it. At the edge any hand counts, as there
+        let near = |at_description: &str, at_edge: bool| {
+            let told = values("null", "equip", "null").replace("\"unknown\": []", &format!("\"unknown\": [], \"near\": true, \"at_description\": {at_description}"));
+            Picture::of(&state(5.0, "", &told.replace("\"at_edge\": false", &format!("\"at_edge\": {at_edge}")))).unwrap().elsewhere
+        };
+        assert_eq!(["true", "false", "null"].map(|there| (near(there, false), near(there, true))), [(false, false), (true, false), (true, true)]);
         let edge = |change: fn(String) -> String| Picture::of(&state(5.0, "", &change(values("[10, 20]", "equip", "null")))).unwrap().at_edge;
         assert!(!edge(|values| values) && edge(|values| values.replacen("\"at_edge\": false", "\"at_edge\": true", 1)));
         assert!(edge(|values| values.replace("\"at_edge\": false, \"mouse\"", "\"at_edge\": true, \"mouse\"")) && edge(|values| values.replace(", \"at_edge\": false", "")));

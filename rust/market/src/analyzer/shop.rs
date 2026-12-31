@@ -175,8 +175,8 @@ fn to_sell_open(state: &State) -> bool {
     state.areas.get("to_sell").is_some()
 }
 
-/// Whether some window lies where the labels stand: one that LeafPeek does not find, or "To sell" in a browser's pictures, where it is not looked for. A row
-/// with a short name and price is read though the window lies over the end of its price, and counts as well.
+/// Whether some window lies where the labels stand: one that LeafPeek does not find, or "To sell" in a browser's pictures at normal size, where it is not
+/// looked for. A row with a short name and price is read though the window lies over the end of its price, and counts as well.
 fn under_dialog(state: &State, value: &Json) -> bool {
     // No row is true in both
     let covers = list(value, "covered").iter().chain(list(value, "price_end_covered")).filter(|one| one.truth() == Some(true)).count();
