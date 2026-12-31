@@ -20,7 +20,7 @@ use crate::tables::templates;
 pub const NAME: &str = "to_sell";
 
 /// The window's width and height.
-const WINDOW: (i64, i64) = (232, 142);
+pub(crate) const WINDOW: (i64, i64) = (232, 142);
 /// From a browser: the mean squared difference under which the title or the words beside the box are near. In 49 real pictures the title had 1.0 and the words 18.1, and
 /// nothing else in 545 was under 4,000.
 const NEAR: f64 = 100.0;

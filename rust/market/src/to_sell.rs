@@ -262,7 +262,7 @@ impl Following {
                 self.item = note.and_then(|note| note.known(ticked));
             } else if inventory.is_some_and(|inventory| inventory.hand.as_deref() == Some(DRAGS) && (!inventory.fits.is_empty() || *description || inventory.mouse.is_some())) {
                 // Something is dragged, so by the next picture this can be another window. While a description still stands no slot is tried, and a hand that is still on the
-                // slot covers it, but then something was just picked up. A closed hand anywhere else is a click, as on the window's own buttons
+                // slot covers it, but then something was just picked up. A closed hand anywhere else, as on the window itself, is a click
                 self.item = None;
             }
         } else if *description {

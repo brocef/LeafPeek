@@ -149,6 +149,25 @@ A slot with 1 to 4 pixels outside what is possible is not known, and not ruled o
 - **Not known:** 32 in each way, always the same four items, which have too few pixels to compare. Off the blocks in both directions 4 more as Windows sends them and 12 more as a Mac does.
 - **The owner's recordings and the 22 real openings:** every number is as before.
 
+## The hand while the window is open
+
+The recordings, in LeafPeek's own capture and in the eight ways of a browser, and the real pictures from Chrome on Windows.
+
+| | Own capture | As a browser sends them | Real, from Chrome |
+|---|---|---|---|
+| Pictures with the window open | 205 | 1,640 | 49 |
+| The window lies over slots of the inventory | 7 | 56 | 0 |
+| A closed hand really drawn | 0 | 0 | 0 |
+| A closed hand told at 2c6bf7e25 and at 979c5a0c0 | 0 | 204 | 5 |
+| A closed hand told now | 0 | 0 | 0 |
+| Openings whose lines were lost at 2c6bf7e25 | 0 | 0 | 0 |
+| At 979c5a0c0 | 0 | 4, one in each way of Chrome on Windows | 0 |
+| Now | 0 | 0 | 0 |
+
+- **On the window the game draws a pointing hand,** and a leaning one while the player drags the window by its title. The closed one is for items.
+- **What was told for a closed one** was a few pixels of the window's lines beside the pointing hand. At 979c5a0c0 it lay over a slot under the window in one picture, and the lines were gone for the rest of that opening.
+- **A closed hand laid on the window** all over it, in 7 pictures of the recordings and some 470 times in each, with the 101 shipped items in the slots by turns: in LeafPeek's own capture no slot fits in any. From a browser a slot fits in 29 of 3,220, for four items of few colours, and such a picture would still end the lines. In none of the real pictures was such a hand there.
+
 ## The book of the Market Analyzer
 
 `rust/books/market-played.jsonl.gz` is written anew, since each message with a dragged item has the two new fields. Its 268 old runs differ by nothing else. This shows it, and only reads:

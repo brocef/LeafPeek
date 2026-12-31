@@ -7,7 +7,7 @@ extern crate reader as leafpeek_reader;
 mod made_inventory;
 
 use leafpeek_market::to_sell::{Following, Item, Picture};
-use made_inventory::{AWAY, Made, USUAL, corner, from_a_browser, item};
+use made_inventory::{AT, AWAY, Made, USUAL, corner, every_way, from_a_browser, item, seen};
 use picture::sent::WAYS;
 use types::DraggedItem;
 
@@ -57,5 +57,47 @@ fn an_item_that_was_only_described_is_never_taken_for_the_dragged_one() {
         }
         println!("{way:?}: known {known:?}");
         assert!(known.len() >= 8, "{way:?}: {known:?}");
+    }
+}
+
+/// The window opens over the inventory. A click anywhere on it ends nothing, but a hand that is still on the slot from which it picks the next item does.
+#[test]
+fn a_click_on_the_window_keeps_its_item_and_the_next_item_ends_it() {
+    let (dagger, scimitar) = (item("06aabe5a2198b46b"), item("2490588774ef3ae1"));
+    let slots = [(4, &dagger), (9, &scimitar)];
+    let (x, y) = corner(4);
+    let window = (AT.0 - 100, AT.1 + 100);
+    let in_a_tab = |one: DraggedItem| DraggedItem { tab: Some("etc".into()), part: Some("whole".into()), ..one };
+    for way in every_way() {
+        let picture = |time, made: Made, open: bool| Picture { time, window: open.then_some(Some(false)), inventory: Some(in_a_tab(seen(&made, way))), ..Picture::default() };
+        let opened = |hand: &str, (x, y): (usize, usize)| {
+            let mut made = Made::new(&slots);
+            made.window_to_sell(window);
+            made.hand(hand, (y as i64 - 9, x as i64 - 12))
+        };
+        let after = |clicks: &[(usize, usize)]| {
+            let mut first = Made::new(&slots);
+            first.description((x + 16, y + 46), &dagger);
+            let first = picture(1.0, first.hand("open", (y as i64 + 4, x as i64 + 2)), false);
+            let named = Item { name: "Tree Branch".to_owned(), improved: 0, id: None, numbers: None, whole: false, twice: false };
+            let mut following = Following::default();
+            following.take(&Picture {
+                description: true,
+                described: Some(named),
+                elsewhere: way.is_some() && first.inventory.as_ref().unwrap().at_description != Some(true),
+                ..first
+            });
+            following.take(&picture(1.25, Made::new(&slots).dragging(&dagger, AWAY, USUAL, 0), false));
+            following.take(&picture(1.5, opened("open", (200, 300)), true));
+            assert!(following.item().is_some(), "{way:?}: known when the window opens");
+            for (number, at) in clicks.iter().enumerate() {
+                following.take(&picture(1.75 + number as f64 / 4.0, opened("closed", *at), true));
+            }
+            following.item().map(Item::title)
+        };
+        let on_it = [(110, 20), (125, 60), (200, 100), (20, 120), (225, 135)].map(|(x, y)| (window.0 + x, window.1 + y));
+        assert_eq!(after(&on_it).as_deref(), Some("Tree Branch"), "{way:?}");
+        let (x, y) = corner(9);
+        assert_eq!(after(&[on_it[0], (x + 10, y + 10), on_it[1]]), None, "{way:?}: the next item");
     }
 }

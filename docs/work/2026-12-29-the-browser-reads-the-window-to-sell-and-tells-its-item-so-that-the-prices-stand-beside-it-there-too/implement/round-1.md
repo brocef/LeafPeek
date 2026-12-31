@@ -22,6 +22,7 @@ All were checked against the code, and all were right.
 
 - **A wrong item.** Off the blocks of colour, a dragged item's own slot could be ruled out for a few pixels. An Orihalcon Ingot was then taken for a Silver Ingot. With 1 to 4 such pixels the slot is unknown now. `rust/reader/tests/dragged_item.rs` drags all shipped items, in all eight ways when asked for. `rust/market/tests/to_sell_drags.rs` goes from the picture to the name.
 - **A hand still on the slot that it picked from** ends the last item too.
+- **A click on the window ends nothing.** The first mend of the point above ended the lines where the window lies over a slot. In the recordings, as Chrome on Windows sends them, that cost one opening its lines: a pointing hand on the window was taken for a closed one. Both are mended in the reader, and `resources/measures.md` has the numbers.
 - **The release note and the guide** say where the counts come from, and that no drag was followed in play.
 - **The spec's risks** name two more: the limits were set and proved on the same pictures, and a picture without a shop pays for the search too.
 - **The comparison with Python** (`rust/dev/src/engine.rs`) leaves out repeated areas only once the dragged item was read.
@@ -53,7 +54,7 @@ The spec is corrected in each place.
 - **Pixels near the empty colour:** 14 was too narrow and ruled out own slots in 17 of 808 made drags. It is 20.
 - **Where the closed hand is looked for:** the shop and the inventory alone lost a real drag. It is the whole picture.
 - **"One ruled out wrongly could give a wrong one"** stood in the spec, and a test called it harmless. The review proved the spec right.
-- **A closed hand without a slot that fits or a description** was said to be a click. It can be a hand on its slot. So a click on the window's buttons where they lie over a slot ends the lines now.
+- **A closed hand without a slot that fits or a description** was said to be a click. It can be a hand on its slot, and that ends the lines now. A hand on the window itself is on no slot, so a click there ends nothing.
 - **`market-played.jsonl.gz`** was counted among Python's books. It is not one, and was written anew.
 
 ## Records and documents

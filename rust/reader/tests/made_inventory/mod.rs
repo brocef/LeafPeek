@@ -1,12 +1,14 @@
 //! Pictures of an open inventory beside a player's shop, put together from the program's own pictures: the title, the hands and the items.
 #![allow(dead_code, clippy::unwrap_used, clippy::indexing_slicing)]
 
+use leafpeek_reader::analysis::{Asked, analyse_in_steps};
 use leafpeek_reader::dragged_item::DraggedItemPanel;
+use leafpeek_reader::panels::Panel;
 use leafpeek_reader::slots::FRAME;
 use leafpeek_reader::tables::item_pictures::EMPTY;
-use leafpeek_reader::tables::templates::{INVENTORY, ITEM_PICTURES, PLAYER_SHOP, POINTER_HANDS};
-use picture::Pixels;
-use picture::sent::Sender;
+use leafpeek_reader::tables::templates::{INVENTORY, ITEM_PICTURES, PLAYER_SHOP, POINTER_HANDS, TO_SELL};
+use picture::sent::{Sender, WAYS};
+use picture::{LetterSet, Pixels};
 use types::{DraggedItem, Value};
 
 #[path = "../from_a_browser/mod.rs"]
@@ -73,6 +75,22 @@ impl Made {
         }
     }
 
+    /// The window "To sell" with this corner: its title and the words beside its box, on a pale ground.
+    pub fn window_to_sell(&mut self, (left, top): (usize, usize)) {
+        self.fill(left, top, 232, 142, [250, 245, 240]);
+        let file = TO_SELL.colours();
+        // Each piece's row in the file, its height and width, and its row and column in the window. Its ground goes on for 3 pixels round it
+        for (from, height, width, down, right) in [(0, 13, 42, 7, 7), (13, 14, 72, 93, 25)] {
+            for row in 0..height + 6 {
+                for column in 0..width + 6 {
+                    let inside = |place: usize, size: usize| place.saturating_sub(3).min(size - 1);
+                    let pixel = file.view().pixel(from + inside(row, height), inside(column, width)).unwrap();
+                    self.fill(left + right + column - 3, top + down + row - 3, 1, 1, pixel);
+                }
+            }
+        }
+    }
+
     /// An item's description with this corner, up to its picture: the dot before the name, and the item doubled.
     pub fn description(&mut self, (left, top): (usize, usize), its: &Pixels) {
         const DOT: [u8; 3] = [255, 204, 85];
@@ -123,4 +141,19 @@ pub type Way = (Sender, (usize, usize));
 
 pub fn from_a_browser(made: &Made, way: Way) -> Result<DraggedItem, &'static str> {
     from_a_browser::read(&made.0, &DraggedItemPanel, Some(way)).map(|(_, value)| if let Value::DraggedItem(value) = value { value } else { unreachable!() })
+}
+
+/// What LeafPeek's own capture of this picture, or one that a browser sent this way, says of the inventory.
+pub fn seen(made: &Made, way: Option<Way>) -> DraggedItem {
+    if let Some(way) = way {
+        return from_a_browser(made, way).unwrap();
+    }
+    static ONLY: &[&dyn Panel] = &[&DraggedItemPanel];
+    let analysis = analyse_in_steps(&made.0, &Asked { browser: false, letters: LetterSet::Crossover, kept: None, panels: ONLY }, &mut |_| ());
+    if let Some(Value::DraggedItem(value)) = analysis.readings["dragged_item"].value.clone() { value } else { unreachable!() }
+}
+
+/// LeafPeek's own capture, and each way in which a browser sends a picture.
+pub fn every_way() -> impl Iterator<Item = Option<Way>> {
+    std::iter::once(None).chain(WAYS.map(Some))
 }

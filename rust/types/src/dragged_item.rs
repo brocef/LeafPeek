@@ -15,7 +15,7 @@ pub struct DraggedItem {
     /// The form of the pointer's hand, such as "closed". None when no hand or several were found. From a browser only a closed one is
     /// found, or with an open description one over the inventory or the player's shop.
     pub hand: Option<Word>,
-    /// The slot that the mouse points at.
+    /// The slot that the mouse points at. None over the window "To sell", which covers the slots under it.
     pub mouse: Option<i64>,
     pub tab: Option<Word>,
     /// Which part of the tab is in sight, as `inventory_part` says it.

@@ -94,14 +94,14 @@ So this goes wrong: A's window is open; the player cancels it and picks up B, wh
 
 **The mend, for both:** a closed hand with a description in sight ends the known item as well. A closed hand with neither is a click, as on the window's own buttons, and ends nothing.
 
-*Corrected after the review:* a closed hand on a slot of the inventory ends it too. Such a hand covers the slot that it picked from, so no slot fits, and a description need not stand. The price: a click where the window lies over a slot ends the lines.
+*Corrected after the review:* a closed hand on a slot of the inventory ends it too. Such a hand covers the slot that it picked from, so no slot fits, and a description need not stand. A hand on the window "To sell" is on no slot, since the window covers those under it. So a click on the window ends nothing, wherever it lies.
 
 ### Time
 
 What counts is the time in a web page. It was measured there, in the reader built for the web. Where the hand is looked for decides it:
 
 - **With a description open,** in the inventory first. Only without a hand there, in the rectangle round shop and inventory.
-- **With none,** for the closed hand alone, in the whole picture. Where one is found, all forms are asked at that place, since another can look like it. Any other hand means the same to the rule as none, so `hand` stays empty then.
+- **With none,** for the closed hand alone, in the whole picture. Where one is found, all forms are asked at that place, since another can look like it, and the closed one counts only at that very place. Any other hand means the same to the rule as none, so `hand` stays empty then.
 - **In another player's shop,** seen by its buttons BUY ITEM or SELLER INFO, neither the window nor the hand is looked for. Nothing can be sold there.
 
 *Corrected while building:* the closed hand was to be looked for in the rectangle alone, and one outside to count as none. In one of the 7 real openings of criterion 7, that of the Black Justice Cape, the hand passed left of the shop, and the item was lost. So that criterion and the rectangle could not both hold. The whole picture takes 4 ms more, and criterion 11 holds with it: 24 ms in half of the pictures and 30 in 95 of 100.

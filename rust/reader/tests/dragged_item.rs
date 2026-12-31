@@ -9,7 +9,7 @@ use leafpeek_reader::panels::Panel;
 use leafpeek_reader::slots::FRAME;
 use leafpeek_reader::tables::item_pictures::{EMPTY, cooled};
 use leafpeek_reader::tables::templates::{ITEM_PICTURES, PLAYER_SHOP_BUY_ITEM};
-use made_inventory::{AT, AWAY, Made, USUAL, Way, corner, from_a_browser, item};
+use made_inventory::{AT, AWAY, Made, USUAL, Way, corner, every_way, from_a_browser, item, seen};
 use picture::sent::WAYS;
 use picture::{LetterSet, Pixels};
 use types::dragged_item::{PICTURE_COLUMNS, PICTURE_ROWS};
@@ -174,6 +174,53 @@ fn the_mouse_points_at_a_slot_by_the_tip_of_its_hand() {
         let at = |x: usize, y: usize| read(&Made::new(&[]).hand(form, (y as i64 - down, x as i64 - right))).mouse;
         assert_eq!((at(x, y), at(x + 31, y + 31), at(x - 5, y), at(x, y - 3)), (Some(13), Some(13), Some(12), Some(8)), "{form}");
         assert_eq!(at(AT.0 + 5 * 36, y), None, "{form}");
+    }
+}
+
+/// Row and column of the closed hand's picture for a mouse at this column and row.
+fn closed_at((x, y): (usize, usize)) -> (i64, i64) {
+    (y as i64 - 9, x as i64 - 12)
+}
+
+#[test]
+fn a_closed_hand_on_the_window_to_sell_is_on_no_slot_that_lies_under_it() {
+    // It covers four columns of slots from the third row on
+    let (left, top) = (AT.0 - 100, AT.1 + 100);
+    let (scimitar, red) = (item(SCIMITAR), item(RED_POTION));
+    for way in every_way() {
+        let at = |place: (usize, usize)| {
+            let mut made = Made::new(&[(3, &scimitar), (9, &red), (14, &scimitar)]);
+            made.window_to_sell((left, top));
+            let told = seen(&made.hand("closed", closed_at(place)), way);
+            assert_eq!((told.hand.as_deref(), fits(&told)), (Some("closed"), vec![]), "{way:?} {place:?}");
+            told.mouse
+        };
+        for place in [(left + 110, top + 20), (left + 125, top + 60), (left + 200, top + 100), (left + 231, top + 30), (left + 150, top + 141)] {
+            assert_eq!(at(place), None, "{way:?} {place:?}");
+        }
+        for (place, slot) in [((left + 232, top + 30), 13), ((left + 250, top + 30), 14), ((corner(3).0 + 5, corner(3).1 + 5), 3)] {
+            assert_eq!(at(place), Some(slot), "{way:?} {place:?}: beside the window");
+        }
+    }
+}
+
+/// On the window's buttons and lines the hand points. A few pixels of the window's two lines, 32 columns beside it, passed for a closed one in 204 of 3,488 pictures.
+#[test]
+fn from_a_browser_a_hand_that_points_is_not_taken_for_a_closed_one_beside_it() {
+    const BLACK: [u8; 3] = [0; 3];
+    for way in WAYS {
+        for lower in 0..5 {
+            let mut made = Made::new(&[]);
+            made.fill(120, 240, 200, 160, [255; 3]);
+            // The rows from the hand's picture on, as in one of the owner's pictures
+            for (row, height, colour) in
+                [(13, 1, BLACK), (14, 1, [245, 241, 235]), (15, 1, [247, 246, 245]), (16, 1, [154, 134, 111]), (17, 1, BLACK), (33, 1, BLACK), (34, 30, [247, 246, 245])]
+            {
+                made.fill(120, AWAY.0 as usize + row + lower, 200, height, colour);
+            }
+            let told = from_a_browser(&made.hand("pointing", AWAY), way).unwrap();
+            assert_eq!((told.hand, told.mouse), (None, None), "{way:?}, the lines {lower} lower");
+        }
     }
 }
 

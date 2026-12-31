@@ -21,6 +21,7 @@ use crate::player_shop::{PlayerShopWindow, is_anothers, shop_in};
 use crate::pointer::{self, Placed};
 use crate::slots;
 use crate::tables::item_pictures::{EMPTY, SIZE, farthest};
+use crate::to_sell::{self, ToSellWindow};
 
 /// The name of the panel, of its reader and of its value.
 pub const NAME: &str = "dragged_item";
@@ -132,6 +133,10 @@ impl Reader for DraggedItemReader {
         } else if let Some(hand) = hand.filter(|hand| hand.name() == DRAGS) {
             slots_that_fit(context, corner, hand, &mut found);
         }
+        // Over the window "To sell" the mouse is on no slot, since the window covers those under it. With a description open it is on the item that is described
+        if description.is_none() && found.mouse.is_some() && hand.is_some_and(|hand| is_on_to_sell(hand, context)) {
+            found.mouse = None;
+        }
         Ok(vec![Reading::of(Value::DraggedItem(found))])
     }
 }
@@ -161,7 +166,8 @@ fn hand_near(corner: (i64, i64), description: bool, context: &Context) -> Result
     let closed = pointer::form_near(DRAGS, context.whole);
     let [one] = closed[..] else { return Ok(closed) };
     let there = all_forms(one.left, one.top, one.left + SIZE as i64, one.top + SIZE as i64)?;
-    Ok(there.into_iter().filter(|hand| hand.name() == DRAGS).collect())
+    // At the edge of what is searched here a few pale pixels can pass for another closed hand, so only one at the place where it was found counts
+    Ok(there.into_iter().filter(|hand| hand.name() == DRAGS && (hand.left, hand.top) == (one.left, one.top)).collect())
 }
 
 /// Where the mouse points with this hand, as a column and a row.
@@ -173,6 +179,12 @@ fn tip(hand: Placed) -> Option<(i64, i64)> {
 fn is_at(hand: Placed, corner: PanelPlace) -> bool {
     let near = |here: (i64, i64), point: (i64, i64)| (here.0 - point.0).abs() <= HAND_OFF && (here.1 - point.1).abs() <= HAND_OFF;
     tip(hand).is_some_and(|here| hovered_points((corner.x, corner.y, 0, 0)).into_iter().any(|point| near(here, point)))
+}
+
+/// Whether the mouse points at the window "To sell" with this hand.
+fn is_on_to_sell(hand: Placed, context: &Context) -> bool {
+    let within = |place: i64, start: i64, length: i64| (start..start + length).contains(&place);
+    tip(hand).zip(ToSellWindow.locate(context).ok()).is_some_and(|((x, y), window)| within(x, window.x, to_sell::WINDOW.0) && within(y, window.y, to_sell::WINDOW.1))
 }
 
 /// The slot that the mouse points at with this hand.

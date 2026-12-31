@@ -121,6 +121,22 @@ fn play<'a>(pictures: impl IntoIterator<Item = &'a Seen>) -> Vec<(usize, Option<
     said
 }
 
+/// In these pictures the player clicks and types in the open window and drags it about, and picks nothing up. So once its item is known it stays known until the window is gone,
+/// and no hand is taken for one that drags.
+fn an_open_window_keeps_its_item<'a>(pictures: impl IntoIterator<Item = &'a Picture>, name: &str) {
+    let (mut following, mut before) = (Following::default(), None);
+    for (number, picture) in pictures.into_iter().enumerate() {
+        following.take(picture);
+        let item = following.item().map(leafpeek_market::to_sell::Item::title);
+        if picture.window.is_some() {
+            assert!(before.is_none() || item == before, "{name}, picture {number}: {before:?} is forgotten");
+            let hand = picture.inventory.as_ref().and_then(|inventory| inventory.hand.as_deref());
+            assert_ne!(hand, Some("closed"), "{name}, picture {number}");
+        }
+        before = item;
+    }
+}
+
 /// A recording of the Mac: the first picture of each opening, and what the owner dragged then.
 struct Known {
     name: &'static str,
@@ -237,12 +253,14 @@ fn no_slot_is_ruled_out(own: &[Known], sent: &[Known], way: Way) -> (usize, usiz
 fn as_a_browser_sends_them_the_owner_s_drags_are_known_and_never_taken_for_another_item() {
     let all = |way| OPENINGS.map(|(name, openings)| Known { name, openings, pictures: read_as(name, way, &mut BTreeMap::new()) });
     let own = all(None);
+    own.iter().for_each(|one| an_open_window_keeps_its_item(one.pictures.iter().map(|seen| &seen.picture), one.name));
     std::thread::scope(|scope| {
         for way in WAYS {
             let (own, all) = (&own, &all);
             scope.spawn(move || {
                 let recordings = all(Some(way));
                 let (drags, without) = no_slot_is_ruled_out(own, &recordings, way);
+                recordings.iter().for_each(|one| an_open_window_keeps_its_item(one.pictures.iter().map(|seen| &seen.picture), &format!("{way:?}, {}", one.name)));
                 let lined_up = way.1 == (0, 0);
                 let mut said = format!("{way:?}: {drags} pictures of a drag, {without} without a hand from a browser");
                 for (step, least) in [(1, if lined_up { 6 } else { 5 }), (2, if lined_up { 6 } else { 4 }), (3, 0), (4, 0)] {
@@ -276,12 +294,13 @@ fn as_a_browser_sends_them_the_owner_s_drags_are_known_and_never_taken_for_anoth
 #[ignore = "it needs the owner's pictures from a browser, player-shops-20261219-123426"]
 fn in_the_owner_s_pictures_from_a_browser_the_item_is_the_one_that_the_shop_got() {
     let folder = recording("").join("../browser-check/player-shops-20261219-123426");
-    let (mut following, mut before, mut openings, mut known) = (Following::default(), false, 0, Vec::new());
+    let (mut following, mut before, mut openings, mut known, mut all) = (Following::default(), false, 0, Vec::new(), Vec::new());
     for number in 236..=400_u32 {
         let time = f64::from(number) / 4.0;
         let picture = Picture::of(&state(&opened(&folder.join(format!("{number:03}.png"))), true, LetterSet::Windows, time, &mut BTreeMap::new())).unwrap();
         following.take(&picture);
         if picture.description {
+            all.push(picture.clone());
             following.take(&Picture { time: time + 0.1, ..picture.clone() });
         }
         if picture.window.is_some() && !before {
@@ -289,7 +308,9 @@ fn in_the_owner_s_pictures_from_a_browser_the_item_is_the_one_that_the_shop_got(
             known.extend(following.item().map(leafpeek_market::to_sell::Item::title));
         }
         before = picture.window.is_some();
+        all.push(Picture { time: time + if picture.description { 0.1 } else { 0.0 }, ..picture });
     }
+    an_open_window_keeps_its_item(&all, "from Chrome on Windows");
     println!("{openings} openings, known: {known:?}");
     known.sort();
     assert_eq!(known, ["Black Justice Cape", "Eagle Crow", "Emerald Earrings (+1)", "Steel Missel", "Stolen Fence", "Stolen Fence", "Titan"]);
