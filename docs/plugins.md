@@ -1530,7 +1530,7 @@ card, or null. Without a party, `party` is null. The numbers grow old by themsel
 `web/index.html` in the plugin's folder is shown on the plugin's page in a card, "Plugin's own page", below its UI parts. It gets `data`, `panel` and the rest with `postMessage`, and sends clicks back (docs/displays.md has the messages). A page can send clicks of its own, such as `search Opal`; `@plugin.on_click` gets the ids that are not buttons (a button always wins). The page runs without an address of its own, so its
 scripts and styles belong in the file itself, and it cannot use `fetch`. `leafpeek run` shows the plugins on a web page at http://127.0.0.1:8770.
 
-A plugin that crashes, or reads nothing for 10 seconds, is started again, and is turned off after 5 crashes in 10 minutes. It never stops the core or another plugin.
+A plugin that crashes, or reads nothing for 10 seconds, is started again, and is turned off after 5 crashes in 10 minutes. It never stops the core or another plugin. For a plugin that runs shut in, in a web page, other rules count ([browser-reader.md](browser-reader.md#when-a-plugin-goes-wrong)); no page runs one yet.
 
 A plugin's standard input and output carry its messages, so give every program a plugin starts its own:
 `stdin=subprocess.DEVNULL, stdout=sys.stderr, stderr=sys.stderr`. A program given none of them takes the plugin's own, and on
@@ -1571,7 +1571,8 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
   protocol 1)`. LeafPeek writes `started`, `stopped (turned off by the player)`, `ended (shut down)`, `ended forcibly; it did not end
   within 2 seconds`, and when it crashes `crashed: <why>` (`stopped with exit code N`, `ended by signal N`, `read nothing for 10 seconds,
   so it was ended`, `was too slow for its events`, `could not start: …`, `failed: …`), then `starting it again in N seconds` or `turned off
-  after 5 crashes in 10 minutes`. The core's log says the same, naming the plugin and its log. LeafPeek's line about how a run ended
+  after 5 crashes in 10 minutes`. For a plugin that runs shut in, the reasons are also `hangs: it left 10 questions in a row unanswered, a second apart, so it was ended`, `is silent: neither it nor its guard answers, and a new guard does` and `was ended: …`. Then comes `starting it again at once`, `turned off after 3 ends in 10 minutes` or `it stays off until the player turns it on again`; and `stopped: other plugins ended while it ran, and it may have used too much memory`.
+  The core's log says the same, naming the plugin and its log. LeafPeek's line about how a run ended
   is the last line of that run: nothing that run, or a program it started, writes afterwards is added (for a run turned off, nothing
   it writes later than 1 second after it ended).
 - **A line is at most 2,000 letters**; the rest is cut, and the line ends with `… (cut)`. Bytes that are not UTF-8 become replacement
@@ -1622,6 +1623,7 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 | `input` | `id` of an `input` part, and `text`: what the player typed (at most 200 letters) |
 | `page` | `id` of a paged table, and `offset`: the row the player asked to start from |
 | `handed` | `data`: what a page hands the plugin to show ("What a page hands a plugin", above). Only in a host that runs in a web page |
+| `refused` | `why`: the words for why its last drawing was refused, once for the same words. Only for a plugin that runs shut in; the kit writes them into the browser's console |
 | `goodbye` | nothing; save and end within 2 seconds |
 
 Any shape, and any part at the top of `panel`, may have `when`: the groups that must be shown (`true`) or hidden (`false`) for it to be drawn, such as

@@ -3320,7 +3320,7 @@ it runs:
 
 - **install** a plugin from a folder that the user names, **remove** it, and **list** them (**planned, not built**, milestone 3);
 - **start, stop and restart** plugins at any time, without restarting the engine or other plugins;
-- **restart** a plugin that crashes, waiting longer after each crash, and stop trying after 5 crashes in 10
+- **restart** a plugin that crashes (one that a page shuts in by other rules: "The view waits for plugins that run shut in", below), waiting longer after each crash, and stop trying after 5 crashes in 10
   minutes, which the view shows as that plugin's problem (built for plugins: when a plugin ends, however it ends, the programs it started in its
   process group end with it; on Windows, in its job object, which also ends them if LeafPeek itself is ended; a program leaves
   either only on purpose, in a session of its own or with breakaway; plugins never get console control events, section 5);
@@ -3530,6 +3530,11 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **Without such a plugin nothing waits,** and each step tells what it did before.
   - **Only a part of a flood of lines for a plugin's log is read** between two steps, and the log says how many are missing. The limits are above what an honest plugin sends, also after a standstill of 5 seconds ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
   - **Only one state is on its way to a plugin,** and only the newest waits behind it. A plugin that stood still would otherwise answer all of them at once and be ended for it. Events are never dropped for that.
+  - **A plugin hangs when it owes something,** a drawing or the word that it is ready, while its guard has answered ten questions. A living plugin that never draws for a state is ended too, since it would get no further one.
+  - **LeafPeek's own that run shut in are never turned off for an end that another plugin can have caused** (decided 2026-12-29, built 2026-12-30). All share one process of the browser, and one that fills its memory ends every other. Those from files are the suspects: they are stopped, and LeafPeek's own come back at once. Only five ends in ten minutes for what it sent, or an error while it starts, turns off one of LeafPeek's own. The price is that one of ours that fills its memory goes on for ever, which its page shows by how often it was started again.
+  - **One from a file waits 45 seconds and is off at the third end in ten minutes,** or at once when its process ended. One ended in the middle of a long call of the browser's can keep a processor core busy for up to 40 seconds more.
+  - **Silence is no proof of an end.** A new guard beside the silent one decides ([browser-reader.md](browser-reader.md#when-a-plugin-goes-wrong)).
+  - **The rule is one function without a clock** (`rust/host/src/plugins/blame.rs`), and programs keep theirs: five crashes in ten minutes, with pauses of 1, 2, 4 and 8 seconds.
   - **The host does not know what shuts a plugin in.** It has them started by whoever embeds it (`Outside` in `rust/host/src/driven/outside.rs`), and in a page that is `rust/web/src/shut_in.rs`. A plugin's number, not its name, says whose a message is.
 - **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. A fault of the program itself starts LeafPeek again, three times within 5 minutes at most ([browser-reader.md](browser-reader.md#when-it-breaks)).
 - **What a page hands a plugin** (decided 2026-12-26, for a party's numbers): `reader.hand(plugin, data)` takes a value of at most 4,000 bytes to one plugin that runs, by `DrivenHost.hand` and the message `handed`, and the plugin is drawn at once.
