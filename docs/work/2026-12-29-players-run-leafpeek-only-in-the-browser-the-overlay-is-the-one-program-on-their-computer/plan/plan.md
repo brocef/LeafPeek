@@ -279,6 +279,15 @@ In `official-web-app/` alone.
 - **For the release page of 0.4.0:** the spec's words, put there by the owner or with their yes.
 - **Proof:** criteria 13 to 15.
 
+*Settled while building (31 December 2026):*
+
+- **The README is written for the day of the release.** One paragraph says that the overlay "is not out yet as a program of its own", and sends whoever comes earlier to the README of 0.4.0. It is deleted with the version's number (CONTRIBUTING.md, "Making a version", step 3). It names "version 0.4.0", so the test on versions fails if it is forgotten.
+- **For the checks V:** the README ("It was not tried with the running game yet."), `docs/compatibility.md` ("The overlay beside a page") and the gaps of two capability records say that the game was not tried. Change them with the result.
+- **`docs/for-developers.md`** got what the README had on the local program. In `.tcw/tcw-config.yaml` the entry on `leafpeek`'s commands names it now.
+- **The start file for a Mac** said "use Shut down in its settings". Beside a page that button reads "Close overlay", and so does the file now.
+- **`AGENTS.md` is not changed,** since the owner says yes to each change there. The proposed line is in a comment on this item.
+- **The pictures in `docs/screenshots/` are not made anew.** They show the overlay of `leafpeek run --overlay`; the README says so, and what the settings window beside a page lacks.
+
 ## Verification
 
 ### With the real game

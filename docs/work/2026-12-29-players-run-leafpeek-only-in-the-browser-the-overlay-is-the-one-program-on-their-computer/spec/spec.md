@@ -428,7 +428,7 @@ Settled by the orchestrator meanwhile: which macOS is supported, and that a doub
 
 11. `leafpeek overlay` is not known any more, and `leafpeek run --overlay` draws as before: its tests pass.
 12. A release holds one zip for each system and `SHA256SUMS.txt`. Each zip holds the overlay, `LICENCES.txt`, and on a Mac the start file.
-13. `git grep -n "leafpeek overlay"` finds nothing outside `docs/work/`, `docs/release-notes/` and the design's review history.
+13. `git grep -n "leafpeek overlay"` finds nothing outside `docs/work/`, `docs/release-notes/`, `rust/books/` and the one line of `rust/dev/src/server.rs` that compares with a book. (Corrected in step 14: the books say what version 0.3 answered, and no line of one is changed.)
 14. `README.md` and `docs/compatibility.md` name macOS 27 as supported, and 26 and older as untested. The README, the release note and the site tell players how to take back the Terminal's permission.
 15. The design's section 2 has the words of section 4, or the owner's own.
 16. **Checks 1 to 6 of section 9 have passed,** in the way that the table says, and 7 and 8 are written down.
