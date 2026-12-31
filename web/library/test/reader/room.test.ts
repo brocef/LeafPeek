@@ -8,20 +8,23 @@ interface Case {
   what: string;
   files: Record<string, [count: number, size: number]>;
   held?: Record<string, number | null>;
-  writes: [path: string, size: number, fits: boolean][];
+  /** `saved`: what the save does with it, where that differs from what the program says of the write. */
+  writes: [path: string, size: number, fits: boolean, saved?: boolean][];
 }
-const cases = JSON.parse(readFileSync(new URL("../../../../tests/room.json", import.meta.url), "utf8")) as { rows: typeof ROWS; all_from_files: typeof FROM_FILES; belongs: [string, number, string | null][]; folders: Case[] };
+const cases = JSON.parse(readFileSync(new URL("../../../../tests/room.json", import.meta.url), "utf8")) as { rows: typeof ROWS; all_from_files: typeof FROM_FILES; belongs: [string, string | null][]; folders: Case[] };
 const folder = (files: Case["files"]) => new Map(Object.entries(files).flatMap(([path, [count, size]]) => Array.from({ length: count }, (_, number): [string, number] => [path.replace("#", String(number)), size])));
 
 describe("the table of both languages", () => {
   it("has these numbers", () => expect([ROWS, FROM_FILES]).toEqual([cases.rows, cases.all_from_files]));
-  it.each(cases.belongs)("%s with %d bytes: %s", (path, size, row) => expect(isKept(path) ? rowOf(path, size) : null).toBe(row));
+  it.each(cases.belongs)("%s: %s", (path, row) => expect(isKept(path) ? rowOf(path) : null).toBe(row));
   it.each(cases.folders)("$what", ({ files, held = {}, writes }) => {
     const now = new Map([...folder(files)].filter(([path]) => isKept(path))), kept = new Map(now);
     for (const [path, size] of Object.entries(held)) size === null ? kept.delete(path) : kept.set(path, size);
-    for (const [path, size, fits] of writes) {
+    for (const [path, size, fits, saved = fits] of writes) {
       const does = plan(new Map([...now, [path, size]]), kept);
-      expect([path, size, !does.full && !does.held.has(path)]).toEqual([path, size, fits]);
+      expect([path, size, !does.full && !does.held.has(path)]).toEqual([path, size, saved]);
+      // What is held back stays in the list, with the size that is kept of it
+      for (const [one, had] of does.held) expect([one, had, does.files.get(one) ?? null]).toEqual([one, kept.get(one) ?? null, kept.get(one) ?? null]);
     }
   });
 });
@@ -56,6 +59,11 @@ describe("when several things grow at once", () => {
 });
 
 describe("what belongs together is of one moment", () => {
+  it("a session that ends: its line is in the list and its own file gone, however long the list is and however full the records", () => {
+    const LIST = "plugin-data/progression_tracker/sessions.jsonl";
+    expect(what({ [DB]: 185 * MB + 4096, [LIST]: 1_000_300 }, { [DB]: 185 * MB, [LIST]: 999_900, [SESSION]: 400 })).toEqual({ full: false, files: { [DB]: 185 * MB, [LIST]: 1_000_300 }, heldBack: [{ what: "databases", plugin: "market_analyzer" }] });
+  });
+
   it("a database and the files that SQLite lays beside it, while the plugin's small files go on", () => {
     const journal = `${DB}-journal`, notes = "plugin-data/market_analyzer/notes.json";
     const { files, held, heldBack } = plan(sizes({ [DB]: 199 * MB + 4096, [journal]: 512, [notes]: 20 }), sizes({ [DB]: 199 * MB, [notes]: 10 }));

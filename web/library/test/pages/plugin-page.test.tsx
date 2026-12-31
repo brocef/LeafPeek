@@ -45,9 +45,9 @@ describe("a plugin from a file", () => {
 });
 
 describe("a plugin that has no room for a file", () => {
-  it("says so on its page, and what still works, until there is room", () => {
+  it("says so on its page until there is room, and claims nothing of what else is saved", () => {
     const { connection } = page([], NAME, { no_room: true });
-    expect(screen.getByText(/^This plugin has no room for more files\. What it saved before stays, and everything else is saved\./)).toBeTruthy();
+    expect(screen.getByText(/^This plugin has no room for more files\. If it can delete something of its own, that makes room\.$/)).toBeTruthy();
     act(() => connection.set(view({ plugins: [pluginEntry(NAME)] })));
     expect(screen.queryByText(/no room/)).toBeNull();
   });

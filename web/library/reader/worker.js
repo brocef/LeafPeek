@@ -3,7 +3,7 @@
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// 3e4bcb6fd461ce316789402940f19d5db0e3416db0546782edf2c6cb515e7f6e web/library/src/reader/keeping.ts
+// c08465001d7f203c14b5ce30c34a0edc15e03c6a8e6cba006ce09d5de07d46df web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // 9262a9b01899e9669343cee5fc9fd9c62b76dcf6b9d2ae0775aea16bdcecfc1b web/library/src/reader/pair.ts
@@ -17,7 +17,7 @@
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // d6fa10191831482e62da6ff37e3337db6b70d94e0ca8940b0e497dd79d0723cc web/library/src/reader/plugins/watch.ts
 // 64c3910501b8a461fe7baf227aff302d8b03de48fe17c033ea852f3788833071 web/library/src/reader/reading.ts
-// 9e2dab94dba000b484c62dd1526d51d5bd1ab4fe3c3d8f649465258aa4d85917 web/library/src/reader/room.ts
+// 40875f427b8f3312c66e5c15d15aae79a15d5f1d1185b20db7775e0f4d11e94b web/library/src/reader/room.ts
 // b1f8b3a2f033c16558589e41e63718d8905a953adb270a7bbb5dbe713fd3224c web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
@@ -25,7 +25,7 @@
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 1ddac20c02227e3b6f7b87a96f80ef59abad1ea317511f789bff983d8f689aa7 the rest of this file
+// a2b8666990f5e1bb5b871e9a8bf73f4c28f9afb816e68b3f54ce7d59ad2e3d46 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -526,7 +526,7 @@ var ROWS = {
 		bytes: 18e7,
 		files: 1800
 	},
-	/** The databases of LeafPeek's own plugins, and whatever else has more than 1 MB. */
+	/** The databases of LeafPeek's own plugins, by their names. */
 	databases: {
 		bytes: 18e7,
 		files: 2200
@@ -536,7 +536,9 @@ var ROWS = {
 		bytes: 2e8,
 		files: 2e3
 	},
-	/** Settings, sessions and other small files of LeafPeek and its own plugins. Beyond this nothing at all is saved. */
+	/** Settings, sessions and all other files of LeafPeek and its own plugins, whatever their size. Beyond this nothing at all is saved.
+	*
+	* What one step changes in two files must lie in one row. Else a save could keep one half of it, such as that the running session is gone, and hold back the other, that it is in the list of ended ones. */
 	small: {
 		bytes: 22e7,
 		files: 2200
@@ -553,10 +555,9 @@ var isKept = (path) => !path.startsWith(LOGS);
 var DATABASE = /\.sqlite3(-journal|-wal|-shm)?$/;
 var PICTURE = /^items\/.+\.png$/;
 var LIST_OF_PICTURES = "items/seen.json";
-/** @param size the larger of what is kept of the file and what it has now */
-function rowOf(path, size) {
+function rowOf(path) {
 	if (path.startsWith("loaded/")) return "from files";
-	if (DATABASE.test(path) || size > 1e6) return "databases";
+	if (DATABASE.test(path)) return "databases";
 	return PICTURE.test(path) ? "pictures" : "small";
 }
 /** The folder of the plugin that a path lies in, such as `plugin-data/market_analyzer`, or null. */
@@ -585,7 +586,7 @@ var sumOf = (sizes) => {
 function plan(now, kept) {
 	const wholes = /* @__PURE__ */ new Map();
 	for (const path of /* @__PURE__ */ new Set([...now.keys(), ...kept.keys()])) {
-		const has = now.get(path), had = kept.get(path), row = rowOf(path, Math.max(has ?? 0, had ?? 0)), folder = folderOf(path);
+		const has = now.get(path), had = kept.get(path), row = rowOf(path), folder = folderOf(path);
 		const name = `${row} ${row === "from files" || row === "databases" ? folder : path}`;
 		const whole = wholes.get(name) ?? {
 			row,
@@ -1244,9 +1245,13 @@ var Keeping = class {
 		});
 	}
 	say(change) {
-		const told = {
+		const all = {
 			...this.told,
 			...change
+		};
+		const told = all.state === "on" ? all : {
+			...all,
+			heldBack: []
 		};
 		if (JSON.stringify(told) === JSON.stringify(this.told)) return;
 		this.told = told;

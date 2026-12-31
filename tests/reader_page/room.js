@@ -80,6 +80,20 @@ const DOES = {
     }
     return sizes;
   },
+  /** Settles once a save has this file with more bytes than so many. */
+  async grown(path, size) {
+    for (;;) {
+      const { savedAt } = reader.current().keeping, [now] = await DOES.kept([path]);
+      if (now > size) return now;
+      await until(() => reader.current().keeping.savedAt !== savedAt);
+    }
+  },
+  /** The last line of a text file, from each copy. */
+  last: (path) => Promise.all(copiesOf(PART).map(async (copy) => {
+    const store = await copy.find(), { files } = await store.list(), text = new TextDecoder().decode(await wholeOf(store, path, files.get(path)));
+    store.close();
+    return text.trimEnd().split("\n").at(-1);
+  })),
   /** Of each copy how many files it has, and of these the size and the sum over their bytes. */
   copies: (paths) => Promise.all(copiesOf(PART).map(async (copy) => {
     const store = await copy.find(), { files } = await store.list(), found = {};

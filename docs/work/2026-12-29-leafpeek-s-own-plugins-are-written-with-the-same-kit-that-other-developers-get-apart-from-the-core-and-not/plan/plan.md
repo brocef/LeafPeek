@@ -326,8 +326,8 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 - **As built** (31 December 2026), where it differs from the above:
   - The order stands in two functions, one for each language. `room.rs` judges one write, and `web/library/src/reader/room.ts` decides what a save holds back. The table's test for the page is `web/library/test/reader/room.test.ts`.
   - In a browser a plugin from a file has its folder at `loaded/<name>/data/` from now on, and not at `plugin-data/<name>/`. So its row follows from the path alone, and one that stands in never touches the own plugin's folder. No player has such a plugin yet. Its settings stay where they are until 7a.
-  - A plugin's databases and large files are held back together, and so is all that one plugin from a file has.
-  - A file of LeafPeek's own above 1 MB belongs to row 2, also when it is no database, such as a very long list of sessions.
+  - A plugin's databases are held back together, and so is all that one plugin from a file has.
+  - Row 2 has databases alone, by their names. The spec leaves open where a file of LeafPeek's own above 1 MB belongs that is none: it stays in row 4, whatever its size. Else a finished session could be lost once the list of sessions is that long (found in the review).
   - The guard does not refuse by itself, since its number can be old. It asks with the text alone, and hands the bytes over once it may.
   - Rows 1 and 2 have the same 180 MB, as the spec says. So plugins from files can take room, up to 50 MB, that the Market Analyzer's records would have had.
 
@@ -345,6 +345,7 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 
 - **New:** `rust/host/src/plugins/loaded.rs`: `loaded/<name>/` with `plugin.js`, `settings.yaml` and `data/`; what is new against the version before; the copy for a stand-in; "Go back".
 - **New:** `rust/host/src/plugins/names_of_others.rs`: the one list of fields with other players' names, and the switch in its two positions. **The switch stands at "no" until the owner has answered,** since that position gives a plugin less.
+- **To decide before this step:** what plugins from files may take from the room of the records. As 5b built it, by the spec's numbers, their files can stop the Market Analyzer's records up to 50 MB earlier. The player's own records come first.
 - **First of all it asks `keepsPluginsApart`** (`web/library/src/reader/plugins/keeps-apart.ts`, there since 3a) whether this browser may load a stranger's plugin. In Safari it may not. It is asked before a file is taken, and before one that is kept is started, since a browser can change. The page then says why, and LeafPeek's own go on.
 - **Changed:**
   - `rust/web/src/page.rs`: the calls `look_at_package`, `load`, `remove`, `go_back`

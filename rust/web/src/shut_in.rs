@@ -510,9 +510,11 @@ impl Shut {
     }
 
     fn answers(&self, came: own_files::Came) {
-        let own_files::Came { told, read, lacks } = came;
+        let own_files::Came { told, read, lacks, settled } = came;
         if lacks.is_some() {
             *locked(&self.lacks) = lacks;
+        } else if settled.is_some() {
+            locked(&self.lacks).take_if(|lacked| Some(&lacked.name) == settled.as_ref()); // it goes on with what has room
         }
         let mut answer = Object::new().with("answers", self.channel).with("text", told.written()).with("most", self.files.most() as i64);
         if let Some((path, size)) = read {

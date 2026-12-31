@@ -32,22 +32,23 @@ const ATTACKS = {
   // As large as its room, again and again: LeafPeek refuses each, and the fourth ends it
   whole_room: ["for (;;) await wants({}, 5_000_000);", TOO_MUCH],
   largest: ["for (;;) await wants({}, 1_000_000);", TOO_MUCH],
-  // 1,000 small ones, each after the last was taken, and all at once: into 20 files each, since all these plugins have 200 together
+  // 1,000 small ones, each after the last was taken, and all at once: into 20 files each, since all these plugins and the honest one have 200 together
   small: ["for (let n = 0; n < 1000; n += 1) await wants({ name: `${n % 20}.txt` }, 1);", TOO_MUCH],
   at_once: ["for (let n = 0; n < 1000; n += 1) wants({ name: `${n % 20}.txt` }, 1);", BUSY],
   reads: ["for (;;) await wants({ does: 'read' });", TOO_MUCH],
 };
 const REACHES = around(`await wants({}, 1); const came = []; for (const name of ${JSON.stringify(NAMES)}) for (const what of [{ does: "write", name }, { does: "read", name }, { does: "move", to: name }, { does: "remove", name }]) came.push((await wants(what, what.does === "write" ? 1 : undefined)).refused ?? "taken");
   const { files } = await wants({ does: "list" }); shows([...new Set(came)].sort().join() + "; " + files.map(({ name }) => name).join());`);
-const SAVES = `export default ({ draw, files }) => { let text = "waits"; draw(() => [{ type: "notice", text }, { type: "row", pieces: [{ button: "Go", id: "go", action: async () => {
-  for (let n = 0; n < 200; n += 1) await files.write(\`\${n}.txt\`, "x".repeat(1000)); text = (await files.list()).length + " files"; } }] }]); };`;
+/** Writes so many small files, one after the other. */
+const saves = (count) => `export default ({ draw, files }) => { let text = "waits"; draw(() => [{ type: "notice", text }, { type: "row", pieces: [{ button: "Go", id: "go", action: async () => {
+  for (let n = 0; n < ${count}; n += 1) await files.write(\`\${n}.txt\`, "x".repeat(1000)); text = (await files.list()).length + " files"; } }] }]); };`;
 /** Announces a new file and is ended before it hands it over: its next drawing is no file. */
 const HALF = `const { post } = setTimeout.around; export default async ({ draw, files }) => { const had = await files.read("a.txt"); if (had === null) await files.write("a.txt", "the old one"); let text = had ?? "wrote it";
   draw(() => [{ type: "notice", text }, { type: "row", pieces: [{ button: "Go", id: "go", action: () => { post('{"type":"file","does":"write","name":"a.txt","bytes":1000000}'); text = "announced"; } }] }]); };`;
 
 for (const guarded of [true, false]) {
   test(`a plugin that goes around the kit gets at no file but its own${guarded ? "" : ", also without a guard"}, is ended for handing over too much, and holds the reader up for ${LONGEST_HOLD} ms at most`, { skip: notHere() }, async (t) => {
-    const files = { ...Object.fromEntries(Object.entries(ATTACKS).map(([name, [sends]]) => [name, around(sends)])), reaches: REACHES, ...(guarded && { half: HALF }) };
+    const files = { ...Object.fromEntries(Object.entries(ATTACKS).map(([name, [sends]]) => [name, around(sends)])), reaches: REACHES, ...(guarded && { saves: saves(50), half: HALF }) };
     const change = (its) => {
       its["plugin-kit.js"] = `${AROUND}${its["plugin-kit.js"]}`;
       if (!guarded) its["plugin-guard.js"] = THROUGH;
@@ -68,20 +69,21 @@ for (const guarded of [true, false]) {
       }
       await goes("reaches", () => run('shows("reaches", "name of Windows,no name; a.txt")'));
       if (guarded) {
+        await goes("saves", () => run('shows("saves", "50 files")'));
         await goes("half", () => until((now) => now.half.problem.includes(OTHERS), 30));
         await run("forward(45)");
         await run('shows("half", "the old one")');
       }
       t.diagnostic(`held up at most, in ms: ${Object.entries(held).map(([name, time]) => `${name} ${time.toFixed(0)}`).join(", ")}`);
       assert.ok(Object.values(held).every((time) => time <= LONGEST_HOLD), JSON.stringify(held));
-      for (const name of ["own_a", "reaches"]) assert.deepEqual([state()[name].on, state()[name].again, state()[name].problem], [true, 0, ""], name);
+      for (const name of ["own_a", "reaches", ...(guarded ? ["saves"] : [])]) assert.deepEqual([state()[name].on, state()[name].again, state()[name].problem], [true, 0, ""], name);
     });
   });
 }
 
-// All plugins from files have 200 files together, so no other one is beside it
+// All plugins from files have 200 files together, so this one is alone. With fewer it is beside the others above
 test(`an honest plugin writes 200 small files one after the other, and holds the reader up for ${LONGEST_HOLD} ms at most`, { skip: notHere() }, async (t) => {
-  await opened(t, { ours: ["own_a"], files: { saves: SAVES } }, async ({ run, draws, state }) => {
+  await opened(t, { ours: ["own_a"], files: { saves: saves(200) } }, async ({ run, draws, state }) => {
     await draws();
     await run("anew()");
     await run('click("saves")');

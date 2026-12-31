@@ -106,7 +106,7 @@ export function keepingWords(keeping: SharingState["keeping"]): string[] {
     case "full": return [`LeafPeek keeps at most ${most}${byFiles ? " files" : " MB"} in this browser, and there are ${much} now. Nothing new is kept.`];
     case "off": return [`LeafPeek keeps nothing in this browser now: ${withStop(why ?? "")}`];
     case "on":
-      if (heldBack.length > 0) return heldBackWords(heldBack).map((text, at) => (heldBack[at]!.what === "databases" ? `${text} The button for that is in your profile.` : text));
+      if (heldBack.length > 0) return heldBackWords(heldBack, undefined, "The button for that is in your profile.");
       // The records stop first, long before nothing at all can be saved
       if (bytes >= 0.75 * MOST_FOR_RECORDS) return [`LeafPeek keeps ${numberText(Math.round(bytes / 1e6))} MB in this browser. At ${numberText(MOST_FOR_RECORDS / 1e6)} it can save no new shop visits.`];
       return files >= 0.75 * MOST_KEPT.files ? [`LeafPeek keeps ${numberText(files)} files in this browser. At ${numberText(MOST_KEPT.files)} it can save no more.`] : [];

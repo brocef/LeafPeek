@@ -8,7 +8,6 @@ import type { Keeping as Told } from "../../src/reader/messages.js";
 import { Pair } from "../../src/reader/pair.js";
 import { Silent } from "../../src/reader/silent.js";
 import { cut, IN_ONE, type List, PART, type Store } from "../../src/reader/store.js";
-import { SMALL } from "../../src/reader/room.js";
 import { MadeUpFolder } from "./made-up-folder.js";
 import { bytes, MadeUpStore, Place, settled, text } from "./made-up-store.js";
 
@@ -377,7 +376,7 @@ describe("saving", () => {
     expect(store.all()).toEqual({ a: "one" });
   });
 
-  it.each([["bytes", (n: number) => { for (let one = 0; one < 220; one++) folder.files.set(`big${one}`, { data: { length: SMALL - (one === 0 ? 3 - n : 0) } as Uint8Array, changed: now, version: 99, made: 99, parts: [] }); }],
+  it.each([["bytes", (n: number) => folder.files.set("big", { data: { length: MOST_KEPT.bytes + n } as Uint8Array, changed: now, version: 99, made: 99, parts: [] })],
     ["files", (n: number) => { for (let one = 0; one < MOST_KEPT.files + n; one++) folder.put(`f${one}`, ""); }]] as const)("too many %s: nothing more is saved until it is less", async (what, fill) => {
     folder.put("a", "one");
     await step(1);
@@ -528,13 +527,31 @@ describe("a store that has no room any more", () => {
     expect([state().state, state().heldBack, letters(), store.held!.files.get(DB), text(store.bytesOf(SETTINGS))]).toEqual(["on", RECORDS, "b".repeat(18), 18 * PART, "two"]);
   });
 
+  it("a session that ends meanwhile is in the list at the next visit, also where the list passes 1 MB", async () => {
+    await start();
+    const LIST = "plugin-data/progression_tracker/sessions.jsonl", CURRENT = "plugin-data/progression_tracker/current.json";
+    folder.write(DB, records("b".repeat(20)));
+    folder.write(LIST, new Uint8Array(999_900).fill(65));
+    folder.put(CURRENT, "it runs");
+    await step(1000);
+    expect([state().heldBack, text(store.bytesOf(CURRENT))]).toEqual([RECORDS, "it runs"]);
+    // As the Tracker does it: the line, and then the session's own file goes
+    folder.write(LIST, new Uint8Array(1_000_300).fill(66));
+    folder.files.delete(CURRENT);
+    await step(1000);
+    expect([state().heldBack, store.held!.files.get(LIST), store.bytesOf(LIST)!.at(-1), store.bytesOf(CURRENT)]).toEqual([RECORDS, 1_000_300, 66, undefined]);
+  });
+
   it("a save that failed while it was held back loses nothing of it", async () => {
     await start();
     folder.write(DB, records("b".repeat(20)));
+    folder.put(SETTINGS, "between");
+    await step(1000);
+    expect(state().heldBack).toEqual(RECORDS);
     folder.put(SETTINGS, "two");
     store.refuses = new Error("not now");
     await step(1000);
-    expect(state().state).toBe("failing");
+    expect(state()).toMatchObject({ state: "failing", heldBack: [] }); // whoever hears of it would say that everything else is saved
     store.refuses = null;
     folder.files.delete("large");
     await step(10_000);

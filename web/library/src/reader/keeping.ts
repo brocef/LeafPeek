@@ -357,7 +357,9 @@ export class Keeping {
   }
 
   private say(change: Partial<Told>): void {
-    const told = { ...this.told, ...change };
+    const all = { ...this.told, ...change };
+    // Whoever hears of it says that everything else is saved, which holds in this state alone
+    const told = all.state === "on" ? all : { ...all, heldBack: [] };
     if (JSON.stringify(told) === JSON.stringify(this.told)) return;
     this.told = told;
     this.tell(told);

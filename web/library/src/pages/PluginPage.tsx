@@ -35,8 +35,8 @@ function drawn({ groups, groupKeys, keys }: Placed) {
 /** What a player reads whose overlay gets no plugins from files (`OverlayState.leavesOutFiles`). */
 export const OVERLAY_TOO_OLD = "The overlay on your computer is too old to show plugins from files. Get the new one.";
 
-/** What a player reads whose plugin was refused a file for want of room. */
-export const NO_ROOM = "This plugin has no room for more files. What it saved before stays, and everything else is saved. If it can delete something of its own, that makes room.";
+/** What a player reads whose plugin was refused a file for want of room. It says nothing of what else is saved, which the page may not know. */
+export const NO_ROOM = "This plugin has no room for more files. If it can delete something of its own, that makes room.";
 
 /** A plugin of LeafPeek's own is started again however often it ends, so without this nobody would learn of a fault in it. */
 const startedAgain = (count: number): string => `Started again ${count === 1 ? "once" : `${count} times`}.`;

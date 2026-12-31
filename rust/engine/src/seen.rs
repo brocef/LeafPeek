@@ -389,7 +389,7 @@ impl SeenItems {
             if let Some(art) = self.art.get(&key) {
                 let (path, data) = (self.folder.join(format!("{key}.png")), png_files::encoded(art)?);
                 if !files.exists(&path) && self.room.as_ref().is_some_and(|has_room| !has_room(&path, data.len())) {
-                    continue;
+                    break; // nor for the others, and each would have to be encoded to ask
                 }
                 files.write(&path, &data).map_err(said(&path))?;
                 self.changed = true; // the list names it from now on

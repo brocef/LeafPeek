@@ -24,18 +24,17 @@ pub struct Most {
 pub enum Row {
     /// What plugins from files have, their code too.
     FromFiles,
-    /// The databases of LeafPeek's own plugins, and whatever else has more than `SMALL` bytes.
+    /// The databases of LeafPeek's own plugins, by their names.
     Databases,
     /// New small pictures of items, by which LeafPeek knows them again.
     Pictures,
-    /// Settings, sessions and other small files of LeafPeek and its own plugins.
+    /// Settings, sessions and all other files of LeafPeek and its own plugins, whatever their size. What one step changes in two files must lie in one row: else the save could keep one half of it, such as
+    /// that the running session is gone, and hold back the other, that it is in the list of ended ones.
     Small,
 }
 
 /// What all plugins from files may have together, besides the limits of their row.
 pub const FROM_FILES: Most = Most { bytes: 50_000_000, files: 200 };
-/// Bytes of the largest file that counts as small.
-pub const SMALL: u64 = 1_000_000;
 /// The folder of plugins from files, one for each, below LeafPeek's own.
 pub const LOADED: &str = "loaded";
 /// They can hold other players' names, so they are not kept.
@@ -52,14 +51,14 @@ impl Row {
         }
     }
 
-    /// Of a file of this size. The path is below LeafPeek's folder. None for one that is not kept.
-    pub fn of(path: &str, size: u64) -> Option<Self> {
+    /// The path is below LeafPeek's folder. None for a file that is not kept.
+    pub fn of(path: &str) -> Option<Self> {
         let database = ["", "-journal", "-wal", "-shm"].iter().any(|beside| path.strip_suffix(beside).is_some_and(|path| path.ends_with(".sqlite3")));
         if path.starts_with(LOGS) {
             None
         } else if is_loaded(path) {
             Some(Self::FromFiles)
-        } else if database || size > SMALL {
+        } else if database {
             Some(Self::Databases)
         } else if path.strip_prefix("items/").is_some_and(|name| name.len() > 4 && name.ends_with(".png")) {
             Some(Self::Pictures)
@@ -124,7 +123,7 @@ impl Room {
     /// Whether the file at this path may have so many bytes now. One that gets no larger always may.
     pub fn has(&self, path: &Path, size: u64) -> bool {
         let Some(path) = self.below(path) else { return true };
-        let Some(row) = Row::of(&path, size) else { return true };
+        let Some(row) = Row::of(&path) else { return true };
         let all = self.kept(folder_of(&path).filter(|_| matches!(row, Row::FromFiles | Row::Databases)));
         let old = all.get(&path).copied();
         if old.is_some_and(|old| size <= old) {

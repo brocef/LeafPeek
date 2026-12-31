@@ -210,15 +210,16 @@ All that LeafPeek keeps for one player in a browser has a limit. Four rows say w
 | | What | May grow while all is within |
 |---|---|---|
 | 1 | What plugins from files have, everything below `loaded/` | 180 MB and 1,800 files; besides, all of them together have at most 50 MB and 200 files |
-| 2 | Databases of LeafPeek's own plugins, and any other file of theirs or LeafPeek's above 1 MB | 180 MB |
+| 2 | Databases of LeafPeek's own plugins, by their names (`*.sqlite3`, and what SQLite lays beside them) | 180 MB |
 | 3 | New small pictures of items | 200 MB and 2,000 files |
-| 4 | Settings, sessions and all other small files | 220 MB and 2,200 files. Beyond that nothing at all is saved |
+| 4 | Settings, sessions and all other files of LeafPeek and its own plugins, whatever their size | 220 MB and 2,200 files. Beyond that nothing at all is saved |
 
 - **What does not grow is always saved,** also where there is too much already. So nobody is kept from making something smaller.
 - **What an older version kept is opened whole,** however large it is. Only what is new has to fit.
-- **A plugin from a file is refused** before anything is touched: its write fails with "there is no room for it", and its page tells the player, until there is room.
+- **A plugin from a file is refused** before anything is touched: its write fails with "there is no room for it", and its page tells the player, until there is room or the plugin has written that file smaller, or removed it.
 - **A store of LeafPeek's own is held back by itself.** The save leaves it as it was last, and saves everything else. `current().keeping.heldBack` names it, and the page tells the player ([displays.md](displays.md)). What is new in it stays in memory. Once there is room, the next save has it, with all that changed meanwhile.
-- **What belongs together is held back together,** so that what is kept of it is of one moment: all databases and large files of one plugin, with the files that SQLite lays beside them; or all that a plugin from a file has. With a picture of an item the list `items/seen.json` is held back too, since it would name a picture that is not there.
+- **What belongs together is held back together,** so that what is kept of it is of one moment: all databases of one plugin, with the files that SQLite lays beside them; or all that a plugin from a file has. With a picture of an item the list `items/seen.json` is held back too, since it would name a picture that is not there.
+- **What one step changes in two files has to lie in one row.** When a session ends, the Tracker adds it to `sessions.jsonl` and removes `current.json`. Were the first held back and the second not, the session would be in neither. So a list of sessions stays in row 4 however long it is. A plugin of LeafPeek's own that moves something from a file into its database, or the other way, must not remove the old before the new is saved: nothing here guards that, and no plugin does it today.
 - **A store that is held back counts as it is kept,** not as large as it has become in memory. So it takes no room from the others.
 - **Only sizes are looked at,** so this makes a save no slower, however much there is.
 

@@ -31,11 +31,13 @@ pub struct Came {
     pub read: Option<(PathBuf, usize)>,
     /// The file for which there is no room.
     pub lacks: Option<Lacks>,
+    /// The file that is now as the plugin wants it, or gone.
+    pub settled: Option<String>,
 }
 
 /// A file that a plugin wanted to keep, and how large it would have been.
 pub struct Lacks {
-    name: String,
+    pub name: String,
     size: usize,
 }
 
@@ -81,7 +83,7 @@ impl Folder {
 
     fn refused(&self, text: &[u8], why: Refused) -> Came {
         let lacks = if matches!(why, "no room" | "too many") { Json::parse_bytes(text).ok().and_then(|wanted| self.lacks(&wanted)) } else { None };
-        Came { told: Object::new().with("refused", why).into(), read: None, lacks }
+        Came { told: Object::new().with("refused", why).into(), read: None, lacks, settled: None }
     }
 
     fn lacks(&self, wanted: &Json) -> Option<Lacks> {
@@ -109,18 +111,19 @@ impl Folder {
 
     fn done(&self, wanted: &Json, bytes: &[u8]) -> Result<Came, Refused> {
         let does = wanted.get("does").and_then(Json::text).unwrap_or_default();
-        let told = |told: Object| Ok(Came { told: told.into(), read: None, lacks: None });
+        let told = |told: Object, settled: Option<&str>| Ok(Came { told: told.into(), read: None, lacks: None, settled: settled.map(str::to_owned) });
         if does == "list" {
             let one = |file: Found| Json::from(Object::new().with("name", file.path).with("size", file.size as i64));
-            return told(Object::new().with("files", self.there().into_iter().filter(|file| is_name(&file.path)).map(one).collect::<Json>()));
+            return told(Object::new().with("files", self.there().into_iter().filter(|file| is_name(&file.path)).map(one).collect::<Json>()), None);
         }
         let name = looked_at(wanted.get("name"))?;
         let path = self.path.join(name);
+        let mut settled = name;
         let failed = |_: io::Error| FAILED;
         match does {
             "read" => {
                 let size = self.there().into_iter().find(|file| file.path == name).map(|file| file.size as usize);
-                return Ok(Came { told: Object::new().with("there", size.is_some()).into(), read: size.map(|size| (path, size)), lacks: None });
+                return Ok(Came { told: Object::new().with("there", size.is_some()).into(), read: size.map(|size| (path, size)), lacks: None, settled: None });
             }
             "write" | "append" => {
                 self.has_room(name, does == "append", wanted.get("bytes").and_then(Json::whole), Some(bytes.len()))?;
@@ -129,7 +132,8 @@ impl Folder {
                 if does == "append" { self.files.append(&path, bytes) } else { self.files.write(&path, bytes) }.map_err(failed)?;
             }
             "move" => {
-                let to = self.path.join(looked_at(wanted.get("to"))?);
+                settled = looked_at(wanted.get("to"))?;
+                let to = self.path.join(settled);
                 if !self.files.is_file(&path) {
                     return Err("not there");
                 }
@@ -139,7 +143,7 @@ impl Folder {
             "remove" => {}
             _ => return Err(FAILED),
         }
-        told(Object::new())
+        told(Object::new(), Some(settled))
     }
 
     /// Before anything is touched. `came`: how many bytes were handed over, once they were.

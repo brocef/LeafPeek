@@ -66,6 +66,19 @@ test("a store of 199 MB of version 0.4.0 opens and shows prices, it alone gets n
   assert.ok(longest <= LONGEST_LOOK, `${longest} ms`);
 });
 
+test("a session that ends while the records are full is there at the next visit, also when the list of sessions passes 1 MB with it", { skip }, async (t) => {
+  const LIST = "plugin-data/progression_tracker/sessions.jsonl", line = readFileSync(join(TESTS, "from_0_4_0", "folder", LIST), "utf8").trimEnd() + "\n", bytes = records(folderFor(t), 199_000_000);
+  const list = Buffer.from(line.repeat(Math.floor(1_000_000 / Buffer.byteLength(line)))), END = ["send", { type: "click", plugin: "progression_tracker", id: "End" }], NEW = ["shows", "progression_tracker", "Start session"];
+  const said = await does(t, [["keeps", [[RECORDS, "/records"], [LIST, "/list"]]], ["starts"], ["heldBack", FULL], START, RUNS, ["kept", [SESSION]], END, ["grown", LIST, list.length], ["finish"], ["last", LIST], ["copies", [SESSION, RECORDS]], ["starts"], NEW, ["finish"], ["last", LIST]], { records: bytes, list });
+  const [, begun, , , , , , grown, finished, last, copies, , , , atTheEnd] = said;
+  assert.deepEqual([begun.lost, finished], [[], null]);
+  assert.ok(list.length <= 1_000_000 && grown > 1_000_000, `from ${list.length} to ${grown} bytes`);
+  const [session] = last.map((one) => JSON.parse(one));
+  assert.ok(Math.abs(Date.now() - Date.parse(session.ended)) < 3_600_000, `${session.ended} is no session of this test`);
+  assert.deepEqual([last[1], ...atTheEnd], [last[0], last[0], last[0]]); // in both copies, once and for good
+  for (const { found } of copies) assert.deepEqual(found, { [SESSION]: null, [RECORDS]: [bytes.length, sum(bytes)] });
+});
+
 test("with 1,995 files ten new ones of settings and sessions are kept, and a new picture of an item is not until there is room", { skip }, async (t) => {
   const few = (name, count, from = 0) => Array.from({ length: count }, (_, n) => [name.replace("#", String(from + n)), 100]);
   const news = [...few("settings/plugins/new-#.yaml", 5), ...few("plugin-data/progression_tracker/new-#.json", 5)], names = news.map(([path]) => path), PICTURE = "items/new.png";

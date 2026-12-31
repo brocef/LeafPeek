@@ -1129,7 +1129,7 @@ describe("what is kept in this browser", () => {
     // Of what is full it says that alone, and what the player can do about it
     const heldBack = [{ what: "databases", plugin: "market_analyzer" }, { what: "pictures", plugin: null }] as const;
     expect(keepingWords(kept({ state: "on", bytes: 199_000_000, heldBack: [...heldBack] }))).toEqual([
-      "The Market Analyzer's records are full and get no new ones. What is new counts only until this page closes. The old ones stay, and everything else is saved. Only deleting LeafPeek's data in this browser makes room now, and that takes your settings and sessions too. The button for that is in your profile.",
+      "The Market Analyzer's records are full and get no new ones. What is new counts only until this page closes. The old ones stay. Only deleting LeafPeek's data in this browser makes room now, and that takes your settings and sessions too. The button for that is in your profile.",
       "LeafPeek has no room for new small pictures of items, so it may not know some items again. Everything else is saved.",
     ]);
     expect(keepingWords(null)).toEqual([]);

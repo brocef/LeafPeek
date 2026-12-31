@@ -1193,6 +1193,33 @@ fn when_all_of_leafpeek_is_full_a_plugin_from_a_file_is_refused_its_page_says_so
 }
 
 #[test]
+fn a_plugin_that_goes_on_with_what_has_room_is_no_longer_said_to_have_none() {
+    let played = beside_a_store(180_000_000 - 1000);
+    let shows = || {
+        played.step();
+        for channel in [1, 2] {
+            played.draws(channel, "x");
+        }
+        played.entry("one").get("no_room").is_some()
+    };
+    let does = |what: &str| played.wants(2, what, b"").0.get("refused").is_none();
+    let is_refused = |name: &str| {
+        assert_eq!(played.refuses_of(2, "write", name, 900_000), "no room");
+        assert!(shows());
+    };
+    is_refused("list.json");
+    assert_eq!(played.refuses_of(2, "write", "other.json", 1), "");
+    assert!(shows(), "another file says nothing of this one");
+    assert_eq!(played.refuses_of(2, "write", "list.json", 300), "");
+    assert!(!shows());
+    is_refused("list.json");
+    assert!(does(r#"{"type":"file","does":"read","name":"list.json"}"#) && shows());
+    assert!(does(r#"{"type":"file","does":"remove","name":"list.json"}"#) && !shows());
+    is_refused("list.json");
+    assert!(does(r#"{"type":"file","does":"move","name":"other.json","to":"list.json"}"#) && !shows());
+}
+
+#[test]
 fn a_store_that_the_page_holds_back_counts_as_it_is_kept() {
     let played = beside_a_store(230_000_000);
     assert_eq!(played.refuses_of(1, "write", "session.json", 100), "no room");

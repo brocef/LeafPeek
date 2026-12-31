@@ -45,9 +45,9 @@ fn the_rows_have_the_numbers_of_the_table_and_each_file_its_row() {
     }
     assert_eq!(FROM_FILES, most(cases.get("all_from_files").unwrap()));
     for one in cases.get("belongs").and_then(Json::list).unwrap() {
-        let [path, size, row] = one.list().unwrap() else { panic!("{one:?}") };
+        let [path, row] = one.list().unwrap() else { panic!("{one:?}") };
         let expected = row.text().map(|name| ROWS.iter().find(|(its, _)| *its == name).unwrap().1);
-        assert_eq!(Row::of(path.text().unwrap(), size.whole().unwrap() as u64), expected, "{path:?}");
+        assert_eq!(Row::of(path.text().unwrap()), expected, "{path:?}");
     }
 }
 
@@ -60,7 +60,7 @@ fn a_write_has_room_as_the_table_says() {
             room.hold_back(&held.iter().map(|(path, kept)| Json::from(vec![Json::from(path), kept.clone()])).collect::<Vec<_>>());
         }
         for write in case.get("writes").and_then(Json::list).unwrap() {
-            let [path, size, fits] = write.list().unwrap() else { panic!("{write:?}") };
+            let [path, size, fits, ..] = write.list().unwrap() else { panic!("{write:?}") };
             let path = path.text().unwrap();
             assert_eq!(Json::Bool(room.has(&Path::new(TOP).join(path), size.whole().unwrap() as u64)), *fits, "{what}: {path} with {size:?}");
         }

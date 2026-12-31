@@ -522,8 +522,8 @@ async function share() {                                         // called in th
 - **What can be lost** without `finish()`: what changed after `current().keeping.savedAt` (milliseconds since 1970), and what a plugin has not written yet. LeafPeek's own write an open shop and a running session every 10 seconds.
 - **At most** 220 MB and 2,200 files (`MOST_KEPT`). Beyond that nothing new is saved until it is less.
 - **Large things stop earlier,** so that settings and sessions still have room: a plugin's database gets nothing new above 180 MB in all (`MOST_FOR_RECORDS`), and new pictures of items are not kept above 200 MB or 2,000 files ([browser-reader.md](browser-reader.md#who-gives-up-room-first)).
-  - **`current().keeping.heldBack` names what is held back,** each with `what` (`databases`, `pictures` or `from files`) and `plugin`, a name or null. It is empty when all is saved. The `state` stays `on`: everything else is saved, and what was kept of it before is still there, whole. `savedAt` says nothing of what is held back.
-  - **Tell the player.** Give the list to `App` as `heldBack`, and every page says what is full, what still works and what the player can do. Or show the sentences of `heldBackWords(heldBack)` yourself.
+  - **`current().keeping.heldBack` names what is held back,** each with `what` (`databases`, `pictures` or `from files`) and `plugin`, a name or null. It is empty when all is saved, and in every `state` but `on`. In that state everything else is saved, and what was kept of it before is still there, whole. `savedAt` says nothing of what is held back.
+  - **Tell the player.** Give the list to `App` as `heldBack`, and every page says what is full, what still works and what the player can do. Or show the sentences of `heldBackWords(heldBack)` yourself, all of them: the last one says that everything else is saved.
   - **It comes back by itself** once there is room.
 
 `current().keeping` says how it stands, and is null without `keep`:

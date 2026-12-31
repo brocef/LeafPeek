@@ -13,18 +13,18 @@ export interface Most {
 export const ROWS = {
   /** What plugins from files have, their code too. */
   "from files": { bytes: 180_000_000, files: 1800 },
-  /** The databases of LeafPeek's own plugins, and whatever else has more than 1 MB. */
+  /** The databases of LeafPeek's own plugins, by their names. */
   databases: { bytes: 180_000_000, files: 2200 },
   /** New small pictures of items, by which LeafPeek knows them again. */
   pictures: { bytes: 200_000_000, files: 2000 },
-  /** Settings, sessions and other small files of LeafPeek and its own plugins. Beyond this nothing at all is saved. */
+  /** Settings, sessions and all other files of LeafPeek and its own plugins, whatever their size. Beyond this nothing at all is saved.
+   *
+   * What one step changes in two files must lie in one row. Else a save could keep one half of it, such as that the running session is gone, and hold back the other, that it is in the list of ended ones. */
   small: { bytes: 220_000_000, files: 2200 },
 } as const satisfies Record<string, Most>;
 export type Row = keyof typeof ROWS;
 /** What all plugins from files may have together, besides. */
 export const FROM_FILES: Most = { bytes: 50_000_000, files: 200 };
-/** Bytes of the largest file that counts as small. */
-export const SMALL = 1_000_000;
 
 /** They can hold other players' names, so they are not kept. */
 const LOGS = "logs/";
@@ -33,10 +33,9 @@ export const isKept = (path: string): boolean => !path.startsWith(LOGS);
 const DATABASE = /\.sqlite3(-journal|-wal|-shm)?$/;
 const PICTURE = /^items\/.+\.png$/, LIST_OF_PICTURES = "items/seen.json";
 
-/** @param size the larger of what is kept of the file and what it has now */
-export function rowOf(path: string, size: number): Row {
+export function rowOf(path: string): Row {
   if (path.startsWith("loaded/")) return "from files";
-  if (DATABASE.test(path) || size > SMALL) return "databases";
+  if (DATABASE.test(path)) return "databases";
   return PICTURE.test(path) ? "pictures" : "small";
 }
 
@@ -82,8 +81,8 @@ export const sumOf = (sizes: Iterable<number>): Most => {
 export function plan(now: Sizes, kept: Sizes): Plan {
   const wholes = new Map<string, Whole>();
   for (const path of new Set([...now.keys(), ...kept.keys()])) {
-    const has = now.get(path), had = kept.get(path), row = rowOf(path, Math.max(has ?? 0, had ?? 0)), folder = folderOf(path);
-    const together = row === "from files" || row === "databases"; // so a large file that got another name does not count as a new one, whose old one goes
+    const has = now.get(path), had = kept.get(path), row = rowOf(path), folder = folderOf(path);
+    const together = row === "from files" || row === "databases"; // so a database that got another name does not count as a new one, whose old one goes
     const name = `${row} ${together ? folder : path}`;
     const whole = wholes.get(name) ?? { row, plugin: folder && folder.slice(folder.indexOf("/") + 1), paths: [], now: NOTHING, kept: NOTHING };
     whole.paths.push(path);
