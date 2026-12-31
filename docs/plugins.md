@@ -1321,7 +1321,7 @@ your plugin need not draw anew when a window is dragged or a list is scrolled. T
 | Limit | Value | What counts |
 |---|---|---|
 | `shapes` | 2,000 | Shapes; and shapes and the pieces of rows without a `type` together, where a row with no pieces counts as one. |
-| panel entries, `entries` | 1,500 | Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges. A row without a `type` in `panel` counts as the row that it becomes. |
+| panel entries, `entries` | 1,500 | Parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges. A row without a `type` in `panel` counts as the row that it becomes. An entry of `explains` counts as many as its `of` has, and one when that is empty. |
 | chart points, `points` | 4,000 | Each series point, each band's point and each spark number. |
 | `letters` | 20,000 | Every text and id in the drawing: shapes, panel, web panel and overview together. A button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice. |
 | `ids` | 200 | Everything that can be clicked, typed in or paged. |

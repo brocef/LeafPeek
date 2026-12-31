@@ -101,6 +101,8 @@ impl Drawing {
         }
         let panel = check_panel(list("panel").unwrap_or(&Json::Null), count, "panel", Some(&names), &icon)?;
         let on_the_game = *count;
+        // One that tells nothing is counted by no other look, and costs its time too
+        count.entries += list("explains").and_then(Json::list).map_or(0, |all| all.iter().filter(|one| one.get("of").and_then(Json::list).is_some_and(<[Json]>::is_empty)).count());
         let explains = list("explains").map(|given| check_explains(given, panel.len(), count)).transpose()?.unwrap_or_default();
         // Counted with the panel: one drawing's limits hold all its lists
         let web_panel = list("web_panel").map(|given| check_panel(given, count, "web panel", None, &icon)).transpose()?;

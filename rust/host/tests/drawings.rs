@@ -64,6 +64,21 @@ fn the_limits_count_all_three_together() -> Result<(), String> {
     Ok(())
 }
 
+/// An entry of `explains` counts as many entries as it tells, and one that tells nothing counts one.
+#[test]
+fn an_explanation_that_tells_nothing_counts_too() -> Result<(), String> {
+    let explained = |empty: usize, told: usize| {
+        let all = [vec![r#"{"at": 0, "of": []}"#; empty], vec![r#"{"at": 0, "of": [["shop", "price", "unread"]]}"#; told]].concat().join(",");
+        Drawing::of(&Json::parse(&format!(r#"{{"type": "draw", "shapes": [], "panel": [{{"type": "notice", "text": "x"}}], "explains": [{all}], "data": null}}"#))?, &[])
+    };
+    explained(1499, 0)?;
+    explained(1000, 499)?;
+    for (empty, told) in [(1500, 0), (1000, 500)] {
+        assert_eq!(explained(empty, told).err().as_deref(), Some("too much to draw: more than 1,500 panel entries"), "{empty} and {told}");
+    }
+    Ok(())
+}
+
 /// Rows without a type go to the overlay as parts, and it counts each with its pieces. Those for web pages it never gets.
 #[test]
 fn old_rows_of_the_panel_count_as_the_parts_that_they_become() -> Result<(), String> {
