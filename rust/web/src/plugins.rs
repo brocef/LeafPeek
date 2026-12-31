@@ -58,10 +58,14 @@ fn stand_in(all: &mut [Manifest], others: Vec<Manifest>) -> Vec<Manifest> {
 /// The plugins of a page: LeafPeek's own, in the order of their names, whether they are in this program or a file that the page shuts in; and then others' files. With it the number of each one's file.
 /// A stranger's file that has the name of an own plugin takes its place. One with anything wrong in its manifest is left out, and the log says why.
 ///
-/// `ours`: the numbers of the files that come with LeafPeek. Only the page's own code can say that, and never a file of itself.
+/// `ours`: the numbers of the files that come with LeafPeek. Only the page's own code can say that, and never a file of itself. When one of those is no plugin, nothing starts: many servers
+/// answer with a page where a file is missing, and a plugin would be gone without a word.
 pub fn with_files(files: &[&str], ours: &[i64], log: &Log) -> Result<(Vec<Manifest>, BTreeMap<String, i64>), String> {
     let (own, others): (Vec<_>, Vec<_>) = (0..).zip(files.iter().copied()).partition(|(number, _)| ours.contains(number));
     let own: Vec<Manifest> = in_files(&own, log)?.into_iter().map(|one| Manifest { own: true, ..one }).collect();
+    if own.len() < ours.len() {
+        return Err("The file of one of LeafPeek's own plugins holds no plugin. The web server may have given out something else in its place.".to_owned());
+    }
     let mut all = manifests(log)?;
     let more = stand_in(&mut all, own);
     all.extend(more);
@@ -205,6 +209,15 @@ mod tests {
 
     impl host::given::CoreLog for Nowhere {
         fn take(&self, _: host::given::Line) {}
+    }
+
+    /// As from a server that answers with its first page where a file is missing.
+    #[test]
+    fn a_page_in_the_place_of_an_own_plugin_s_file_is_told_and_a_stranger_s_is_only_left_out() {
+        let log: Log = Arc::new(Nowhere);
+        let page = "<!doctype html>\n<title>A site</title>\n";
+        assert!(with_files(&[page], &[0], &log).is_err_and(|why| why.contains("holds no plugin")));
+        assert!(with_files(&[page], &[], &log).is_ok_and(|(all, numbers)| all.len() == MANIFESTS.len() && numbers.is_empty()));
     }
 
     /// As in LeafPeek on a computer: they may ask for every picture. What a label belongs to anybody's plugin may say.

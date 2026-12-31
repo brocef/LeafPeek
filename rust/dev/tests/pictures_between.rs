@@ -20,7 +20,7 @@
 //!
 //! - `whereabouts.rs:292`, `learning.rs:527` and `reading.ts:60`: they are for a browser's pictures, and a browser has none between two looks.
 //! - `samples.rs:191`: nothing in the story makes a sample of letters. It is kept while a look is read, by a function that takes no picture between.
-//! - `stacks.rs:307` and `:337`, now in `plugins/party_quester/stacks.ts`: Party Quester is a file for Node, which does not run here.
+//! - The two of Party Quester's stacks, now in `plugins/party_quester/stacks.ts`: it is a file for Node, which does not run here.
 //! - `hovers.rs:703`: a description at the window's edge whose dot is hidden while a page turns.
 //! - `clips.rs:23`, `:24` and `:29`, `waiting.rs:10` and `collecting/mod.rs:26`: limits on memory, disk and time. That the recordings are the same shows that no
 //!   picture between comes there.

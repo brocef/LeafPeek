@@ -20,7 +20,7 @@ test("all that reached it in the program reaches it shut in, and what a player s
   assert.deepEqual(told.checking.slice(1), [0, 0]); // while the page checks, no plugin runs
   assert.deepEqual(told.entry, ["Party Quester", "Party", "leafpeek", ""]);
   assert.deepEqual(told.order, ["debugger", "market_analyzer", "party_quester", "progression_tracker"]);
-  assert.ok(Object.hasOwn(told, "asked")); // what a site's page of the party goes by: null while no map reads
+  assert.equal(told.asked, null); // what a site's page of the party goes by. No map of the quest is on the picture
   assert.deepEqual([told.typed.count, told.typed.how, told.clicked.count], [12, "typed", 0]);
   assert.deepEqual(told.overlay, [[[true, "Party Quester"]], [[true, "Party Quester"]]]);
   assert.equal(told.fromTheOverlay.count, 0);
@@ -49,12 +49,17 @@ test("a page that is open while the site gets a new version keeps it running, sa
   } });
   const page = await givenOut(t, files), profile = join(folderFor(t), "profile"), visit = async () => (await page.visit(profile, () => page.get(LIMIT), { gently: true })).what;
   const { why, ...told } = await visit();
-  assert.deepEqual(told, { gone: "gone", oldFrame: 404, goesOn: 12, others: [true, ""], readsOn: true, finished: null });
+  assert.deepEqual(told, { gone: "gone", oldFrame: 404, goesOn: 12, others: [true, "", true], readsOn: true, finished: null });
   assert.equal(why, "Party Quester could not be loaded: plugin-frame.html could not be loaded (404). LeafPeek tries it again. If that does not help, load the page anew.");
   // The page is loaded anew, and starts the new version
   files["visit.json"] = JSON.stringify({ visit: "later", versions: ["2-0"] });
-  const { on, problem, again, finished } = await visit();
+  const { on, problem, again, finished } = await visit(); // `on` is as the settings had it, before the visit turns anything on
   assert.deepEqual([on, problem, again, finished], [true, "", "", null]);
+});
+
+test("where the web server gives out a page in the place of its file, LeafPeek says so and does not start without it", { skip }, async (t) => {
+  const files = { ...filesFor("foreign"), "reader/1-0/own-party_quester.js": "<!doctype html>\n<title>A site</title>\n" };
+  assert.match((await played(t, files, folderFor(t), LIMIT)).why, /The file of one of LeafPeek's own plugins holds no plugin\. The web server may have given out something else in its place\./);
 });
 
 test("where the browser shows no frame, its page says why, and everything else goes on", { skip }, async (t) => {
@@ -62,6 +67,6 @@ test("where the browser shows no frame, its page says why, and everything else g
   const page = await givenOut(t, filesFor("blocked"), { policies });
   const { what: { why, seconds, ...told } } = await page.visit(join(folderFor(t), "profile"), () => page.get(LIMIT), { gently: true });
   t.diagnostic(`said after ${seconds.toFixed(0)} s`);
-  assert.deepEqual(told, { others: [true, ""], on: true, readsOn: true, sharing: true });
+  assert.deepEqual(told, { others: [true, "", true], on: true, readsOn: true, sharing: true });
   assert.equal(why, "Party Quester could not be loaded: the browser does not start what it runs in, or that does not answer. LeafPeek tries it again. If that does not help, load the page anew.");
 });

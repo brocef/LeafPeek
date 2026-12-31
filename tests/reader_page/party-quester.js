@@ -63,6 +63,11 @@ class Seen {
   ready() { return this.until((_, { stage }) => stage === "ready"); }
   draws(name = NAME) { return this.until((view) => plugin(view, name)?.web_panel?.length > 0 && plugin(view, name)); }
   shows(what) { return this.until((view) => text(plugin(view)?.web_panel).includes(what) && plugin(view)); }
+  /** Settles at the next look at a new picture that really read. A look also comes after a picture that failed. */
+  reads() {
+    const last = this.reader.current().look;
+    return this.until((_, { look }) => look !== last && look.problem === null && look.again === false);
+  }
   send(message) { return this.reader.connection.send({ plugin: NAME, ...message }); }
   turn(on) { return this.send({ type: "turn", on }); }
   /** The number that Party Quester tells of an item. */
@@ -73,6 +78,9 @@ class Seen {
 
 /** What a player sees of it, and what a page gets. Without what must differ between a plugin and its copy. */
 const seenOf = (one) => Object.fromEntries(["shapes", "panel", "web_panel", "overview", "data", "problem", "on"].map((part) => [part, one[part] ?? null]));
+
+/** Whether it is on and draws, and its problem. */
+const stateOf = (one) => [one.on, one.problem, one.web_panel?.length > 0];
 
 const VISITS = {
   /** LeafPeek's own beside a copy with another name, which counts as a stranger's: after each thing that happens, both as they are in one and the same view. */
@@ -172,7 +180,7 @@ const VISITS = {
 
   /** The site gets a new version while the page is open: the files of the old one are gone. */
   async deployed() {
-    const told = {}, old = new Seen(versions[0], { keep: "a-made-up-part" }), other = (seen) => plugin(seen.view, "market_analyzer");
+    const told = {}, old = new Seen(versions[0], { keep: "a-made-up-part" }), other = () => stateOf(plugin(old.view, "market_analyzer"));
     void old.reader.read(share());
     await old.draws();
     told.gone = await (await fetch("/new-version")).text();
@@ -185,23 +193,29 @@ const VISITS = {
     await old.until((view) => plugin(view).on === false);
     await old.turn(true);
     told.why = (await old.until((view) => plugin(view).problem && plugin(view))).problem;
-    told.others = [other(old).on, other(old).problem];
-    const last = old.reader.current().look;
-    told.readsOn = await old.until((_, { look }) => look !== last);
+    told.readsOn = await old.reads();
+    told.others = other();
     told.finished = await old.reader.finish();
     await tell("/told", told);
+  },
+
+  /** The web server gives out a page in the place of the plugin's file. */
+  async foreign() {
+    const seen = new Seen();
+    void seen.reader.read(share());
+    const { why } = await seen.until((_, state) => state.stage === "failed" && state);
+    await tell("/told", { why });
   },
 
   /** The browser shows no frame, as where an extension or the page's own policy forbids it. */
   async blocked() {
     const seen = new Seen(), told = {}, from = performance.now();
     void seen.reader.read(share());
-    const market = await seen.draws("market_analyzer");
-    told.others = [market.on, market.problem];
+    await seen.draws("market_analyzer");
     const its = await seen.until((view) => plugin(view).problem && plugin(view));
     [told.on, told.why, told.seconds] = [its.on, its.problem, (performance.now() - from) / 1000];
-    const last = seen.reader.current().look;
-    told.readsOn = await seen.until((_, { look }) => look !== last);
+    told.readsOn = await seen.reads();
+    told.others = stateOf(plugin(seen.view, "market_analyzer")); // after the failure, and not only before it
     told.sharing = seen.reader.current().sharing;
     await tell("/told", told);
   },

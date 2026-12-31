@@ -45,7 +45,7 @@ const RESTARTED = "LeafPeek had a fault and has started again by itself: what it
 const PLUGINS = ["Debugger", "Market Analyzer", "Party Quester", "Progression Tracker"];
 
 /** The reader's files in the order in which they are loaded. */
-const LOADS = ["worker.js", "leafpeek.wasm"], ITSELF = "leafpeek.wasm", LOADING = "LeafPeek is loading.";
+const LOADS = ["worker.js", "leafpeek.wasm", "own-party_quester.js"], ITSELF = "leafpeek.wasm", LOADING = "LeafPeek is loading.";
 
 const skipped = whySkipped();
 let folder: string;
