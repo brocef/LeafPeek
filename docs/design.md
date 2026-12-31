@@ -3244,6 +3244,8 @@ needs a hover counts only among pieces of the same **price group**: the item, th
 - **Primary stats** are on one list in the plugin, by the Type a description shows, as the owner gave it: STR, DEX, INT, LUK, Critical Rate and Critical Damage for all armor; also Speed and Jump for shoes, Accuracy for hats, and
   Weapon Def. and Accuracy for shields; Magic Attack for wands and staves; Weapon Attack for every other weapon. All other stats change no price. Accuracy on gloves and Evasion on shoes are not on it, though each
   made a piece about twice as dear, until the owner decides otherwise.
+- **Gloves also have Weapon Attack and Magic Attack** (the owner, 2026-12-31). Scrolls add both to gloves, and gloves with 10 attack shared one value with gloves that had none. The two stand first in the names of their groups: `10 attack, crit 1, 0 left`. In the
+  other order, `crit 1, 10 attack` could be misread. Gloves have more groups since then, so fewer of them have a value.
 - **Nothing of a group is stored.** The stats a hover read are, so a changed list regroups everything already read. A stat that a description does not show is 0, since the reader gives numbers only when it read every line.
 - **Every row is still recorded, and only checked ones count.** Not recorded, a price would be lost for good. What sold and what is for sale is decided for the whole item first, by the rule of the page's two
   tables (`prices.pieces`), and the group only sorts that. So a shop's newest visit that had the item comes before the group: what it showed before, with other stats, is no price any more.

@@ -815,6 +815,34 @@ fn spots() -> Vec<Run> {
     runs
 }
 
+/// Three pairs of Work Gloves that all scrolls went into, alike but for their attack: each has prices of its own beside the rows, on the page and beside "To sell".
+fn gloves() -> Run {
+    const PLAIN: Thing = Thing { numbers: Some(("Gloves", &[("Weapon Def.", 6, 0), ("Critical Rate", 1, 0)], 0)), ..thing("Work Gloves") };
+    const ATTACK: Thing = Thing { improved: 5, numbers: Some(("Gloves", &[("Weapon Def.", 6, 0), ("Critical Rate", 1, 0), ("Weapon Attack", 10, 10)], 0)), ..PLAIN };
+    const MAGIC: Thing = Thing { improved: 5, numbers: Some(("Gloves", &[("Weapon Def.", 6, 0), ("Critical Rate", 1, 0), ("Magic Attack", 10, 10)], 0)), ..PLAIN };
+    let mut one = Evening::new("gloves: each attack has prices of its own");
+    // Three shops sold each pair, and one offers them. Before the third shop there are too few for a value
+    for (seller, more, count) in [("SellerA", 0, 0), ("SellerB", 100, 0), ("SellerD", 0, 1), ("SellerC", 200, 0), ("SellerD", 0, 1)] {
+        let wares = shop("Gloves", Some(seller), &[(PLAIN.name, 20_000 + more, count, 1), (PLAIN.name, 3_000_000 + more, count, 1), (PLAIN.name, 500_000 + more, count, 1)]);
+        one.watch(1.0, &with(&wares));
+        for (row, item) in [(0, PLAIN), (1, ATTACK), (2, MAGIC)] {
+            one.watch(1.0, &Scene { mouse: Some(Mouse::Row(item, row)), ..with(&wares) });
+        }
+        one.watch(1.0, &with(&wares));
+        one.nothing();
+    }
+    one.searches("Work Gloves");
+    for pair in ["10.0.0.0.0.0.1.0.0", "0.10.0.0.0.0.1.0.0", "0.0.0.0.0.0.1.0.0"] {
+        one.clicks(&format!("show search 1082000 {pair}"));
+    }
+    let stocked = own(false, &[("Garnet", 760, 1, 1)]);
+    for item in [ATTACK, MAGIC, PLAIN] {
+        one.drag(item, Some(&stocked), TO_SELL, Some(true));
+        one.see(0.25, &with(&stocked));
+    }
+    one.ends()
+}
+
 pub fn runs() -> Vec<Run> {
     let mut runs = to_sell();
     runs.extend([drags(false), drags(true), later_drags(false), later_drags(true), scrolled()]);
@@ -824,5 +852,6 @@ pub fn runs() -> Vec<Run> {
     runs.extend(labels());
     runs.extend([own_shop(), whereabouts(), page(), not_opened()]);
     runs.extend(spots());
+    runs.push(gloves());
     runs
 }
