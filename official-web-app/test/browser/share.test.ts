@@ -1196,7 +1196,7 @@ describe("what LeafPeek keeps in this browser", () => {
     // A reader that says it is ready, and then nothing any more.
     mkdirSync(join(folder, "silent", version), { recursive: true });
     writeFileSync(join(folder, "silent", version, "worker.js"),
-      `postMessage({ type: "keeping", state: "on", why: null, lost: [], empty: false, files: 1, bytes: 1, savedAt: 1 }); postMessage({ type: "ready" });`);
+      `postMessage({ type: "keeping", state: "on", why: null, lost: [], empty: false, heldBack: [], files: 1, bytes: 1, savedAt: 1 }); postMessage({ type: "ready" });`);
     front.reader = join(folder, "silent");
     await press(page, "Share the game");
     await says(page, THE_CHECK);
