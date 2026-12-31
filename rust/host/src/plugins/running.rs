@@ -636,6 +636,7 @@ impl Running {
         } else {
             process.send_state(&told.look.0.of(&self.portion));
         }
+        // Nothing can be handed over between the start above and this, which would come twice or before something older: only a page shuts plugins in, and there the program does one call at a time to its end
         let handed = if begins { locked(&self.state).handed.clone() } else { None };
         if let Some(data) = handed {
             process.send(&send::handed(data)); // after the first state, as when it came

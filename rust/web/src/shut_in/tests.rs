@@ -623,6 +623,21 @@ fn a_plugin_that_owes_an_answer_over_ten_of_its_guard_s_hangs() {
     assert_eq!(ends(&told), [2]);
 }
 
+/// It owes an answer for ten questions, and then its process ends, all before the host looks. That it hung would blame nobody.
+#[test]
+fn an_end_counts_before_a_hang_that_nobody_has_looked_at_yet() {
+    let played = running_with(&["ours", "file"], 1);
+    played.step();
+    played.draws(2, "in time");
+    (0..10).for_each(|_| _ = played.call(vec!["guard_answered".into(), 1.into()]));
+    played.silent(1, 3.0);
+    let step = played.step();
+    assert_eq!((ends(&step), starts(&step)), (vec![2], vec![("ours".to_owned(), 3)]));
+    played.time_is_over();
+    assert!(!on(&played, "file"));
+    assert!(played.log("plugins/ours").contains("crashed: is silent"));
+}
+
 #[test]
 fn a_plugin_that_answers_or_owes_nothing_never_hangs() {
     let played = running(&["one"]);

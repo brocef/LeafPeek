@@ -627,8 +627,10 @@ impl Run for Shut {
         locked(&self.state).ready
     }
 
+    /// One that has ended does not hang: how it ended says more, such as who can be to blame.
     fn stuck(&self) -> bool {
-        locked(&self.state).left_out >= HANGS_AFTER
+        let state = locked(&self.state);
+        state.over.is_none() && state.left_out >= HANGS_AFTER
     }
 
     fn end_of_it(&self) -> End {
