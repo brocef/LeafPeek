@@ -86,9 +86,9 @@ function build(vercel: Vercel, root: string, clone: string, env: Environment): {
   }
   vercel(["build", "--prod", "--yes"], { cwd: app, env: { LEAFPEEK_ADDRESS: SITE } });
   stopFor(whatIsUnfit(app, reader));
-  // By its words too, in case a folder was renamed. The clone's own tool knows them
+  // By its words too, in case a folder was renamed. The clone's own tool knows them. A site without a reader has the folder with nothing in it
   const given = join(app, ".vercel/output/static/reader");
-  if (existsSync(given)) run("Looking for LeafPeek for development in the reader's files", process.execPath, [join(clone, "tools", "development-words.mjs"), given], { cwd: clone, env });
+  if (existsSync(given) && readdirSync(given).length) run("Looking for LeafPeek for development in the reader's files", process.execPath, [join(clone, "tools", "development-words.mjs"), given], { cwd: clone, env });
   return { app, version: versionOf(join(app, ".next"), folder), reader };
 }
 
