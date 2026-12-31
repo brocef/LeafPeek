@@ -80,7 +80,7 @@ The paths are in `capabilities.yaml`. In short:
 **The overlay cannot start programs in general.** `Processes::start` can start any command (`rust/windows/src/processes.rs:30`, `rust/mac/src/posix.rs:37`), so that code goes to the packages for developers. What stays in `rust/mac` and `rust/windows` is one function in each, `open_address`, in a new file `open.rs`:
 
 - *Mac:* it starts `/usr/bin/open` with the address as its only word, and reads whether that worked.
-- *Windows:* it calls `ShellExecuteW` with the address, as today. No program is started by the overlay itself.
+- *Windows:* it calls `ShellExecuteExW` with the address (up to step 9 `ShellExecuteW`). No program is started by the overlay itself.
 
 Being asked to stop (`PosixStopRequests`, `WinStopRequests`) stays, as the overlay needs it.
 
@@ -411,7 +411,7 @@ Settled by the orchestrator meanwhile: which macOS is supported, and that a doub
 1. The packages test passes for a Mac and for Windows. Adding `host`, or a feature for capture, to the overlay's packages makes it fail.
 2. The source test passes. It fails when a forbidden function is named in one of those packages, when a second place connects, when anything but the two `open.rs` files starts or opens something, and when a type in them implements `Processes`. The one place that opens addresses refuses all but its two.
 3. The check of the finished program passes on `leafpeek-overlay` and fails on `leafpeek`. It runs on a Mac for the Mac's program and on Windows for that of Windows.
-4. The program is at most 3,000,000 bytes, on a Mac and on Windows. (Corrected in step 11. The number for Windows was a guess of 5,000,000; the finished program has 2,409,984 there and 1,567,888 on a Mac.)
+4. The program is at most 3,000,000 bytes, on a Mac and on Windows. (Corrected in step 11. The number for Windows was a guess of 5,000,000; the finished program has 2,414,080 there and 1,567,888 on a Mac.)
 5. Started without words, it uses the address it was built with. Built without one, it says that `--page` is needed and ends with an error.
 6. In a test it listens on 127.0.0.1 only. In a test with a folder of its own, which saves settings, meets a damaged `overlay.json`, joins, and fills the log until it is divided, every file that appears or changes in the folder is in section 2's table. The test hands the program a file layer that notes each path: nothing is read or written outside the folder. It also stands in for `open_address`, and notes only the two addresses. What a test cannot see so, such as a file that the system or the time zone package reads by itself, or a program started past `open_address`, is left to the source test.
 7. With `overlay.json` and `overlay-page.json` written by 0.4.0, it keeps the places and joins without a new code, also when `settings/core.yaml` names another `data_folder`.
