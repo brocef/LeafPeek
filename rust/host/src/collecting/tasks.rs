@@ -36,6 +36,14 @@ impl Computer {
         }
     }
 
+    /// As a task file has it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Mac => "mac",
+            Self::Windows => "windows",
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Mac => "Mac",

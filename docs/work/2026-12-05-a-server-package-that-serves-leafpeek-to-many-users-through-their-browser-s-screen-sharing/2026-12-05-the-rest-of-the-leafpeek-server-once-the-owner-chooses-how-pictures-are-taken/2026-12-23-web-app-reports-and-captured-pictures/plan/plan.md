@@ -57,6 +57,17 @@ The riskiest change for what works today, so it stands alone, and can be used be
 
 *Done when* those pass, and the comparison still has all its 10,081 lines and no line is left out that is not named in `newer.rs`.
 
+**As it was built** (2026-12-31):
+
+- The host adds the number to the answers in one place, `TaskCollector::ask`, so `report.rs` and `discard.rs` did not change.
+- The old plugin read the disk at other moments and told by kind, task and name which wait an answer ended. The comparison holds back what it had not read yet (`dev/src/newer.rs`), and numbers the book's answers by the old rules (`Matched` in `dev/src/development.rs`).
+- Between a `collected` and its `tasks` the panel offers no Discard Last.
+- Two `leafpeek run` never share a data folder, so the first program in the lock's test is a small one of the test's own. The real pair comes in step 5.
+- Who is refused for want of the lock writes no line in `events.jsonl`: that file belongs to whoever holds it.
+- The lock is tried on the thread that reads the plugin's requests. A disk that stands still holds that thread up, as it did before, when the same thread read the disk for a request.
+- `Tools` says whether the collector makes sure that it is alone (`Alone`), so that whoever makes one has to choose.
+- A result is remembered only when its folder was listed before the results being written were asked for. Else one that began in between was taken for whole.
+
 ## Step 3. Exact pictures and a browser's
 
 - **Changed:** `rust/host/src/collecting/tasks.rs` (field `pictures`), `board.rs`, `report.rs`, `rust/telling/src/readings_file.rs`, `rust/development/src/panel.rs` (what is not offered, counted by reason), the eleven files in `tasks/`, `docs/recordings.md`.

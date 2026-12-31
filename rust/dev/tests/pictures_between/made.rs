@@ -440,15 +440,17 @@ impl Director {
         }
     }
 
-    /// Waits until the plugin has heard the answer to each report that it asked for. A report is written on a thread of its own, which writes its line first and answers
-    /// then, and the answer is to come at the same step in every run.
+    /// Waits until the plugin has heard the answer to each report that it asked for, and has been told of the tasks as often as it is to be: once for its own question and once after
+    /// each answer. Both come from threads of their own, and are to come at the same step in every run.
     fn lets_report(&self) {
-        let asked = |inner: &Inner| inner.left.sent.get(DEVELOPMENT).map_or(0, |sent| sent.iter().filter(|(_, line)| line.contains("\"kind\": \"report\"")).count());
+        let sent =
+            |inner: &Inner, kind: &str| inner.left.sent.get(DEVELOPMENT).map_or(0, |sent| sent.iter().filter(|(_, line)| line.contains(&format!("\"kind\": \"{kind}\""))).count());
+        let told = |inner: &Inner| inner.left.told.get(DEVELOPMENT).map_or(0, |told| told.iter().filter(|(_, line)| line.contains("\"type\": \"tasks\"")).count());
         let answer = |line: &str| line.contains("\"type\": \"collected\"") && line.contains("\"kind\": \"report\"");
         let answered = |inner: &Inner| inner.left.told.get(DEVELOPMENT).map_or(0, |told| told.iter().filter(|(_, line)| answer(line)).count());
         let held = self.held();
-        let wanted = asked(&held);
-        drop(self.until(held, "a report is not answered", |inner| answered(inner) >= wanted));
+        let (wanted, questions) = (sent(&held, "report"), sent(&held, "tasks"));
+        drop(self.until(held, "a report is not answered", |inner| answered(inner) >= wanted && told(inner) >= questions + wanted));
     }
 
     fn keep_files(&self, looks: usize) {
@@ -786,10 +788,7 @@ fn speak(name: &str, director: &Arc<Director>, input: File, output: File, errors
             let date = Arc::new(move || Moment { seconds: DAY + shared.held().now, offset: 60 }.iso());
             serve(tracker::Progression::new(tracker::Outside { date, web_page: false }), name, director, input, &send, errors, &time);
         }
-        DEVELOPMENT => {
-            let tasks = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tasks");
-            serve(development::Development::new(tasks, Arc::new(Kept)), name, director, input, &send, errors, &time);
-        }
+        DEVELOPMENT => serve(development::Development::new(1), name, director, input, &send, errors, &time),
         _ => hear(name, director, input, |_, _| Vec::new(), &send),
     }
     drop(send);

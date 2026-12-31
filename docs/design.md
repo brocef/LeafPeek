@@ -3292,7 +3292,13 @@ shows the collection tasks in the repository's `tasks/` folder that fit where th
 the task file's, from 1 to 50, without which the request is refused) and `collected` (host to plugin: `task`,
 `kind`, `status` `started`, `saved`, `refused` or `failed`, `name`, `text`), and its `hello` gains `tasks_folder`, the absolute path
 of `<data folder>/tasks`, and, when its frame input can tell, `pictures_from` (`mac` or `windows`: the computer the game's
-pictures come from, so the plugin shows only the tasks for it, and counts the others; decided 2026-12-12). The collector also appends one line of JSON to `<data folder>/tasks/events.jsonl` for each result
+pictures come from, so the plugin shows only the tasks for it, and counts the others; decided 2026-12-12). The plugin reads no disk
+(decided 2026-12-31, so that it can be the same one in a browser): the host tells it of the tasks in a third message, `tasks`, when it asks with `collect` and `kind` `tasks`, which it does at each
+start, and right after every `collected` but a `stop`'s. It is made from the disk on a thread of its own (`rust/host/src/collecting/board.rs`) and holds `folder` and `missing` (the task files' folder, and
+whether there is none), `collects` and `why` (whether anything can be saved, else the reason), `tasks` (each with its task file's fields, `count`, and `newest`, the newest result's `name` and `about`, or
+null), `problems` (a sentence for each wrong task file) and `leftovers` (folders of results without a task file). Between a `collected` and its `tasks` the panel offers no Discard Last.
+One program alone collects into a data folder, since two could give two results the same number: it holds `tasks/collecting.lock` there. Another one, or one on a disk without locks, refuses every
+request that would write something and says so in `why`; it looks again at each start of the plugin. The system frees the lock when its holder ends in any way, and the file stays. The collector also appends one line of JSON to `<data folder>/tasks/events.jsonl` for each result
 of a `capture` or `record` (saved, failed or refused), one for each discard, and one when a task's count of results reaches its
 amount (again only after a discard took it below), so that
 agents can watch it (decided 2026-12-11; docs/recordings.md, "Watching for results"); a failure to write it is warned about once
@@ -3342,9 +3348,8 @@ The panel waits for each `collected` only for a time (decided 2026-12-14; docs/r
 for a capture and for a recording to start, a recording's longest time and then as long again, at least 2 minutes, for its
 `saved` (pictures queue with no limit while it runs), and 60 seconds for a report or a discard. Then it shows a red line,
 `No answer from LeafPeek …`, saying what to check, and gives its buttons back; a later answer is still shown and counted. It
-matches an answer to its waiting state by kind, task and result name, without a request id, since an answer can reach a later
-run of the plugin: a mismatch it cannot tell apart (a late capture answer for a task with a newer capture waiting) only offers
-Discard Last early, and the host refuses a discard while a result of its task is being written.
+matches an answer to its waiting state by the request's `number` alone, which the plugin gives each request and every answer to it repeats (decided 2026-12-31; until then by kind, task and result name).
+The numbers count up from one drawn anew each time that the plugin's program starts, so an answer to a request of an earlier run is shown and ends no wait.
 
 `leafpeek run` is the program that a developer runs on their own computer, much like RuneLite's client (section 16.2). Until version 0.4.0 it was for players too.
 It runs an engine with local capture (receiving a frame stream is **planned, not built**, milestone 4) and manages plugins while
