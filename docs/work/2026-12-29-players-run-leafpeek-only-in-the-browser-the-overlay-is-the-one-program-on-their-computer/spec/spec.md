@@ -108,7 +108,7 @@ The cut on Windows was not tried.
 |---|---|---|
 | The packages | `cargo tree --locked -p leafpeek-overlay-program -e normal,build --target … -f "{p} [{f}]"`, for the Mac and for Windows | a package, or a feature of `windows` or the `objc2` family, is not in a list written in the test |
 | The source | the files of the packages above, without tests | one of the rules below is broken |
-| The finished program | the bytes in the zip, and on a Mac what `otool -L` and `nm -u` say | it loads a library that is not in the list, or holds a forbidden name |
+| The finished program | the bytes in the zip, and on a Mac what `otool -L` and `nm -u` say | it loads a library or takes a function that is not in the list, takes one by its number, or holds a forbidden name |
 
 `cargo metadata` would not do for the first: it joins the features that all packages of the repository ask for. `cargo tree` was tried on the trial for both systems.
 
@@ -121,7 +121,12 @@ The cut on Windows was not tried.
 - *Files:* they are read and written through `rust/files`. Where another file of the overlay's packages names `std::fs`, it stands in a list in the test with its reason.
 - *Left out are* folders named `tests` and code marked as a test. `rust/windows/tests/own_overlay.rs:21` rightly uses `GetDC` to look at what the overlay has drawn.
 
-**Names that the finished program may not hold,** each as a whole name:
+**Corrected after the review of steps 10 and 11.** The reviewer built an overlay that ran any line of the shell, fetched an address, clicked the mouse and loaded a library, and all three tests passed it. Two things changed for good:
+
+- *The finished program is held to what it may take,* and no longer only to what it may not: `tools/what-it-asks.txt` lists each function that it takes from the system, 202 on a Mac and 192 on Windows. One more stops the build.
+- *The source may not go past the packages:* no function that is declared by its own name, no class that is asked for by a text, and of `libc` only the names that are listed.
+
+**Names that the finished program may not hold.** They were looked for as whole names. That missed those that touch other letters, as Rust's texts do, so they count anywhere in the file now. The list has grown since, by input to other programs and by other programs' memory; the whole of it is in `tools/what-it-holds.mjs`. It began with these:
 
 - **Mac:** `ScreenCaptureKit`, `SCStream`, `SCShareableContent`, `SCScreenshotManager`, `CGWindowListCreateImage`, `CGWindowListCreateImageFromArray`, `CGDisplayStreamCreate`, `CGDisplayCreateImage`, `CGDisplayCreateImageForRect`, `CGPreflightScreenCaptureAccess`, `CGRequestScreenCaptureAccess`, `NSURLSession`, `getaddrinfo`.
 - **Windows:** `Windows.Graphics.Capture`, `d3d11.dll`, `dxgi.dll`, `winhttp.dll`, `BitBlt`, `StretchBlt`, `PrintWindow`, `GetDC`, `GetWindowDC`, `GetPixel`, `getaddrinfo`, `GetAddrInfoW`, `GetAddrInfoExW`, `CreateProcessW`, `CreateProcessAsUserW`, `WinExec`.

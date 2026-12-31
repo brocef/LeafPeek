@@ -1,8 +1,14 @@
-// What the finished overlay may not hold, looked for in the file itself: code that takes pictures or asks another computer. It is the one program for a player's computer (docs/design.md, section 2), and
-// tools/build-program.mjs gives it out only after this. What it is built from, and what that names, `rust/dev/tests/repository/overlay_alone/` looks at.
+// What the finished overlay may not hold, looked for in the file itself: code that takes pictures, asks another computer, sends input or reads another program. It is the one program for a player's computer
+// (docs/design.md, section 2), and tools/build-program.mjs gives it out only after this. What it is built from, and what that names, `rust/dev/tests/repository/overlay_alone/` looks at.
 //
-// What this cannot see: a function whose name is put together while the program runs, or that is asked for by a number; a library that is loaded only then, unless its name is forbidden here; and what a function that it
-// does find is used for. So a Mac's program rightly names `posix_spawnp`, for /usr/bin/open, and that it starts nothing else is shown by the source.
+// Two nets. What it takes from the system when it is loaded has to be in what-it-asks.txt, beside this file, function by function. And a name of FORBIDDEN may be nowhere in the file, touching other letters or not: a
+// program can also ask for something by its name while it runs, with `dlsym`, `GetProcAddress` or Objective-C's `objc_getClass` and `sel_registerName`, all of which the overlay rightly has.
+//
+// **What this cannot see:** a name that is put together while the program runs, or that is written in it in another form; one that nobody thought to forbid, if it is asked for only then; and what an allowed function is
+// used for. Rust's own library has the functions that start a program, and each of macOS' classes is reached through the one function `objc_msgSend`: that nothing uses these for something else is the source's to show.
+// Whoever wants to hide a name from all of this can, and only a review finds that.
+import { readFileSync } from "node:fs";
+import { asksOf, kindOf } from "./program-file.mjs";
 import { Stop } from "./program-parts.mjs";
 
 /** The most bytes that the finished overlay may have. It has 1.6 to 2.5 million; the program with everything in it has 13 million and more. */
@@ -17,78 +23,83 @@ const LIBRARIES = {
   windows: ["kernel32", "ntdll", "user32", "gdi32", "shell32", "dwmapi", "ws2_32", "userenv", "oleaut32", "ole32", "bcryptprimitives", "api-ms-win-core-synch-l1-2-0"].map((name) => (file) => file.toLowerCase() === `${name}.dll`),
 };
 
-/** Each as a whole name. Those of files count in capitals too. */
+/** The functions under each head of what-it-asks.txt, as "its library its name". macOS' stand there without a library. */
+export function allowed(text = readFileSync(new URL("what-it-asks.txt", import.meta.url), "utf8")) {
+  const heads = new Map();
+  let its, library;
+  for (const line of text.split(/\r?\n/).filter((one) => one && !one.startsWith("#"))) {
+    const head = /^\[(.+)\]$/.exec(line), [, begins, rest] = /^([\w.-]+\.dll):(.*)$/.exec(line) ?? [null, null, line];
+    if (head) {
+      heads.set(head[1], its = new Set());
+      library = head[1] === "mac" ? "macos" : null;
+      continue;
+    }
+    library = begins ?? library;
+    if (!its || !library) throw new Stop(`tools/what-it-asks.txt: under what does this stand? ${line}`);
+    for (const name of rest.split(/\s+/).filter(Boolean)) its.add(`${library} ${name}`);
+  }
+  return heads;
+}
+const TOOLS_OWN = "windows, Microsoft's C library";
+
+/** Each is forbidden wherever it stands, in a longer name too. Those of files count in capitals too. */
 export const FORBIDDEN = {
-  mac: ["ScreenCaptureKit", "SCStream", "SCShareableContent", "SCScreenshotManager", "CGWindowListCreateImage", "CGWindowListCreateImageFromArray", "CGDisplayStreamCreate", "CGDisplayCreateImage",
-    "CGDisplayCreateImageForRect", "CGPreflightScreenCaptureAccess", "CGRequestScreenCaptureAccess", "NSURLSession", "getaddrinfo", "osmsdataexplorer"],
-  windows: ["Windows.Graphics.Capture", "d3d11.dll", "dxgi.dll", "winhttp.dll", "BitBlt", "StretchBlt", "PrintWindow", "GetDC", "GetWindowDC", "GetPixel", "getaddrinfo", "GetAddrInfoW", "GetAddrInfoExW",
-    "CreateProcessW", "CreateProcessAsUserW", "WinExec", "osmsdataexplorer"],
+  mac: [
+    // takes a picture, or reads a title
+    "ScreenCaptureKit", "SCStream", "SCShareableContent", "SCScreenshot", "SCContentFilter", "SCRecording", "CGWindowListCreateImage", "CGDisplayStream", "CGDisplayCreateImage", "CGDisplayCapture", "CGSHWCaptureWindow",
+    "CGPreflightScreenCaptureAccess", "CGRequestScreenCaptureAccess", "AVCaptureScreenInput", "screencapture", "kCGWindowName",
+    // asks another computer
+    "NSURL", "CFURL", "ContentsOfURL", "CFHTTP", "CFNetwork", "CFSocket", "CFStreamCreatePair", "nw_connection", "getaddrinfo", "gethostbyname", "osmsdataexplorer",
+    // starts something, or brings in code or a class from elsewhere
+    "NSTask", "NSUserUnixTask", "NSUserScriptTask", "NSWorkspace", "NSAppleScript", "osascript", "LSOpen", "NSBundle", "CFBundle", "NSClassFromString", "dlopen",
+    // sends input, or moves the mouse
+    "CGEventPost", "CGEventCreate", "CGEventTap", "CGPostMouseEvent", "CGPostKeyboardEvent", "CGPostScrollWheelEvent", "CGWarpMouseCursorPosition", "CGDisplayMoveCursorToPoint", "CGAssociateMouse", "IOHIDPostEvent",
+    "IOHIDSetMouseLocation", "AXUIElement",
+    // reads or changes another program, or asks about it
+    "task_for_pid", "mach_vm_", "vm_read", "vm_write", "ptrace", "proc_pid", "proc_list",
+  ],
+  windows: [
+    "Graphics.Capture", "GraphicsCapture", "d3d11.dll", "dxgi.dll", "BitBlt", "StretchBlt", "PlgBlt", "MaskBlt", "TransparentBlt", "PrintWindow", "GetDC", "GetWindowDC", "GetPixel", "DwmRegisterThumbnail", "GetWindowText",
+    "winhttp.dll", "wininet.dll", "urlmon.dll", "getaddrinfo", "GetAddrInfoW", "GetAddrInfoExW", "gethostbyname", "DnsQuery", "osmsdataexplorer",
+    "CreateProcess", "WinExec", "ShellExecuteA", "ShellExecuteW", "cmd.exe", "powershell",
+    "SendInput", "keybd_event", "mouse_event", "SendMessage", "PostMessage", "PostThreadMessage", "SendNotifyMessage", "SetCursorPos", "AttachThreadInput", "BlockInput", "InputInjector", "SetWindowsHook",
+    "OpenProcess", "ReadProcessMemory", "WriteProcessMemory", "ReadVirtualMemory", "WriteVirtualMemory", "VirtualQueryEx", "VirtualAllocEx", "VirtualProtectEx", "CreateRemoteThread", "Toolhelp32", "DebugActiveProcess",
+    "GetExtendedTcpTable", "GetExtendedUdpTable",
+  ],
 };
 
-/** What every overlay names, since it looks for the game's window. Without it this is another file, or one in which names cannot be found so, and to find nothing in it would say nothing. */
+/** What every overlay takes from the system, since it looks for the game's window. Without it this is another file, or one that cannot be read so, and to find nothing in it would say nothing. */
 const NAMED = { mac: "CGWindowListCopyWindowInfo", windows: "EnumWindows" };
 
-const upTo0 = (data, at) => data.toString("latin1", at, data.indexOf(0, at));
-
-/** The libraries that a Mac loads with the program: https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h. */
-function ofMac(data) {
-  if (data.length < 32 || data.readUInt32LE(0) !== 0xfeedfacf) throw new Stop("This is no program for a Mac with 64 bits.");
-  const loads = [0xc, 0x20, 0x80000018, 0x8000001f, 0x80000023], found = []; // in the usual way, late, if it is there, handed on, and upwards
-  let at = 32;
-  for (let n = 0; n < data.readUInt32LE(16); n += 1) {
-    if (loads.includes(data.readUInt32LE(at))) found.push(upTo0(data, at + data.readUInt32LE(at + 8)));
-    at += data.readUInt32LE(at + 4);
-  }
-  return found;
-}
-
-/** The libraries that Windows loads with the program or at the first call of one: https://learn.microsoft.com/en-us/windows/win32/debug/pe-format. */
-function ofWindows(data) {
-  const head = data.length > 64 && data.toString("latin1", 0, 2) === "MZ" ? data.readUInt32LE(60) : data.length;
-  if (data.toString("latin1", head, head + 4) !== "PE\0\0" || data.readUInt16LE(head + 24) !== 0x20b) throw new Stop("This is no program for Windows with 64 bits.");
-  const more = head + 24, sections = more + data.readUInt16LE(head + 20), tables = data.readUInt32LE(more + 108), found = [];
-  const place = (address) => {
-    for (let n = 0; n < data.readUInt16LE(head + 6); n += 1) {
-      const [size, begins, held, from] = [8, 12, 16, 20].map((part) => data.readUInt32LE(sections + 40 * n + part));
-      if (address >= begins && address < begins + Math.max(size, held)) return address - begins + from;
-    }
-    throw new Stop("The program's list of libraries lies outside the file.");
-  };
-  // Of each table: its number, how long an entry is, and where in it the library's name is told
-  for (const [number, length, name] of [[1, 20, 12], [13, 32, 4]]) {
-    const table = number < tables ? data.readUInt32LE(more + 112 + 8 * number) : 0;
-    if (table) for (let at = place(table); data.readUInt32LE(at + name); at += length) found.push(upTo0(data, place(data.readUInt32LE(at + name))));
-  }
-  return found;
-}
-
-const kindOf = (system) => (system.startsWith("windows") ? "windows" : "mac");
-
-export function librariesOf(data, system) {
-  try {
-    return (kindOf(system) === "mac" ? ofMac : ofWindows)(data);
-  } catch (error) {
-    if (error instanceof RangeError) throw new Stop("The program's list of libraries cannot be read."); // it ends before it should
-    throw error;
-  }
-}
-
-/** Those of the names that are in the file, as whole names: in one byte for each letter, or in two as Windows has them. A linker's `_` may stand before one. */
+/** Those of the names that stand anywhere in the file, touching other letters or not: Rust puts its texts one behind the other, with nothing between them. In one byte for each letter, or in two as Windows has them. */
 export function namesIn(data, names) {
-  const text = data.toString("latin1");
+  const text = data.toString("latin1"), small = text.toLowerCase();
   return names.filter((name) => {
-    const how = name.endsWith(".dll") ? "i" : "", wide = [...name].map((letter) => `${RegExp.escape(letter)}\\0`).join("");
-    return new RegExp(`(?<![A-Za-z0-9])${RegExp.escape(name)}(?![A-Za-z0-9_])`, how).test(text) || new RegExp(`(?<![A-Za-z0-9]\\0)${wide}(?![A-Za-z0-9_]\\0)`, how).test(text);
+    const [where, what] = name.endsWith(".dll") || name.endsWith(".exe") ? [small, name.toLowerCase()] : [text, name];
+    return where.includes(what) || where.includes([...what].join("\0"));
   });
 }
 
-/** Gives the program back when it holds nothing that takes pictures or asks another computer. `system`: as in the name of a zip, such as "mac-arm64". */
+const written = ({ library, name, number }) => `${library.toLowerCase()} ${name ?? `number ${number}`}`;
+
+/** Which functions of the list the program does not take any more. Those of Microsoft's C library are left out, since they go by its build tools. */
+export function notNeeded(data, system) {
+  const taken = new Set(asksOf(data, system).functions.map(written));
+  return [...allowed().get(kindOf(system))].filter((one) => !taken.has(one));
+}
+
+/** Gives the program back when it holds nothing that takes pictures, asks another computer, sends input or reads another program. `system`: as in the name of a zip, such as "mac-arm64". */
 export function holdsNoCapture(data, system) {
-  const kind = kindOf(system), libraries = librariesOf(data, system), others = libraries.filter((one) => !LIBRARIES[kind].some((is) => is(one))), names = namesIn(data, FORBIDDEN[kind]);
-  if (!libraries.length || !namesIn(data, [NAMED[kind]]).length) throw new Stop(`The program loads ${libraries.length} libraries and may not name ${NAMED[kind]}: this is not the overlay, or it cannot be searched so.`);
-  const wrong = [...others.map((one) => `loads ${one}`), ...names.map((one) => `names ${one}`)];
-  if (wrong.length) throw new Stop(`The overlay may not be given out, since it could do what players were promised that it cannot. It ${wrong.join(", ")}.`);
-  return data;
+  const kind = kindOf(system), { libraries, functions, odd } = asksOf(data, system), lists = allowed();
+  if (!libraries.length || !functions.some(({ name }) => name === NAMED[kind])) {
+    throw new Stop(`The program loads ${libraries.length} libraries and may not take ${NAMED[kind]} from one: this is not the overlay, or it cannot be read so.`);
+  }
+  const right = new Set([...lists.get(kind), ...(kind === "windows" ? lists.get(TOOLS_OWN) : [])]);
+  const others = [...new Set(libraries.filter((one) => !LIBRARIES[kind].some((is) => is(one))))], more = [...new Set(functions.filter((one) => one.name === undefined || !right.has(written(one))).map(written))];
+  const wrong = [...others.map((one) => `loads ${one}`), ...odd, ...more.map((one) => `takes ${one}`), ...namesIn(data, FORBIDDEN[kind]).map((one) => `names ${one}`)];
+  if (!wrong.length) return data;
+  const why = !more.length ? "" : ` What it may take is listed in tools/what-it-asks.txt.${kind === "windows" ? " Microsoft's build tools can be the cause of a new function too, when their version changed and no source did." : ""}`;
+  throw new Stop(`The overlay may not be given out, since it could do what players were promised that it cannot. It ${wrong.join(", ")}.${why}`);
 }
 
 export function isSmall(data) {

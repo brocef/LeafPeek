@@ -307,16 +307,18 @@ program and `LICENCES.txt`, and `SHA256SUMS.txt`. It takes several minutes, and 
 code that players get may hold a folder of whoever built it, such as `env!("CARGO_MANIFEST_DIR")`. Nothing is published by it.
 
 It also builds the overlay, `leafpeek-overlay`, which is not in the zip yet. `--site https://example.org` names the page that this copy draws for when it is started without `--page`. The build stops when the finished
-overlay loads a library or names a function by which it could take pictures or ask another computer, or when it has more than 3,000,000 bytes (`tools/what-it-holds.mjs`).
+overlay loads a library or takes a function from the system that is not in `tools/what-it-asks.txt`, when it holds a name by which it could take pictures, ask another computer, send input or read another program, or
+when it has more than 3,000,000 bytes (`tools/what-it-holds.mjs`).
 
 **The overlay is the one program for a player's computer, and holds no code for more than players were promised** ([design, section 2](docs/design.md#2-rules-that-cannot-be-broken)). Three tests hold it to that:
 
 - **What it is built from:** `cargo dev test` compares its packages, and the features of those that speak with the system, with a list (`rust/dev/tests/repository/overlay_alone/packages.rs`).
-- **What the source of these packages names:** the same run looks for the names in `overlay_alone/names.txt`. Where one is right, `source.rs` there says why.
-- **What the finished file holds:** `npm run test:program`, at the top. It builds the overlay and `leafpeek` as they are given out; the first has to pass, and the second, which takes pictures, has to be found out. It is apart
-  from `npm test`, since a first build takes minutes. Run it on a Mac and on Windows after a change to the overlay's packages, to `rust/Cargo.toml` or to the builder, and before each version.
+- **What the source of these packages names:** the same run looks for the names in `overlay_alone/names.txt`. Where one is right, `source.rs` there says why. Each function of `libc` that is used is listed there too.
+- **What the finished file holds:** `npm run test:program`, at the top. It builds the overlay and `leafpeek` as they are given out; the first has to pass, and the second, which takes pictures, has to be found out. It fails
+  too when the other system's packages were never fetched (`cargo fetch`, in `rust/`), and on a computer that LeafPeek is not given out for. It is apart from `npm test`, since a first build takes minutes. Run it on a Mac and on Windows after a change to the overlay's packages, to `rust/Cargo.toml` or to the builder, and before each version.
 
-Whoever makes one of them pass by adding to a list changes what players were promised: say so in the review.
+Whoever makes one of them pass by adding to a list changes what players were promised: say so in the review. On Windows, a new version of Microsoft's build tools can bring a new function without any change here; those of
+its C library stand in a part of their own in `tools/what-it-asks.txt`. None of the tests sees a name that somebody hides on purpose, by putting it together while the program runs: only a review does.
 
 ## Making a version
 

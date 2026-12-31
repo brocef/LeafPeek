@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
+use std::path::Path;
 use std::process::Command;
 
 use super::OWN;
@@ -89,7 +90,11 @@ fn wrong(tree: &str, system: &System) -> Vec<String> {
         let name = what.split(' ').next().unwrap_or_default();
         let folder = what.split_once(" (").map(|(_, rest)| rest.trim_end_matches(')')).filter(|folder| *folder != "proc-macro");
         if let Some(folder) = folder {
-            own.insert(folder.rsplit(['/', '\\']).next().unwrap_or_default());
+            // Its whole folder has to be the one that is read for its name, and not another that ends alike
+            match name.strip_prefix("leafpeek-").filter(|its| Path::new(folder).canonicalize().is_ok_and(|folder| folder == top().join("rust").join(its))) {
+                Some(its) => _ = own.insert(its),
+                None => found.push(format!("{name} is new, from {folder}")),
+            }
         } else {
             outside.insert(name);
         }
@@ -128,9 +133,13 @@ fn the_overlay_is_built_from_the_listed_packages_alone() {
     assert!(!looked.is_empty() && (!cfg!(target_os = "macos") || looked.contains(&"mac")) && (!cfg!(windows) || looked.contains(&"windows")), "looked at {looked:?} alone");
 }
 
+fn folder(name: &str) -> String {
+    top().join("rust").join(name).display().to_string()
+}
+
 /// The tree as it should be, made from the lists.
 fn made(system: &System) -> String {
-    let own = OWN.iter().filter(|name| !["mac", "windows"].contains(name) || **name == system.own).map(|name| format!("leafpeek-{name} v1.0.0 (/a folder/rust/{name}) []"));
+    let own = OWN.iter().filter(|name| !["mac", "windows"].contains(name) || **name == system.own).map(|name| format!("leafpeek-{name} v1.0.0 ({}) []", folder(name)));
     let features = |name: &str| system.features.iter().find(|(its, _)| *its == name).map_or(String::new(), |(_, its)| its.split_whitespace().collect::<Vec<_>>().join(","));
     let outside = BOTH.split_whitespace().chain(system.more.split_whitespace()).map(|name| format!("{name} v1.0.0 [{}] (*)", features(name)));
     own.chain(outside).collect::<Vec<_>>().join("\n")
@@ -142,8 +151,19 @@ fn a_package_or_a_feature_that_nobody_listed_is_found() {
         let right = made(system);
         assert_eq!(wrong(&right, system), Vec::<String>::new());
         let with = |line: &str| wrong(&format!("{right}\n{line}"), system);
-        assert_eq!(with(r"leafpeek-host v1.0.0 (C:\a folder\rust\host) []"), ["LeafPeek's host is new"]);
-        assert_eq!(with("leafpeek-mac-dev v1.0.0 (/a folder/rust/mac-dev) []"), ["LeafPeek's mac-dev is new"]);
+        for name in ["host", "mac-dev"] {
+            assert_eq!(with(&format!("leafpeek-{name} v1.0.0 ({}) []", folder(name))), [format!("LeafPeek's {name} is new")]);
+        }
+        // The right folder's name in another place, a right folder under another name, and a package that is changed on its way from outside
+        for (name, from) in [
+            ("leafpeek-link", folder("extra/link")),
+            ("leafpeek-other", folder("link")),
+            ("leafpeek-link", "/link".into()),
+            ("libc", folder("libc")),
+            ("http", "https://example.org/http#1".into()),
+        ] {
+            assert_eq!(with(&format!("{name} v1.0.0 ({from}) []")), [format!("{name} is new, from {from}")]);
+        }
         assert_eq!(with("curl v1.0.0 [default]"), ["curl is new"]);
         assert_eq!(with("a line of another form"), ["not understood: a line of another form"]);
         assert!(wrong("", system).len() > 50, "an empty answer is no right one");
