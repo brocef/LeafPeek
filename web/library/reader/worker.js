@@ -15,7 +15,7 @@
 // db4b6bacb096ac392c9df39193d69736938459aa87ef994c2860c51ea5203d24 web/library/src/reader/plugins/handed.ts
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
-// d6fa10191831482e62da6ff37e3337db6b70d94e0ca8940b0e497dd79d0723cc web/library/src/reader/plugins/watch.ts
+// 665cce17de5eed8e062f1b8c7085e8449e322dde1710c64a5e2577a64a03b1ca web/library/src/reader/plugins/watch.ts
 // 42ef7b7e066e5207c90258e201a1e3aba148af28823e8b44dd2e32ad2eb5b34e web/library/src/reader/reading.ts
 // 125c8d3a499010b986c59468f1255c63b363d50710d32da62384458707f82092 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
@@ -24,7 +24,7 @@
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 5d0e85fa18a65f1e8d5e08d37a214fc27e5baf3bdcd22ead2b5e9ff09e8cf3c6 the rest of this file
+// cfb4f3e73e0690d0828f2c949f95fb266eb40a63accebc394fb92ae9865b598f the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -1787,7 +1787,9 @@ var LATE$1 = 500;
 var LEFT_OUT = 2;
 /** Milliseconds without an answer after which it is started in any case, and after which one that does not answer is replaced, however late the looks are. */
 var LONGEST_SILENCE = 3e4;
-/** How often the new guard has to answer. It is asked with a look, right after the old ones. */
+/** How often the new guard has to answer. It is asked with a look, right after the old ones.
+*
+* It is what a plugin that lives has against being ended with others. Tried with one that stands still once, at some moment up to 3 seconds after two others have ended: for 3.5 seconds none of 2,440 was ended, for 4 seconds 182. */
 var ROUNDS = 3;
 /** Looks for which a new guard has time to answer, at first and at most. After that another takes its place, with twice as long: the process can end with the new one already in it. One that cannot be loaded uses up the same time, so that the
 * site is not asked for its files every second. */
@@ -1875,6 +1877,7 @@ var Watch = class {
 			guard,
 			old: new Set(silent),
 			answers: 0,
+			began: now,
 			goesOn: false,
 			looks: 1,
 			since: now,
@@ -1885,7 +1888,11 @@ var Watch = class {
 	}
 	/** The old ones have been asked in this look already. So what the new one answers was asked after them. */
 	#goesOn(trial, silent, now, counts) {
-		if (trial.answers === 0) for (const one of silent) trial.old.add(one);
+		for (const one of silent) {
+			if (trial.old.has(one) || trial.answers > 0 && this.#seen.get(one).answeredAt >= trial.began) continue;
+			trial.old.add(one);
+			trial.answers = 0;
+		}
 		if (trial.goesOn) {
 			trial.goesOn = false;
 			return trial.guard.ask();
