@@ -2744,13 +2744,13 @@ flooding at all, so replies piled up in the pipe behind stale ones.
 - **0 is read** only with the whole tab in sight and every item in it known. Else the player presses "I have none".
 - **Five wrong numbers stay possible,** as the work item's spec explains: a look-alike that was never in sight comes to lie at the item's place while the window is closed; or the two change places while both have the same number, or there and back before the number read at the item's new place,
   or the item is dragged on from a slot that has not read since the tab was opened, or the look-alike does not read though the mouse does not hide it.
-- **The party's numbers come from outside** (2026-12-26). A page hands them over ("What a page hands a plugin", 12.5), and the plugin draws a table and a total (`party.rs`). It takes nothing in them for granted and raises for nothing, since an error would stand in its log with names in it.
+- **The party's numbers come from outside** (2026-12-26). A page hands them over ("What a page hands a plugin", 12.5), and the plugin draws a table and a total (`party.ts`). It takes nothing in them for granted and raises for nothing, since an error would stand in its log with names in it.
   It lets the numbers grow old by itself and drops them at the party's end, so that a page that has gone quiet leaves nothing current behind. The total stands alone only when every number is at most 60 seconds old and certain.
   `leafpeek run` sends nothing, and its page says where the party's counts are.
 - **On the game each item has a table of its own,** and a name is cut after 12 letters, also in the total: with two columns of numbers the overlay would cut the numbers.
 - **On the game the party stands above what the player is asked to do** (2026-12-26). A card shows 14 lines. In Kerning City the two tables, the total and a note of the page can take all of them, so with the player's own part first the total could stand behind "N more". That dust can count twice is said on the card where there is one table.
 - **One picture without the inventory counts as closing it** (kept on 2026-12-26). A short wait would treat a real closing as none, and then a look-alike that took the item's place would be counted.
-- **The places and what ends them** are `rust/quester/src/stacks.rs`, which knows no card and no map. `plugins/party_quester/stacks.ts` is the same in TypeScript, for the version with the plugin kit, which nobody uses yet. `data` hands the numbers on with their age, whether they were read or typed, and whether there can be more.
+- **The places and what ends them** are `plugins/party_quester/stacks.ts`, which knows no card and no map. `data` hands the numbers on with their age, whether they were read or typed, and whether there can be more.
 - **From a browser** the mouse names such an item too (`Pointing` in `rust/engine/src/learning.rs`), after two new pictures in a row.
 
 Work item `2026-12-26-party-quester-the-player-s-own-count`.
@@ -3551,7 +3551,7 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
 - **Plugins of strangers are not loaded in Safari at first** (decided 2026-12-30, work item `2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not`): in its engine all plugins share the browser's `caches`, for good. LeafPeek's own run there. The browser is asked what it can do, and not for its name (`keepsPluginsApart`).
 - **A plugin has no WebAssembly** (decided the same day): an endless loop in it could not be ended in Safari's engine. The kit's database would need it, so that item has to decide this for Safari again.
 - **How much a plugin may send** is counted over 10 seconds by its guard and over 20 by the reader, so that an honest one is not ended because one of them stood still ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
-- **The view waits for plugins that run shut in, and LeafPeek does not** (built 2026-12-30; none is given out yet). Their drawings no longer come within the step in which the picture was read.
+- **The view waits for plugins that run shut in, and LeafPeek does not** (built 2026-12-30; Party Quester has been one since 2026-12-31). Their drawings no longer come within the step in which the picture was read.
   - **The view is made when all have answered, or after 50 ms,** and once more at most for those that are late. One that owes an answer from an earlier look, or still loads, is waited for in neither, so a plugin that hangs holds up one look and not each.
   - **Without such a plugin nothing waits,** and each step tells what it did before.
   - **Only a part of a flood of lines for a plugin's log is read** between two steps, and the log says how many are missing. The limits are above what an honest plugin sends, also after a standstill of 5 seconds ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
@@ -4066,7 +4066,7 @@ LeafPeek/
     engine/                # accepted values, stints, events, learned items, and the loop
     helpers/               # level-ups, EXP progress, deaths, gains, rates, covered parts of a list
     plugin/                # what a plugin builds on
-    debugger/  market/  quester/  tracker/   # the bundled plugins
+    debugger/  market/  tracker/   # the bundled plugins that are written in Rust
     files/  yaml/          # files on the disk or, in a browser, in memory; settings files
     look/                  # the look's values, made from leafpeek/look/look.json
     telling/               # logs, what is being read now, and a report's readings
@@ -4089,6 +4089,7 @@ LeafPeek/
     approved.toml          # the packages from outside that may be used, each with its reason
   leafpeek/                # data that the program holds, no code: letters and small pictures (builtin/templates/), the tables (tables/),
                            # the look, the plugins' manifests, the settings' list, the sentences for reasons, and the built web app (host/web/app/)
+  plugins/                 # the bundled plugins that are written with the plugin kit, and what is built of them: Party Quester
   web/                     # library/ (@leafpeek/web), local-app/, next-check/ (12.5)
   official-web-app/        # LeafPeek's own site, no part of the library (section 1)
   tools/                   # programs for Node: what builds LeafPeek for a release and for web pages, and what the browser tests stand on
@@ -4098,7 +4099,7 @@ LeafPeek/
   docs/
 ```
 
-**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the four plugins know neither a disk nor a system, so that they run in a browser; only `mac`, `windows`, `mac-dev` and `windows-dev` call the system. `around`, `screen` and `link` use neither `host` nor `engine`, so that the overlay is a program without them. `overlay-program` may use `around`, `screen`, `link`, `overlay`, `look`, `picture`, `files`, `python`, `system`, `telling`, `types`, `yaml` (to build `telling`), and `mac` or `windows`; a test compares.
+**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the three plugins in Rust know neither a disk nor a system, so that they run in a browser; only `mac`, `windows`, `mac-dev` and `windows-dev` call the system. `around`, `screen` and `link` use neither `host` nor `engine`, so that the overlay is a program without them. `overlay-program` may use `around`, `screen`, `link`, `overlay`, `look`, `picture`, `files`, `python`, `system`, `telling`, `types`, `yaml` (to build `telling`), and `mac` or `windows`; a test compares.
 
 **Packages from outside** are those in `rust/approved.toml`, each with its reason, and no others: `leafpeek check-rules rust/` fails on any other. The owner approves each before it is added. Their exact versions are in
 `rust/Cargo.lock`, and their licences go out with the overlay, for the packages that it holds. Whoever only plays needs none of this, and no Rust.

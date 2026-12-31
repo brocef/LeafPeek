@@ -166,7 +166,7 @@ Then its number is read as long as the tab is open. With the inventory closed, t
 - **Two stacks** are added only when you have pointed at both and both are in sight together.
 - **If another item lies right above or below** and the mouse gives no name, point at the lower edge of the slot.
 
-**Type the number** on Party Quester's own page when it does not read: from a browser with the game at normal size, and for Coupon and Pass, whose pictures do not come with LeafPeek. `leafpeek run` learns those two when you point at them; the website does not.
+**Type the number** on Party Quester's own page when it does not read: from a browser with the game at normal size, and for Coupon and Pass, whose pictures do not come with LeafPeek. `leafpeek run` learns those two when you point at them; the website does not. In `leafpeek run` Party Quester needs [Node 24](plugins.md#with-the-kit), and is off without it.
 "I have none", on the card and on the page, is the same as typing 0. The next number that is read takes the place of the typed one.
 
 **The numbers are forgotten** when you leave the quest, change the character or stop LeafPeek. Nothing is saved, and nothing is sent unless you are in a party.

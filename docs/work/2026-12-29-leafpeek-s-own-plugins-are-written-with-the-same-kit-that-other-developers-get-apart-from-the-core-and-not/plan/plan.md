@@ -287,6 +287,13 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 - **A page that is older than the site** tells the player when it cannot start a plugin: built in 3c (found in the review of 4c).
 - **Before it goes online: criterion 25 on a page that really records,** on the Mac and on Windows (decided on 2026-12-31, when 3c was accepted without it). It needs a person who allows the browser to record a window. The steps are in the comment `20261231T040357Z`.
 - **After B 12,** so that no player of a new version runs it outside the browser and would need Node.
+- **As it was built** (31 December 2026), beside what stands above:
+  - **How the page gets the file:** `tools/plugin-files.mjs` adds it to the reader's files as `own-party_quester.js`. The reader's worker loads it together with `leafpeek.wasm`, by the names in `web/library/src/reader/plugins/own.ts`. When one of the two is missing, nothing of that version starts.
+  - **Changed in the host:** what a page hands a plugin that is behind is sent once it has caught up (`rust/host/src/plugins/running.rs`). Only ten messages may wait for a plugin, and more were dropped. Inside the program nothing ever waited.
+  - **One more test:** `tests/browser/party-quester-in-a-page.test.mjs`, for every way by which something reaches Party Quester in a page, a new version on the site, a fault of LeafPeek's, and a browser that shows no frame.
+  - **The comparison with Python** (`tests/browser/as-python.test.mjs`) still compares whole views. The kit runs Party Quester in the same worker there.
+  - **The gate** has no version in Rust to compare with any more. It now compares with LeafPeek without the plugin.
+  - **The README's pictures** of the pages are made without Party Quester from now on, since the program that makes them runs no JavaScript (`rust/dev/src/making/readme/shown.rs`). The pictures that are there stay until somebody makes them anew.
 - **Meets:** criterion 7 whole, for Party Quester.
 
 ## 5. Files, room and saving
