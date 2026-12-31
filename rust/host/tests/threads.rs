@@ -104,6 +104,20 @@ impl Running {
         Err("no click came".into())
     }
 
+    /// Stops the host while its own thread is stuck in the plugin, and lets the plugin go once the stop waits for that thread no longer, which is after `STOP_WAIT`.
+    /// Not before, and not after the stop: that waits for the plugin itself too, which is in this program here.
+    fn stops_while_stuck(&self) -> Tried {
+        let host = self.host.clone();
+        let stopping = std::thread::spawn(move || host.stop());
+        let until = Instant::now() + LONGEST;
+        while !self.log()?.contains("still busy") {
+            assert!(Instant::now() < until, "the stop does not go on");
+            std::thread::yield_now();
+        }
+        self.go.send(())?;
+        stopping.join().map_err(|_| "the stop broke down".into())
+    }
+
     fn log(&self) -> Result<String, Box<dyn std::error::Error>> {
         Ok(String::from_utf8(self.files.read(Path::new("/data/host/logs/core.log"))?)?)
     }
@@ -254,16 +268,8 @@ fn the_view_can_be_asked_for_and_the_stop_waits_only_so_long_while_a_step_is_stu
     let begun = Instant::now();
     assert!(running.host.view().get("plugins").is_some());
     assert!(begun.elapsed() < Duration::from_secs(4), "the view does not wait for the step");
-    let host = running.host.clone();
-    let stopping = std::thread::spawn(move || host.stop());
-    let until = Instant::now() + LONGEST;
-    while !running.log()?.contains("still busy") {
-        assert!(Instant::now() < until, "the stop does not go on");
-        std::thread::yield_now();
-    }
+    running.stops_while_stuck()?;
     assert!(begun.elapsed() >= Duration::from_secs_f64(leafpeek_host::core::STOP_WAIT));
-    running.go.send(())?;
-    stopping.join().map_err(|_| "the stop broke down")?;
     let log = running.log()?;
     assert!(log.contains("the host's own thread was still busy 5 seconds after it was asked to stop; stopping anyway"), "{log}");
     Ok(())
@@ -449,11 +455,8 @@ fn a_change_that_waits_is_not_written_by_the_stop_while_a_step_is_stuck() -> Tri
     running.clicks("wait")?; // on a busy computer the plugin was turned off for a moment, and is only now started again
     held.store(false, Ordering::SeqCst);
     locked(&writes).clear();
-    running.host.stop(); // which gives up on the step after `STOP_WAIT`
-    let touched = locked(&writes).clone();
-    running.go.send(())?;
-    assert!(running.log()?.contains("still busy"));
-    assert_eq!(touched, Vec::<String>::new());
+    running.stops_while_stuck()?;
+    assert_eq!(*locked(&writes), Vec::<String>::new());
     Ok(())
 }
 
