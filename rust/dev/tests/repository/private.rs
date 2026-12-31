@@ -61,7 +61,9 @@ fn another_player_s(value: &Value) -> Vec<&'static str> {
             for ShopItem { name: _, price: _, count: _, id: _, place: _ } in stock.iter().chain(own).flatten() {}
         }
         // The slots' pictures are the player's own items
-        Value::DraggedItem(DraggedItem { hand: _, mouse: _, tab: _, part: _, description: _, described: _, fits, unknown: _ }) => for Fitting { slot: _, picture: _ } in fits {},
+        Value::DraggedItem(DraggedItem { hand: _, mouse: _, tab: _, part: _, description: _, described: _, fits, unknown: _, near: _, at_description: _ }) => {
+            for Fitting { slot: _, picture: _ } in fits {}
+        }
         Value::ToSell(ToSell { bundle: _, room: _ }) => {}
         Value::CharacterInfo(CharacterInfo { seller: _, answer: _ }) => return vec!["seller"],
         Value::PlayerShop(shop) => {

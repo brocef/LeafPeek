@@ -172,6 +172,10 @@ export interface DraggedItem {
   described: string | null;
   fits: { slot: number; picture: string }[];
   unknown: number[];
+  /** True where the colours are only near the game's, as from a browser: compare two pictures by how far they are off in the mean. */
+  near: boolean;
+  /** Whether the mouse is where the open description puts it, from a browser alone. */
+  at_description: boolean | null;
 }
 
 /** Every value by its name. */

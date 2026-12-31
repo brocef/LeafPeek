@@ -25,6 +25,8 @@ function playedBy(t, runs, how) {
 
 /** What Rust reads and Python did not, in the order in which it names them, and the tables of the shops that are kept without a seller's name. */
 const PANELS_SINCE = ["to_sell", "dragged_item", "character_info"], TABLES_SINCE = ["unnamed", "unnamed_rows"];
+/** The one of them that is read in these pictures too, where the inventory stands beside a shop: its area, and its line in the list of what is read now, are left out. */
+const READ_SINCE = "dragged_item";
 /** Words that are others since version 0.3, on purpose. The Market Analyzer shows more in two of its groups (docs/bundled-plugins.md), and keeps a shop's prices without its seller too. */
 const SINCE = new Map([
   ["Each row's price and what the item sold for; in your own shop also what shops ask for it.", "Each row's price and what the item sold for; in your shop also what others ask and an NPC shop pays, and at \"To sell\"."],
@@ -41,7 +43,7 @@ const ANOTHER_PACE = /^# The most pictures read each second.*\n/gm;
 const plainText = (text) => text.replace(/\bLeafPeek \d+\.\d+\.\d+(-dev)?/g, "LeafPeek").replace(/(LeafPeek started), (with Python \S+ on \S+ \(\w+\)|on a web page)$/gm, "$1")
   .replaceAll(PANELS_SINCE.map((panel) => `, ${panel}`).join(""), "").replace(ANOTHER_PACE, "");
 
-/** A view without what is otherwise on purpose: the new panels, the version of the description of what can be drawn and where each plugin comes from, which Python did not say, and the range of the pictures a second, which goes up to 20 or to no limit in Rust. Any other range stays as it is, and so is a difference. */
+/** A view without what is otherwise on purpose: the new panels and what one of them reads, the version of the description of what can be drawn and where each plugin comes from, which Python did not say, and the range of the pictures a second, which goes up to 20 or to no limit in Rust. Any other range stays as it is, and so is a difference. */
 function plainView({ elements, ...view }) {
   assert.ok(elements === undefined || elements === 1, `a view of version ${elements}`);
   const plugins = view.plugins.map(({ from, ...plugin }) => {
@@ -49,7 +51,8 @@ function plainView({ elements, ...view }) {
     return plugin;
   });
   const core = view.declarations.core.map(({ no_limit, ...one }) => (one.name === "pictures_per_second" && one.maximum === 20 && no_limit === -1 ? { ...one, maximum: 5 } : { ...one, ...(no_limit === undefined ? {} : { no_limit }) }));
-  return { ...view, plugins, declarations: { ...view.declarations, core }, not_needed: view.not_needed.filter((panel) => !PANELS_SINCE.includes(panel)) };
+  const { [READ_SINCE]: _, ...areas } = view.areas ?? {};
+  return { ...view, ...(view.areas && { areas }), ...(view.now && { now: view.now.filter(({ panel }) => panel !== READ_SINCE) }), plugins, declarations: { ...view.declarations, core }, not_needed: view.not_needed.filter((panel) => !PANELS_SINCE.includes(panel)) };
 }
 
 /** The steps at which Rust's Debugger draws more than Python's did. Both have had the same picture, but Python's Debugger had not yet drawn all of it. */
@@ -119,7 +122,7 @@ const [FIREFOX] = OTHERS;
 for (const [browser, without, how] of [["Chromium", false, {}], ["Firefox", FIREFOX.program ? false : "Playwright keeps no Firefox on this computer", { start: FIREFOX.start(FIREFOX.program) }]]) {
   test(`it says and keeps what Python did, in ${browser}`, { skip: skip || without }, async (t) => {
     const [rust] = await playedBy(t, [{ start: { who: "rust" }, steps: askedOfRust(BOOK.steps.first) }], how), python = BOOK.runs.find(({ name }) => name === "first");
-    assert.equal(rust.start.format, BOOK.format);
+    assert.deepEqual([rust.start.format, BOOK.format], [2, 1]); // large files lie in parts since then (web/library/src/reader/store.ts), and what has 1 is still opened
     assert.equal(JSON.stringify(askedOfRust(BOOK.steps.first)).split("99").length, 2, "one step asks for 99");
     const refused = BOOK.steps.first.flatMap(({ picture: shown }, n) => (shown === "/huge.png" ? [JSON.parse(rust.steps[n].answer).refused] : []));
     assert.equal(refused.length, 1);

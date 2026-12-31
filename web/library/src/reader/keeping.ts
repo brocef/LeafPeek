@@ -2,7 +2,7 @@
 import { Broke } from "./broke.js";
 import type { Keeping as Told } from "./messages.js";
 import { unlessSilent } from "./silent.js";
-import type { List, Store } from "./store.js";
+import { cut, type List, type Store, wholeOf } from "./store.js";
 
 /** A file of LeafPeek's folder: its path below it, its size, and when it was last changed, in milliseconds since 1970. */
 export interface Found {
@@ -103,8 +103,8 @@ export class Keeping {
     const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
     try {
       for (const [path, size] of listed) {
-        const bytes = await this.store.read(path).catch(unlessSilent);
-        if (bytes instanceof Uint8Array && bytes.length === size) whole.set(path, bytes);
+        const bytes = await wholeOf(this.store, path, size).catch(unlessSilent);
+        if (bytes) whole.set(path, bytes);
         else lost.push(path);
       }
     } catch (error) {
@@ -202,8 +202,8 @@ export class Keeping {
       const changed = found.filter((file) => !same(file, this.saved.get(file.path)));
       const there = new Set(found.map(({ path }) => path)), gone = [...this.saved.keys()].filter((path) => !there.has(path));
       if (changed.length === 0 && gone.length === 0 && !this.store!.behind()) return this.say({ state: "on", why: null, ...size });
-      const copies = new Map(changed.map(({ path }) => [path, this.folder.read(path)]));
-      const list: List = { format: this.format, savedAt: now, files: new Map(found.map((file) => [file.path, copies.get(file.path)?.length ?? file.size])) };
+      const copies = new Map(changed.map(({ path }) => [path, cut(this.folder.read(path))]));
+      const list: List = { format: this.format, savedAt: now, files: new Map(found.map((file) => [file.path, copies.get(file.path)?.size ?? file.size])) };
       this.tried.add(now);
       this.saving = this.store!.save(copies, gone, list).then(() => {
         this.saved = new Map(found.map((file) => [file.path, surely(file, now)]));

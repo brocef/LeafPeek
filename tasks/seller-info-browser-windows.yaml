@@ -1,0 +1,16 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The recording goes to tasks/seller-info-browser-windows/ in the data folder: the game's own pictures, to compare with. The browser's pictures
+# of the same time, which the work needs, are kept by `leafpeek browser-check` in browser-check/ in the data folder.
+# Wanted: the window "Character Info" beside a player's shop in Chrome's pictures on Windows. None was ever seen from a browser. Any seller will
+# do, also one whose name the shop shows whole. Until it is there, no name is taken from that window on Windows.
+title: The window Character Info, through Chrome
+work: leafpeek.work/2026-12-29-the-browser-takes-a-seller-s-whole-name-from-the-window-character-info
+kind: recording        # recording or capture
+platform: windows      # mac, windows or any
+amount: 1              # how many results finish the task
+seconds: 60            # the longest one recording lasts
+instructions: |
+  Record another player's shop with the window that SELLER INFO opens beside it, while Chrome shares the game with its interface at double size.
+  1. Press Start Recording, run leafpeek browser-check --seconds 60 in a terminal, and share the game's window on its page.
+  2. Click SELLER INFO in the shop and leave both windows open for 10 seconds.
+  The program is rust\target\release\leafpeek.exe.
