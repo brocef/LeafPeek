@@ -199,6 +199,13 @@ describe("the plugin's worker", () => {
     expect(sent).toEqual([{ type: "failed", why: "something that cannot be made into text", log: [] }]);
   });
 
+  test("asks for the data with the state that is drawn, and one that takes no state gives its data as before", async () => {
+    type Kit = { data(gives: (state: { time: number }) => unknown): void };
+    const dataOf = async (plugin: (leafpeek: Kit) => void) => (await made(plugin, STATE, { ...STATE, time: 6 })).sent.filter(({ type }) => type === "draw").map(({ data }) => data);
+    expect(await dataOf(({ data }) => data(({ time }) => time))).toEqual([5, 6]);
+    expect(await dataOf(({ data }) => { let asked = 0; data(() => (asked += 1)); })).toEqual([1, 2]);
+  });
+
   test("answers each state of a plugin that throws an object without anything, and writes what nobody caught into the log", async () => {
     const { sent, hears } = await made((leafpeek: { draw(does: () => never): void }) => leafpeek.draw(() => { throw Object.create(null); }), STATE, STATE);
     expect(sent.filter(({ type }) => type === "draw")).toMatchObject([1, 2].map(() => ({ panel: [{ tone: "bad" }] })));

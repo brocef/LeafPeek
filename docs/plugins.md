@@ -253,7 +253,7 @@ export default ({ draw, settings }) => {
 | `on(kind, does)` | calls `does(event)` at each event of this kind (["The events"](#the-events)). The manifest has to name the kind under `events` |
 | `draw(gives)` | `gives(state)` is the panel and the shapes |
 | `webPanel(gives)`, `overview(gives)` | the lists for web pages ("UI parts"). With `null` they show the panel; an empty list is a page with nothing on it |
-| `data(gives)` | whatever JSON can hold, for pages that want more. Asked before `draw` |
+| `data(gives)` | `gives(state)` is whatever JSON can hold, for pages that want more. Asked before `draw`, with the same state |
 | `settings`, `settingsChanged(does)` | the plugin's own settings. It is one object, which always holds them as they are now, and which a plugin can only read. A setting with `local: true` is there only in local development, and to read it in a web page is an error: ask `"folder" in settings` first |
 | `handed(does)` | what a page hands the plugin (["What a page hands a plugin"](#on-a-web-page-and-for-other-programs)) |
 | `clicked(does)` | a click on what has an `id` and no function |

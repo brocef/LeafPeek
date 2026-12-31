@@ -1,6 +1,7 @@
 // Made-up versions of the reader's files, and every kind of address under which none of them may be given out.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { FRAME } from "../shared/reader-files.ts";
 
 /** The smallest WebAssembly module: 8 bytes, with nothing in it. */
 export const WASM = Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
@@ -15,7 +16,7 @@ export function makeVersion(folder: string, version: string, files: Record<strin
  * become smaller when it is compressed. */
 export const oneOfEach = (version: string): Record<string, string | Buffer> => ({
   ...Object.fromEntries(["worker.js", "part.mjs", "list.json", "look.css", "page.html", "LICENSE.txt", "library.zip", "part.tar", "part.gz", "part.so", "picture.png",
-    "python.data", "code.py", "numpy-2.0-cp313.whl", "worker.js.map", "NOTICE", "_begins-otherwise", "-so.does_this", "my.worker.js", "a.constructor", "UP.JS"]
+    "python.data", "code.py", "numpy-2.0-cp313.whl", "worker.js.map", "NOTICE", "_begins-otherwise", "-so.does_this", "my.worker.js", "a.constructor", "UP.JS", FRAME, `my-${FRAME}`]
     .map((name) => [name, `${name} of ${version}. `.repeat(100)])),
   "code.wasm": WASM,
 });

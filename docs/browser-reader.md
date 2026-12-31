@@ -131,8 +131,9 @@ default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ances
 - **The checksum** is that of the one script in the file. It changes with the version. `framePolicy` in `tools/plugin-files.mjs` gives the whole policy for a file.
 - **It allows no WebAssembly.** An endless loop in WebAssembly went on in WebKit for more than 40 seconds after its worker was ended. Those in JavaScript that were tried there had ended after 4 seconds.
 - **The first three parts stand in the file itself too,** so a plugin cannot reach the internet where a server forgets the header. The last two count only in the header.
+- **A server that cannot work out a checksum** may write `'unsafe-inline'` in the header in its place. The browser holds to the file's own policy as well, and that one names the checksum, so no other script runs. Leave out nothing else.
 
-**Your page's own policy** needs one entry, if it has a policy: `frame-src <host>/<folder>/plugin-frame.html`. Name this one file and not `'self'`: a frame could otherwise lead itself to any address of your site, with something in it.
+**Your page's own policy** needs one entry, if it has a policy: `frame-src <host>/<folder>/plugin-frame.html`. Name this one file and not `'self'`: a frame could otherwise lead itself to any address of your site, with something in it. One thing stays possible: a browser does not count what stands behind a `?`, so the frame's document could load its own file again with something there, and your server would get that request. Only the script in that document could do it, which is LeafPeek's: a plugin runs in a worker, and a worker can lead nothing to another address.
 
 **What the guard does.** It stands between the plugin and the reader, and passes on texts and nothing else. It ends a plugin that sends anything else, or more than 1,000,000 letters at once, or too much over time. The reader checks the same once more (`web/library/src/reader/plugins/`).
 
@@ -166,6 +167,8 @@ default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ances
 | 40 drawings of 990,000 Korean letters | 9 ms | 11 ms |
 | 40 drawings with 490,000 numbers each | 30 ms | 33 ms |
 | 40 drawings of lists in lists | 47 ms | 50 ms |
+
+These times are from a Mac that was busy with other work. On the same Mac with little else to do (a load of 8) the longest of all was 42 ms.
 
 **What keeps it low:** copying the letters is what costs time, and of all these drawings only the newest is ever looked into. So of one plugin at most 8,000,000 letters are copied between two of LeafPeek's steps (`between-steps.ts`). Of the drawings beyond that the newest waits for the next step, and a line is counted but not copied. Before this, 40 drawings of nearly 1,000,000 Korean letters took up to 98 ms.
 

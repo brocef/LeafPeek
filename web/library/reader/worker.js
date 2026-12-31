@@ -3,27 +3,27 @@
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// 6353ce5965dd2163754101f284562b972063a6b837a0c77bf9feb40b7419892e web/library/src/reader/keeping.ts
+// 95c0b7b07f5b6ab46b6a188fafc9e8dceabaf138b716ad9c38564af259505f9d web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
 // 2cafa3883b5f6123603e1439be2e73dab9e7d04d131740b6169c2cac75bcb342 web/library/src/reader/pixels.ts
 // 05c4fce96c402072c7a7a7d163564f0095bc503b4c32086a1de5d0badb713261 web/library/src/reader/plugins/allowed.ts
-// b537af3e47b3f957177e273ad717a2e29d343ef92479730483d426d3cd975651 web/library/src/reader/plugins/between-steps.ts
-// 1d05dfe8b892463eadd785008f99265e269aee1f63a58da266244453f4a87af1 web/library/src/reader/plugins/channels.ts
-// 67602401bdbf7d907644509314d937975f2fcd9fa73a262fb8bb86855571416e web/library/src/reader/plugins/files.ts
+// 37abf4e7579d74ba64fc01ba983b282f3aaa915ec61dfd64ab547b419a58977f web/library/src/reader/plugins/between-steps.ts
+// fd077135104572d53a5e869ece11e237b1a6a79d115e9d55315f719eacabfd92 web/library/src/reader/plugins/channels.ts
+// 2fe26dbc065b70581892c9b11431c5b1b17cff714e48f03104fe164991f3523b web/library/src/reader/plugins/files.ts
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
-// 47bbda765575161f07805f21b52a390d90b6a6d78e1d7e7a7a8d974216ddb719 web/library/src/reader/plugins/watch.ts
+// d6fa10191831482e62da6ff37e3337db6b70d94e0ca8940b0e497dd79d0723cc web/library/src/reader/plugins/watch.ts
 // 42ef7b7e066e5207c90258e201a1e3aba148af28823e8b44dd2e32ad2eb5b34e web/library/src/reader/reading.ts
 // 4dbe6ed593c49455d422e16b0a548d99ec8f2e1b3790de7c8186aa01277dc462 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
-// c5f312b19d67bf16e77f54acd341250809bd2c0f103a9dbbd2bc2e1dedaff235 web/library/src/reader/store.ts
-// 1473e50a86799802b8d035359eb4b99ede4628565f7d837c318b0533309df5a6 web/library/src/reader/work.ts
+// 729ca76a9e6e1286112d67b7b25257b2aaf45826129adc8ec99ead14e5c75a9b web/library/src/reader/store.ts
+// 4505124c7c68ac2ef559d7a0a49976888598dface96cd6f535b6544a94cae378 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 02755d06a46fd1ec21efea75a8eb4e26118c06e7a79f3c629900485b0059d650 the rest of this file
+// b360b0593baccc54545dc338e15d37ddc33db699197ced094882c377c984a791 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -44,7 +44,7 @@ var BROKE_AT_ITS_END = "LeafPeek had a fault while it closed: what it noted in t
 /** The first message of a plugin that runs. The guard knows it by these very letters. */
 var READY = "{\"type\":\"ready\"}";
 /** Of one text, in letters as JavaScript counts them. */
-var LONGEST$1 = 1e6;
+var LONGEST$2 = 1e6;
 /** Why a plugin was ended for what it sent. */
 var WHY = [
 	"it sent something that is no text",
@@ -130,7 +130,7 @@ var Running = class {
 	heard(channel, text) {
 		if (this.broken) throw this.broken;
 		return decoded(this.answer(this.unlessItBreaks(() => {
-			const most = Math.min(3 * text.length, LONGEST$1 + 4);
+			const most = Math.min(3 * text.length, LONGEST$2 + 4);
 			const { written } = new TextEncoder().encodeInto(text, this.at(this.offered.page_room(most), most));
 			this.offered.page_room(written);
 			return this.offered.page_heard(channel);
@@ -457,13 +457,19 @@ var OPENING = {
 };
 var EVERY$1 = 1e3;
 var TIMES = 10;
-var LONGEST = 3e4;
+var LONGEST$1 = 3e4;
 var STUCK = 3e4;
 var AGAIN$2 = 1e4;
 var LEFT_OUT$2 = "logs/";
+/** The reason of a save when the browser takes no file of that size. More room on the disk does not help then, so a page can compare `why` with it. */
+var FILE_TOO_LARGE = "a file is too large for this browser";
+/** Why something failed, for the player. Chromium gives no words of its own when there is no room, and for what is too large it tells only numbers of bytes. */
 var words$1 = (error) => {
+	if (typeof error === "string" && error) return error;
 	const { name, message } = error ?? {};
-	return message || name || String(error);
+	if (name === "QuotaExceededError") return "there is no more room for this site: the disk is nearly full, or the browser allows no more";
+	if (error instanceof DOMException && /\btoo (large|big)\b/i.test(message ?? "")) return FILE_TOO_LARGE;
+	return message || `the browser gave no reason${name ? ` (${name})` : ""}`;
 };
 var TAKEN_AWAY = "the browser has deleted what was kept, or lost it";
 /** When it could not be loaded, which may be over at the next visit. Whether the browser still has what was kept is not known here. */
@@ -646,7 +652,7 @@ var Keeping = class {
 				this.saved = new Map(found.map((file) => [file.path, surely(file, now)]));
 				this.tried.clear();
 				const ended = this.clock();
-				this.due = Math.max(began + EVERY$1, Math.min(began + TIMES * (ended - began), ended + LONGEST));
+				this.due = Math.max(began + EVERY$1, Math.min(began + TIMES * (ended - began), ended + LONGEST$1));
 				this.say({
 					state: "on",
 					why: null,
@@ -854,9 +860,11 @@ function storeOf(database) {
 		read: (path) => asked((files) => files.get(path)),
 		save: (changed, gone, list) => new Promise((done, fail) => {
 			const change = database.transaction(FILES, "readwrite", { durability: "strict" });
-			let refused = null;
+			let thrown = null;
+			/** What went wrong first. When the browser ends the transaction by itself, it keeps its reason there, and the next call throws only that the transaction has finished. When `abort` ends it, there is none. */
+			const reason = () => change.error ?? thrown ?? /* @__PURE__ */ new Error("the browser broke off the save");
 			change.oncomplete = () => done();
-			change.onabort = () => fail(refused ?? change.error ?? /* @__PURE__ */ new Error("the browser broke off the save"));
+			change.onabort = () => fail(reason());
 			try {
 				const files = change.objectStore(FILES);
 				for (const [path, bytes] of changed) files.put(bytes, path);
@@ -864,8 +872,12 @@ function storeOf(database) {
 				files.put(list, LIST);
 				change.commit();
 			} catch (error) {
-				refused = error;
-				change.abort();
+				thrown = error;
+				try {
+					change.abort();
+				} catch {
+					fail(reason());
+				}
 			}
 		}),
 		lost: () => lost,
@@ -1515,10 +1527,18 @@ var BetweenSteps = class {
 	/** The text to hand over now, or null for a drawing that waits for the next step. A newer one takes its place. */
 	takes(text) {
 		this.#letters += text.length;
-		if (this.#letters <= 8e6 || text.length <= SHORT) return text;
-		if (text.startsWith(LINE)) return LEFT_OUT$1;
+		const line = text.startsWith(LINE);
+		if (this.#letters <= 8e6 || text.length <= SHORT) {
+			if (!line) this.#newest = null;
+			return text;
+		}
+		if (line) return LEFT_OUT$1;
 		this.#newest = text;
 		return null;
+	}
+	/** Whether one waits. The plugin has answered then, though LeafPeek has not heard it yet. */
+	get waits() {
+		return this.#newest !== null;
 	}
 	/** A step begins: the drawing that waited. */
 	next() {
@@ -1541,28 +1561,34 @@ var EVERY = 1e3;
 var LATE$1 = 500;
 /** So many questions in a row without an answer, and a new guard is started. */
 var LEFT_OUT = 2;
-/** Milliseconds without an answer after which it is started in any case, however late the looks are. */
+/** Milliseconds without an answer after which it is started in any case, and after which one that does not answer is replaced, however late the looks are. */
 var LONGEST_SILENCE = 3e4;
-/** How often the new guard has to answer. */
+/** How often the new guard has to answer. It is asked with a look, right after the old ones. */
 var ROUNDS = 3;
-/** Looks for which a new guard has time to answer, at first and at most. After that another takes its place, with twice as long: the process can end with the new one already in it. */
+/** Looks for which a new guard has time to answer, at first and at most. After that another takes its place, with twice as long: the process can end with the new one already in it. One that cannot be loaded uses up the same time, so that the
+* site is not asked for its files every second. */
 var [FIRST_PATIENCE, LONGEST_PATIENCE] = [3, 30];
+/** After so many new guards in a row without an answer it is given up: for a plugin whose guard has never answered, or when the new ones cannot be loaded, after more than a minute, and else after about four. Under a very heavy load a check took up to four. */
+var [FEW_GUARDS, GUARDS] = [5, 10];
 var Watch = class {
 	#clock;
 	#newGuard;
 	#ended;
+	#givenUp;
 	#seen = /* @__PURE__ */ new Map();
 	#trial = null;
 	#patience = FIRST_PATIENCE;
 	#due = 0;
 	#forget = null;
-	/** @param newGuard starts a guard without a plugin. `fails`: it could not be started
-	* @param ended is told of all that ended together, at once. They are watched no more */
-	constructor(clock, newGuard, ended) {
-		[this.#clock, this.#newGuard, this.#ended] = [
+	/** @param newGuard starts a guard without a plugin. `fails`: it could not be started, and why
+	* @param ended is told of all that ended together, at once. They are watched no more
+	* @param givenUp is told of those that nobody can judge: no new guard answers either. `why` is empty where nobody said why. They are watched no more */
+	constructor(clock, newGuard, ended, givenUp) {
+		[this.#clock, this.#newGuard, this.#ended, this.#givenUp] = [
 			clock,
 			newGuard,
-			ended
+			ended,
+			givenUp
 		];
 	}
 	add(one) {
@@ -1570,7 +1596,9 @@ var Watch = class {
 			waits: false,
 			leftOut: 0,
 			answeredAt: this.#clock.now(),
-			spoke: false
+			spoke: false,
+			everSpoke: false,
+			guards: 0
 		});
 		if (this.#forget === null) this.#next();
 	}
@@ -1589,7 +1617,9 @@ var Watch = class {
 			waits: seen.waits && !last,
 			leftOut: 0,
 			answeredAt: this.#clock.now(),
-			spoke: true
+			spoke: true,
+			everSpoke: true,
+			guards: 0
 		});
 		this.#clears(one);
 	}
@@ -1598,7 +1628,7 @@ var Watch = class {
 		this.#forget = this.#clock.after(EVERY, () => this.#look());
 	}
 	#look() {
-		const now = this.#clock.now(), counts = now - this.#due <= LATE$1, live = [];
+		const now = this.#clock.now(), counts = now - this.#due <= LATE$1, live = [], silent = [];
 		this.#next();
 		for (const [one, seen] of this.#seen) {
 			if (counts && seen.waits) seen.leftOut += 1;
@@ -1606,41 +1636,60 @@ var Watch = class {
 			if (counts) seen.spoke = false;
 			seen.waits = true;
 			one.ask();
-			if (seen.leftOut >= LEFT_OUT || now - seen.answeredAt >= LONGEST_SILENCE) this.#suspects(one);
+			if (seen.leftOut >= LEFT_OUT || now - seen.answeredAt >= LONGEST_SILENCE) silent.push(one);
 		}
-		if (this.#trial && counts) this.#hurries(this.#trial);
+		if (this.#trial) this.#goesOn(this.#trial, silent, now, counts);
+		else if (silent.length > 0) this.#begins(silent, now);
 		for (const one of live) one.lives();
 	}
-	#suspects(one) {
-		if (this.#trial) {
-			if (this.#trial.answers === 0) this.#trial.old.add(one);
-			return;
-		}
+	#begins(silent, now) {
+		const guard = this.#newGuard(() => this.#answers(trial), (why) => {
+			trial.why = why;
+			trial.guard.end();
+		});
 		const trial = {
-			guard: this.#newGuard(() => this.#answers(trial), () => {
-				if (this.#trial === trial) this.#over();
-			}),
-			old: /* @__PURE__ */ new Set([one]),
+			guard,
+			old: new Set(silent),
 			answers: 0,
-			looks: 0
+			goesOn: false,
+			looks: 1,
+			since: now,
+			why: ""
 		};
 		this.#trial = trial;
-		this.#asks(trial);
+		guard.ask();
 	}
-	/** The silent ones first: so what the new one answers was asked after them. */
-	#asks(trial) {
-		if (trial.answers >= ROUNDS) return this.#judges(trial);
-		for (const one of trial.old) one.ask();
-		trial.guard.ask();
+	/** The old ones have been asked in this look already. So what the new one answers was asked after them. */
+	#goesOn(trial, silent, now, counts) {
+		if (trial.answers === 0) for (const one of silent) trial.old.add(one);
+		if (trial.goesOn) {
+			trial.goesOn = false;
+			return trial.guard.ask();
+		}
+		if (counts) trial.looks += 1;
+		if (trial.looks > this.#patience || now - trial.since >= LONGEST_SILENCE) this.#replaces(trial);
 	}
 	#answers(trial) {
-		if (this.#trial !== trial) return;
+		if (this.#trial !== trial || trial.goesOn) return;
 		Object.assign(trial, {
 			answers: trial.answers + 1,
-			looks: 0
+			goesOn: true,
+			looks: 1,
+			since: this.#clock.now()
 		});
 		this.#patience = FIRST_PATIENCE;
-		this.#asks(trial);
+		if (trial.answers >= ROUNDS) this.#judges(trial);
+	}
+	/** It did not answer, or could not be started. */
+	#replaces({ old, why }) {
+		this.#patience = Math.min(2 * this.#patience, LONGEST_PATIENCE);
+		this.#over();
+		const lost = [...old].filter((one) => {
+			const seen = this.#seen.get(one);
+			return (seen.guards += 1) >= (seen.everSpoke && why === "" ? GUARDS : FEW_GUARDS);
+		});
+		for (const one of lost) this.remove(one);
+		if (lost.length > 0) this.#givenUp(lost, why);
 	}
 	#judges({ old }) {
 		this.#over();
@@ -1655,17 +1704,14 @@ var Watch = class {
 	#clears(one) {
 		if (this.#trial?.old.delete(one) && this.#trial.old.size === 0) this.#over();
 	}
-	#hurries(trial) {
-		if ((trial.looks += 1) <= this.#patience) return;
-		this.#patience = Math.min(2 * this.#patience, LONGEST_PATIENCE);
-		this.#over();
-	}
 	#over() {
 		this.#trial?.guard.end();
 		this.#trial = null;
 	}
 };
 // ../library/src/reader/plugins/channels.ts
+/** What a page of an older version reads, say, once the site has a new one and the frame's file is gone. */
+var NOBODY_ANSWERS = "the browser does not start what it runs in, or that does not answer.";
 var [LONGEST_WHY, MOST_LINES] = [2e3, 100];
 /** A plugin's reason for not starting, whatever it wrote there. */
 function failure(text) {
@@ -1770,13 +1816,14 @@ var Channels = class {
 	constructor(page, guardAlone, clock = COMPUTERS) {
 		[this.#page, this.#clock] = [page, clock];
 		this.#watch = new Watch(clock, (answers, fails) => {
+			const broken = () => fails("");
 			const guard = this.start(guardAlone(), {
 				answered: answers,
-				ready: fails,
-				said: fails,
-				failed: fails,
+				ready: broken,
+				said: broken,
+				failed: broken,
 				notLoaded: fails,
-				ended: fails
+				ended: broken
 			});
 			let question = 0;
 			return {
@@ -1787,6 +1834,9 @@ var Channels = class {
 		}, (silent) => {
 			for (const { one } of silent) one.channel.end();
 			for (const { one, since } of silent) one.hears.silent?.(since / 1e3);
+		}, (ones, why) => {
+			for (const { channel } of ones) channel.end();
+			for (const { hears } of ones) hears.notLoaded(why || NOBODY_ANSWERS);
 		});
 	}
 	/** Starts a plugin, or a guard alone, in a frame of its own. The first text that is sent has to be LeafPeek's `hello`: the plugin starts with it, and is ready after it.
@@ -1845,6 +1895,10 @@ var TABLE_FILES = {
 /** Each file once. */
 var filesOf = (names) => [...new Set(names.flatMap((name) => TABLE_FILES[name]))];
 // ../library/src/reader/plugins/files.ts
+/** Milliseconds in which a file has to come. The largest table is some MB. */
+var LONGEST = 6e4;
+/** The page's frame loads this one, and says nothing when it is not there. */
+var FRAME = "plugin-frame.html";
 var PluginFiles = class {
 	#folder;
 	#load;
@@ -1857,11 +1911,11 @@ var PluginFiles = class {
 	* @param tables what the manifest names under `tables` */
 	async forPlugin(plugin, tables = []) {
 		const files = filesOf(tables);
-		const [guard, kit, ...texts] = await Promise.all([
+		const [, guard, kit, ...texts] = await Promise.all([this.#frame(), ...[
 			"plugin-guard.js",
 			"plugin-kit.js",
 			...files.map((file) => `table-${file}`)
-		].map((name) => this.#text(name)));
+		].map((name) => this.#text(name))]);
 		return {
 			guard,
 			plugin: {
@@ -1875,22 +1929,40 @@ var PluginFiles = class {
 	}
 	/** What the frame of a guard alone gets. */
 	async forGuard() {
+		const [, guard] = await Promise.all([this.#frame(), this.#text("plugin-guard.js")]);
 		return {
-			guard: await this.#text("plugin-guard.js"),
+			guard,
 			plugin: null
 		};
 	}
+	/** Whether the site still has the frame's file: an older version's are gone once the site has a new one. It is asked each time, since the other files are kept here. Without a connection nobody knows, and the browser may still have it. */
+	async #frame() {
+		try {
+			await this.#load(this.#folder + FRAME, true);
+		} catch (error) {
+			if (!(error instanceof TypeError)) throw error;
+		}
+	}
 	#text(name) {
-		const text = this.#texts.get(name) ?? this.#load(this.#folder + name);
+		const text = this.#texts.get(name) ?? this.#load(this.#folder + name, false);
 		this.#texts.set(name, text);
 		text.catch(() => this.#texts.delete(name));
 		return text;
 	}
 };
-async function loaded(address) {
-	const answer = await fetch(address);
-	if (!answer.ok) throw new Error(`${address.split("/").at(-1)} could not be loaded (${answer.status}).`);
-	return answer.text();
+async function loaded(address, anew) {
+	const name = address.split("/").at(-1);
+	try {
+		const answer = await fetch(address, {
+			signal: AbortSignal.timeout(LONGEST),
+			...anew && { cache: "no-store" }
+		});
+		if (!answer.ok) throw new Error(`${name} could not be loaded (${answer.status}).`);
+		return await answer.text();
+	} catch (error) {
+		if (error.name !== "TimeoutError") throw error;
+		throw new Error(`${name} did not come within ${LONGEST / 1e3} seconds.`);
+	}
 }
 // ../library/src/share/newest.ts
 /** Reads every picture of a share as it comes, keeps the newest and closes the others: pictures left open would make the browser stop giving new ones.
@@ -2617,7 +2689,9 @@ function coreOf(reader, texts = []) {
 				failed: (why, log) => gone("could not start", why, log),
 				notLoaded: (why) => gone("not loaded", why),
 				ended: (why) => gone("ended", why),
-				lives: () => comes(() => (reader.guard_answered(id), "")),
+				lives: () => {
+					if (!its.waits) comes(() => (reader.guard_answered(id), ""));
+				},
 				silent: (seconds) => gone("silent", "", [], seconds)
 			}));
 		}

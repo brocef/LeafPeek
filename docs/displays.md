@@ -531,7 +531,7 @@ async function share() {                                         // called in th
 | `newer` | What is there is from a newer LeafPeek. Nothing runs and nothing is changed until `goOn("keep nothing")`, after which nothing is saved. A page that is loaded again gets the newer reader. |
 | `damaged` | The files in `lost`, of `files` in all, cannot be read, or lie there without being part of the last save. Nothing runs and nothing is changed until `goOn("without the lost files")` or `goOn("keep nothing")`. To look once more, end the reader and make another. |
 | `on` | All is well. `empty` says that nothing was there, until the first save. |
-| `failing` | The last save failed, or has not ended after 30 seconds. `why` says how, and what was there before is still there. After a failure it tries again in 10 seconds. |
+| `failing` | The last save failed, or has not ended after 30 seconds. `why` says how, and what was there before is still there. When it is `FILE_TOO_LARGE`, the browser takes no file of that size, and more room on the disk does not help. After a failure it tries again in 10 seconds. |
 | `full` | It is more than the most |
 | `off` | Nothing is kept: the browser refused, or gave no answer for 10 seconds (30 for one file), or the data were deleted while LeafPeek ran, or the player chose so. `finish()` is then settled with null at once, unless it was the one that found this out. |
 

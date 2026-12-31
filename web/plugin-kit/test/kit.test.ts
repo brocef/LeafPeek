@@ -345,6 +345,15 @@ test("data are asked before the panel, and a report last and only in development
   expect([last, log[0]]).toEqual([{ type: "draw", shapes: [], panel: [text("a")], data: null }, "Error: no"]);
 });
 
+test("data are of the state that is drawn, also after a click", () => {
+  const plugin: Plugin = (leafpeek) => {
+    leafpeek.data(({ time, values }) => [time, values.level?.value]);
+    leafpeek.draw(() => [{ type: "row", pieces: [{ button: "x", action: () => {} }] }]);
+  };
+  const { drawings, log } = play(plugin, [state({ level: 12 }, { time: 1 }), state({ level: 13 }, { time: 2 }), { type: "click", id: "x" }], { manifest: manifest("reads: []") });
+  expect([drawings.map((drawing) => drawing?.data), log]).toEqual([[[1, 12], [2, 13], [2, 13]], []]);
+});
+
 test("the goodbye is over when the plugin's end is", async () => {
   const said: string[] = [];
   let saved = (): void => {};
