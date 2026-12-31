@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { config, proxy } from "../../proxy.ts";
 import { policyFor } from "../../shared/policy.ts";
-import { FORM } from "../../shared/reader-files.ts";
+import { FORM, frameOf } from "../../shared/reader-files.ts";
 import { renew, UNTIL } from "../../shared/sign-in.ts";
 import { NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
 
@@ -23,6 +23,10 @@ const OF_A_BUILD = "default-src 'none'; script-src 'self' 'nonce-abc'; style-src
 describe("the policy", () => {
   it("of a build lets a page use its own site and the overlay on the same computer alone, and run no script that the server did not write", () => {
     expect(policyFor("abc", false)).toBe(OF_A_BUILD);
+  });
+
+  it("lets a page show the one file for plugins in a frame, where there is a reader, and differs in nothing else", () => {
+    expect(policyFor("abc", false, "", frameOf("play.example", "v1"))).toBe(OF_A_BUILD.replace("connect-src", "frame-src play.example/reader/v1/plugin-frame.html; connect-src"));
   });
 
   it("of `npm run dev` differs in the two things that Next.js's development tools need", () => {
@@ -66,6 +70,15 @@ describe("proxy.ts", () => {
   it("names the Supabase of the settings in it", async () => {
     vi.stubEnv("SUPABASE_URL", "https://word.supabase.co");
     expect((await ask()).told).toMatch(/form-action 'self' https:\/\/discord\.com https:\/\/word\.supabase\.co$/);
+  });
+
+  it("names the frame for plugins of the version and the address in the settings, whoever asks, and none without a version", async () => {
+    const frame = async (headers = {}) => (await ask(headers)).told.match(/frame-src [^;]*/)?.[0];
+    vi.stubEnv("LEAFPEEK_ADDRESS", "https://play.example:8443");
+    expect(await frame()).toBeUndefined();
+    vi.stubEnv("LEAFPEEK_READER_VERSION", "0.4.0-3f2a91c07b4e");
+    expect(await frame()).toBe("frame-src play.example:8443/reader/0.4.0-3f2a91c07b4e/plugin-frame.html");
+    expect(await frame({ host: "evil.example", "x-forwarded-host": "evil.example" })).toBe("frame-src play.example:8443/reader/0.4.0-3f2a91c07b4e/plugin-frame.html");
   });
 
   it("does not take a policy that whoever asks has written", async () => {

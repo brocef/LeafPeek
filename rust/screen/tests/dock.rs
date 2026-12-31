@@ -318,6 +318,21 @@ fn the_name_of_a_plugin_that_is_off_opens_the_settings_window_at_it() {
 }
 
 #[test]
+fn the_name_of_a_hidden_plugin_stays_paler_while_it_is_off() {
+    let mut played = played(&[TRACKER]);
+    let off = Plugin { on: false, rows: 0, marks: false, ..TRACKER };
+    played.plugins = vec![off.clone()];
+    played.later(1);
+    assert_eq!(letters(&played.name("tracker")), colour(Named::Vellum), "off, and not hidden");
+    played.plugins = vec![TRACKER];
+    played.later(1);
+    played.press(&played.name("tracker"));
+    played.plugins = vec![off];
+    played.later(1);
+    assert_eq!((letters(&played.name("tracker")), played.dot("tracker").ring), (colour(Named::Lichen), Some(colour(Named::Moss))));
+}
+
+#[test]
 fn a_plugin_that_runs_with_a_problem_is_hidden_and_its_notice_stays() {
     let mut played = played(&[Plugin { problem: "its file is damaged", ..TRACKER }]);
     assert!(played.says("its file is damaged"));

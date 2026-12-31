@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/apps/reader-in-browser
+  - leafpeek.capabilities/official-web-app/kept-between-visits
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

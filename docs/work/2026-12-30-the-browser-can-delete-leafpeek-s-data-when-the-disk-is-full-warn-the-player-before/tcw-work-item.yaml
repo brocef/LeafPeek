@@ -1,0 +1,5 @@
+tcw-version: 4.5.0
+title: 'The browser can delete LeafPeek''s data when the disk is full: warn the player
+  before'
+stage: request
+priority: medium
