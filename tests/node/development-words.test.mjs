@@ -25,9 +25,8 @@ test("each word still stands whole in the source that it was taken from, outside
   }
 });
 
-test("the site and the tools call a reader for development by the same word", () => {
+test("the version of a reader for development has the word that is looked for", () => {
   assert.ok(readFileSync(join(TREE, "tools", "build-reader.mjs"), "utf8").includes("-${KIND}-"));
-  assert.ok(readFileSync(join(TREE, "official-web-app", "shared", "reader-files.ts"), "utf8").includes(`/-${KIND}-[0-9a-f]{12}$/`));
 });
 
 test("the command finds each word in any file below its folders, and says where", (t) => {

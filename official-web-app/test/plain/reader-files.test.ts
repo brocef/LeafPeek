@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { KIND } from "../../../tools/development-words.mjs";
 import { pluginFiles } from "../../../tools/plugin-files.mjs";
 import { FRAME, isForDevelopment, latestIn, policyOf, readerAnswer, rulesFor, versionsIn } from "../../shared/reader-files.ts";
 import { makeVersion, NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
@@ -134,7 +135,7 @@ it("the versions of a folder are its folders with such a name", () => {
 
 it("a reader for development is told by the word before the checksum, and is never taken for one for players", () => {
   const own = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
-  const [players, development] = ["0.5.0-0123456789ab", "0.5.0-development-0123456789ab"];
+  const [players, development] = ["0.5.0-0123456789ab", `0.5.0-${KIND}-0123456789ab`]; // the word that tools/build-reader.mjs puts there
   try {
     makeVersion(own, development, { "worker.js": "x" });
     expect([latestIn(own), latestIn(own, true)]).toEqual([undefined, development]);
