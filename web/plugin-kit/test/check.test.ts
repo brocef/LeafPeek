@@ -66,9 +66,9 @@ test("the data and the whole message have a limit in bytes", () => {
 
 test("an entry of explains counts as many as it tells, and one that tells nothing counts one", () => {
   const drawing = (parts: number, empty: number, told: number): Draw => ({
-    type: "draw", shapes: [], panel: Array.from({ length: parts }, () => ({ type: "notice", text: "x" })), data: null,
-    explains: [...Array.from({ length: empty }, () => ({ at: 0, of: [] })), ...Array.from({ length: told }, () => ({ at: 0, of: [["shop", "price", "unread"]] }))],
-  } as Draw);
+    type: "draw", shapes: [], panel: Array.from({ length: parts }, () => ({ type: "notice" as const, text: "x" })), data: null,
+    explains: [...Array.from({ length: empty }, () => ({ at: 0, of: [] })), ...Array.from({ length: told }, () => ({ at: 0, of: [["shop", "price", "unread"] as [string, string, string]] }))],
+  });
   for (const [parts, empty, told] of [[1499, 1, 0], [1, 1499, 0], [1, 1000, 499]] as const) expect(refusalOf(drawing(parts, empty, told)), `${parts}, ${empty}, ${told}`).toBeUndefined();
   for (const [parts, empty, told] of [[1500, 1, 0], [1, 1500, 0], [1, 1000, 500]] as const) expect(refusalOf(drawing(parts, empty, told)), `${parts}, ${empty}, ${told}`).toMatch(/^too much to draw: 1501 panel entries, and at most 1500/);
 });
