@@ -1,0 +1,230 @@
+// `leafpeek.files`, the same cases in each place where a plugin runs: in a test, on a disk as under `leafpeek run`, and in a web page, where the test plays LeafPeek. rust/web/src/shut_in/tests.rs holds LeafPeek's core to the same.
+import * as fs from "node:fs";
+import { tmpdir } from "node:os";
+import * as path from "node:path";
+import { join } from "node:path";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { FILES_COUNT_OVER, GUARD_COUNTS_OVER, Allowed, READER_COUNTS_OVER, ROOM } from "../../library/src/reader/plugins/allowed.js";
+import { type Folder, filesIn, wrongName } from "../src/files.js";
+import { inMemory } from "../src/files-in-memory.js";
+import { type Disk, onDisk } from "../src/files-on-disk.js";
+import type { PluginFiles } from "../src/own-files.js";
+import { FilesOfLeafPeek } from "../src/shut-in/files.js";
+import { event, play, playInTurn, state } from "../src/testing.js";
+
+type Came = true | string | number | null | { name: string; size: number }[];
+interface Step { does: "list" | "read" | "write" | "append" | "move" | "remove"; name?: string; to?: string; size?: number; came: Came }
+interface Cases { largest: number; room: number; names: Record<"taken" | "no name" | "name of Windows", string[]>; runs: { what: string; there: Record<string, number>; steps: Step[]; left: Record<string, number> }[] }
+const cases: Cases = JSON.parse(fs.readFileSync(new URL("../../../tests/plugin-files.json", import.meta.url), "utf8"));
+
+const folders: string[] = [];
+afterEach(() => { for (const folder of folders.splice(0)) fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10 }); });
+/** A folder that is not there yet, as a plugin's is before its first file. */
+function onADisk(): string {
+  const folder = fs.mkdtempSync(join(tmpdir(), "leafpeek-kit-files-"));
+  folders.push(folder);
+  return join(folder, "its own");
+}
+const disk = { fs, path } as unknown as Disk;
+const never = (): never => { throw new Error("it waits"); };
+
+/** Plays LeafPeek at the other end, which has the files, with what the guard and the reader let through. */
+function page(folder: Folder, clock = { now: 0 }, after: (does: () => void, milliseconds: number) => void = never) {
+  const sees = [new Allowed(GUARD_COUNTS_OVER, () => clock.now), new Allowed(READER_COUNTS_OVER, () => clock.now)], sent: unknown[] = [];
+  const passes = (data: unknown): void => { for (const one of sees) expect(one.refuses(data, 0)).toBeNull(); sent.push(data); };
+  const plugins: FilesOfLeafPeek = new FilesOfLeafPeek({
+    now: () => clock.now, after, room: ROOM,
+    send(message, bytes) {
+      passes(JSON.stringify(message));
+      if (bytes) passes(bytes);
+      const { type: _, bytes: size, ...wanted } = message;
+      expect(bytes?.byteLength).toBe(size);
+      void folder({ ...wanted, ...(bytes && { bytes: new Uint8Array(bytes) }) } as never).then(({ refused, bytes: read, files }) => {
+        for (const one of sees) one.answered();
+        plugins.answered({ file: JSON.stringify({ refused, files, ...(read !== undefined && { there: read !== null }) }), ...(read && { bytes: new Uint8Array(read).buffer }) });
+      });
+    },
+  });
+  return { folder: plugins.folder, sent };
+}
+
+const PLACES: [string, () => Folder][] = [["in a test", () => inMemory(new Map())], ["on a disk", () => onDisk(disk, onADisk(), never)], ["in a page", () => page(inMemory(new Map())).folder]];
+
+describe.each(PLACES)("files %s", (_, made) => {
+  const x = (size: number) => new Uint8Array(size).fill(120);
+  async function done(files: PluginFiles, { does, name = "", to = "", size = 0 }: Omit<Step, "came">): Promise<Came> {
+    try {
+      if (does === "list") return [...(await files.list())];
+      if (does === "read") return (await files.readBytes(name))?.length ?? null;
+      await (does === "write" || does === "append" ? files[does](name, x(size)) : does === "move" ? files.move(name, to) : files.remove(name));
+      return true;
+    } catch (error) {
+      return (error as Error).message;
+    }
+  }
+  /** What a plugin's author reads. */
+  const SAYS: Record<string, string> = {
+    "no name": "one word with an ending", "name of Windows": "Windows keeps this name", "too large": "at most 1,000,000 bytes", "no room": "there is no room for it", "too many": "at most 200 files", "not there": "there is no file of this name", "there already": "there is a file of the new name already",
+  };
+
+  test.each(cases.runs)("$what", async ({ there, steps, left }) => {
+    const { files } = filesIn(made());
+    for (const [name, size] of Object.entries(there)) await files.write(name, x(size));
+    for (const { came, ...step } of steps) {
+      const now = await done(files, step);
+      if (typeof came === "string") expect(now, JSON.stringify(step)).toMatch(new RegExp(`^leafpeek\\.files\\.${step.does}: .*${SAYS[came]}`));
+      else expect(now, JSON.stringify(step)).toEqual(came);
+    }
+    expect(Object.fromEntries((await files.list()).map(({ name, size }) => [name, size]))).toEqual(left);
+  });
+
+  test("200 at most", async () => {
+    const { files } = filesIn(made());
+    for (let number = 0; number < 200; number += 1) await files.write(`${number}.txt`, "x");
+    await expect(files.write("another.txt", "x")).rejects.toThrow(SAYS["too many"]);
+    await files.write("7.txt", "xx");
+    await files.remove("8.txt");
+    await files.append("another.txt", "x");
+  });
+
+  test("a text comes back just as it was written, and bytes too", async () => {
+    const { files } = filesIn(made()), text = "\ufeffKerning \ud55c\n\r\n\0 \u{1f341}";
+    await files.write("a.txt", text);
+    expect(await files.read("a.txt")).toBe(text);
+    await files.write("empty.txt", "");
+    expect([await files.read("empty.txt"), await files.read("none.txt"), await files.readBytes("none.txt")]).toEqual(["", null, null]);
+    await files.write("b.bin", new Uint8Array([1, 255, 0, 9]).subarray(1, 3));
+    expect(await files.readBytes("b.bin")).toEqual(new Uint8Array([255, 0]));
+    await expect(files.read("b.bin")).rejects.toThrow(/the file is no text\. leafpeek\.files\.readBytes gives its bytes/);
+  });
+
+  test("what is called without waiting is done in its order, with what was given then, and an error stops nothing after it", async () => {
+    const { files, done } = filesIn(made()), bytes = new Uint8Array([49]);
+    const refused = files.write("no name", "x").catch((error: Error) => error.message);
+    void files.write("a.txt", bytes);
+    bytes[0] = 50;
+    void files.append("a.txt", bytes);
+    const missing = files.move("none.txt", "b.txt").catch((error: Error) => error.message);
+    void files.move("a.txt", "b.txt").then(() => files.append("b.txt", "3"));
+    await done();
+    expect(await files.read("b.txt")).toBe("123");
+    expect([await refused, await missing]).toEqual([expect.stringContaining("one word"), "leafpeek.files.move: there is no file of this name"]);
+  });
+});
+
+test("the limits are those of the cases", () => expect([ROOM, FILES_COUNT_OVER]).toEqual([cases.room, 10]));
+
+test("the names that no file can have are the same everywhere", () => {
+  for (const name of cases.names.taken) expect(wrongName(name), JSON.stringify(name)).toBeNull();
+  for (const why of ["no name", "name of Windows"] as const) for (const name of cases.names[why]) expect(wrongName(name), JSON.stringify(name)).toBe(why);
+  for (const name of [undefined, null, 5, ["a.txt"], { toString: () => "a.txt" }]) expect(wrongName(name)).toBe("no name");
+});
+
+test("what is no text and no bytes is an error that says what is taken", async () => {
+  const { files } = filesIn(inMemory(new Map()));
+  for (const wrong of [{ a: 1 }, undefined, 5, [1, 2], new ArrayBuffer(4)]) await expect(files.write("a.json", wrong as never)).rejects.toThrow("leafpeek.files.write takes a text, such as one of JSON.stringify, or a Uint8Array");
+  await expect(filesIn(undefined).files.list()).rejects.toThrow("the plugin has no place for files here");
+});
+
+describe("on a disk", () => {
+  const all = (folder: string) => fs.readdirSync(folder).sort();
+
+  test("the old file stays until the new one is there whole, and nothing is left of one that failed", async () => {
+    const folder = onADisk(), { files } = filesIn(onDisk(disk, folder, never));
+    await files.write("a.txt", "old");
+    for (const [name, broken] of [["writeFileSync", (at: string) => { fs.writeFileSync(at, "ha"); throw Object.assign(new Error(`ENOSPC: ${at}`), { code: "ENOSPC" }); }], ["renameSync", () => { throw Object.assign(new Error("x"), { code: "EIO" }); }]] as const) {
+      const { files } = filesIn(onDisk({ ...disk, fs: { ...fs, [name]: broken } } as unknown as Disk, folder, never));
+      for (const does of ["write", "append"] as const) await expect(files[does]("a.txt", "half")).rejects.toThrow(/^leafpeek\.files: the disk refuses it \((ENOSPC|EIO)\)\. Nothing has changed$/);
+      expect([all(folder), fs.readFileSync(join(folder, "a.txt"), "utf8")]).toEqual([["a.txt"], "old"]);
+    }
+  });
+
+  test("what a program left that was ended in the middle is no file of the plugin's, and is written over", async () => {
+    const folder = onADisk(), { files } = filesIn(onDisk(disk, folder, never));
+    await files.write("a.txt", "old");
+    fs.writeFileSync(join(folder, "a.txt~"), "ha");
+    expect([await files.list(), await files.read("a.txt")]).toEqual([[{ name: "a.txt", size: 3 }], "old"]);
+    await files.write("a.txt", "new");
+    expect([all(folder), await files.read("a.txt")]).toEqual([["a.txt"], "new"]);
+  });
+
+  test("a file that another program holds for a moment is waited for, and one that it keeps is told", async () => {
+    const folder = onADisk();
+    let held = 3;
+    const renameSync = (from: string, to: string) => { if ((held -= 1) >= 0) throw Object.assign(new Error("held"), { code: "EPERM" }); fs.renameSync(from, to); }, waits = vi.fn((does: () => void) => does());
+    const { files } = filesIn(onDisk({ ...disk, fs: { ...fs, renameSync } } as unknown as Disk, folder, waits));
+    await files.write("a.txt", "x");
+    expect([waits.mock.calls.length, all(folder)]).toEqual([3, ["a.txt"]]);
+    held = 1000;
+    await expect(files.write("a.txt", "y")).rejects.toThrow("(EPERM)");
+    expect(await files.read("a.txt")).toBe("x");
+  });
+
+  test("folders and files with other names, which a person put there, are none of the plugin's", async () => {
+    const folder = onADisk(), { files } = filesIn(onDisk(disk, folder, never));
+    await files.write("a.txt", "x");
+    fs.mkdirSync(join(folder, "b.txt"));
+    fs.writeFileSync(join(folder, "Notes.txt"), "x");
+    expect(await files.list()).toEqual([{ name: "a.txt", size: 1 }]);
+    await expect(files.write("b.txt", "x")).rejects.toThrow("the disk refuses it");
+    expect(all(folder)).toEqual(["Notes.txt", "a.txt", "b.txt"]);
+  });
+});
+
+describe("in a page", () => {
+  test("only as much goes over as the guard lets through, however much a plugin saves", async () => {
+    const clock = { now: 0 }, waited: number[] = [];
+    // The waiting is over at once, and the clock is put forward by it
+    const { folder, sent } = page(inMemory(new Map()), clock, (does, milliseconds) => { waited.push(milliseconds); clock.now += milliseconds; does(); });
+    const { files } = filesIn(folder);
+    for (let round = 0; round < 3; round += 1) for (let number = 0; number < 200; number += 1) await files.write(`${number}.txt`, "x".repeat(1000));
+    for (let round = 0; round < 40; round += 1) await files.write("0.txt", "x".repeat(1_000_000));
+    expect(sent).toHaveLength(2 * 640);
+    expect(waited.length).toBeGreaterThan(2);
+    expect(Math.max(...waited)).toBeLessThan(10_300);
+    const quick = page(inMemory(new Map())); // where waiting is an error
+    const { files: few } = filesIn(quick.folder);
+    for (let number = 0; number < 200; number += 1) await few.write(`${number}.txt`, "x".repeat(1000));
+  });
+
+  test("an answer that nobody waits for does nothing", () => {
+    const files = new FilesOfLeafPeek({ send: never, now: () => 0, after: never, room: ROOM });
+    files.answered({ file: "{}" });
+  });
+});
+
+describe("a plugin with files", () => {
+  const counts = async ({ files, on, draw, end }: Parameters<import("../src/index.js").Plugin>[0]) => {
+    let count = Number((await files.read("count.txt")) ?? 0);
+    on("died", async () => { count += 1; await files.write("count.txt", String(count)); });
+    draw(() => [{ type: "stat", label: "x", value: { number: count } }]);
+    end(() => { void files.write("ended.txt", "yes"); }); // nobody waits for it but the kit
+  };
+
+  test("has read them before it hears of anything, and finds them the next time", async () => {
+    const first = await playInTurn(counts, [event("died"), state(), event("died"), state(), { type: "goodbye" }]);
+    await first.ended;
+    expect([first.drawings.map((drawing) => (drawing?.panel[0] as { value: object } | undefined)?.value), first.files, first.log]).toEqual([[undefined, { number: 1 }, undefined, { number: 2 }, undefined], { "count.txt": "2", "ended.txt": "yes" }, []]);
+    const next = await playInTurn(counts, [state()], { files: first.files });
+    expect(next.last!.panel).toMatchObject([{ value: { number: 2 } }]);
+  });
+
+  test("is told what fails when nobody waited for it, and one that cannot start says why", async () => {
+    const { log } = await playInTurn(({ files, on }) => on("died", () => files.write("A.txt", "x") as never), [event("died")]);
+    expect(log[0]).toContain("Error: leafpeek.files.write: a file's name is one word");
+    await expect(playInTurn(async ({ files }) => { await files.read("../x.json"); }, [])).rejects.toThrow("leafpeek.files.read: a file's name");
+  });
+
+  test("gives its functions until its own is over, and not later", async () => {
+    let later: () => void = () => undefined;
+    await playInTurn(async (leafpeek) => { await null; leafpeek.draw(() => []); later = () => leafpeek.on("died", () => undefined); }, [state()]);
+    expect(later).toThrow("leafpeek.on is called after the plugin has started");
+  });
+
+  test("needs playInTurn when it is async, and a test's own files have names that a plugin can give", () => {
+    expect(() => play(counts, [state()])).toThrow("await playInTurn(plugin, messages)");
+    expect(() => play(() => undefined, [], { files: { "../x": "" } })).toThrow(`the test's files: "../x" cannot be the name`);
+    const { files } = play(() => undefined, [], { files: { "a.txt": "x", "b.bin": new Uint8Array([255]) } });
+    expect(files).toEqual({ "a.txt": "x", "b.bin": new Uint8Array([255]) });
+  });
+});

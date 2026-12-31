@@ -1,0 +1,90 @@
+// A plugin's files under `leafpeek run`, where the kit writes into the plugin's folder by itself: messages there are lines of text, and LeafPeek takes no files through them.
+import { type Folder, refusal, wrongName } from "./files.js";
+import type { FileRecord } from "./own-files.js";
+
+interface About { isFile(): boolean; size: number }
+/** What is used of Node's `fs` and `path`. */
+export interface Disk {
+  fs: {
+    lstatSync(path: string): About;
+    mkdirSync(path: string, how: { recursive: true }): void;
+    readdirSync(path: string): string[];
+    readFileSync(path: string): Uint8Array;
+    renameSync(from: string, to: string): void;
+    rmSync(path: string, how: { force: true }): void;
+    writeFileSync(path: string, bytes: Uint8Array, how: { flush: true }): void;
+  };
+  path: { join(...parts: string[]): string };
+}
+
+/** What stands behind a file's name while it is written. No file of a plugin's can be called so. */
+const NEW = "~";
+/** On Windows a virus scanner or an editor can hold a file for a moment. Nobody tells when it lets go, so it is tried again, in milliseconds. */
+const [TRIES, PAUSE] = [40, 50];
+const codeOf = (error: unknown): string => String((error as { code?: unknown } | null)?.code ?? "");
+const HELD = ["EPERM", "EACCES", "EBUSY"];
+
+/** @param after calls it so many milliseconds later */
+export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => void, milliseconds: number) => void): Folder {
+  const at = (name: string): string => path.join(folder, name);
+
+  /** Those that have a name that a plugin can give. A person can have put others there. */
+  function list(): FileRecord[] {
+    let names: string[];
+    try {
+      names = fs.readdirSync(folder);
+    } catch (error) {
+      if (codeOf(error) === "ENOENT") return []; // the first file makes it
+      throw error;
+    }
+    return names.filter((name) => !wrongName(name)).sort().map((name) => ({ name, about: fs.lstatSync(at(name)) })).filter(({ about }) => about.isFile()).map(({ name, about: { size } }) => ({ name, size }));
+  }
+
+  async function patiently(does: () => void): Promise<void> {
+    for (let tried = 1; ; tried += 1) {
+      try {
+        return does();
+      } catch (error) {
+        if (tried === TRIES || !HELD.includes(codeOf(error))) throw error;
+      }
+      await new Promise<void>((over) => after(over, PAUSE));
+    }
+  }
+
+  async function replace(name: string, bytes: Uint8Array): Promise<void> {
+    fs.mkdirSync(folder, { recursive: true });
+    try {
+      fs.writeFileSync(at(name + NEW), bytes, { flush: true });
+      await patiently(() => fs.renameSync(at(name + NEW), at(name)));
+    } catch (error) {
+      fs.rmSync(at(name + NEW), { force: true });
+      throw error;
+    }
+  }
+
+  return async (wanted) => {
+    try {
+      const there = list(), refused = refusal(wanted, there);
+      if (refused) return { refused };
+      const read = (name: string): Uint8Array | null => (there.some((one) => one.name === name) ? new Uint8Array(fs.readFileSync(at(name))) : null);
+      switch (wanted.does) {
+        case "list": return { files: there };
+        case "read": return { bytes: read(wanted.name) };
+        case "write": await replace(wanted.name, wanted.bytes); break;
+        case "append": { // whole as well, since a program that is ended in the middle would leave half of it
+          const old = read(wanted.name) ?? new Uint8Array(), bytes = new Uint8Array(old.length + wanted.bytes.length);
+          bytes.set(old);
+          bytes.set(wanted.bytes, old.length);
+          await replace(wanted.name, bytes);
+          break;
+        }
+        case "move": await patiently(() => fs.renameSync(at(wanted.name), at(wanted.to))); break;
+        case "remove": if (there.some(({ name }) => name === wanted.name)) await patiently(() => fs.rmSync(at(wanted.name), { force: true }));
+      }
+      return {};
+    } catch (error) {
+      if (!codeOf(error)) throw error;
+      throw new Error(`leafpeek.files: the disk refuses it (${codeOf(error)}). Nothing has changed`); // Node's own words have the whole path in them
+    }
+  };
+}

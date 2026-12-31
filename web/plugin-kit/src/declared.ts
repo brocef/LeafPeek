@@ -1,7 +1,7 @@
 // What a manifest says, checked for the function for tests. LeafPeek's core is the judge (rust/host/src/plugins/package.rs), and these are its rules, in the same
 // words: tests/plugin-manifests.json holds both to that. A change here is made there too.
 import { noKind } from "./events.js";
-import { KIT, type Manifest } from "./manifest.js";
+import { KIT, type Manifest, OF_WINDOWS } from "./manifest.js";
 import type { Settings } from "./messages.js";
 import { PANELS } from "./panels.js";
 import { TABLES } from "./tables.js";
@@ -32,8 +32,6 @@ export const FIELDS = ["name", "title", "short_title", "version", "kit", "events
 const OF_A_SETTING = ["type", "default", "description", "minimum", "maximum", "local"];
 const TYPES = ["text", "integer", "number", "boolean"];
 const CORE = "core"; // whose settings lie beside the plugins'
-/** Windows takes these for devices, also with an ending: a plugin's settings, log and folder have its name. */
-const OF_WINDOWS = /^(con|prn|aux|nul|(com|lpt)[1-9])$/;
 /** YAML reads these as true, false or nothing. */
 const YAML_WORDS = ["y", "n", "yes", "no", "on", "off", "true", "false", "null"];
 /** Letters, and how many groups there can be: rust/types/src/ui/check/words.rs. */
@@ -124,6 +122,7 @@ export function declared(text: string): Known {
   const { name, title, short_title, version, kit, events = [], reads, tables = [], every_picture } = given;
   if (typeof name !== "string" || !/^[a-z0-9_-]{1,40}$/.test(name)) throw wrong(`it needs a "name", of 1 to ${LONGEST_NAME} of the letters a to z, digits, _ and -`);
   if (name === CORE) throw wrong(`its "name" cannot be ${CORE}, which names the settings of LeafPeek's core`);
+  // A plugin's settings, log and folder have its name
   if (OF_WINDOWS.test(name)) throw wrong(`its "name" cannot be ${name}, which Windows keeps for itself`);
   if (title === undefined || title === null || typeof title === "object" || String(title) === "" || lettersOf(String(title)) > LONGEST_TITLE) throw wrong(`it needs a "title", of 1 to ${LONGEST_TITLE} letters`);
   if (short_title !== undefined && short_title !== null && (typeof short_title !== "string" || lettersOf(short_title) > SHORT_TITLE)) throw wrong(`its "short_title" has to be a text of at most ${SHORT_TITLE} letters`);

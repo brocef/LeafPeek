@@ -253,7 +253,7 @@ describe("the files for a frame", () => {
     await expect(files.forGuard()).rejects.toThrow("away");
     fails = false;
     asked.length = 0;
-    const plugin = { name: "one", file: "code", manifest: { events: [], reads: [] } };
+    const plugin = { name: "one", file: "code", manifest: { events: [], reads: [] }, room: 5 };
     expect(await files.forPlugin(plugin, ["equipment", "items"])).toEqual({ guard: "text of plugin-guard.js", plugin: { kit: "text of plugin-kit.js", given: { ...plugin, tables: Object.fromEntries(["equipment.json", "items.json", "shared-icons.json", "pictures.json"].map((name) => [name, `text of table-${name}`])) } } });
     expect(await files.forGuard()).toEqual({ guard: "text of plugin-guard.js", plugin: null });
     expect(asked.sort()).toEqual(["plugin-frame.html", "plugin-frame.html", "plugin-guard.js", "plugin-kit.js", "table-equipment.json", "table-items.json", "table-pictures.json", "table-shared-icons.json"]);
@@ -272,7 +272,7 @@ describe("the files for a frame", () => {
       page.start.mockImplementationOnce(() => settle("started"));
       channels.start(handed, new Proxy({}, { get: (_, name) => (name === "silent" || name === "lives" ? undefined : (why: unknown) => { page.start.mockReset(); settle(`${String(name)}: ${String(why)}`); }) }) as Hears);
     });
-    const plugin = () => files.forPlugin({ name: "one", file: "code", manifest: { events: [], reads: [] } }), gone = "notLoaded: plugin-frame.html could not be loaded (404).";
+    const plugin = () => files.forPlugin({ name: "one", file: "code", manifest: { events: [], reads: [] }, room: 5 }), gone = "notLoaded: plugin-frame.html could not be loaded (404).";
     expect(await starts(plugin())).toBe("started");
     status = 404;
     expect([await starts(plugin()), await starts(files.forGuard())]).toEqual([gone, gone]);

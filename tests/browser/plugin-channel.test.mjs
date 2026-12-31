@@ -27,8 +27,8 @@ for (const browser of [CHROMIUM, ...OTHERS]) {
     assert.deepEqual(said.goodbye, [{ type: "log", line: "ends" }, { type: "bye" }]);
 
     const { "no JavaScript": wrong, "an import": imports, "an error": error, ...others } = said.failures;
-    assert.deepEqual(Object.values(others).map(({ why }) => /^.*?(default|at once)(?= )/.exec(why)?.[0]), ["TypeError: the plugin's file gives no function as its default", "TypeError: the plugin's file gives no function as its default",
-      "TypeError: the plugin's function is async: it has to give LeafPeek its functions at once"]);
+    assert.deepEqual(Object.values(others).map(({ why }) => /^.*?(default|later)(?= )/.exec(why)?.[0]), ["TypeError: the plugin's file gives no function as its default", "TypeError: the plugin's file gives no function as its default",
+      "Error: made up later"]);
     assert.match(wrong.why, /^SyntaxError: /);
     assert.match(imports.why, /^TypeError: /);
     assert.deepEqual([error.why.slice(0, 15), error.log], ["Error: made up ", ["a line"]]); // and the trace, all on one line

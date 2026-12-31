@@ -62,7 +62,7 @@ test("the first difference of each run is told, with its line and place", () => 
 
 test("a book that cannot be played is refused, and not passed", () => {
   expect(() => playBook(counts, book(LINES))).toThrow("line 10 has a checksum");
-  expect(() => playBook(counts, changedAt(0, { laid: {} }), { sha256 })).toThrow("line 2 has laid, and the kit has no files yet");
+  expect(() => playBook(counts, changedAt(0, { laid: {} }), { sha256 })).toThrow("line 2 has laid: playBook cannot play a book with files yet");
   expect(() => playBook(counts, changedAt(0, { given: undefined }), { sha256 })).toThrow("line 2 lacks run, given or answer");
   for (const text of ["", '{"book": "x", "format": 2}']) expect(() => playBook(counts, text)).toThrow("no answer book of format 1");
 });
@@ -79,7 +79,7 @@ test("messages for a test are as LeafPeek sends them, and the plugin cannot chan
   const message = event("died", { exp_lost: 7 }, 4);
   play((leafpeek) => leafpeek.on("died", (one) => { one.data.exp_lost = 8; }), [message]);
   expect(message).toEqual({ type: "event", event: { kind: "died", stint: 1, time: 4, sequence: 1, data: { exp_lost: 7 } } });
-  expect(play(counts, [message], { where: "program" })).toEqual({ drawings: [null], last: null, log: [], ended: expect.any(Promise) });
+  expect(play(counts, [message], { where: "program" })).toEqual({ drawings: [null], last: null, log: [], files: {}, ended: expect.any(Promise) });
 });
 
 test("the clocks of a test go on together, and give the date that a time stands for", () => {

@@ -2,7 +2,7 @@
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // c02d722d08975d94e39fdc542d56e8e57c02cc8283e376775ee58e5a1a9185d9 web/library/src/read/decimal.ts
 // 0ff2d841795f31245e1089b55856a2ea321aee6f630935ae3dd440cd8eba3238 web/library/src/read/formats.ts
-// 05c4fce96c402072c7a7a7d163564f0095bc503b4c32086a1de5d0badb713261 web/library/src/reader/plugins/allowed.ts
+// 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // 21d38fd64348a98da383d8bc8c539ff8ca7b97ecd1a369d25534e3f32356e32c web/plugin-kit/scripts/shut-in.mjs
 // 016c3304ba8002e921aa302572aedf851c8855e9f115c1c72f9c1b9453bc88c0 web/plugin-kit/src/actions.ts
@@ -14,6 +14,7 @@
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // 9752a0d80db2951f923b980a969accd0f4c98382453955fb2742b2d371ea2ce7 web/plugin-kit/src/fields.ts
+// 7410a92b62ec9cc2db91b60ac75cb9f3002a1daa3248aa5b4f17f4dbc050e972 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
 // bd12549e3047343fd95860a7f34a56325c7806f22a9697ba099f7c2eb7b99143 web/plugin-kit/src/helpers/covered.ts
@@ -29,30 +30,34 @@
 // b1f059675fcb0837a2da86989f30bc728173189605734e37e96d4ac7b86978f1 web/plugin-kit/src/helpers/whereabouts.ts
 // 7e7f9b0650558f2be80f756c8e82c3891212054a1e155cec44dd16363f7d3a49 web/plugin-kit/src/in-words.ts
 // 16c5fac377b6345f75ac232b25bad96dc3f68e75de94542962251183db17bda5 web/plugin-kit/src/items.ts
-// 93abe93bbdd09477f392678552663b0e785b83957d7c5042abeee823c9e4a0af web/plugin-kit/src/kit.ts
+// a58dc7b1eaecd3a17ad525ce045b2c152f26bba565540083fae45bc2214b6a18 web/plugin-kit/src/kit.ts
 // 00ea350f2908653b245b5c76dfa65644dd16f52b3fc8456ac355275fa9106651 web/plugin-kit/src/language.ts
 // 9adc655c64759991841327b3a387ccb994a82b9939f31aa022d0bf10873aa139 web/plugin-kit/src/limits.ts
 // bfe270748b99b4cd317d98b3c82befaa035646b217d2ae0adcb0e67d563b214b web/plugin-kit/src/look.ts
-// 92d0c4a15d85882e03c0834be07cac1a5212f9089f99718371d7d515d7587da1 web/plugin-kit/src/manifest.ts
+// 66209f531e9105edae7b4483ac74bf759e80a5b85c7a6f82053709e276ee3723 web/plugin-kit/src/manifest.ts
 // 93b762fbffc6238189f7f944f77a658f1a83079a1fde53cf6cd330eacc0779fc web/plugin-kit/src/maps.ts
 // feb825cb5f2190803243f9941aa66621562839495d25ce5d406038282a61e1e0 web/plugin-kit/src/missing.ts
 // 52f0158d5fade7bd3c4863441152b14d6d889401703a2c5a96df95c032b04009 web/plugin-kit/src/panels.ts
 // e2cc42af4ad97a3ddfafc143f0ab843f0bdf2db288ac4c58f2d813dd84fa8680 web/plugin-kit/src/place.ts
 // 31e15be3f913f7e346f74a20a1446c3ee3ba04a57b7b57d402850bf29e2eb985 web/plugin-kit/src/room.ts
 // 6a33eabd2abc7b383c19c1f6d293345a7ce031601af4c4527fe936b2a1c1f5f6 web/plugin-kit/src/settings.ts
+// 6da8c3468325baf0191457a7cfc547b144add2c8bcdac1af99e8d869ac5ee457 web/plugin-kit/src/shut-in/files.ts
 // 8e096bbb5c490299f3d144fa47184e5f2a6c05d85e315dafd2d7bbacdf211655 web/plugin-kit/src/shut-in/kit-script.ts
 // 4490c9db5d228959eeeaa0a234ab1fa2f047862517b06442bd6ef642886bf136 web/plugin-kit/src/shut-in/log.ts
 // 6b847d3117ffb040f62b67c35dce98e282a0c7c2d9f60320a8b132931d3e8721 web/plugin-kit/src/shut-in/take-away.ts
-// 6373179eadd191f0c19489a06a9f61c7bebd684a1b57d5c07955f51f5b12cb10 web/plugin-kit/src/shut-in/worker.ts
+// ae870e0ea25f882fc8929b23d1cb1ed8425123bb883ce05214fcc0424fa115b1 web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// c67a79d1bc2b2efb3cc513de1c471eb13cceadb534b7c504878bbff0b4e58e23 the rest of this file
+// 67c3509a76209de30abed40445c139e72d6829b80efe48377d69347d1d0761d5 the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
 	var READY = "{\"type\":\"ready\"}";
 	/** How the first message of a plugin begins that could not start. It is also its last. */
 	var FAILED = "{\"type\":\"failed\",";
+	var LEAST = 65536;
+	/** What it counts. */
+	var costOf = (bytes) => Math.max(LEAST, bytes);
 	/** Of one text, in letters as JavaScript counts them. */
 	var LONGEST$1 = 1e6;
 	// src/computers-clock.ts
@@ -71,12 +76,12 @@
 	};
 	// src/in-words.ts
 	/** Letters of one such text that are looked at. A plugin's own error can hold hundreds of millions, and going through those would hold it up, or fill the memory that all plugins share. */
-	var MOST$1 = 1e5;
+	var MOST$2 = 1e5;
 	var SILENT = "something that cannot be made into text";
 	/** As much of it as is looked at. */
-	var cut = (text) => text.slice(0, MOST$1);
+	var cut = (text) => text.slice(0, MOST$2);
 	/** Where an error comes from, as the browser has it, or nothing. The browser makes this text only when it is asked for, with the whole message in it once more. So for a message that is cut in any case it is not asked. */
-	var traceOf = (error) => error.message.length > MOST$1 ? "" : error.stack || "";
+	var traceOf = (error) => error.message.length > MOST$2 ? "" : error.stack || "";
 	/** What `words` gives, or `otherwise` when the thing itself fails over being looked at, or gives no text. No more of it than `MOST`. */
 	function textOr(words, otherwise = SILENT) {
 		try {
@@ -1892,6 +1897,136 @@
 			});
 		}
 	};
+	// src/manifest.ts
+	/** The names that Windows takes for devices, also with an ending. @internal */
+	var OF_WINDOWS = /^(con|prn|aux|nul|(com|lpt)[1-9])$/;
+	/** Whether a plugin with these events is told of this kind. "value_changed:map" is a part of "value_changed", and somebody who named only the part is told of that part. @internal */
+	function isTold(events, kind) {
+		const [of] = kind.split(":");
+		return events.some((named) => named === kind || of === "value_changed" && (named === of || kind === of && named.startsWith(`${of}:`)));
+	}
+	/** The panels among these that the manifest does not name. @internal */
+	var notNamed = (panels, { reads }) => reads === "all" ? [] : panels.filter((panel) => !reads.includes(panel));
+	// src/files.ts
+	/** Why nothing came of it. LeafPeek's core has the same words. */
+	var WHY = {
+		"no name": "a file's name is one word with an ending, such as \"list.json\": it has the letters a to z, digits, _ and -, begins with a letter or a digit, and has at most 100 letters. It has no capital letters, since Windows and a Mac take \"List.json\" and \"list.json\" for one file, and no folder",
+		"name of Windows": "Windows keeps this name for itself, also with an ending, as con, nul and com1",
+		"too large": "a file has at most 1,000,000 bytes, and this one would have more. The old one is still there",
+		"no room": "there is no room for it: a plugin's files have at most 5,000,000 bytes together. Remove what is no longer needed. Nothing has changed",
+		"too many": "a plugin has at most 200 files, and there is no room for another. Remove what is no longer needed",
+		"not there": "there is no file of this name",
+		"there already": "there is a file of the new name already, and it stays as it is",
+		"failed": "LeafPeek could not do it. Nothing has changed"
+	};
+	/** Bytes of one file, and files of one plugin. */
+	var LARGEST = 1e6;
+	var MOST$1 = 200;
+	var LONGEST_NAME = 100;
+	/** Why this can be no name of a file, or null. */
+	function wrongName(name) {
+		if (typeof name !== "string" || name.length > LONGEST_NAME || !/^[a-z0-9][a-z0-9_-]*(\.[a-z0-9_-]+)+$/.test(name)) return "no name";
+		return OF_WINDOWS.test(name.slice(0, name.indexOf("."))) ? "name of Windows" : null;
+	}
+	/** Why nothing may come of this beside the files that are there, or null. What only becomes smaller always has room. */
+	function refusal(wanted, there) {
+		if (wanted.does === "list") return null;
+		const wrong = wrongName(wanted.name) ?? (wanted.does === "move" ? wrongName(wanted.to) : null);
+		if (wrong) return wrong;
+		const old = there.find(({ name }) => name === wanted.name);
+		if (wanted.does === "move") return !old ? "not there" : there.some(({ name }) => name === wanted.to) ? "there already" : null;
+		if (wanted.does !== "write" && wanted.does !== "append") return null;
+		const before = old?.size ?? 0, size = (wanted.does === "append" ? before : 0) + wanted.bytes.length;
+		if (size > LARGEST) return "too large";
+		if (size > before && there.reduce((sum, one) => sum + one.size, size - before) > 5e6) return "no room";
+		return !old && there.length >= MOST$1 ? "too many" : null;
+	}
+	/** These two are the browser's and Node's, and are taken before a plugin's names go. */
+	var { TextEncoder, TextDecoder } = globalThis;
+	var encoded = new TextEncoder();
+	/** Gives back just what was written, also a mark at the beginning. */
+	var decoded = new TextDecoder("utf-8", {
+		fatal: true,
+		ignoreBOM: true
+	});
+	/** @param folder where they lie; without one every function is an error */
+	function filesIn(folder) {
+		let last = Promise.resolve();
+		async function asks(from, wanted) {
+			const fails = (why) => /* @__PURE__ */ new Error(`leafpeek.files.${from}: ${WHY[why] ?? WHY.failed}`);
+			const wrong = refusal(wanted, []);
+			if (wrong && wrong !== "not there") throw fails(wrong);
+			if (!folder) throw new Error(`leafpeek.files.${from}: the plugin has no place for files here`);
+			const before = last, comes = (async () => {
+				await before;
+				return folder(wanted);
+			})();
+			last = comes.catch(() => void 0);
+			const came = await comes;
+			if (came.refused) throw fails(came.refused);
+			return came;
+		}
+		/** A copy of what a plugin gives: it may change its own before the turn of this comes. */
+		function bytesOf(from, content) {
+			if (typeof content === "string") return encoded.encode(content);
+			if (content instanceof Uint8Array) return new Uint8Array(content);
+			throw new TypeError(`leafpeek.files.${from} takes a text, such as one of JSON.stringify, or a Uint8Array`);
+		}
+		const read = async (from, name) => (await asks(from, {
+			does: "read",
+			name
+		})).bytes ?? null;
+		return {
+			files: {
+				async read(name) {
+					const bytes = await read("read", name);
+					if (bytes === null) return null;
+					try {
+						return decoded.decode(bytes);
+					} catch {
+						throw new Error("leafpeek.files.read: the file is no text. leafpeek.files.readBytes gives its bytes, and leafpeek.files.move can put it aside");
+					}
+				},
+				readBytes: (name) => read("readBytes", name),
+				async write(name, content) {
+					await asks("write", {
+						does: "write",
+						name,
+						bytes: bytesOf("write", content)
+					});
+				},
+				async append(name, content) {
+					await asks("append", {
+						does: "append",
+						name,
+						bytes: bytesOf("append", content)
+					});
+				},
+				async move(name, to) {
+					await asks("move", {
+						does: "move",
+						name,
+						to
+					});
+				},
+				async remove(name) {
+					await asks("remove", {
+						does: "remove",
+						name
+					});
+				},
+				list: async () => (await asks("list", { does: "list" })).files ?? []
+			},
+			/** Kept once all that was called is done, also what is called meanwhile. */
+			async done() {
+				let seen;
+				while (seen !== last) {
+					await (seen = last);
+					for (let step = 0; step < 20; step += 1) await null;
+				}
+			}
+		};
+	}
 	// src/helpers/common.ts
 	/** Adds up and keeps what each step rounds away, as LeafPeek does everywhere: ten times 0.1 is 1. */
 	function sum(numbers) {
@@ -3885,14 +4020,6 @@
 			}
 		}
 	};
-	// src/manifest.ts
-	/** Whether a plugin with these events is told of this kind. "value_changed:map" is a part of "value_changed", and somebody who named only the part is told of that part. @internal */
-	function isTold(events, kind) {
-		const [of] = kind.split(":");
-		return events.some((named) => named === kind || of === "value_changed" && (named === of || kind === of && named.startsWith(`${of}:`)));
-	}
-	/** The panels among these that the manifest does not name. @internal */
-	var notNamed = (panels, { reads }) => reads === "all" ? [] : panels.filter((panel) => !reads.includes(panel));
 	// src/room.ts
 	var letters = (text) => typeof text === "string" ? [...text].length : 0;
 	var listed = (value) => Array.isArray(value) ? value : [value];
@@ -4376,8 +4503,11 @@
 		#clocks;
 		/** What stands behind the values of each state. */
 		#behindValues;
-		/** Whether the plugin's function has returned. */
+		/** Whether the plugin's function is over. */
 		#begun = false;
+		/** Of a plugin whose function is async: kept once that is over. Whoever runs the plugin hands it no message before that. */
+		starting;
+		#files;
 		#state;
 		#uses = /* @__PURE__ */ new Map();
 		#over;
@@ -4385,17 +4515,17 @@
 		constructor(plugin, hello, around) {
 			if (typeof plugin !== "function") throw new TypeError("the plugin's file gives no function as its default");
 			this.#around = around;
+			this.#files = filesIn(around.files);
 			this.#errors = new Errors(around.log, around.clock.seconds);
 			this.#clocks = new Clocks(around.clock);
 			this.#behindValues = this.#missingValues();
 			this.#settings = new HeldSettings(hello.settings, around.manifest?.localSettings);
 			this.#development = hello.development === true;
 			const given = plugin(this.#leafpeek(hello.leafpeek ?? null));
-			this.#begun = true;
-			if (isPromise(given)) {
-				given.then(void 0, () => void 0);
-				throw new TypeError("the plugin's function is async: it has to give LeafPeek its functions at once");
-			}
+			if (isPromise(given)) this.starting = given.then(() => {
+				this.#begun = true;
+			});
+			else this.#begun = true;
 		}
 		#leafpeek(version) {
 			const { where, clock, manifest } = this.#around;
@@ -4421,6 +4551,7 @@
 					}]);
 				},
 				settings: this.#settings.settings,
+				files: own("leafpeek.files", this.#files.files),
 				where,
 				clock: own("leafpeek.clock", {
 					seconds: () => clock.seconds(),
@@ -4496,14 +4627,13 @@
 			}
 			return this.#state ? this.#drawing(this.#state) : null;
 		}
-		#end() {
+		async #end() {
 			const waits = this.#call("end", () => this.#given.end?.());
-			if (waits) return waits.then(() => {
-				this.#errors.flush();
-				return null;
-			});
+			if (!waits) this.#errors.flush();
+			await waits;
+			await this.#files.done();
 			this.#errors.flush();
-			return Promise.resolve(null);
+			return null;
 		}
 		/** What comes of reading a value that the state does not have: nothing for one that was not read yet, and an error for one that never comes. */
 		#missingValues() {
@@ -4674,6 +4804,65 @@
 		"structuredClone",
 		"console"
 	];
+	// src/shut-in/files.ts
+	/** Milliseconds more than the guard counts over: two workers can be a little apart in what they take for the same moment. */
+	var MORE = 200;
+	var FilesOfLeafPeek = class {
+		#way;
+		/** What went over lately, each from the moment of its answer on. The guard saw it before that, so what fits here fits there. */
+		#lately = [];
+		#answer;
+		constructor(way) {
+			this.#way = way;
+		}
+		/** What LeafPeek answered. */
+		answered(answer) {
+			this.#answer?.(answer);
+		}
+		folder = async (wanted) => {
+			const bytes = "bytes" in wanted ? wanted.bytes.buffer : void 0, cost = costOf(bytes?.byteLength ?? 0);
+			await this.#hasRoomFor(cost);
+			const { file, bytes: read } = await new Promise((settle) => {
+				this.#answer = settle;
+				this.#way.send(messageOf(wanted), bytes);
+			});
+			this.#lately.push({
+				at: this.#way.now(),
+				cost
+			});
+			const { refused, there, files } = JSON.parse(file);
+			return {
+				refused,
+				bytes: there === false || !read ? null : new Uint8Array(read),
+				files
+			};
+		};
+		/** A plugin that hands over too much in a while is ended. So that nobody is ended for saving often, the kit waits. */
+		async #hasRoomFor(cost) {
+			const { now, after, room } = this.#way;
+			for (;;) {
+				this.#lately = this.#lately.filter(({ at }) => at > now() - 1e4 - MORE);
+				const [first] = this.#lately;
+				if (!first || this.#lately.reduce((sum, one) => sum + one.cost, cost) <= 3 * room) return;
+				await new Promise((over) => after(over, first.at + 1e4 + MORE - now() + 1));
+			}
+		}
+	};
+	/** The kind comes first: by the letters at the beginning the guard knows it. */
+	function messageOf(wanted) {
+		if (wanted.does === "list") return {
+			type: "file",
+			does: wanted.does
+		};
+		const { does, name } = wanted;
+		return {
+			type: "file",
+			does,
+			name,
+			...does === "move" && { to: wanted.to },
+			..."bytes" in wanted && { bytes: wanted.bytes.length }
+		};
+	}
 	// src/shut-in/log.ts
 	var [MOST, SECOND, LONGEST] = [
 		100,
@@ -4751,7 +4940,7 @@
 	});
 	/** @param load imports a module of this address. Only a script itself can say `import()` */
 	function pluginIn(scope, load) {
-		const { Blob, URL, performance, console: browsers } = scope;
+		const { Blob, URL, performance, setTimeout, console: browsers } = scope;
 		const post = scope.postMessage.bind(scope), now = performance.now.bind(performance);
 		const send = (message) => post(JSON.stringify(message));
 		const log = new Log((line) => send({
@@ -4759,7 +4948,9 @@
 			line
 		}), now);
 		const waiting = [];
-		let plugin, running, given, over = false;
+		let plugin, running, given, files, over = false;
+		/** Whether the plugin's function is over, which may be async. Until then every message waits. */
+		let ready = false;
 		const fail = (error) => {
 			if (over) return;
 			over = true;
@@ -4789,15 +4980,20 @@
 		function take(text) {
 			const message = JSON.parse(text);
 			if (!running) {
+				const { manifest, tables } = given;
 				running = new Running(plugin, message, {
 					where: "page",
 					clock: COMPUTERS_CLOCK,
-					manifest: given.manifest,
-					tables: given.tables,
+					manifest,
+					tables,
+					files: files.folder,
 					log: log.write
 				});
-				post(READY);
-				log.begin();
+				if (running.starting) running.starting.then(() => {
+					begins();
+					takeAll();
+				}, fail);
+				else begins();
 				return;
 			}
 			if (message.type === "refused") return void browsers.error(message.why);
@@ -4806,9 +5002,15 @@
 			else if (answer) draw(answer);
 			log.tellLeft();
 		}
+		function begins() {
+			if (over) return;
+			ready = true;
+			post(READY);
+			log.begin();
+		}
 		function takeAll() {
-			while (!over && waiting.length > 0) {
-				const begun = running !== void 0;
+			while (!over && waiting.length > 0 && (ready || !running)) {
+				const begun = ready;
 				try {
 					take(waiting.shift());
 				} catch (error) {
@@ -4823,8 +5025,18 @@
 				if (plugin) takeAll();
 				return;
 			}
-			given = data;
-			const address = URL.createObjectURL(new Blob([given.file, `\n//# sourceURL=${given.name}.js`], { type: "text/javascript" }));
+			if (given) return files.answered(data);
+			const its = given = data;
+			files = new FilesOfLeafPeek({
+				send(message, bytes) {
+					post(JSON.stringify(message));
+					if (bytes) post(bytes, [bytes]);
+				},
+				now,
+				after: (does, milliseconds) => void setTimeout.call(scope, does, milliseconds),
+				room: its.room
+			});
+			const address = URL.createObjectURL(new Blob([its.file, `\n//# sourceURL=${its.name}.js`], { type: "text/javascript" }));
 			load(address).then((file) => {
 				URL.revokeObjectURL(address);
 				if (typeof file.default !== "function") throw new TypeError("the plugin's file gives no function as its default");

@@ -1,7 +1,7 @@
 // The reader's side of the plugins that run shut in: one channel for each, whose other end goes by the page to the plugin's guard (docs/browser-reader.md, "How a plugin is shut in"). It checks all once more that the
 // guard has checked. Nothing here knows a plugin's name: a message belongs to the channel on which it came.
-import { Allowed, FAILED, READER_COUNTS_OVER, READY, WHY, type Why } from "./allowed.js";
-import type { Handed, OfGuard, Question } from "./handed.js";
+import { Allowed, FAILED, FILE, READER_COUNTS_OVER, READY, ROOM, WHY, type Why } from "./allowed.js";
+import type { FileAnswer, Handed, OfGuard, Question } from "./handed.js";
 import { oneLine } from "./one-line.js";
 import { type Asked, type Clock, Watch } from "./watch.js";
 
@@ -11,6 +11,8 @@ export interface Hears {
   ready(): void;
   /** One of its texts, which nobody has looked into yet. */
   said(text: string): void;
+  /** It wants something of its files, and hands these bytes over for it. It gets nothing more of them before `Channel.answer` was called. Nobody has looked into the text but for the number of the bytes. */
+  file?(text: string, bytes: ArrayBuffer | null): void;
   /** It could not start, in its own words, which can be anything, each on one line. `log`: the lines that it had written. */
   failed(why: string, log: string[]): void;
   /** LeafPeek's own files for it could not be loaded, or neither its guard nor a new one ever answered. That is no fault of the plugin's. */
@@ -69,10 +71,12 @@ export class Channel {
   /** The numbers of the questions, and how often anything was answered. */
   #asked = 0;
   #answers = 0;
+  /** The text that announced the bytes that come next. */
+  #announced = "";
 
-  constructor(port: MessagePort, hears: Hears, now: () => number, answered: (question: number) => void, ended: () => void) {
+  constructor(port: MessagePort, hears: Hears, now: () => number, room: number, answered: (question: number) => void, ended: () => void) {
     [this.#port, this.#hears, this.#answered, this.#ended] = [port, hears, answered, ended];
-    this.#allowed = new Allowed(READER_COUNTS_OVER, now);
+    this.#allowed = new Allowed(READER_COUNTS_OVER, now, room);
     port.onmessage = ({ data, ports }) => this.#hear(data, ports.length);
     port.onmessageerror = () => this.#stop("it sent something that is no text");
   }
@@ -80,6 +84,13 @@ export class Channel {
   /** Sends the plugin a message. It waits in the browser until the plugin takes it. */
   send(text: string): void {
     if (!this.#over) this.#port.postMessage(text);
+  }
+
+  /** Tells the plugin what came of the last thing that it wanted of its files. `bytes` are gone here afterwards. */
+  answer(text: string, bytes?: ArrayBuffer): void {
+    if (this.#over) return;
+    this.#allowed.answered();
+    this.#port.postMessage({ file: text, ...(bytes && { bytes }) } satisfies FileAnswer, bytes ? [bytes] : []);
   }
 
   /** Asks the guard, and not the plugin, for an answer. */
@@ -106,7 +117,7 @@ export class Channel {
 
   #hear(data: unknown, ports: number): void {
     if (this.#over) return;
-    if (typeof data !== "string" && ports === 0) {
+    if (typeof data !== "string" && ports === 0 && !(data instanceof ArrayBuffer)) { // the guard's own words can also come between a file's text and its bytes
       const said = ofGuard(data);
       if (said === null) this.#stop("it sent something that is no text");
       else if ("ended" in said) this.#stop(said.ended);
@@ -117,8 +128,12 @@ export class Channel {
     }
     const why = this.#allowed.refuses(data, ports);
     if (why !== null) return this.#stop(why);
-    const text = data as string;
-    if (text === READY) this.#hears.ready();
+    if (typeof data !== "string") return this.#hears.file?.(this.#announced, data as ArrayBuffer);
+    const text = data;
+    if (text.startsWith(FILE)) {
+      this.#announced = text;
+      if (this.#allowed.awaits === null) this.#hears.file?.(text, null);
+    } else if (text === READY) this.#hears.ready();
     else if (this.#allowed.ready === "failed" && text.startsWith(FAILED)) {
       this.end();
       this.#hears.failed(...failure(text));
@@ -166,11 +181,12 @@ export class Channels {
   }
 
   /** Starts a plugin, or a guard alone, in a frame of its own. The first text that is sent has to be LeafPeek's `hello`: the plugin starts with it, and is ready after it.
-   * @param handed may still be loading. The channel is there at once, so what ends all plugins meanwhile ends this one too, and no frame is ever made for it */
-  start(handed: Promise<Handed>, hears: Hears): Channel {
+   * @param handed may still be loading. The channel is there at once, so what ends all plugins meanwhile ends this one too, and no frame is ever made for it
+   * @param room bytes that the plugin's files may have */
+  start(handed: Promise<Handed>, hears: Hears, room = ROOM): Channel {
     const id = (this.#last += 1), { port1, port2 } = new MessageChannel();
     let begun = false, question = 0;
-    const channel: Channel = new Channel(port1, hears, () => this.#clock.now(), (which) => {
+    const channel: Channel = new Channel(port1, hears, () => this.#clock.now(), room, (which) => {
       this.#watch.answered(watched, which === question);
       hears.answered?.(which);
     }, () => {
