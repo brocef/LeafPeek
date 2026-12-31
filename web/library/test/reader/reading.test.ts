@@ -608,9 +608,11 @@ describe("a program that breaks off", () => {
     game.share("window");
     game.reading.hand(1, "party", "[1]");
     game.reading.hand(2, "party", "[2]");
-    game.core.hand.mockReturnValueOnce("names").mockReturnValueOnce("not running");
+    game.reading.hand(5, "turned_off", "[5]");
+    game.core.hand.mockReturnValueOnce("names").mockReturnValueOnce("not running").mockReturnValueOnce("not running");
     game.reading.hand(3, "stood_in", "[3]"); // kept for LeafPeek's own, which can get its place back
     game.reading.hand(4, "nobody", "[4]");
+    game.reading.hand(6, "turned_off", "null"); // the party is over while it is off, and must not come back with the program
     await game.run(600);
     game.recovery.rescue.mockImplementation(() => void order.push("rescue"));
     game.recovery.make.mockImplementation(() => { order.push("make"); game.set.throws = null; return game.core; });

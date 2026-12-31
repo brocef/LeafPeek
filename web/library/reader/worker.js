@@ -19,7 +19,7 @@
 // 1b26263826b18583a0cd5938a640898ba9d0dba3a1e669563e12381f4bc7b86b web/library/src/reader/plugins/own.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // 8f598794921c96cd41768e0d090d2ef355bc147ce9401f21cfcca07958878adb web/library/src/reader/plugins/watch.ts
-// b52690f72a9fd77f92dfcdb8e671c131ffbad979cce3693c26ae0bdce334dee7 web/library/src/reader/reading.ts
+// ff5ff457b4208ffc6de9e3ef88d36975dc29abfeb77668e88b1f782748d619b6 web/library/src/reader/reading.ts
 // aa97edd0eb3379d6a27d465fe80d6353574ecb006b0bad1142913d59f847c923 web/library/src/reader/room.ts
 // d155008e3faf6a9511cc3a5005bb5f9e8cc05142c22f2c09fe9f644649609679 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
@@ -28,7 +28,7 @@
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// c1788ecb7d9ce5b5e21f4231f965c5ef84def38d91d6a1d88843cf976541086c the rest of this file
+// 97c5cb55b3f61080e6fe8c5042f91360e14a3a4cea8c34d04e2a7624ae569843 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -2881,7 +2881,8 @@ var Reading = class {
 		if (this.core && !this.failed) this.try(() => {
 			const refused = this.core.hand(plugin, data);
 			if (refused === null) this.pass(this.core.handle());
-			if (refused !== "not running" && this.recovery) this.handed.set(plugin, data);
+			if (refused === "not running") this.handed.delete(plugin);
+			else if (this.recovery) this.handed.set(plugin, data);
 			why = refused;
 		});
 		this.tell({
