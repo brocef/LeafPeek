@@ -6,7 +6,7 @@ mod made;
 
 use std::collections::BTreeSet;
 use std::io;
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -156,6 +156,26 @@ fn its_own_port_is_open_to_this_computer_alone() {
     assert_eq!(*listens.ip(), Ipv4Addr::LOCALHOST);
     let _page = Page::joins(listens.port(), "code", &code_in(&run.line())); // it is the overlay that listens there
     run.stop_and_tell_the_rest();
+}
+
+/// The one connection that the overlay opens by itself while it starts: to the port that it is about to take, to see whether another program has it. Whoever has the port counts it. On Windows no two programs can hold one
+/// port, so there it need not ask.
+#[test]
+fn at_its_start_it_connects_once_with_its_own_port() {
+    let folder = Folder::new();
+    let taken = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = taken.local_addr().unwrap().port().to_string();
+    let (code, _, errors) = run_on(&folder.0, &["--page", PAGE, "--port", &port], Given { real_ports: true, ..Given::default() }).ended();
+    assert!(code == 1 && errors.starts_with(&format!("Port {port} is taken")), "{code} {errors}");
+    taken.set_nonblocking(true).unwrap(); // the overlay has ended, so whatever it opened is there already
+    let mut came = 0;
+    loop {
+        match taken.accept() {
+            Ok(_) => came += 1,
+            Err(error) => break assert_eq!(error.kind(), io::ErrorKind::WouldBlock),
+        }
+    }
+    assert_eq!(came, i32::from(!cfg!(windows)));
 }
 
 /// Criterion 6 of the spec, all in one run: a damaged `overlay.json`, a joining, settings that are saved, a log that is divided, and both addresses.

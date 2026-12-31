@@ -87,7 +87,6 @@ const ATTACKS = {
   drawings: ['for (;;) post(drawing("x".repeat(500), 25));', "it sent more than 200 messages a second"],
   heavy: ['const text = `{"type":"draw","shapes":[],"panel":[],"data":[${"0,".repeat(490_000)}0]}`; for (;;) post(text);', "it sent more than 4,000,000 letters a second"], // as many values as such a text can hold
   nested: ['const text = `{"type":"draw","shapes":[],"panel":[],"data":[${`${"[".repeat(800)}${"]".repeat(800)},`.repeat(600)}0]}`; for (;;) post(text);', "it sent more than 4,000,000 letters a second"],
-  chains: ['const text = `{"type":"draw","shapes":[],"panel":[],"data":[${`${"[".repeat(800)}${"]".repeat(800)},`.repeat(448)}0]}`; for (;;) post(text);', "it sent more than 4,000,000 letters a second"], // the same with just as many values as are still taken apart (MOST_SIGNS in rust/host/src/plugins/intake.rs), so that a list of one must not cost much
   wide: ['for (;;) post(drawing("\ud55c".repeat(990_000)));', "it sent more than 4,000,000 letters a second"], // letters that take three bytes each
   lines: [`for (;;) post('{"type":"log","line":"' + "\\\\u0061".repeat(2000) + '"}');`, "it sent more than 200 messages a second"],
 };

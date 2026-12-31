@@ -7,6 +7,7 @@ mod discard;
 mod joined;
 mod report;
 pub mod results;
+pub mod tasks;
 
 pub use joined::OfEngine;
 

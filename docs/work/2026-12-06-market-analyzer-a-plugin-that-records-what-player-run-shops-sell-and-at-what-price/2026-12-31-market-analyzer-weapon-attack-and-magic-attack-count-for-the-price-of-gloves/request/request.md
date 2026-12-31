@@ -23,6 +23,11 @@ It is made in the Rust version now, so that the move to TypeScript takes it over
 
 Accuracy on gloves and Evasion on shoes stay as they are, until the owner decides on them.
 
+## Constraints
+
+- Nothing stored changes, and no line of the answer books that Python wrote.
+- The Market Analyzer in TypeScript must answer the same, so the book `market-played` has to show the change.
+
 ## Origin
 
 Found while the spec of the scrolling planner was written, on 31 December 2026.

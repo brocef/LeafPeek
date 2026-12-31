@@ -13,8 +13,9 @@ const ALL_ARMOR: &[&str] = &["STR", "DEX", "INT", "LUK", "Critical Rate", "Criti
 const WEAPON: &[&str] = &["Weapon Attack"];
 const MAGIC: &[&str] = &["Magic Attack"];
 
-/// The primary stats by the Type a description shows: the owner's list, as they gave it on 2026-12-22. The enhancements left are primary for every kind, and
-/// every other stat is secondary: it is kept with the check, and changes no price. Each kind has a line, so that a stat can be added to one of them alone.
+/// The primary stats by the Type a description shows: the owner's list, as they gave it on 2026-12-22, with both attacks for gloves since their decision of 2026-12-31.
+/// The enhancements left are primary for every kind, and every other stat is secondary: it is kept with the check, and changes no price. Each kind has a line, so that
+/// a stat can be added to one of them alone.
 const PRIMARY: [(&str, &[&str]); 23] = [
     ("Hat", &["STR", "DEX", "INT", "LUK", "Critical Rate", "Critical Damage", "Accuracy"]),
     ("Earrings", ALL_ARMOR),
@@ -22,7 +23,8 @@ const PRIMARY: [(&str, &[&str]); 23] = [
     ("Outfit", ALL_ARMOR),
     ("Bottom", ALL_ARMOR),
     ("Shoes", &["STR", "DEX", "INT", "LUK", "Critical Rate", "Critical Damage", "Speed", "Jump"]),
-    ("Gloves", ALL_ARMOR),
+    // The attacks first: "4 attack, crit 1" is clearer than "crit 1, 4 attack"
+    ("Gloves", &["Weapon Attack", "Magic Attack", "STR", "DEX", "INT", "LUK", "Critical Rate", "Critical Damage"]),
     ("Shield", &["STR", "DEX", "INT", "LUK", "Critical Rate", "Critical Damage", "Weapon Def.", "Accuracy"]),
     ("Cape", ALL_ARMOR),
     ("One-handed Sword", WEAPON),
@@ -188,4 +190,76 @@ pub fn full(group: &Group) -> String {
 /// Sorts an item's groups: the clean, average one, then those with the most enhancements left, then by each total. So neighbours stand beside each other.
 pub fn order(group: &Group) -> (bool, Reverse<i64>, u32, Vec<i64>) {
     (!is_average(group), Reverse(group.left), group.kind, group.totals.iter().map(|(_, total)| *total).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Work Gloves with these stats, each with its total and what was added, and so many enhancements left.
+    fn gloves(added: &[(&str, i64)], left: i64) -> Option<Group> {
+        let mut stats = vec![("Weapon Def.".to_owned(), 6, 0), ("Critical Rate".to_owned(), 1, 0)];
+        for (name, more) in added {
+            match stats.iter_mut().find(|(stat, ..)| stat == name) {
+                Some((_, total, of_it)) => (*total, *of_it) = (*total + more, *more),
+                None => stats.push(((*name).to_owned(), *more, *more)),
+            }
+        }
+        let check = Check {
+            name: "Work Gloves".to_owned(),
+            id: None,
+            price: 0,
+            per_bundle: 1,
+            stats,
+            slots: left,
+            improved: None,
+            gender: None,
+            type_shown: Some("Gloves".to_owned()),
+            read: 0.0,
+            sold: false,
+            ended: None,
+            spot: None,
+            sold_here: false,
+        };
+        group_of("Work Gloves", &check)
+    }
+
+    #[test]
+    fn gloves_that_differ_in_one_attack_alone_are_in_two_groups() {
+        for attack in ["Weapon Attack", "Magic Attack"] {
+            let groups = [gloves(&[], 0), gloves(&[(attack, 8)], 0), gloves(&[(attack, 10)], 0)];
+            assert!(groups.iter().all(Option::is_some), "{attack}");
+            let [none, eight, ten] = groups;
+            assert!(none != eight && eight != ten && none != ten, "{attack}");
+        }
+        assert_ne!(gloves(&[("Weapon Attack", 10)], 0), gloves(&[("Magic Attack", 10)], 0));
+    }
+
+    #[test]
+    fn gloves_alike_in_all_that_counts_share_a_group() {
+        let one = gloves(&[("Weapon Attack", 4)], 1);
+        assert!(one.is_some());
+        assert_eq!(one, gloves(&[("Weapon Attack", 4), ("Accuracy", 2)], 1));
+        assert_eq!(one, gloves(&[("Weapon Def.", 3), ("Weapon Attack", 4)], 1));
+        assert_ne!(one, gloves(&[("Weapon Attack", 4)], 0));
+    }
+
+    #[test]
+    fn the_attack_of_gloves_stands_first_in_their_words() {
+        let said = |added, left| gloves(added, left).map(|group| [named(&group), short(&group), full(&group)]);
+        let words = |words: [&str; 3]| Some(words.map(str::to_owned));
+        assert_eq!(said(&[("Weapon Attack", 10)], 0), words(["10 attack, crit 1, 0 left", "10 attack, 0 left", "Weapon Attack 10, Critical Rate 1, 0 enhancements left"]));
+        assert_eq!(said(&[("Magic Attack", 6)], 2), words(["6 magic, crit 1, 2 left", "6 magic, 2 left", "Magic Attack 6, Critical Rate 1, 2 enhancements left"]));
+        assert_eq!(said(&[], 5), words([CLEAN_AVERAGE, CLEAN_AVERAGE, "Critical Rate 1, 5 enhancements left"]));
+    }
+
+    /// So `clean, average` gloves are the same piece as before both attacks counted.
+    #[test]
+    fn no_gloves_have_an_attack_of_their_own() {
+        let gloves: Vec<_> = equipment::every().iter().filter(|piece| type_name(piece.kind()) == "Gloves").collect();
+        assert!(!gloves.is_empty());
+        for piece in gloves {
+            assert!(standard_of(piece, "Weapon Attack") == 0 && standard_of(piece, "Magic Attack") == 0, "{}", piece.name);
+        }
+    }
 }

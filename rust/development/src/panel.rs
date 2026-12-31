@@ -9,12 +9,12 @@ use files::Files;
 use frames::recording::read_entries;
 use host::collecting::LONGEST;
 use host::collecting::results::{count, newest, without_task_file};
+use host::collecting::tasks::{Computer, Kind, Task, read_all, steps};
 use plugin::{Button, Piece, Row};
+use python::general;
 use types::{Json, Object};
 
-use super::menu::{Menu, whole_seconds};
-use super::tasks::{Computer, Kind, Task, read_all, steps};
-use python::general;
+use crate::menu::{Menu, whole_seconds};
 
 /// Seconds for which the last answer is shown.
 const SHOWN: f64 = 10.0;

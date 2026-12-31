@@ -41,6 +41,7 @@ export function roomOf({ shapes, parts, explains }: Pick<Collected, "shapes" | "
     count(room, part, part.type);
   }
   for (const { when } of [...shapes, ...parts] as { when?: object }[]) for (const group of Object.keys(when ?? {})) room.letters += letters(group);
+  room.entries += explains.filter(({ of }) => of.length === 0).length; // one that tells nothing counts too, as in LeafPeek itself
   for (const [...words] of explains.flatMap(({ of }) => of)) {
     room.entries += 1;
     for (const word of words) {

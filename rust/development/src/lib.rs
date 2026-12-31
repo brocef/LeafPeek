@@ -4,7 +4,6 @@
 
 mod menu;
 mod panel;
-mod tasks;
 
 use std::path::PathBuf;
 use std::sync::Arc;
