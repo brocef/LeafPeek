@@ -112,6 +112,14 @@ which Git ignores. `npm test` does so first.
   which is committed; `npm run build:app` does it too, and a test of `leafpeek-dev` fails when they are older than their sources.
 - **The examples** in `examples/plugins/` and in that part of the guide are run by `tests/node/example-plugins.test.mjs`.
 
+**LeafPeek's own plugins** move from Rust to TypeScript, one after the other. They lie in `plugins/<name>/`, each with its manifest `plugin.yaml` and its sources, and use the plugin kit alone, as another developer's would.
+
+- **`npm run build:plugins`** builds each into one file, `plugins/built/<name>.js`, which is committed. Run it after a change below `plugins/`: a test of `leafpeek-dev` fails when a file there is older than its sources, its manifest or `plugins/tsconfig.json`.
+- **What a plugin may use** is held by `tests/node/plugins-use-the-kit.test.mjs`: it takes from its own folder and from `@leafpeek/plugin-kit`, and from nothing else, and knows no name of the browser or of Node. Its folder holds `plugin.yaml` and files in TypeScript (`.ts`) alone.
+  The test is an early warning for who writes a plugin; what really shuts a plugin in is its frame in the browser.
+- **Its answers** are held to its book in `rust/books/`, in `plugins/test/`. `npm test` runs both.
+- **Party Quester is there, and nobody uses it yet.** Players have the one in `rust/quester/`. Until that one goes, make each change in both.
+
 **The tests in a real browser:** `npm run test:browser` tries LeafPeek in a browser without a window (`tests/browser/`). They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
 look of the web app, or the page of `leafpeek browser-share`.
 
@@ -301,7 +309,8 @@ settings window, and it stays on.
 It takes about a minute, and publishes nothing. It stops when
 
 - a built file would tell of this computer's folders or user. So no code that players get may hold a folder of whoever built it, such as `env!("CARGO_MANIFEST_DIR")`;
-- the overlay loads a library or names a function by which it could take pictures or ask another computer, or has more than 3,000,000 bytes (`tools/what-it-holds.mjs`);
+- the overlay loads a library or takes a function from the system that is not in `tools/what-it-asks.txt`, or holds a name by which it could take pictures, ask another computer, send input or read another program;
+- it has more than 3,000,000 bytes (`tools/what-it-holds.mjs`);
 - `LICENCES.txt` does not fit what the program holds.
 
 **At its end it says why what it made is no release,** as long as it knows of a reason: the number ends in `-dev`, there is no `--site`, something is not committed, the commit is not in `main`, the release notes are missing or
@@ -310,11 +319,12 @@ some still wait, or a line stands in `tools/no-release-yet.txt`. When a change m
 **The overlay is the one program for a player's computer, and holds no code for more than players were promised** ([design, section 2](docs/design.md#2-rules-that-cannot-be-broken)). Three tests hold it to that:
 
 - **What it is built from:** `cargo dev test` compares its packages, and the features of those that speak with the system, with a list (`rust/dev/tests/repository/overlay_alone/packages.rs`).
-- **What the source of these packages names:** the same run looks for the names in `overlay_alone/names.txt`. Where one is right, `source.rs` there says why.
-- **What the finished file holds:** `npm run test:program`, at the top. It builds the overlay and `leafpeek` as they are given out; the first has to pass, and the second, which takes pictures, has to be found out. It is apart
-  from `npm test`, since a first build takes minutes. Run it on a Mac and on Windows after a change to the overlay's packages, to `rust/Cargo.toml` or to the builder, and before each version.
+- **What the source of these packages names:** the same run looks for the names in `overlay_alone/names.txt`. Where one is right, `source.rs` there says why. Each function of `libc` that is used is listed there too.
+- **What the finished file holds:** `npm run test:program`, at the top. It builds the overlay and `leafpeek` as they are given out; the first has to pass, and the second, which takes pictures, has to be found out. It fails
+  too when the other system's packages were never fetched (`cargo fetch`, in `rust/`), and on a computer that LeafPeek is not given out for. It is apart from `npm test`, since a first build takes minutes. Run it on a Mac and on Windows after a change to the overlay's packages, to `rust/Cargo.toml` or to the builder, and before each version.
 
-Whoever makes one of them pass by adding to a list changes what players were promised: say so in the review.
+Whoever makes one of them pass by adding to a list changes what players were promised: say so in the review. On Windows, a new version of Microsoft's build tools can bring a new function without any change here; those of
+its C library stand in a part of their own in `tools/what-it-asks.txt`. None of the tests sees a name that somebody hides on purpose, by putting it together while the program runs: only a review does.
 
 ## Making a version
 

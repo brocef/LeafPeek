@@ -199,6 +199,8 @@ Built on the Windows PC, by the list that T1 left.
   that `check-rules` finds nothing in the test. Code counts as a test only when `#[cfg(test)]` says so, not by a file's name.
 - **`rust/system/src/web.rs` holds the address of the site for items' icons,** which only the developers' packages ask. The finished overlay does not hold it. The source test allows it there, with that reason. *Kept as it is for now.* It could move
   to the packages for developers, with the item that takes out the commands that nobody needs; then the exception in the test goes too.
+- **After the review:** which files are source is asked of `cargo metadata`, and a package counts as LeafPeek's by its whole folder and its name. A file that is a test in one place and not in another is read. A text is compared
+  as the program gets it (`"\x53"` is an S), and what a macro is given is never left out as a test. `bind` and `listen` are counted, as `connect` is. That nothing sends input or reads another program is `check-rules`'s to show.
 
 ### 11. The builder
 
@@ -210,6 +212,10 @@ Built on the Windows PC, by the list that T1 left.
   the test compares that with what `otool -L` and `nm -u` say. A file without libraries, or without the call by which every overlay finds the game's window, is refused: nothing found in it would say nothing.
 - **The test that builds both programs is `npm run test:program`,** in `tests/program/`, and no part of `npm test`: a first build takes minutes. `npm test` tries the check on made-up programs.
 - **The overlay was in no zip before step 12.**
+- **After the review:** `tools/program-file.mjs` reads what a program asks of the system: on a Mac the list that macOS binds by (five functions more than `nm -u` prints), on Windows the import table with its functions, late ones
+  too. A length or a place that does not fit is an error. The functions are compared with `tools/what-it-asks.txt`. Those of Windows come from the import table of the program built from d6ca69ee1. 31 of them neither LeafPeek's code
+  nor Rust's library names: they are Microsoft's C library's, and stand apart, since they can change with the build tools.
+- **`npm run test:program` leaves nothing out:** it fails on a system that it does not know, and when the other system's packages were never fetched. `cargo dev test` passes then, and says so.
 
 ## Giving it out
 

@@ -6,7 +6,8 @@
     "web/library",
     "web/local-app",
     "web/plugin-kit",
-    "web/next-check"
+    "web/next-check",
+    "plugins"
   ],
   "engines": {
     "node": "24.x"
@@ -15,6 +16,7 @@
     "build": "npm run build -w @leafpeek/web",
     "build:app": "npm run build:reader && npm run build:shut-in && npm run build -w @leafpeek/local-app",
     "build:kit": "npm run build -w @leafpeek/plugin-kit",
+    "build:plugins": "npm run build -w @leafpeek/plugins",
     "build:reader": "npm run build:reader -w @leafpeek/local-app",
     "build:shut-in": "npm run build:shut-in -w @leafpeek/plugin-kit",
     "build:reader-page": "npm run build:reader-page -w @leafpeek/local-app",

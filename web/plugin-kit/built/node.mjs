@@ -27,7 +27,7 @@
 // b1f059675fcb0837a2da86989f30bc728173189605734e37e96d4ac7b86978f1 web/plugin-kit/src/helpers/whereabouts.ts
 // 403d1ab15576fb8b0cc7ad4389a67b62952d5d9de2d56d10377d6c70e4ffdbef web/plugin-kit/src/in-words.ts
 // 963715c89593f2b0debc3b608da8db74070cc1b2a17c3ef8291ff22d65665ef5 web/plugin-kit/src/items.ts
-// 0995cb730d88b00c8d05ad93ed715f201dcb1602b791085d11365c36da93939f web/plugin-kit/src/kit.ts
+// ba8932610fff2295ffa7006f75b6964d1c151c9cddc16a1f56867dbdfd57a19b web/plugin-kit/src/kit.ts
 // 00ea350f2908653b245b5c76dfa65644dd16f52b3fc8456ac355275fa9106651 web/plugin-kit/src/language.ts
 // 9adc655c64759991841327b3a387ccb994a82b9939f31aa022d0bf10873aa139 web/plugin-kit/src/limits.ts
 // f7c011069996879a474a9a34084a57fe0255bd4090a876f0c2d44eb79b91710f web/plugin-kit/src/loading.ts
@@ -43,7 +43,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// ebb2efc06a09af461c86e86b9a326b4d10c075e8d88fa7b9352f7638166b0a61 the rest of this file
+// 124a6b2bfdf2ce38caa7725aa4aa2a500a213383a8090ae32fb4016252a71e0b the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -4416,7 +4416,7 @@ var Running = class {
 			data: null
 		};
 		if (data) this.#call("data", () => {
-			message.data = plain(data() ?? null, "data");
+			message.data = plain(data(state) ?? null, "data");
 		});
 		let failed = [];
 		const drawer = {

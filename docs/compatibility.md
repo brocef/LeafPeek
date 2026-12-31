@@ -306,6 +306,15 @@ What such a reader keeps for the player lies there twice where the browser has s
 
 **Plugins from files** cannot be loaded yet. When they can, it will not be in Safari at first: its engine lets all plugins share one storage ([browser-reader.md](browser-reader.md#in-which-browsers)). LeafPeek's own plugins are not concerned.
 
+**Whether a browser shuts a plugin in** ([how][shut-in]) was tried with a hostile plugin that takes every way out that we know: to servers, to what the site keeps for the player, and to its pages. This says nothing about reading the game, for which the table above holds.
+
+| Browser | Host system | Mark | Note | Evidence |
+|---|---|---|---|---|
+| Chrome, Edge | Mac | Supported | Tried in Chromium 159 without a window, on 2026-12-30: no way led out, on the library's page over http and https and on the official web app with a signed-in player. Not tried in Chrome or Edge themselves. | [on a page][t-ways-out], [on the site][t-site-ways-out] |
+| Firefox | Mac | Supported | The same in Playwright's Firefox 159, on the same day. | [on a page][t-ways-out], [on the site][t-site-ways-out] |
+| Safari | Mac | Supported | The same in Playwright's WebKit 27.2, on the library's page over http alone. All plugins share one storage there, as said above. Not tried in Safari itself. | [on a page][t-ways-out], [on the site][t-site-ways-out] |
+| Chrome, Edge, Firefox | Windows | Untested | The test on the official web app was not run there. | |
+
 ### Learning items, the overlay and plugins
 
 | Feature | 1× interface | 2× interface | Note | Evidence |
@@ -361,6 +370,9 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-browser]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_browser_recordings.py
 [t-reader-in-browser]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_reader_in_browser.py
 [share-kit]: ../web/library/src/share/share.ts
+[shut-in]: browser-reader.md#how-a-plugin-is-shut-in
+[t-ways-out]: ../tests/browser/plugin-ways-out.test.mjs
+[t-site-ways-out]: ../official-web-app/test/browser/plugin-ways-out.test.ts
 [t-browser-names]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_browser_names.py
 [t-before-play]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_before_play.py
 [t-world-channel]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_world_channel.py

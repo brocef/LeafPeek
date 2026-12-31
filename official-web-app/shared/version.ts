@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { policyFor } from "./policy.ts";
-import { policyOf, versionsIn } from "./reader-files.ts";
+import { FRAME, frameOf, policyOf, versionsIn } from "./reader-files.ts";
 
 /** The version of this running app. container/start.ts works it out; with `npm run dev` there is none. */
 export const ourVersion = (): string => process.env.LEAFPEEK_VERSION || "development";
@@ -15,7 +15,7 @@ export const readerVersion = (): string | null => process.env.LEAFPEEK_READER_VE
 /** LeafPeek's own version, as `0.2.0`: the reader's without the checksum that tools/build-reader.mjs puts after it. Null when this site has no reader. */
 export const leafpeekVersion = (): string | null => /^(.+)-[0-9a-f]{12}$/.exec(readerVersion() ?? "")?.[1] ?? null;
 
-/** The version of a build: the first 12 characters of a checksum over the browser's files, the pages' headers and policy, and the reader's version and policy.
+/** The version of a build: the first 12 characters of a checksum over the browser's files, the pages' headers and policy, and the reader's version and policies.
  * @param build the folder `.next`
  * @param reader the folder that holds the reader's version, or nothing yet: `reader` in Docker, `public/reader` for the site on Vercel */
 export function versionOf(build: string, reader: string): string {
@@ -24,9 +24,10 @@ export function versionOf(build: string, reader: string): string {
     .map((entry) => relative(join(build, "static"), join(entry.parentPath, entry.name)).split(sep).join("/"))
     .filter((name) => !name.startsWith(`${random}/`)).sort();
   const sum = (content: Buffer) => createHash("sha256").update(content).digest("hex");
-  // Without the rules for the reader's files, which only the site on Vercel has: its version and its policy are counted by themselves.
+  // Without the rules for the reader's files, which only the site on Vercel has: its version and its policies are counted by themselves.
   const headers = JSON.parse(readFileSync(join(build, "routes-manifest.json"), "utf8")).headers.filter(({ source }: { source: string }) => !source.startsWith("/reader/"));
-  // Fixed words stand in the two policies for what differs from site to site.
-  const whole = JSON.stringify([files.map((name) => [name, sum(readFileSync(join(build, "static", name)))]), headers, policyFor("once", false, "https://supabase"), versionsIn(reader), policyOf("host", "version")]);
+  // Fixed words stand in the policies for what differs from site to site.
+  const whole = JSON.stringify([files.map((name) => [name, sum(readFileSync(join(build, "static", name)))]), headers, policyFor("once", false, "https://supabase", frameOf("host", "version")), versionsIn(reader),
+    policyOf("host", "version"), policyOf("host", "version", FRAME)]);
   return sum(Buffer.from(whole)).slice(0, 12);
 }
