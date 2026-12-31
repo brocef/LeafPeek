@@ -4,9 +4,9 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
-import { bare, lacksClang, put, versionOf } from "../../tools/build-reader.mjs";
+import { archiver, bare, lacksClang, put, versionOf } from "../../tools/build-reader.mjs";
 import { pluginFiles } from "../../tools/plugin-files.mjs";
 import { Stop, TREE, approvedIn, check, crates, partsOf, printfS, telling, textsOf, unescaped, written } from "../../tools/program-parts.mjs";
 
@@ -137,6 +137,16 @@ test("the archiver packs as before, and refuses what is no WebAssembly", (t) => 
   writeFileSync(join(folder, "cut.a"), packed.subarray(0, 40));
   assert.match(pack("cut.a", "sD").stderr, /cut off, or damaged/);
   assert.match(pack("one.o", "sD").stderr, /no archive/);
+});
+
+test("on Windows SQLite is packed by the llvm-ar beside the clang that is used, unless one is named", (t) => {
+  const folder = folderFor(t), [whole, bare, none] = ["whole", "bare", "none"].map((name) => { mkdirSync(join(folder, name)); return join(folder, name); });
+  for (const path of [join(whole, "clang.exe"), join(whole, "llvm-ar.exe"), join(bare, "clang.exe")]) writeFileSync(path, "");
+  const path = (...folders) => folders.join(delimiter), its = { AR_wasm32_unknown_unknown: join(whole, "llvm-ar.exe") };
+  assert.deepEqual(archiver({ PATH: path(none, whole, bare) }, true), its); // the first clang counts, as for whoever starts it
+  assert.deepEqual(archiver({ PATH: bare, CC_wasm32_unknown_unknown: join(whole, "clang.exe") }, true), its);
+  assert.throws(() => archiver({ PATH: path(none, bare, whole) }, true), (error) => error instanceof Stop && error.message.startsWith(`${join(bare, "llvm-ar.exe")} is missing.`));
+  for (const [env, windows] of [[{ PATH: none }, true], [{}, true], [{ PATH: bare, AR_wasm32_unknown_unknown: "mine" }, true], [{ PATH: whole }, false]]) assert.deepEqual(archiver(env, windows), {});
 });
 
 const cargo = [join(homedir(), ".cargo", "bin", "cargo"), "cargo"].find((one) => spawnSync(one, ["--version"], { stdio: "ignore" }).status === 0);
