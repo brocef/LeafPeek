@@ -63,6 +63,11 @@ InternalGetWindowText
 GetWindowText*
 AXUIElement*
 WM_GETTEXT*
+GetDlgItemText*
+SendDlgItemMessage*
+GetAltTabInfo*
+# macOS' list of windows. Each of its entries holds the title too, so only list.rs in `mac` asks for it, and its code that has an entry in its hands stands word for word under [stands]
+CGWindowListC*
 
 [asks another computer, also in texts]
 NSURL*
@@ -112,6 +117,8 @@ WSASendTo
 sendmsg
 sendmmsg
 syscall
+# asks by a connection whether a port of this computer is taken
+served
 # or listens, which is right at this computer alone
 bind
 listen
@@ -225,6 +232,10 @@ unlink
 File::
 OpenOptions*
 metadata
+# the disk itself: the overlay's code uses the files that it is handed, and a test sees those alone (rust/overlay-program/tests/promises.rs)
+Disk
+# where the program gets the real disk, ports and windows; `main` alone asks for them
+computer::
 
 [takes source from another place]
 #[path
@@ -243,6 +254,19 @@ rust/link/src/port.rs | ports.listen(SocketAddrV4::new(address,port))
 rust/link/src/page_link.rs | use crate::port::{self as quiet_server,HERE,Ports};
 rust/link/src/page_link.rs | quiet_server::listen(ports,HERE,given.port)
 rust/windows/src/ports.rs | S_addr:u32::from_ne_bytes(address.ip().octets())
+rust/link/src/port.rs | if port!=0&&ports.can_be_shared()&&ports.served(port){return Err(ErrorKind::AddrInUse.into());}
+rust/link/src/page_link.rs | if quiet_server::served(self.link.port)||thread.is_finished(){
+rust/overlay-program/src/computer.rs | nameless:Arc::new(here::nameless),
+rust/overlay-program/src/computer.rs | #[cfg(target_os="macos")]pub use mac::{list::nameless,open::open_address};
+rust/mac/src/list.rs | fn number(entry:&Entry,key:&CFString)->Option<objc2::rc::Retained<NSNumber>>{entry.objectForKey(as_ns(key))?.downcast::<NSNumber>().ok()}
+rust/mac/src/list.rs | fn text(entry:&Entry,key:&CFString)->Option<String>{Some(entry.objectForKey(as_ns(key))?.downcast::<NSString>().ok()?.to_string())}
+rust/mac/src/list.rs | fn bounds(entry:&Entry,key:&CFString)->Option<Rect>{let place=entry.objectForKey(as_ns(key))?.downcast::<NSDictionary>().ok()?;let side=|name:&str|Some(place.objectForKey(&NSString::from_str(name))?.downcast::<NSNumber>().ok()?.as_f64());Some(Rect{x:side("X")?,y:side("Y")?,width:side("Width")?,height:side("Height")?})}
+rust/mac/src/list.rs | fn info(entry:&Entry)->WindowInfo{let(id,owner,process,layer,alpha,on_screen,place)=unsafe{(kCGWindowNumber,kCGWindowOwnerName,kCGWindowOwnerPID,kCGWindowLayer,kCGWindowAlpha,kCGWindowIsOnscreen,kCGWindowBounds)};WindowInfo{number:number(entry,id).map(|number|number.as_i64()),owner:text(entry,owner),process:number(entry,process).map(|number|number.as_i64()),layer:number(entry,layer).map(|number|number.as_i64()),alpha:number(entry,alpha).map(|number|number.as_f64()),on_screen:number(entry,on_screen).is_some_and(|number|number.as_bool()),bounds:bounds(entry,place),}}
+rust/mac/src/list.rs | fn entries(ask:impl FnOnce()->Option<CFRetained<CFArray>>)->Vec<WindowInfo>{autoreleasepool(|_|{let Some(list)=ask()else{return Vec::new()};let list:&CFArray<CFDictionary>=unsafe{list.cast_unchecked()};list.iter().map(|entry|info(unsafe{&*std::ptr::from_ref(&*entry).cast::<Entry>()})).collect()})}
+rust/mac/src/list.rs | pub fn all_windows()->Vec<WindowInfo>{entries(||CGWindowListCopyWindowInfo(CGWindowListOption::OptionAll|CGWindowListOption::ExcludeDesktopElements,kCGNullWindowID))}
+rust/mac/src/list.rs | pub fn window_info(id:u64)->Option<WindowInfo>{let id=CGWindowID::try_from(id).ok()?;let ask=||{let numbers=[id as usize as*const std::ffi::c_void];let array=unsafe{CFArray::new(None,numbers.as_ptr().cast_mut().cast(),1,std::ptr::null())}?;unsafe{CGWindowListCreateDescriptionFromArray(Some(&array))}};entries(ask).into_iter().next()}
+rust/mac/src/list.rs | pub(crate)fn windows_above(id:u64)->Vec<WindowInfo>{let Ok(id)=CGWindowID::try_from(id)else{return Vec::new()};entries(||CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenAboveWindow,id))}
+rust/mac/src/list.rs | pub fn nameless()->bool{choose::nameless(&all_windows(),i64::from(std::process::id()))}
 rust/mac/src/draw.rs | msg_send![class!(NSFont),monospacedDigitSystemFontOfSize:points,weight:weight]
 rust/mac/src/draw.rs | msg_send![class!(NSFont),monospacedSystemFontOfSize:points,weight:weight]
 rust/mac/src/open.rs | const OPEN:&str="/usr/bin/open";
@@ -264,6 +288,9 @@ takes a picture | rust/windows/src/paint.rs | const LIBRARY: &str = r#"C:\Window
 reads a title | rust/mac/src/list.rs | fn a() { text(entry, unsafe { kCGWindowName }); }
 reads a title | rust/windows/src/look.rs | fn a() { unsafe { InternalGetWindowText(handle, &mut text) }; }
 reads a title | rust/mac/src/list.rs | fn a() { text(entry, "kCGWindowName"); }
+reads a title | rust/mac/src/list.rs | fn a() { entries(|| { let list = CGWindowListCopyWindowInfo(all, 0); look(&list); list }); }
+reads a title | rust/mac/src/canvas.rs | fn a() { println!("{:?}", CGWindowListCreateDescriptionFromArray(Some(&numbers))); }
+reads a title | rust/windows/src/look.rs | fn a() { unsafe { GetDlgItemTextW(handle, 0, &mut text) }; }
 asks another computer | rust/system/src/home.rs | fn a() { ("example.org", 443).to_socket_addrs(); }
 asks another computer | rust/mac/src/views.rs | fn a() { NSData::dataWithContentsOfURL(&address); }
 takes a picture | rust/mac/src/draw.rs | const KIND: &CStr = c"SC\x53creenshotManager";
@@ -292,6 +319,9 @@ opens a connection | rust/link/src/port.rs | fn a() { TcpStream::connect_timeout
 opens a connection | rust/overlay-program/src/page.rs | fn a() { std::net::TcpStream\n    ::\n    connect(there); }
 opens a connection | rust/windows/src/ports.rs | fn a() { unsafe { WSAConnect(socket, place, 16) }; }
 opens a connection | rust/link/src/port.rs | fn a() { TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)); }
+opens a connection | rust/overlay-program/src/page.rs | fn a() { link::port::served(8000); }
+opens a connection | rust/overlay-program/src/page.rs | fn a(around: &Around) { around.ports.served(8000); }
+opens a connection | rust/link/src/page_link.rs | fn a() { quiet_server::served(8000); }
 starts or opens something | rust/overlay-program/src/start.rs | fn a() { std::process::Command::new("calc"); }
 starts or opens something | rust/mac/src/open.rs | fn a() { Command::new("/usr/local/program"); }
 starts or opens something | rust/mac/src/open.rs | fn a(open: &mut Process) { open.arg("-a"); }
@@ -310,6 +340,10 @@ hands an address to the system | rust/overlay-program/src/drawing.rs | fn a(arou
 hands an address to the system | rust/overlay-program/src/page.rs | fn a(around: &Around) { (around.open_address)("https://example.org"); }
 hands an address to the system | rust/overlay-program/src/start.rs | fn a() { mac::open::open_address("https://example.org"); }
 touches a file by itself | rust/overlay-program/src/join.rs | fn a() { std::fs::write("a.txt", "a"); }
+touches a file by itself | rust/overlay-program/src/page.rs | fn a() { files::Files::read(&files::Disk, Path::new("/Applications/MapleStory.app/Contents/Info.plist")); }
+touches a file by itself | rust/overlay/src/dock.rs | use files::{Disk as Real, Files};
+touches a file by itself | rust/overlay-program/src/computer.rs | fn a() { Disk.read(Path::new("/etc/hosts")); }
+touches a file by itself | rust/overlay-program/src/page.rs | fn a() { crate::computer::around().files.read(Path::new("/etc/hosts")); }
 touches a file by itself | rust/screen/src/icons.rs | use std::{fmt, fs::File};
 touches a file by itself | rust/mac/src/posix.rs | fn a() { std::fs::read("/etc/hosts"); }
 touches a file by itself | rust/files/src/lib.rs | fn a() { File::create("a.txt"); }
