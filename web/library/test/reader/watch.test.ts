@@ -248,6 +248,16 @@ test("one that lives stays alive beside others that have ended, though it stands
   expect(wrong).toEqual([]);
 });
 
+test("however many fall silent one after another, those that ended first are told at most two seconds later than without them", () => {
+  const later: number[] = [], told = (ones: { after: number; until?: number }[]) => going(ones, 60).find(([, numbers]) => numbers.includes(0))![0];
+  for (let moment = 0; moment < 1000; moment += 25) for (const apart of [20, 100, 250, 1000]) {
+    const first = { after: 2, until: 5000 + moment }, others = Array.from({ length: 30 }, (_, n) => ({ after: 3 + n, until: first.until + (n + 1) * apart }));
+    later.push(told([first, ...others]) - told([first, ...others.map(({ after }) => ({ after }))]));
+  }
+  expect(Math.max(...later)).toBeGreaterThan(900); // it happens
+  expect(Math.max(...later)).toBeLessThanOrEqual(2000);
+});
+
 test("one that is taken away is asked no more, and without any nobody looks", () => {
   const { all: [one, two], looks, guards, watch, waits } = made("one", "two");
   one!.answers = false;

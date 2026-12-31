@@ -13,7 +13,9 @@ const LATE = 500;
 const LEFT_OUT = 2;
 /** Milliseconds without an answer after which it is started in any case, and after which one that does not answer is replaced, however late the looks are. */
 const LONGEST_SILENCE = 30_000;
-/** How often the new guard has to answer. It is asked with a look, right after the old ones. */
+/** How often the new guard has to answer. It is asked with a look, right after the old ones.
+ *
+ * It is what a plugin that lives has against being ended with others. Tried with one that stands still once, at some moment up to 3 seconds after two others have ended: for 3.5 seconds none of 2,440 was ended, for 4 seconds 182. */
 const ROUNDS = 3;
 /** Looks for which a new guard has time to answer, at first and at most. After that another takes its place, with twice as long: the process can end with the new one already in it. One that cannot be loaded uses up the same time, so that the
  * site is not asked for its files every second. */
@@ -136,7 +138,8 @@ export class Watch<One extends Asked> {
   /** The old ones have been asked in this look already. So what the new one answers was asked after them. */
   #goesOn(trial: Trial<One>, silent: One[], now: number, counts: boolean): void {
     // What ends together does not fall silent together: one that had just answered a question does so a look later. It is judged with the others, and as strictly: the new guard answers three times more. Otherwise it would get a trial of
-    // its own after theirs, three seconds later. One that has answered since the beginning waits for the next trial, so nobody can put this one off again and again.
+    // its own after theirs, three seconds later. One that has answered since the beginning waits for the next trial, so nobody can put this one off again and again: who has not answered
+    // since then joins with the second look that counts at the latest, and so the verdict comes at most two seconds later, however many there are.
     for (const one of silent) {
       if (trial.old.has(one) || (trial.answers > 0 && this.#seen.get(one)!.answeredAt >= trial.began)) continue;
       trial.old.add(one);
