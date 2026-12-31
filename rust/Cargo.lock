@@ -295,6 +295,7 @@ dependencies = [
  "leafpeek-frames",
  "leafpeek-helpers",
  "leafpeek-host",
+ "leafpeek-keeper",
  "leafpeek-look",
  "leafpeek-mac-dev",
  "leafpeek-market",
@@ -449,6 +450,22 @@ dependencies = [
  "leafpeek-telling",
  "leafpeek-types",
  "leafpeek-yaml",
+]
+
+[[package]]
+name = "leafpeek-keeper"
+version = "0.5.0-dev"
+dependencies = [
+ "leafpeek",
+ "leafpeek-engine",
+ "leafpeek-files",
+ "leafpeek-frames",
+ "leafpeek-host",
+ "leafpeek-picture",
+ "leafpeek-system",
+ "leafpeek-telling",
+ "leafpeek-types",
+ "png",
 ]
 
 [[package]]

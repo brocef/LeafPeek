@@ -110,6 +110,16 @@ At this step the tests are seen to fail on copies with a word written in, and th
 
 *Done when* those pass on both systems.
 
+**As it was built** (2026-12-31):
+
+- **The site puts one line of JSON before each request,** `length` and `free`, and passes the page's bytes on as they came. So it never reads the head, a page cannot say how much of the disk is free, and bytes that are no request do not put the next one out of step.
+- **The head is shorter than said above:** `ask`, which holds the request's number; `picture` with `width`, `height`, `time` and `age`; and `readings`. The window is known from the picture's size, the keeper counts the readings itself as `leafpeek run` does, and nobody needed `pictures_from`.
+- An answer has `wrong` when the bytes were no request; then nothing was done. A request has at most 128 MB, a picture at most 16,384 pixels on each side.
+- The keeper uses the package `leafpeek` for the clocks, the folders and the computer's name in a recording, so that they are the same. It is a library with a thin program, so that the tests of `leafpeek run` can start it too.
+- `discard`, `capture` and `report` are refused below 1 GB, and `tasks` is still answered.
+- What it saves is compared with what `leafpeek run` saves: a capture in `rust/keeper/tests/keeper.rs`, a report in `rust/leafpeek/tests/beside_a_keeper.rs`, where the two also stand beside each other.
+- It lets Ctrl+C pass and ends when its input does, so what it is saving is saved to its end.
+
 ## Step 6. The page's program and its worker
 
 - **Rust, new:** `rust/web/src/development.rs`: the page's collector (`Reporting` without a thread) and what the worker fetches.
