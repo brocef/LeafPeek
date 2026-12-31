@@ -43,10 +43,10 @@
 // 8e096bbb5c490299f3d144fa47184e5f2a6c05d85e315dafd2d7bbacdf211655 web/plugin-kit/src/shut-in/kit-script.ts
 // 4490c9db5d228959eeeaa0a234ab1fa2f047862517b06442bd6ef642886bf136 web/plugin-kit/src/shut-in/log.ts
 // 6b847d3117ffb040f62b67c35dce98e282a0c7c2d9f60320a8b132931d3e8721 web/plugin-kit/src/shut-in/take-away.ts
-// 6373179eadd191f0c19489a06a9f61c7bebd684a1b57d5c07955f51f5b12cb10 web/plugin-kit/src/shut-in/worker.ts
+// 89617213e654437e365e5ab204211c09e09f07a6a95a3c3cfc6979f908d0288c web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// c67a79d1bc2b2efb3cc513de1c471eb13cceadb534b7c504878bbff0b4e58e23 the rest of this file
+// 171537fada164384df52ba73c6beae37d17f3562553b65126a115628fcd10378 the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
@@ -4751,7 +4751,7 @@
 	});
 	/** @param load imports a module of this address. Only a script itself can say `import()` */
 	function pluginIn(scope, load) {
-		const { Blob, URL, performance, console: browsers } = scope;
+		const { Blob, TextDecoder, URL, performance, console: browsers } = scope;
 		const post = scope.postMessage.bind(scope), now = performance.now.bind(performance);
 		const send = (message) => post(JSON.stringify(message));
 		const log = new Log((line) => send({
@@ -4759,7 +4759,7 @@
 			line
 		}), now);
 		const waiting = [];
-		let plugin, running, given, over = false;
+		let plugin, running, manifest, tables, over = false;
 		const fail = (error) => {
 			if (over) return;
 			over = true;
@@ -4792,8 +4792,8 @@
 				running = new Running(plugin, message, {
 					where: "page",
 					clock: COMPUTERS_CLOCK,
-					manifest: given.manifest,
-					tables: given.tables,
+					manifest,
+					tables,
 					log: log.write
 				});
 				post(READY);
@@ -4823,7 +4823,9 @@
 				if (plugin) takeAll();
 				return;
 			}
-			given = data;
+			const given = data;
+			manifest = given.manifest;
+			tables = Object.fromEntries(Object.entries(given.tables).map(([file, bytes]) => [file, new TextDecoder().decode(bytes)]));
 			const address = URL.createObjectURL(new Blob([given.file, `\n//# sourceURL=${given.name}.js`], { type: "text/javascript" }));
 			load(address).then((file) => {
 				URL.revokeObjectURL(address);

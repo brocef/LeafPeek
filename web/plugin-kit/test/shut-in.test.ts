@@ -25,14 +25,14 @@ describe("the frame", () => {
     });
     return { page, workers, hears: (event: object) => [...listeners].forEach((hears) => hears(event as never)) };
   }
-  const HANDED = { guard: "the guard", plugin: { kit: "the kit", given: {} } };
+  const [KIT, TABLE] = [new ArrayBuffer(3), new ArrayBuffer(5)], HANDED = { guard: "the guard", plugin: { kit: KIT, given: { tables: { "items.json": TABLE } } } };
 
   test("says one word, and hands what it gets to a guard, once", () => {
     const { page, workers, hears } = made();
     expect(page.postMessage.mock.calls).toEqual([["ready", "*"]]);
     hears({ source: page, data: HANDED, ports: ["the reader's channel"] });
     expect(workers).toMatchObject([{ script: { parts: ["the guard"] } }]);
-    expect(workers[0]!.worker.postMessage.mock.calls).toEqual([[HANDED.plugin, ["the reader's channel"]]]);
+    expect(workers[0]!.worker.postMessage.mock.calls).toEqual([[HANDED.plugin, ["the reader's channel", KIT, TABLE]]]);
     hears({ source: page, data: HANDED, ports: ["another"] });
     expect([workers.length, page.postMessage.mock.calls.length]).toEqual([1, 1]);
     // It listens to nothing that the guard says
@@ -49,7 +49,8 @@ describe("the frame", () => {
 
   test.each<[string, unknown, unknown[]]>([
     ["nothing", undefined, []], ["null", null, ["a channel"]], ["a text", "ready", ["a channel"]], ["an object of somebody else's", { type: "hello" }, ["a channel"]], ["no channel", HANDED, []], ["two channels", HANDED, ["one", "two"]],
-    ["a guard that is no text", { ...HANDED, guard: 5 }, ["a channel"]], ["no word on a plugin", { guard: "the guard" }, ["a channel"]], ["a plugin without a kit", { guard: "the guard", plugin: { given: {} } }, ["a channel"]],
+    ["a guard that is no text", { ...HANDED, guard: 5 }, ["a channel"]], ["no word on a plugin", { guard: "the guard" }, ["a channel"]], ["a plugin without a kit", { guard: "the guard", plugin: { given: { tables: {} } } }, ["a channel"]], ["a kit that is a text", { guard: "the guard", plugin: { kit: "the kit", given: { tables: {} } } }, ["a channel"]],
+    ["a plugin without tables", { guard: "the guard", plugin: { kit: KIT, given: {} } }, ["a channel"]],
   ])("passes over %s from the page, and still waits", (_, data, ports) => {
     const { page, workers, hears } = made();
     hears({ source: page, data, ports });
@@ -128,6 +129,13 @@ describe("the guard", () => {
     expect(said(unread.reader)).toEqual([{ ended: "it sent something that is no text" }]);
   });
 
+  test("hands the plugin's worker its tables and copies none of them", () => {
+    const worker = port(), given = { tables: { "items.json": new ArrayBuffer(5) } }, scope = { onmessage: null as never, performance, Worker: class { constructor() { return worker; } }, Blob: class {}, URL: { createObjectURL: () => "blob:made-up" } };
+    guardIn(scope as never);
+    (scope.onmessage as (event: object) => void)({ data: { kit: new ArrayBuffer(3), given }, ports: [port()] });
+    expect(worker.postMessage.mock.calls).toEqual([[given, [given.tables["items.json"]]]]);
+  });
+
   test("without a plugin answers, and makes no worker", () => {
     const scope = { onmessage: null as never, Worker: vi.fn(), performance }, reader = port();
     guardIn(scope as never);
@@ -184,7 +192,7 @@ describe("the plugin's worker", () => {
     const sent: { type: string; [name: string]: unknown }[] = [], hears = new Map<string, (event: object) => void>();
     const scope = {
       set onmessage(does: (event: object) => void) { hears.set("message", does); }, postMessage: (text: string) => void sent.push(JSON.parse(text)), performance: { now: () => 0 }, console: { error: browsers },
-      Blob: class {}, URL: { createObjectURL: () => "blob:made-up", revokeObjectURL: () => undefined }, addEventListener: (kind: string, does: (event: object) => void) => void hears.set(kind, does),
+      Blob: class {}, TextDecoder, URL: { createObjectURL: () => "blob:made-up", revokeObjectURL: () => undefined }, addEventListener: (kind: string, does: (event: object) => void) => void hears.set(kind, does),
     };
     pluginIn(scope as never, async () => ({ default: plugin }));
     const says = (data: unknown) => hears.get("message")!({ data });

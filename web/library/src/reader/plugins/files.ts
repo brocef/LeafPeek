@@ -7,13 +7,15 @@ const LONGEST = 60_000;
 /** The page's frame loads this one, and says nothing when it is not there. */
 const FRAME = "plugin-frame.html";
 
-/** Loads a text. `anew`: from the site, and not from what the browser keeps. */
-type Load = (address: string, anew: boolean) => Promise<string>;
+/** Loads a file. `anew`: from the site, and not from what the browser keeps. */
+type Load = (address: string, anew: boolean) => Promise<ArrayBuffer>;
+
+const textOf = (bytes: ArrayBuffer): string => new TextDecoder().decode(bytes);
 
 export class PluginFiles {
   readonly #folder: string;
   readonly #load: Load;
-  readonly #texts = new Map<string, Promise<string>>();
+  readonly #files = new Map<string, Promise<ArrayBuffer>>();
 
   /** @param folder the address of the folder, with a slash at its end */
   constructor(folder: string, load: Load = loaded) {
@@ -24,14 +26,15 @@ export class PluginFiles {
    * @param tables what the manifest names under `tables` */
   async forPlugin(plugin: Omit<Given, "tables">, tables: readonly TableName[] = []): Promise<Handed> {
     const files = filesOf(tables);
-    const [, guard, kit, ...texts] = await Promise.all([this.#frame(), ...["plugin-guard.js", "plugin-kit.js", ...files.map((file) => `table-${file}`)].map((name) => this.#text(name))]);
-    return { guard: guard!, plugin: { kit: kit!, given: { ...plugin, tables: Object.fromEntries(files.map((file, at) => [file, texts[at]!])) } } };
+    const [, guard, kit, ...its] = await Promise.all([this.#frame(), ...["plugin-guard.js", "plugin-kit.js", ...files.map((file) => `table-${file}`)].map((name) => this.#file(name))]);
+    // Copies, since they are handed over and gone from here then
+    return { guard: textOf(guard!), plugin: { kit: kit!.slice(0), given: { ...plugin, tables: Object.fromEntries(files.map((file, at) => [file, its[at]!.slice(0)])) } } };
   }
 
   /** What the frame of a guard alone gets. */
   async forGuard(): Promise<Handed> {
-    const [, guard] = await Promise.all([this.#frame(), this.#text("plugin-guard.js")]);
-    return { guard, plugin: null };
+    const [, guard] = await Promise.all([this.#frame(), this.#file("plugin-guard.js")]);
+    return { guard: textOf(guard), plugin: null };
   }
 
   /** Whether the site still has the frame's file: an older version's are gone once the site has a new one. It is asked each time, since the other files are kept here. Without a connection nobody knows, and the browser may still have it. */
@@ -43,20 +46,20 @@ export class PluginFiles {
     }
   }
 
-  #text(name: string): Promise<string> {
-    const text = this.#texts.get(name) ?? this.#load(this.#folder + name, false);
-    this.#texts.set(name, text);
-    text.catch(() => this.#texts.delete(name)); // the next plugin tries it again
-    return text;
+  #file(name: string): Promise<ArrayBuffer> {
+    const file = this.#files.get(name) ?? this.#load(this.#folder + name, false);
+    this.#files.set(name, file);
+    file.catch(() => this.#files.delete(name)); // the next plugin tries it again
+    return file;
   }
 }
 
-async function loaded(address: string, anew: boolean): Promise<string> {
+async function loaded(address: string, anew: boolean): Promise<ArrayBuffer> {
   const name = address.split("/").at(-1);
   try {
     const answer = await fetch(address, { signal: AbortSignal.timeout(LONGEST), ...(anew && { cache: "no-store" as const }) });
     if (!answer.ok) throw new Error(`${name} could not be loaded (${answer.status}).`);
-    return await answer.text();
+    return await answer.arrayBuffer();
   } catch (error) {
     if ((error as Error).name !== "TimeoutError") throw error;
     throw new Error(`${name} did not come within ${LONGEST / 1000} seconds.`);
