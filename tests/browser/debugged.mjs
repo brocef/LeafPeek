@@ -33,6 +33,8 @@ export async function debugged(profile, address) {
     },
     /** Another tab, in front of the page. */
     tab: (url) => asks("Target.createTarget", { url }),
+    /** The most bytes that this site may keep, or null for as many as before. Chromium 159 asks for it when it opens a database, and remembers for a while how much is left. */
+    room: (bytes) => asks("Storage.overrideQuotaForOrigin", { origin: address, ...(bytes !== null && { quotaSize: bytes }) }, sessionId),
     /** The numbers of the processes that run pages, frames and workers. */
     renderers: async () => (await asks("SystemInfo.getProcessInfo")).processInfo.filter(({ type }) => type === "renderer").map(({ id }) => id),
     close: () => socket.close(),

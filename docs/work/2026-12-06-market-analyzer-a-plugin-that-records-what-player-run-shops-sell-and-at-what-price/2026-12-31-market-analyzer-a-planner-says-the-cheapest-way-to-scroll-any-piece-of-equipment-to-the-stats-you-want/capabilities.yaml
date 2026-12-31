@@ -1,0 +1,10 @@
+new:
+  - leafpeek.capabilities/plugins/market-analyzer/scrolling-plan
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/scrolling-plan
+  changed: []
+  removed: []

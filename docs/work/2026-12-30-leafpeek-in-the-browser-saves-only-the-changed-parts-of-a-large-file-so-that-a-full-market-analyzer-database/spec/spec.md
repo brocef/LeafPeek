@@ -201,7 +201,7 @@ A trial with both had 686 MB after the start, in place of 821, and still 686 aft
 
 **So five of the ten belong here,** because the same lines are rewritten anyway. One is the file itself, and four are SQLite's.
 
-**A file that proves damaged while it is loaded** never gets its last piece, so it is never in the folder, and nothing has to be taken out again. The store gives the last piece only when it knows that the file is whole. What came of it before is given back at once. The good files are in the folder by then, but nothing is written into the browser before the player has decided. If the player chooses to keep nothing, or if loading stops, the folder is emptied.
+**A file that proves damaged while it is loaded** never gets its last piece, so it is never in the folder. The store gives the last piece only when it knows that the file is whole. What came of it before is given back when the next file begins, and at the latest when all files have been read or the folder is emptied. The whole files of the first copy are taken out again when the second copy is taken. The good files are in the folder by then, but nothing is written into the browser before the player has decided. If the player chooses to keep nothing, or if loading stops, the folder is emptied.
 
 ### 6. How it fits the plugin kit
 
@@ -228,7 +228,7 @@ A store of SQLite's pages in pieces would avoid both. Whether the kit does so is
 ### 8. Older and newer versions
 
 - **0.4.0's data open** without a step of their own. Nothing is moved until a file changes or a copy is behind.
-- **The first save after that** writes the large file once whole, in parts: 1.3 to 2.5 s for 110 MB, during which the reader goes on but for some 0.13 s. No old value is read for it, and the worker holds the file once beside the program, as with each save today. It was tried only with new data, so it is measured with a file of 0.4.0 before the change is done.
+- **The first save after that** writes the large file once whole, in parts: 1.3 to 2.5 s for 110 MB, during which the reader goes on but for two pauses, one for each copy: 0.14 and 0.17 s for the first in two measured rounds, and 0.08 and 0.09 s for the second (corrected on 31 December 2026; it said some 0.13 s). No old value is read for it, and the worker holds the file once beside the program, as with each save today. It was tried only with new data, so it is measured with a file of 0.4.0 before the change is done.
 - **Each copy changes its form by itself** (Design, 3). If the browser ends after only one copy was changed, or refuses one of them, both forms lie side by side in the two copies. Each is read as it lies, and the next save makes the one that is behind whole.
 - **`KEPT_FORMAT` becomes 2, always:** also for a player without a single large file. That was decided on 30 December 2026. Only the empty save that comes before a deletion keeps its 1 (`deleteKept` in `store.ts`): it holds no file, and every version can read it.
 - **Why another number:** an older LeafPeek would take a file in parts for a damaged one. With the number it says "newer", as it does today, and changes nothing.
@@ -315,7 +315,7 @@ Numbers 1 to 8 are tests in Chromium in `tests/browser/`, unless they say otherw
 ## Risks
 
 - **A changed part that is not saved** would damage a database without a sound, in both copies. Three things guard against it. The numbers are kept in one place and set by comparing the bytes themselves (criterion 11). Only the state that was taken counts as saved (16, 17). And a copy gets changed parts alone only if it has the last confirmed save, in parts (6, 10). Criterion 18 tries all of them together.
-- **Very many entries:** 200 MB are 48,829 parts. Opening is slower than today: 0.2 to 0.3 s for one copy of 110 MB. At the start each copy is read once to see whether it is whole, and the better one once more.
+- **Very many entries:** 200 MB are 48,829 parts. Opening is slower than today: 0.2 to 0.3 s for one copy of 110 MB. At the start each copy is read once to see whether it is whole. The better one was read once more, and opening 110 MB in two copies took 1.42 to 1.52 s, too near to the limit of criterion 14. So since 31 December 2026 the first copy's files go into LeafPeek's folder while it is looked at, and are taken out again when the second one is taken: 1.02 to 1.05 s. Reading both copies at the same time saves nothing, since each then takes twice as long. When the second copy is the better one, opening takes as long as before.
 - **A damaged database after a kill was not seen with parts.** In 150 kills Chromium deleted nothing. In December it did so in 68 of 1,800. So the second copy did not have to prove itself in my trial. Criterion 6 has a damage done by hand for that.
 - **A copy that is behind is written whole,** which takes 1.3 to 2.5 s at 110 MB. It happens after a kill between the two copies, and at most once a minute while one copy fails. For that time the worker holds all files in its own memory, as today.
 - **Chromium's database tidies up later.** In a longer trial of 600 saves it wrote 365 MB, which is 0.6 MB for each save, where 40 saves gave 0.5. Longer than that was not tried.

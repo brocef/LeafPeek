@@ -3516,11 +3516,44 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
     - **The one that asks loads LeafPeek first,** and asks when it needs only the part. So the other one reads on meanwhile, and nothing has ended if the loading fails.
   - **A reader waits 5 seconds before it says that another one has the lock,** since a worker that is ended in the middle of an endless loop frees it only after 2 (measured in Chromium on a Mac and in Edge on Windows).
 - **What it keeps** (`keeping.ts`, `store.ts`; decided 2026-12-23): LeafPeek's files lie in memory, and the reader copies them into IndexedDB between two steps of the host. Then no plugin runs, so the files fit together.
-  - **One save is one transaction,** with the changed files and a list of all files and their sizes. It counts as done only when the browser says so (`strict`, which writes to the disk). So a killed browser leaves one whole save, or nothing: a kill in the middle of a write can damage the database's file, and Chromium then deletes the whole database at its next start. That happened after about one of twenty kills during saves of 6 MB without a pause (2026-12-23, 14 of 307); how often at LeafPeek's own small saves is not known.
+  - **A file above 64 KB lies there in parts of 4,096 bytes, and a save writes only the parts whose bytes changed** (decided 2026-12-30, work item `2026-12-30-leafpeek-in-the-browser-saves-only-the-changed-parts-of-a-large-file-so-that-a-full-market-analyzer-database`). 4,096 bytes are SQLite's page, so nothing beside the changed pages is written.
+    - **Before, each file was one value.** Chromium refuses most values above some 133 MB, and then nothing at all was saved, not even the settings. Now LeafPeek's own limit is reached: 200,000,000 bytes and 2,000 files.
+    - **The keys:** a path for a file of at most 64 KB, which is one value as before; a path and a number for a part. A path with a value of its own is read as that value, so what 0.4.0 kept opens as it lies. A file changes its form when it is next written, in the same transaction.
+    - **A file in parts is whole** when its parts are numbered from 0 without a gap, each has the length that the listed size asks for, and there is none more.
+  - **LeafPeek's folder in memory counts its changes** (`rust/files/src/memory.rs`). The counter goes up first, and the change gets the number that it then has. Each part has the number of the change that last gave it other bytes, and each file the number of its last change of any kind and of the one that brought it to its path.
+    - **The file's own two numbers are needed too:** a cut at the end of a part, an emptied file and a new name change no part.
+    - **A write compares the bytes,** so a plugin that writes its whole database again costs only its real changes.
+    - **What counts as saved is the number that the folder had when the save was taken,** and not the one at its end: LeafPeek goes on while the browser writes. After a fault a new program counts from the beginning, so everything is written once more.
+  - **What a save puts into a copy** depends on what lies in it:
+
+    | The copy | What it gets |
+    |---|---|
+    | has the last confirmed save, and the file in parts | the changed parts |
+    | has the last confirmed save, and the file as one value of 0.4.0's | all parts of the file, from LeafPeek's folder. The old value is not read |
+    | is behind | every file whole: what the other copy holds, with the waiting changes over it. The changed parts alone would leave out what it missed before |
+
+  - **Files lie in memory in pieces of 64 KB,** and go in and out at most 1 MB at a time. A file that grows moves nothing and leaves no hole; a program in the browser never gives memory back. A file that comes in lies beside the old one and takes its place in one step, with its last piece. So a program that breaks in between still has the old file, whole.
+  - **Opening:** where there are two copies, each is read once, to see whether it is whole. While the first one is looked at, its files already go into LeafPeek's folder, and are not read again when that copy is taken (`Into` in `pair.ts`; since 2026-12-31). When the second one is taken, the folder is emptied first, and that copy is read once more. The folder is emptied too when the opening fails or what is there is from a newer LeafPeek.
+    Reading both copies at the same time was tried and saves nothing: each then takes twice as long.
+  - **What it brings,** measured on the development Mac on 2026-12-31 with a made-up database of 110 MB, two copies, and 157 seconds of a recorded shop, in three rounds (the opening in five):
+
+    | | 0.4.0 | Now |
+    |---|---|---|
+    | Handed to each copy in that time | 3,539 to 4,423 MB | 19 to 22 MB |
+    | A save into both copies, in the middle | 403 to 438 ms | 3 to 4 ms |
+    | A save into both copies, 95 of 100 | 424 to 691 ms | 5 to 6 ms |
+    | Opening | 272 to 344 ms | 1,017 to 1,047 ms |
+    | The first save after the update | 422 to 448 ms, as any other | 1,276 to 1,631 ms, once |
+    | The program's memory over that first save | 779 MB, then 1,221 | 560 MB |
+
+    - **The price** is the slower opening, and the first save after the update, which stops the reader twice for less than 0.2 seconds. With a small database neither is noticed.
+    - **With a database of 136 MB** the program has 687 MB after the start and after 50 seconds of a shop. 0.4.0 could not save that one.
+    - **Not measured:** the opening when the second copy is taken, and a computer with little memory.
+  - **One save is one transaction for each copy,** with what changed and a list of all files and their sizes. It counts as done only when the browser says so (`strict`, which writes to the disk). So a killed browser leaves one whole save, or nothing: a kill in the middle of a write can damage the database's file, and Chromium then deletes the whole database at its next start. That happened after about one of twenty kills during saves of 6 MB without a pause (2026-12-23, 14 of 307); how often at LeafPeek's own small saves is not known.
   - **So everything lies there twice** (`pair.ts`; decided 2026-12-23): in the site's usual database, and in one of the same name in a storage bucket (`navigator.storageBuckets`), which has files of its own. In 1,800 kills Chromium on a Mac deleted one of the two 68 times, and no confirmed save was lost. While only one copy works, a confirmed save can be lost as before.
     - **The two are written one after the other, and a save is done when both have it,** or when one has it and the other failed. Done with the first one would not do: the browser sometimes deletes the very copy that was just written.
     - **A copy that is behind is written first, and whole.** So the only whole copy is never the one that is being written. One that fails is tried again after a minute.
-    - **At the start the copy with the higher count is taken.** If it is damaged, the other one is, but only when that is whole and one save older at most. Else the player is asked, as with one copy. The time of a save does not decide, since a clock can be set back.
+    - **At the start the copy with the higher count is taken.** If it is damaged, the other one is, but only when that is whole, one save older at most, and of the same format or a lower one (a lower one since 2026-12-31: the copy that 0.4.0 left is a whole state of its own). Else the player is asked, as with one copy. The time of a save does not decide, since a clock can be set back.
     - **One copy that is gone at the start counts as damaged, not as deleted.** Clearing the site's data takes both. Who deletes the data in another way must delete both: first an empty save into each, so that nothing comes back when the browser is killed in between.
       If one is deleted while LeafPeek runs, the reader deletes the other one too, and it never makes one anew during a visit. What comes back all the same: data of which somebody deletes only one database by hand between two visits.
     - **A question that the browser never answers ends after 10 seconds,** and for one file after 30, at the start and when a lost store is looked for. Chromium leaves an opening without an answer while a deletion waits for an open connection. The second copy's silence means
@@ -3532,17 +3565,19 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
       The small database alone would not do either: Chromium 159 can already keep each database in a file of its own, though that is not on yet. A damage then takes the first copy and leaves the small database.
       `deleteKept` takes the small database away too, and so does a reader that finds neither copy.
     - **The bucket itself has to be held** as long as it is used. When only its `indexedDB` is, saves into it stop for ever after some 60 MB (Chromium 140 and 159).
-    - **Why not the private file system (OPFS):** it outlived the kills too, but needs a file format of ours, and an open file goes on taking writes without an error after the site's data were cleared.
-    - **It costs** twice the room, and twice the time: 1.5 ms for a new player's save, 70 to 83 ms at the limit of 190 MB. Firefox and Safari have no buckets, and keep one copy.
+    - **Why not the private file system (OPFS):** it outlived the kills too, but needs a file format of ours, and an open file goes on taking writes without an error after the site's data were cleared. Looked at again for the parts on 2026-12-30: it would save 1 ms for each save and a few megabytes, and a journal that makes a save whole or not at all would be ours to build. A plugin's SQLite that runs shut in could not reach those files either.
+    - **It costs** twice the room, and twice the time. Firefox and Safari have no buckets, and keep one copy.
   - **Why not Pyodide's own `syncfs`:** it leaves out files that the browser refuses without a word, and it reads and compares everything each time.
   - **The list tells damage.** A file that is missing, unreadable, of another size or not in the list is named to the player, and nothing is changed before their answer. Files without a list count as damaged too, never as an empty start.
-  - **Changed is another size or time than at the last confirmed save.** A failed save is therefore tried again whole.
+  - **A failed save changes nothing of what counts as saved,** so the next try holds all of it. When it did reach the disk all the same, everything is written anew.
+  - **The first reason of a failed save is told,** in plain words when there is no more room or a file is too large (`words` in `keeping.ts`). A browser that gives no answer gives no reason, and the page then says that the save has not ended.
+  - **A disk that runs full is not covered:** in three trials on 2026-12-30 Chromium then deleted confirmed data by itself, once in both copies. Asking it to spare them (`navigator.storage.persist()`) did not help in the one trial that did so. That has an item of its own, `2026-12-30-the-browser-can-delete-leafpeek-s-data-when-the-disk-is-full-warn-the-player-before`.
   - **Data that are deleted while LeafPeek runs are not written back.** The player may have cleared the site's data on purpose. The page says that nothing is kept any more.
   - **Data that somebody deleted are no failed save.** The last save then answers that all is well, so no page asks whether to leave without saving. `keptParts` and `deleteKept` in `store.ts` count and delete what is kept, without the lock (decided 2026-12-23). Deleting first puts an empty save into each copy, newer than all before, and then deletes both. So a browser that is killed in between leaves nothing that could come back.
   - **A connection that the browser closes does not prove that:** it also does so after one failed write of its own. So the reader opens the database again, without making one, and goes on if the newest save is still there. It looks for
     this after each step, so it does not wait for a file to change.
   - **The pause after a save is ten times its length, and 30 seconds at most,** since a computer that sleeps in the middle of a save makes it seem to have taken hours.
-  - **The format's number** (`KEPT_FORMAT` in `in_browser.rs`) is raised when an older LeafPeek could no longer read what a newer one keeps, also when that is one of our plugins. An older reader then opens nothing. A plugin that only adds what an older one
+  - **The format's number** (`KEPT_FORMAT` in `in_browser.rs`) is raised when an older LeafPeek could no longer read what a newer one keeps, also when that is one of our plugins. An older reader then opens nothing. It is 2 since files lie in parts, for every player, also one without a large file. A plugin that only adds what an older one
     passes over does not raise it.
   - **The logs are not kept:** they are for a fault that is there now, and the page can save them as a file.
 - **A program that could not be loaded is a failure,** and the page says so. It never says "loading" for ever.
@@ -4796,3 +4831,6 @@ tests, on the packages, the source and the finished program. The review of these
 (sections 2, 5, 12.5, 13 and 15).
 
 **"To sell" from a browser, code review (2026-12-31)**: two reviews. One proved a wrong item: a dragged item's own slot was ruled out for a few pixels, and a look-alike described before was named. Such a slot is unknown now. The other found that an item could outlive its window under a hand still on the slot that it picked from. The release note no longer reads as if the counts came from play.
+
+**Saving only the changed parts of a large file, reviews (2026-12-30 and 2026-12-31)**: three rounds on the spec and plan. They found that a copy which missed an earlier change must not get the newest changed parts alone, that a cut, a deletion and a new name change no part, that the number that counts as saved belongs to the state that was taken, and that a file that comes in must lie beside the old one until its last piece.
+The reviews of the code found six kinds of saves whose sizes, parts and list did not fit together and that were answered with "saved", and that good files were named as damaged when the browser ended the connection. The review of the faster opening compared it with the old one over 6,000 made-up states, with the same result each time (section 12.5, "What it keeps").

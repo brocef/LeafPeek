@@ -26,4 +26,5 @@ taxonomy:
     - leafpeek.taxonomy/overlay
     - leafpeek.taxonomy/platform-layer
     - leafpeek.taxonomy/settings-window
+    - leafpeek.taxonomy/web-app
   removed: []

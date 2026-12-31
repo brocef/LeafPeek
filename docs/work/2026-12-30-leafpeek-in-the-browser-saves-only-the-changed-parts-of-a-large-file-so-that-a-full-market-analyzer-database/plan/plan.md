@@ -149,10 +149,11 @@ One step, since `page_file` gives the address of the whole file, which no longer
 ## 5. In a real browser
 
 - **New:** `tests/browser/large-files.test.mjs` with `tests/reader_page/large-worker.js`, and `tests/made-database.mjs`, which makes the made-up database with Node's own SQLite.
+- **Beside it, as built:** `counted.js`, `visits.js`, `held-store.js` and `reader-that-breaks.js` in `tests/reader_page/` hold what several tests need, taken out of `chain-worker.js`, `kept.js` and `broken.js`. The fault during an open shop needs LeafPeek's whole reader, so it has a page and a worker of its own, `shop-breaks.js` and `shop-breaks-worker.js`.
 - **What it holds:**
   - exactly 200,000,000 bytes, saved and opened, and then one byte more (criterion 1);
   - 40 changed pages of 110 MB (criterion 2);
-  - no room, by the browser's test interface, which was seen to work for the bucket, and with a copy that refuses for the usual place, where it did not (criterion 8);
+  - no room, by the browser's test interface (criterion 8). **Corrected while building:** it works for both places, and no copy has to be made to refuse. The browser asks how much room is left when it opens a database, and seems to remember that for a while. In the trial the usual place had been opened before the limit was set, and the bucket after it. So the test keeps something in one visit, and in the next one sets the limit before anything is opened;
   - what 0.4.0 kept, with 5 MB and with 130 MB (criterion 10). `get` is counted while the first save runs: no old value is read;
   - a last part of a wrong length in both copies, put there by the test (criterion 19);
   - a fault during an open shop (criterion 12).
@@ -165,6 +166,7 @@ One step, since `page_file` gives the address of the whole file, which no longer
 - **A refused copy in a real browser** (criteria 6 and 10): a case in `store.test.mjs` whose worker has one copy refuse, with a clock given to `Pair`.
 - **Changed:** `tests/browser/hold.test.mjs`: a file in parts goes from tab to tab; and a tab of 0.4.0, the new version, and the old tab again, in one test (criterion 7).
 - **Time:** the large file is made once for each run of the file. If the whole takes more than 60 seconds, the cases of 130 and 200 MB move to the tests that run only when they are asked for, and the implement round says so.
+  **Result:** some 36 seconds by itself on the development Mac, so all cases stay in the common run.
 - **Done when:** criteria 1, 2, 5 to 8, 10, 12, 15, 18 and 19 pass three times in a row.
 
 ## 6. By hand
