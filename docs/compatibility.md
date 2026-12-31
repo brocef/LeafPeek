@@ -98,7 +98,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Inventory | Supported | | [inventory][cap-inventory] |
 | NPC shops | Supported | | [shops][cap-shops] |
 | Player shops | Supported | | [player shops][cap-player-shops] |
-| A seller's name from the window "Character Info" | Not supported | The window was never seen on a Mac, so it is not looked for, and no advice is given ([task][task-seller-info-mac]). | [design.md][design] (6.5) |
+| A seller's name from the window "Character Info" | Untested | Read right in two captures at 1366 × 768, of two shops whose names the shop shows whole too. A name that the shop cuts off was tried in made pictures alone, and other window sizes were not seen. Not used in the running game yet. The name must be whole in that window, and 3 of its letters whole in the shop. | [character_info.rs][t-character-info], [design.md][design] (6.5) |
 | The window "To sell" | Supported | At 1366 × 768, in three of the owner's recordings: found in all 205 pictures that show it. | [to_sell.rs][t-to-sell], [design.md][design] (6.5) |
 | Which item "To sell" is for, and its prices beside it | Supported | At 1366 × 768, in three of the owner's recordings: the item known in all 6 times that the window opened. Throwing stars were not tried. Not used in the running game yet. | [to_sell_recordings.rs][t-to-sell-item], [design.md][design] (6.5) |
 | Item names in descriptions | Supported | | [item descriptions][cap-descriptions] |
@@ -367,7 +367,6 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-whereabouts]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_whereabouts.py
 [t-change-channel]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_change_channel.py
 [t-character-info]: ../rust/market/tests/character_info.rs
-[task-seller-info-mac]: ../tasks/seller-info-mac.yaml
 [t-to-sell]: ../rust/reader/tests/to_sell.rs
 [t-to-sell-item]: ../rust/market/tests/to_sell_recordings.rs
 [t-cash-shop]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_cash_shop.py
