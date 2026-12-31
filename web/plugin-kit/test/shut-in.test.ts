@@ -178,11 +178,12 @@ describe("an honest plugin", () => {
 
 describe("the plugin's worker", () => {
   const HELLO = { type: "hello", leafpeek: "1.0.0", settings: {} }, STATE = { type: "state", time: 5, values: {}, unread: [], areas: {} };
+  const browsers = vi.fn();
   /** The kit with a plugin whose file gives this, after LeafPeek's first messages. */
   async function made(plugin: unknown, ...messages: object[]) {
     const sent: { type: string; [name: string]: unknown }[] = [], hears = new Map<string, (event: object) => void>();
     const scope = {
-      set onmessage(does: (event: object) => void) { hears.set("message", does); }, postMessage: (text: string) => void sent.push(JSON.parse(text)), performance: { now: () => 0 }, console: undefined,
+      set onmessage(does: (event: object) => void) { hears.set("message", does); }, postMessage: (text: string) => void sent.push(JSON.parse(text)), performance: { now: () => 0 }, console: { error: browsers },
       Blob: class {}, URL: { createObjectURL: () => "blob:made-up", revokeObjectURL: () => undefined }, addEventListener: (kind: string, does: (event: object) => void) => void hears.set(kind, does),
     };
     pluginIn(scope as never, async () => ({ default: plugin }));
@@ -211,6 +212,23 @@ describe("the plugin's worker", () => {
     sent.length = 0;
     hears.get("unhandledrejection")!({ preventDefault: () => undefined, reason: Object.create(null) });
     expect(sent).toEqual([{ type: "log", line: "something that cannot be made into text" }]);
+  });
+
+  test("writes into the browser's console why a drawing was refused, and the plugin hears nothing of it", async () => {
+    const { sent, hears } = await made((leafpeek: { draw(does: () => unknown[]): void }) => leafpeek.draw(() => []), STATE), before = sent.length;
+    hears.get("message")!({ data: JSON.stringify({ type: "refused", why: "One's drawing was refused: made up" }) });
+    expect([browsers.mock.calls, sent.length]).toEqual([[["One's drawing was refused: made up"]], before]);
+  });
+
+  test("goes through no more than the beginning of an error that is as long as a text can be", async () => {
+    const LONG = `${"a line\n".repeat(50)}${"x".repeat(400_000_000)}`; // 300 MB more, and the browser itself refuses it
+    const failed = await made(() => { throw new Error(LONG); });
+    expect((failed.sent[0]!.why as string).length).toBeLessThanOrEqual(2000);
+    const { sent, hears } = await made((leafpeek: { draw(does: () => never): void; log(text: string): void }) => { leafpeek.draw(() => { throw new Error(LONG); }); leafpeek.log(LONG); }, STATE);
+    hears.get("error")!({ preventDefault: () => undefined, error: new Error(LONG) });
+    hears.get("unhandledrejection")!({ preventDefault: () => undefined, reason: LONG });
+    expect(sent.filter(({ type }) => type === "draw")).toHaveLength(1);
+    expect(Math.max(...sent.map((one) => JSON.stringify(one).length))).toBeLessThan(5000);
   });
 });
 

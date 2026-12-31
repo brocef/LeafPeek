@@ -260,11 +260,24 @@ const PATHS = () => IDBKeyRange.bound("", [], false, true);
 /** The keys of a file's parts from this number on. */
 const partsFrom = (path: string, number: number) => IDBKeyRange.bound([path, number], [path, Infinity]);
 
-/** Fails when what goes into a save cannot be a file, or would make a damaged one of what lies there. */
-function checked(changed: ReadonlyMap<string, Changed>, one: ReadonlySet<string>): void {
+/** The sizes that a list names. Null for no list, or one that is none. */
+export const sizesIn = (list: List | null | undefined): ReadonlyMap<string, number> | null => (list?.files instanceof Map ? list.files : null);
+
+/** Fails when a save would leave a file that is not whole, before anything of it is put. What it cannot know is that a part has other bytes and was not given.
+ * @param one the files that lie there as one value
+ * @param before the sizes of the last confirmed save, or null without one */
+export function checked(changed: ReadonlyMap<string, Changed>, gone: readonly string[], list: List, one: ReadonlySet<string>, before: ReadonlyMap<string, number> | null): void {
+  for (const [path, size] of list.files) if (!changed.has(path) && before?.get(path) !== size) throw new Error(`${path} is listed with another size than it has, or is not there`);
+  for (const path of gone) if (list.files.has(path)) throw new Error(`${path} is listed and is to go`);
   for (const [path, { size, parts, all }] of changed) {
-    const count = partsIn(size);
-    if (all ? parts.size !== count : size <= IN_ONE || one.has(path)) throw new Error(`${path} was not given whole`);
+    const count = partsIn(size), old = before?.get(path);
+    if (list.files.get(path) !== size) throw new Error(`${path} is listed with another size than was given`);
+    if (all ? parts.size !== count : size <= IN_ONE || one.has(path) || old === undefined) throw new Error(`${path} was not given whole`);
+    if (!all) { // each part that is new, or has another length than before
+      for (let number = Math.floor(Math.min(size, old!) / PART); number < count; number++) {
+        if (!parts.has(number) && lengthOf(number, size) !== lengthOf(number, old!)) throw new Error(`part ${number} of ${path} has another length and was not given`);
+      }
+    }
     for (const [number, { length }] of parts) if (!(Number.isInteger(number) && number >= 0 && number < count && length === lengthOf(number, size))) throw new Error(`part ${number} of ${path} does not fit`);
   }
 }
@@ -290,8 +303,9 @@ async function storeOf(database: IDBDatabase): Promise<Store> {
     request.onerror = () => fail(request.error);
   });
 
-  let one: Set<string>;
+  let one: Set<string>, sizes: ReadonlyMap<string, number> | null;
   try {
+    sizes = sizesIn(await asked<List | undefined>((files) => files.get(LIST)));
     one = new Set((await asked((files) => files.getAllKeys(PATHS()))).map(String).filter((path) => path !== LIST));
   } catch (error) {
     database.close();
@@ -335,7 +349,8 @@ async function storeOf(database: IDBDatabase): Promise<Store> {
     },
     asOneValue: () => one,
     save: (changed, gone, list) => new Promise((done, fail) => {
-      checked(changed, one); // before anything is put
+      checked(changed, gone, list, one, sizes);
+      const next = new Map(list.files); // as it is put, whatever becomes of the list meanwhile
       const change = database.transaction(FILES, "readwrite", { durability: "strict" });
       let thrown: unknown = null;
       /** What went wrong first. When the browser ends the transaction by itself, it keeps its reason there, and the next call throws only that the transaction has finished. When `abort` ends it, there is none. */
@@ -345,7 +360,7 @@ async function storeOf(database: IDBDatabase): Promise<Store> {
         const now = new Set(one); // and not the same one, which somebody may still hold
         for (const [path, { size }] of changed) size <= IN_ONE ? now.add(path) : now.delete(path);
         for (const path of gone) now.delete(path);
-        one = now;
+        [one, sizes] = [now, next];
         done();
       };
       change.onabort = () => fail(reason());

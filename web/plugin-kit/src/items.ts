@@ -75,37 +75,139 @@ function same<T>(values: readonly (T | null | undefined)[]): T | null {
   return values.every((other) => (other ?? null) === first) ? first : null;
 }
 
-/** @internal */
-export function namedItems(text: string): Named {
-  const groups = new Map<string, Line[]>();
-  for (const line of (JSON.parse(text) as { items: Line[] }).items) {
-    const key = `${line.category} ${line.name}`;
-    const group = groups.get(key);
-    if (group) group.push(line);
-    else groups.set(key, [line]);
+/** The form in which `leafpeek/tables/items.json` promises its items: one on each line, with its ID and its name first (docs/game-data.md). */
+const [LIST, LINE, NAME, END] = ['"items": [\n', '  {"id": ', ', "name": ', " ]\n}\n"];
+const [QUOTE, BACKSLASH, CLOSES, ZERO, CURLY, STRAIGHT] = ['"', "\\", "}", "0", "\u2019", "'"].map((letter) => letter.charCodeAt(0)) as [number, number, number, number, number, number];
+
+/** A number made of a name, the same for one with straight and with curly apostrophes. Two names can have the same. */
+function sumOf(text: string, from = 0, end = text.length): number {
+  let sum = 0;
+  for (let at = from; at < end; at += 1) {
+    const letter = text.charCodeAt(at);
+    sum = (Math.imul(sum, 31) + (letter === CURLY ? STRAIGHT : letter)) | 0;
   }
-  const byName = new Map<string, ItemRecord[]>(), byId = new Map<number, ItemRecord>();
-  for (const lines of groups.values()) {
-    const [{ name, category, sub_category }] = lines as [Line];
-    const ids = lines.map(({ id }) => id);
-    // Frozen: two plugins of one test have the same ones
-    const item: ItemRecord = Object.freeze(RECORDS.item.alone({
+  return sum;
+}
+
+/** Where each item stands in the text. */
+interface Places {
+  text: string;
+  /** Where its line begins and ends, without the comma. */
+  starts: Int32Array;
+  ends: Int32Array;
+  ids: Float64Array;
+  sums: Int32Array;
+}
+
+/** Where the item ends that begins before `from`: at the first `}` that stands in no text. */
+function closes(text: string, from: number): number {
+  let quoted = false;
+  for (let at = from; at < text.length; at += 1) {
+    const letter = text.charCodeAt(at);
+    if (letter === QUOTE) quoted = !quoted;
+    else if (quoted && letter === BACKSLASH) at += 1;
+    else if (!quoted && letter === CLOSES) return at;
+  }
+  return -1;
+}
+
+/** Looks at each line once and makes no objects. null where the text has another form. */
+function placesIn(text: string): Places | null {
+  const first = text.indexOf(LIST) + LIST.length;
+  if (first < LIST.length) return null;
+  const lineEnd = (from: number): number => text.indexOf("\n", from);
+  let count = 0;
+  for (let at = first; text.startsWith(LINE, at); count += 1) {
+    at = lineEnd(at) + 1;
+    if (at === 0) return null;
+  }
+  const places: Places = { text, starts: new Int32Array(count), ends: new Int32Array(count), ids: new Float64Array(count), sums: new Int32Array(count) };
+  let at = first;
+  for (let n = 0; n < count; n += 1) {
+    const next = lineEnd(at), end = text.startsWith("},", next - 2) ? next - 1 : next;
+    let id = 0, letter = at + LINE.length;
+    for (let digit = text.charCodeAt(letter) - ZERO; digit >= 0 && digit <= 9; digit = text.charCodeAt(letter) - ZERO) [id, letter] = [10 * id + digit, letter + 1];
+    if (letter === at + LINE.length || !text.startsWith(`${NAME}"`, letter)) return null;
+    const from = letter + NAME.length;
+    let escaped = false;
+    for (letter = from + 1; letter < end && text.charCodeAt(letter) !== QUOTE; letter += 1) if (text.charCodeAt(letter) === BACKSLASH) [escaped, letter] = [true, letter + 1];
+    // Every line but the last has a comma, and holds one item to its end
+    if (letter >= end || closes(text, letter + 1) !== end - 1 || (end === next) !== (n === count - 1)) return null;
+    [places.starts[n], places.ends[n], places.ids[n]] = [at, end, id];
+    places.sums[n] = escaped ? sumOf(JSON.parse(text.slice(from, letter + 1)) as string) : sumOf(text, from + 1, letter);
+    at = next + 1;
+  }
+  return text.slice(at) === END ? places : null; // else something is cut off, or more follows
+}
+
+/** The same items in the promised form. It reads all of them into objects, which takes a plugin more than 10 MB for as long as the browser does not tidy up. */
+function laidOut(text: string): string {
+  const lines = (JSON.parse(text) as { items: Line[] }).items.map(({ id, name, ...more }) => `${LINE}${id}${NAME}${JSON.stringify(name)}, ${JSON.stringify(more).slice(1)}`);
+  return `${LIST}${lines.join(",\n")}${lines.length > 0 ? "\n" : ""}${END}`;
+}
+
+/**
+ * The items by their names and IDs. Of all of them only four numbers each are kept, beside the text itself; an item is made when somebody asks for its name. A plugin asks for a few of the thousands, and there can be
+ * several plugins, each with a table of its own.
+ * @internal
+ */
+export function namedItems(given: string): Named {
+  // In another form it is read as a whole, so that the answers are right all the same
+  const places = placesIn(given) ?? placesIn(laidOut(given));
+  if (!places) throw new Error("items.json holds an item whose ID is no whole number from 0 on, one without a name, or one with an object in a field");
+  const { text, starts, ends, ids, sums } = places;
+  const lineOf = (n: number): Line => JSON.parse(text.slice(starts[n], ends[n])) as Line;
+
+  // Whoever asks for every item gets the few words that they share once and not thousands of times
+  const words = new Map<string, string>(), alone = new Map<string, readonly string[]>();
+  const word = (one: string): string => words.get(one) ?? (words.set(one, one), one);
+  const listOf = (lines: readonly Line[]): readonly string[] => {
+    const all = [...new Set(lines.map((line) => word(line.sub_category)))].sort(), [first] = all as [string];
+    if (all.length > 1) return Object.freeze(all);
+    const list = alone.get(first) ?? Object.freeze(all);
+    alone.set(first, list);
+    return list;
+  };
+  /** The items of one name in one category. Frozen: two plugins of one test have the same ones. */
+  const recordOf = (lines: readonly Line[]): ItemRecord => {
+    const [{ name, category, sub_category }] = lines as readonly [Line], own = lines.map(({ id }) => id);
+    return Object.freeze(RECORDS.item.alone({
       name,
-      category,
-      ids: Object.freeze(ids),
-      id: ids.length === 1 ? (ids[0] ?? null) : null,
-      sub_category,
-      sub_categories: Object.freeze([...new Set(lines.map((line) => line.sub_category))].sort()),
+      category: word(category) as Category,
+      ids: Object.freeze(own),
+      id: own.length === 1 ? (own[0] ?? null) : null,
+      sub_category: word(sub_category),
+      sub_categories: listOf(lines),
       cash: lines.some((line) => line.cash === true),
       one_item: lines.every((line) => line.one_item === true),
       npc_price: same(lines.map((line) => line.npc_price)),
     }));
-    for (const id of ids) byId.set(id, item);
-    byName.set(straight(name), [...(byName.get(straight(name)) ?? []), item]);
-  }
-  for (const items of byName.values()) Object.freeze(items);
-  const none: readonly ItemRecord[] = Object.freeze([]);
-  return { allNamed: (name) => byName.get(straight(name)) ?? none, byId: (id) => byId.get(id) };
+  };
+
+  const made = new Map<string, readonly ItemRecord[]>(), none: readonly ItemRecord[] = Object.freeze([]);
+  const allNamed = (asked: string): readonly ItemRecord[] => {
+    const name = straight(asked), before = made.get(name);
+    if (before) return before;
+    const groups = new Map<string, Line[]>(), sum = sumOf(name);
+    for (let n = sums.indexOf(sum); n >= 0; n = sums.indexOf(sum, n + 1)) {
+      const line = lineOf(n), key = `${line.category} ${line.name}`;
+      if (straight(line.name) !== name) continue; // another name with the same sum
+      const group = groups.get(key);
+      if (group) group.push(line);
+      else groups.set(key, [line]);
+    }
+    if (groups.size === 0) return none; // and not kept: there is no end of names that no item has
+    const found = Object.freeze([...groups.values()].map(recordOf));
+    made.set(name, found);
+    return found;
+  };
+  return {
+    allNamed,
+    byId: (id) => {
+      const n = ids.indexOf(id); // no ID stands twice in the table (rust/dev/tests/repository/tables.rs)
+      return n < 0 ? undefined : allNamed(lineOf(n).name).find((item) => item.ids.includes(id));
+    },
+  };
 }
 
 /** The category of the items that a tab holds. The Cash Shop's equipment is in the decoration tab. Any other tab, such as "cash", can hold every kind. */

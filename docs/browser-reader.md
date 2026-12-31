@@ -148,22 +148,29 @@ default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ances
 - **Of a plugin's log** at most 1,000 lines, or 7,260,000 bytes as they are sent, are read between two of LeafPeek's steps, and reading them may take a fifth of the time. What is more is left out, and the log says once how many lines are missing. An honest plugin loses none by this: the kit lets out 100 lines a second of 2,000 letters each, and 600 of the longest gather at most while somebody stands still for 5 seconds.
 - **One state is on its way at a time.** Behind it only the newest waits, so a plugin that stood still does not have to catch up with old ones. Events and clicks all go to it, in their order.
 - **Whose a drawing is** goes by the channel on which it came, and by nothing that is written in it. Each start has a new channel. What still comes on an old one is dropped, also when LeafPeek itself was started again in between.
+- **After a click** a drawing gets a view of its own, however late it is, so that the player sees what the click did.
+- **When a drawing took longer than 10 ms to read,** the next one of that plugin waits for LeafPeek's next step. Only the newest waits.
 - **A plugin that is turned off** has 2 seconds to end by itself. It is started again only when the old one is gone.
-- **A file of the kit that cannot be loaded** is not the plugin's fault: it is tried again every 10 seconds, and the plugin stays on.
+- **A file of the kit that cannot be loaded** is not the plugin's fault: it is tried again, and the plugin stays on ([When a plugin goes wrong](#when-a-plugin-goes-wrong)).
 
 **What it costs,** measured in Chromium on a Mac with a shop open (2026-12-30): the last drawing of one plugin was there 0.5 ms after the look and those of four after 0.6 ms, each the middle of 64 looks. LeafPeek's own work for a look, about 8 ms, was not measurably longer.
 
-**What a flood costs,** measured on the same day and Mac: 2,000 texts, as many as a plugin gets through at once before its guard ends it, were given to LeafPeek's program one right after the other, in a worker in Chromium and in the way in which the reader hands them over. Each kind was tried 15 times, and the time is that of all 2,000 together.
+**What a flood costs,** measured on the same Mac on 2026-12-30, by `node tests/browser/measure/flood.mjs`: as many texts as a plugin gets through at once before its guard ends it were given to LeafPeek's program one right after the other, in a worker in Chromium and in the way in which the reader hands them over. Each kind was tried 15 times, and the time is that of all its texts together.
 
-| 2,000 texts | Median | Longest |
+| Texts | Median | Longest |
 |---|---|---|
-| Lines for the log of 12,000 letters | 55 ms | 56 ms |
-| Lines for the log of 2,000 letters, each written as `\u0061` | 56 ms | 58 ms |
-| The same two before the lines were limited | 90 to 107 ms | 111 ms |
-| Drawings of 20,000 letters, 40,000,000 together | 33 ms | 45 ms |
-| The same with letters that take three bytes each, such as Korean ones | 85 ms | 93 ms |
+| 2,000 lines for the log of 12,000 letters | 38 ms | 45 ms |
+| 2,000 lines of 2,000 letters, each written as `\u0061` | 39 ms | 42 ms |
+| 2,000 lines of 20,000 Korean letters | 19 ms | 20 ms |
+| 2,000 drawings of 20,000 letters | 5 ms | 5 ms |
+| The same with Korean letters, which take three bytes each | 19 ms | 22 ms |
+| 40 drawings of 990,000 Korean letters | 9 ms | 11 ms |
+| 40 drawings with 490,000 numbers each | 30 ms | 33 ms |
+| 40 drawings of lists in lists | 47 ms | 50 ms |
 
-The longest of all was 98 ms, for 40 drawings of nearly 1,000,000 such letters each.
+These times are from a Mac that was busy with other work. On the same Mac with little else to do (a load of 8) the longest of all was 42 ms.
+
+**What keeps it low:** copying the letters is what costs time, and of all these drawings only the newest is ever looked into. So of one plugin at most 8,000,000 letters are copied between two of LeafPeek's steps (`between-steps.ts`). Of the drawings beyond that the newest waits for the next step, and a line is counted but not copied. Before this, 40 drawings of nearly 1,000,000 Korean letters took up to 98 ms.
 
 **What is no protection:** the kit takes every name away from the plugin's worker that no plugin is promised, such as `fetch`. That is so that plugins do not come to rest on it. WebGPU, by which a plugin could use the graphics processor, goes with them. A plugin that got around the kit would have it in Safari.
 
@@ -172,6 +179,38 @@ The longest of all was 98 ms, for 40 drawings of nearly 1,000,000 such letters e
 - A plugin can keep the processor busy and fill the memory. In Chromium one that was ended inside a single long call of the browser's own, such as sorting 30 million numbers, kept a processor core busy for another 20 to 40 seconds.
 - It can draw wrong numbers.
 - With the browser's developer tools open, the browser itself may fetch an address that a script names for them (`sourceMappingURL`). This was not tried.
+
+### When a plugin goes wrong
+
+`rust/host/src/plugins/blame.rs` holds the rule as one function. `web/library/src/reader/plugins/watch.ts` finds out what has ended.
+
+| What happens | LeafPeek's own | From a file |
+|---|---|---|
+| An error in one of its functions | is written into its log, and it goes on | the same |
+| An error while it starts | off, and its page says why | the same |
+| It hangs: it owes a drawing, and its guard has answered 10 questions meanwhile, one second apart | started again; nobody else is blamed | started again after 45 seconds |
+| It ended, and its guard with it | started again | off |
+| Its guard ended it for what it sent | started again; off at the fifth time in 10 minutes | started again after 45 seconds |
+| Any end | see the pauses below | off at the third in 10 minutes |
+
+- **All plugins share one process of the browser,** so one that fills its memory ends every other. Nobody can see which one it was. When one of LeafPeek's own ends with its guard while a plugin from a file runs, those from files are stopped first and stay off until the player starts them again. LeafPeek's own come back at once.
+- **LeafPeek's own wait before a new start:** not at all after the first end, then 5, 15, 30 and 60 seconds, and 60 from there on. After five minutes without an end this begins anew. While a plugin from a file runs, and for a minute after it stopped, they wait for nothing after such an end and the pause does not grow.
+- **A new run gets** the events that came in the pause, and what your page handed the plugin last.
+- **An end counts from the plugin's last answer,** not from when it was noticed.
+- **A plugin's page says how often it was started again,** and its log says why each time.
+
+**The browser does not say when a plugin's process ends,** so the reader asks each guard once a second. Silence alone ends nothing, since a hidden page on a busy computer is given little time:
+
+1. A guard leaves two questions in a row unanswered. A new guard without a plugin is started beside it, in the same process.
+2. Both are asked, once a second. When the new one has answered three times and the old one not once, the old one has ended.
+3. When the old one answers first, nothing has happened, and the new one is taken away.
+
+A question that the reader itself asked more than half a second late does not count. After 30 seconds of silence the new guard is started in any case. One that does not answer either is replaced, because the process can end with the new guard already in it.
+
+**A plugin that cannot be loaded** is on, says so on its page, and is tried again after 10, 20, 40, 80 and then always 160 seconds. This is so when
+
+- one of its files is missing or does not come within 60 seconds. `plugin-frame.html` is asked for at each start: a page that is older than the site no longer finds it, and only loading the page anew helps;
+- no guard answers, neither its own nor five new ones, or ten for a plugin that had answered before. Your page's policy may forbid the frame then.
 
 ### In which browsers
 
@@ -192,6 +231,8 @@ They run in Chromium, and in the Firefox and WebKit that Playwright keeps, where
 - **`tests/browser/plugin-apart.test.mjs`** has two plugins look for what they share.
 - **`tests/browser/plugin-channel.test.mjs`** has plugins send what they should not, loop without end, and be honest while everybody else stands still.
 - **`tests/browser/plugin-draws.test.mjs`** has the whole reader run both examples, a plugin that is always late and one that hangs. LeafPeek is made to break over what a plugin says, and the window is shared a second time.
+- **`tests/browser/plugin-goes-wrong.test.mjs`** has plugins loop without end, fill their memory and go around the kit, beside the whole reader. It needs a whole Chromium, since the small one without windows gives the frames no process of their own. On a Mac it also makes the plugins' process stand still behind another tab, where nothing may be started again.
+- **`tests/browser/measure/hidden-under-load.mjs`** is run by hand: 10 minutes behind another tab, beside twice as many busy programs as the computer has cores.
 
 ## When it breaks
 

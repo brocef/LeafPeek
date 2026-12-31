@@ -1,6 +1,6 @@
 // Stores without a browser, for keeping.test.ts, pair.test.ts and deleting.test.ts.
 import { type Mock, vi } from "vitest";
-import { type Changed, type Copy, IN_ONE, lengthOf, type List, PART, partsIn, type Store } from "../../src/reader/store.js";
+import { type Changed, checked, type Copy, IN_ONE, lengthOf, type List, PART, partsIn, sizesIn, type Store } from "../../src/reader/store.js";
 
 export const bytes = (text: string) => new TextEncoder().encode(text);
 export const text = (data: Uint8Array | undefined) => data && new TextDecoder().decode(data);
@@ -42,11 +42,11 @@ export class MadeUpStore implements Store {
     return true;
   };
   asOneValue = () => new Set(this.files.keys());
-  /** As the real one: it takes no part of a file that lies there as one value, and what lies behind the new end goes. */
+  /** As the real one: it refuses the same, and what lies behind the new end goes. */
   save = vi.fn(async (changed: ReadonlyMap<string, Changed>, gone: readonly string[], list: List) => {
     if (this.waits) await new Promise<void>((done) => (this.settle = done));
     if (this.refuses) throw this.refuses;
-    for (const [path, { size, all }] of changed) if (!all && (size <= IN_ONE || this.files.has(path))) throw new Error(`${path} was not given whole`);
+    checked(changed, gone, list, this.asOneValue(), sizesIn(this.held));
     for (const [path, { size, parts }] of changed) {
       const now = new Map([...this.parts.get(path) ?? [], ...parts].filter(([number]) => number < partsIn(size)));
       if (size > IN_ONE) {

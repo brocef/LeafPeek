@@ -360,6 +360,11 @@ impl BrowserReader {
         self.host.hand(plugin, data)
     }
 
+    /// This reader takes the place of one that broke, whose plugins were ended just now (`Plugins::rest`).
+    pub fn rest_plugins(&self) {
+        self.host.host().rest_plugins();
+    }
+
     /// Each plugin saves, and nothing goes to the console any more.
     pub fn close(&self) {
         self.host.stop();

@@ -8,10 +8,10 @@
 // 016c3304ba8002e921aa302572aedf851c8855e9f115c1c72f9c1b9453bc88c0 web/plugin-kit/src/actions.ts
 // b5061d66275f8323df7d7dc44cda9a5cfd04799e7e66ae7ddc933b6201e6f110 web/plugin-kit/src/clocks.ts
 // 6b8ea9c1ccf779dd3cf54ac1e03ee472bc35e6a48e6821c04ee96303977b49d8 web/plugin-kit/src/computers-clock.ts
-// fe5f8fd1054bf78972054879b0ce27ec90a94ec7d9a0ce68196d866c6cc43d54 web/plugin-kit/src/console.ts
+// 8c83d143ab6099ff5500e2a9445a505946c2fc1dc65e8deccf18e537810e4aba web/plugin-kit/src/console.ts
 // 9de99af92fb9a0b2c137794633e29b51ea8564877dbfcb69a40fc111d474dca8 web/plugin-kit/src/described.ts
 // 4427d354d7f85b087f08caa9c558e1377fbab9c8f19e5d65b71a78effa29d3ac web/plugin-kit/src/equipment.ts
-// 5e30d279d5ae7128359ec71d7d1b230c4d15e065f76ccc7101cbf872b928ce7c web/plugin-kit/src/errors.ts
+// e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // 9752a0d80db2951f923b980a969accd0f4c98382453955fb2742b2d371ea2ce7 web/plugin-kit/src/fields.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
@@ -27,9 +27,9 @@
 // 23cf05e7680ad10c48b322ee7cfc7c565c3cc9eff7c2619872399e105956cc39 web/plugin-kit/src/helpers/shop-window.ts
 // ced021819264aa6b8440a86834bd48baed23c3d0b3ff790880e33756324677b0 web/plugin-kit/src/helpers/stretches.ts
 // b1f059675fcb0837a2da86989f30bc728173189605734e37e96d4ac7b86978f1 web/plugin-kit/src/helpers/whereabouts.ts
-// 403d1ab15576fb8b0cc7ad4389a67b62952d5d9de2d56d10377d6c70e4ffdbef web/plugin-kit/src/in-words.ts
-// 963715c89593f2b0debc3b608da8db74070cc1b2a17c3ef8291ff22d65665ef5 web/plugin-kit/src/items.ts
-// ba8932610fff2295ffa7006f75b6964d1c151c9cddc16a1f56867dbdfd57a19b web/plugin-kit/src/kit.ts
+// 7e7f9b0650558f2be80f756c8e82c3891212054a1e155cec44dd16363f7d3a49 web/plugin-kit/src/in-words.ts
+// 16c5fac377b6345f75ac232b25bad96dc3f68e75de94542962251183db17bda5 web/plugin-kit/src/items.ts
+// 93abe93bbdd09477f392678552663b0e785b83957d7c5042abeee823c9e4a0af web/plugin-kit/src/kit.ts
 // 00ea350f2908653b245b5c76dfa65644dd16f52b3fc8456ac355275fa9106651 web/plugin-kit/src/language.ts
 // 9adc655c64759991841327b3a387ccb994a82b9939f31aa022d0bf10873aa139 web/plugin-kit/src/limits.ts
 // bfe270748b99b4cd317d98b3c82befaa035646b217d2ae0adcb0e67d563b214b web/plugin-kit/src/look.ts
@@ -43,10 +43,10 @@
 // 8e096bbb5c490299f3d144fa47184e5f2a6c05d85e315dafd2d7bbacdf211655 web/plugin-kit/src/shut-in/kit-script.ts
 // 4490c9db5d228959eeeaa0a234ab1fa2f047862517b06442bd6ef642886bf136 web/plugin-kit/src/shut-in/log.ts
 // 6b847d3117ffb040f62b67c35dce98e282a0c7c2d9f60320a8b132931d3e8721 web/plugin-kit/src/shut-in/take-away.ts
-// 2e9f83340cc2ac521fdc042375ae41f2a737a1cfc4db21020ddda4dcad0a8ffc web/plugin-kit/src/shut-in/worker.ts
+// 6373179eadd191f0c19489a06a9f61c7bebd684a1b57d5c07955f51f5b12cb10 web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// 3f36aab76b2ea9ea71fc9e4cd2a22faa58f643a563c2515562ba5c596e694279 the rest of this file
+// c67a79d1bc2b2efb3cc513de1c471eb13cceadb534b7c504878bbff0b4e58e23 the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
@@ -70,19 +70,25 @@
 		date: () => dateOf(/* @__PURE__ */ new Date())
 	};
 	// src/in-words.ts
+	/** Letters of one such text that are looked at. A plugin's own error can hold hundreds of millions, and going through those would hold it up, or fill the memory that all plugins share. */
+	var MOST$1 = 1e5;
 	var SILENT = "something that cannot be made into text";
-	/** What `words` gives, or `otherwise` when the thing itself fails over being looked at, or gives no text. */
+	/** As much of it as is looked at. */
+	var cut = (text) => text.slice(0, MOST$1);
+	/** Where an error comes from, as the browser has it, or nothing. The browser makes this text only when it is asked for, with the whole message in it once more. So for a message that is cut in any case it is not asked. */
+	var traceOf = (error) => error.message.length > MOST$1 ? "" : error.stack || "";
+	/** What `words` gives, or `otherwise` when the thing itself fails over being looked at, or gives no text. No more of it than `MOST`. */
 	function textOr(words, otherwise = SILENT) {
 		try {
 			const text = words();
-			return typeof text === "string" ? text : otherwise;
+			return typeof text === "string" ? cut(text) : otherwise;
 		} catch {
 			return otherwise;
 		}
 	}
 	// src/console.ts
 	function inWords(value) {
-		if (typeof value === "string") return value;
+		if (typeof value === "string") return cut(value);
 		return textOr(() => {
 			if (value instanceof Error) return value.stack || String(value);
 			try {
@@ -215,7 +221,7 @@
 	/** Seconds between two lines that count the same error again. */
 	var AGAIN_EVERY = 60;
 	function said(error) {
-		return textOr(() => error instanceof Error ? `${error.name}: ${error.message}` : `Error: ${String(error)}`, `Error: ${SILENT}`);
+		return textOr(() => error instanceof Error ? `${error.name}: ${cut(String(error.message))}` : `Error: ${String(error)}`, `Error: ${SILENT}`);
 	}
 	/** The error in the place of what could not be drawn. LeafPeek refuses a longer text, and the log has all of it. */
 	function errorRow(error) {
@@ -246,7 +252,7 @@
 		}
 		met(error) {
 			const text = said(error);
-			const stack = textOr(() => error instanceof Error ? error.stack : "", "");
+			const stack = textOr(() => error instanceof Error ? traceOf(error) : "", "");
 			const calls = stack.startsWith(text) ? stack.slice(text.length) : `\n${stack}`;
 			const key = `${text}\n${calls.split("\n").find((line) => /:\d+:\d+/.test(line)) ?? ""}`;
 			if (key === this.#last) {
@@ -2646,7 +2652,7 @@
 	}];
 	// src/helpers/names.ts
 	/** How many columns the line of the seller's name has in a shop's window. */
-	var LINE = 85;
+	var LINE$1 = 85;
 	/**
 	* Whether two names are the same, such as a shop's `seller` and the player's `character_name_folded`. The status bar draws a capital I and a small l alike, so they count as one
 	* letter. null when a name is missing.
@@ -2659,7 +2665,7 @@
 	function drawn(name, letters) {
 		const its = [...name.replaceAll("I", "l")];
 		if (!its.every((letter) => Object.hasOwn(letters, letter))) return null;
-		let pen = Math.floor((LINE - its.reduce((all, letter) => all + letters[letter][0], 0)) / 2);
+		let pen = Math.floor((LINE$1 - its.reduce((all, letter) => all + letters[letter][0], 0)) / 2);
 		return its.map((letter) => {
 			const [advance, before, ink] = letters[letter];
 			const begin = pen + before;
@@ -4006,38 +4012,140 @@
 		const [first = null] = values;
 		return values.every((other) => (other ?? null) === first) ? first : null;
 	}
-	/** @internal */
-	function namedItems(text) {
-		const groups = /* @__PURE__ */ new Map();
-		for (const line of JSON.parse(text).items) {
-			const key = `${line.category} ${line.name}`;
-			const group = groups.get(key);
-			if (group) group.push(line);
-			else groups.set(key, [line]);
+	/** The form in which `leafpeek/tables/items.json` promises its items: one on each line, with its ID and its name first (docs/game-data.md). */
+	var [LIST, LINE, NAME, END] = [
+		"\"items\": [\n",
+		"  {\"id\": ",
+		", \"name\": ",
+		" ]\n}\n"
+	];
+	var [QUOTE, BACKSLASH, CLOSES, ZERO, CURLY, STRAIGHT] = [
+		"\"",
+		"\\",
+		"}",
+		"0",
+		"’",
+		"'"
+	].map((letter) => letter.charCodeAt(0));
+	/** A number made of a name, the same for one with straight and with curly apostrophes. Two names can have the same. */
+	function sumOf(text, from = 0, end = text.length) {
+		let sum = 0;
+		for (let at = from; at < end; at += 1) {
+			const letter = text.charCodeAt(at);
+			sum = Math.imul(sum, 31) + (letter === CURLY ? STRAIGHT : letter) | 0;
 		}
-		const byName = /* @__PURE__ */ new Map(), byId = /* @__PURE__ */ new Map();
-		for (const lines of groups.values()) {
-			const [{ name, category, sub_category }] = lines;
-			const ids = lines.map(({ id }) => id);
-			const item = Object.freeze(RECORDS.item.alone({
+		return sum;
+	}
+	/** Where the item ends that begins before `from`: at the first `}` that stands in no text. */
+	function closes(text, from) {
+		let quoted = false;
+		for (let at = from; at < text.length; at += 1) {
+			const letter = text.charCodeAt(at);
+			if (letter === QUOTE) quoted = !quoted;
+			else if (quoted && letter === BACKSLASH) at += 1;
+			else if (!quoted && letter === CLOSES) return at;
+		}
+		return -1;
+	}
+	/** Looks at each line once and makes no objects. null where the text has another form. */
+	function placesIn(text) {
+		const first = text.indexOf(LIST) + LIST.length;
+		if (first < LIST.length) return null;
+		const lineEnd = (from) => text.indexOf("\n", from);
+		let count = 0;
+		for (let at = first; text.startsWith(LINE, at); count += 1) {
+			at = lineEnd(at) + 1;
+			if (at === 0) return null;
+		}
+		const places = {
+			text,
+			starts: new Int32Array(count),
+			ends: new Int32Array(count),
+			ids: new Float64Array(count),
+			sums: new Int32Array(count)
+		};
+		let at = first;
+		for (let n = 0; n < count; n += 1) {
+			const next = lineEnd(at), end = text.startsWith("},", next - 2) ? next - 1 : next;
+			let id = 0, letter = at + LINE.length;
+			for (let digit = text.charCodeAt(letter) - ZERO; digit >= 0 && digit <= 9; digit = text.charCodeAt(letter) - ZERO) [id, letter] = [10 * id + digit, letter + 1];
+			if (letter === at + LINE.length || !text.startsWith(`${NAME}"`, letter)) return null;
+			const from = letter + NAME.length;
+			let escaped = false;
+			for (letter = from + 1; letter < end && text.charCodeAt(letter) !== QUOTE; letter += 1) if (text.charCodeAt(letter) === BACKSLASH) [escaped, letter] = [true, letter + 1];
+			if (letter >= end || closes(text, letter + 1) !== end - 1 || end === next !== (n === count - 1)) return null;
+			[places.starts[n], places.ends[n], places.ids[n]] = [
+				at,
+				end,
+				id
+			];
+			places.sums[n] = escaped ? sumOf(JSON.parse(text.slice(from, letter + 1))) : sumOf(text, from + 1, letter);
+			at = next + 1;
+		}
+		return text.slice(at) === END ? places : null;
+	}
+	/** The same items in the promised form. It reads all of them into objects, which takes a plugin more than 10 MB for as long as the browser does not tidy up. */
+	function laidOut(text) {
+		const lines = JSON.parse(text).items.map(({ id, name, ...more }) => `${LINE}${id}${NAME}${JSON.stringify(name)}, ${JSON.stringify(more).slice(1)}`);
+		return `${LIST}${lines.join(",\n")}${lines.length > 0 ? "\n" : ""}${END}`;
+	}
+	/**
+	* The items by their names and IDs. Of all of them only four numbers each are kept, beside the text itself; an item is made when somebody asks for its name. A plugin asks for a few of the thousands, and there can be
+	* several plugins, each with a table of its own.
+	* @internal
+	*/
+	function namedItems(given) {
+		const places = placesIn(given) ?? placesIn(laidOut(given));
+		if (!places) throw new Error("items.json holds an item whose ID is no whole number from 0 on, one without a name, or one with an object in a field");
+		const { text, starts, ends, ids, sums } = places;
+		const lineOf = (n) => JSON.parse(text.slice(starts[n], ends[n]));
+		const words = /* @__PURE__ */ new Map(), alone = /* @__PURE__ */ new Map();
+		const word = (one) => words.get(one) ?? (words.set(one, one), one);
+		const listOf = (lines) => {
+			const all = [...new Set(lines.map((line) => word(line.sub_category)))].sort(), [first] = all;
+			if (all.length > 1) return Object.freeze(all);
+			const list = alone.get(first) ?? Object.freeze(all);
+			alone.set(first, list);
+			return list;
+		};
+		/** The items of one name in one category. Frozen: two plugins of one test have the same ones. */
+		const recordOf = (lines) => {
+			const [{ name, category, sub_category }] = lines, own = lines.map(({ id }) => id);
+			return Object.freeze(RECORDS.item.alone({
 				name,
-				category,
-				ids: Object.freeze(ids),
-				id: ids.length === 1 ? ids[0] ?? null : null,
-				sub_category,
-				sub_categories: Object.freeze([...new Set(lines.map((line) => line.sub_category))].sort()),
+				category: word(category),
+				ids: Object.freeze(own),
+				id: own.length === 1 ? own[0] ?? null : null,
+				sub_category: word(sub_category),
+				sub_categories: listOf(lines),
 				cash: lines.some((line) => line.cash === true),
 				one_item: lines.every((line) => line.one_item === true),
 				npc_price: same(lines.map((line) => line.npc_price))
 			}));
-			for (const id of ids) byId.set(id, item);
-			byName.set(straight(name), [...byName.get(straight(name)) ?? [], item]);
-		}
-		for (const items of byName.values()) Object.freeze(items);
-		const none = Object.freeze([]);
+		};
+		const made = /* @__PURE__ */ new Map(), none = Object.freeze([]);
+		const allNamed = (asked) => {
+			const name = straight(asked), before = made.get(name);
+			if (before) return before;
+			const groups = /* @__PURE__ */ new Map(), sum = sumOf(name);
+			for (let n = sums.indexOf(sum); n >= 0; n = sums.indexOf(sum, n + 1)) {
+				const line = lineOf(n), key = `${line.category} ${line.name}`;
+				if (straight(line.name) !== name) continue;
+				const group = groups.get(key);
+				if (group) group.push(line);
+				else groups.set(key, [line]);
+			}
+			if (groups.size === 0) return none;
+			const found = Object.freeze([...groups.values()].map(recordOf));
+			made.set(name, found);
+			return found;
+		};
 		return {
-			allNamed: (name) => byName.get(straight(name)) ?? none,
-			byId: (id) => byId.get(id)
+			allNamed,
+			byId: (id) => {
+				const n = ids.indexOf(id);
+				return n < 0 ? void 0 : allNamed(lineOf(n).name).find((item) => item.ids.includes(id));
+			}
 		};
 	}
 	/** The category of the items that a tab holds. The Cash Shop's equipment is in the decoration tab. Any other tab, such as "cash", can hold every kind. */
@@ -4343,7 +4451,7 @@
 				look: LOOK_GIVEN,
 				room,
 				limits: LIMITS_GIVEN,
-				log: (text) => String(text).split("\n").forEach((line) => this.#around.log(line))
+				log: (text) => cut(String(text)).split("\n").forEach((line) => this.#around.log(line))
 			});
 		}
 		#onlyAtTheStart(name) {
@@ -4638,12 +4746,12 @@
 	/** The error, and below it where it happened: some browsers leave the first out of the second. */
 	var whole = (error) => textOr(() => {
 		if (!(error instanceof Error)) return String(error);
-		const trace = error.stack || String(error);
-		return trace.includes(error.message) ? trace : `${String(error)}\n${trace}`;
+		const text = `${error.name}: ${cut(String(error.message))}`, trace = traceOf(error);
+		return trace.includes(error.message) ? trace : `${text}\n${trace}`;
 	});
 	/** @param load imports a module of this address. Only a script itself can say `import()` */
 	function pluginIn(scope, load) {
-		const { Blob, URL, performance } = scope;
+		const { Blob, URL, performance, console: browsers } = scope;
 		const post = scope.postMessage.bind(scope), now = performance.now.bind(performance);
 		const send = (message) => post(JSON.stringify(message));
 		const log = new Log((line) => send({
@@ -4692,6 +4800,7 @@
 				log.begin();
 				return;
 			}
+			if (message.type === "refused") return void browsers.error(message.why);
 			const answer = running.receive(message);
 			if (answer instanceof Promise) answer.then(() => send({ type: "bye" }));
 			else if (answer) draw(answer);

@@ -136,6 +136,23 @@ test("files above 64 KB lie in parts, and a save writes only what it is given", 
     });
   }
 
+  for (const [harm, { whole, state, lost }] of Object.entries(seen["one value of another size"])) {
+    await t.test(`one value that has another size than its list says: ${harm}`, () => assert.deepEqual({ whole, state, lost }, { whole: null, state: "damaged", lost: [PATH] }));
+  }
+
+  for (const [mistake, { why, puts, both: copies }] of Object.entries(seen["a mistake of the caller"].told)) {
+    await t.test(`a save that would damage a file is refused in both copies before anything is put: ${mistake}`, () => {
+      assert.match(why, /was not given|than was given|than it has|is to go/);
+      assert.deepEqual([puts, copies], [0, Array(2).fill([1, 2, true, true])]);
+    });
+  }
+
+  await t.test("the first save after an opening may give parts alone, leave a value of version 0.4 as it is, and follow data without a list", () => {
+    assert.deepEqual(seen["a mistake of the caller"].right, Array(3).fill([true, false]));
+    const { full, ...left } = seen["saves over an old value, and without a list"];
+    assert.deepEqual(left, { lies: { [PATH]: 100_000, small: 3 }, one: [PATH, "small"], "no list": { [PARTS]: full }, "a list that is none": { [PARTS]: full } });
+  });
+
   await t.test("a file that is gone loses its value and all its parts, and no other file does", () => {
     const { before, after, lies, one, full } = seen["deleted in both forms"];
     assert.deepEqual([before.sort(), after.sort()], [["old", PATH, `${PATH}-2`, "small"], [`${PATH}-2`, "small"]]);
@@ -146,7 +163,7 @@ test("files above 64 KB lie in parts, and a save writes only what it is given", 
     await t.test(`a refused save changes nothing: ${name}`, () => {
       assert.deepEqual(left, { lies: { [PATH]: 100_000 }, one: [PATH], same: true, savedAt: 1 });
       if (name === "the browser refuses the list") assert.match(why, /could not be cloned/);
-      else assert.deepEqual([puts, /was not given whole|does not fit/.test(why)], [0, true], why);
+      else assert.deepEqual([puts, /was not given|does not fit/.test(why)], [0, true], why);
     });
   }
 

@@ -132,7 +132,7 @@ export class Keeping {
         this.folder.letGo();
       }
     } catch (error) {
-      return stop(notLoaded(error)); // a folder that is there in part must never replace what is kept
+      return stop(this.store.lost() === "deleted" ? TAKEN_AWAY : notLoaded(error)); // a folder that is there in part must never replace what is kept
     }
     if (lost.length > 0 && this.store.lost() !== "deleted") {
       const answer = await this.ask({ state: "damaged", lost, files: all });
@@ -150,7 +150,8 @@ export class Keeping {
     this.say({ state: "on", lost: [], empty: list === null && paths.length === 0, savedAt: list?.savedAt ?? null, ...sum([...whole.values()]) });
   }
 
-  /** Puts one file into the folder, and says whether it was there whole. One that cannot be read counts as not whole. But when the folder does not take it, this fails: the file is not damaged for that. */
+  /** Puts one file into the folder, and says whether it was there whole. One that cannot be read counts as not whole. But this fails when the folder does not take it, and when the browser has ended the
+   * connection: no file is damaged for that. The error can come before `lost()` tells of the end, so the list is asked for once more. */
   private async loaded(path: string, size: number): Promise<boolean> {
     let refused: { why: unknown } | null = null;
     const whole = await this.store!.read(path, size, (at, bytes) => {
@@ -160,9 +161,13 @@ export class Keeping {
         refused = { why };
         throw why;
       }
-    }).catch((error: unknown) => (refused ? false : unlessSilent(error)));
-    if (refused) throw (refused as { why: unknown }).why;
-    return whole === true;
+    }).catch(async (error: unknown) => {
+      if (refused) throw refused.why;
+      unlessSilent(error);
+      await this.store!.list();
+      return false;
+    });
+    return whole;
   }
 
   /** The player's answer, in the states `newer` and `damaged`. */

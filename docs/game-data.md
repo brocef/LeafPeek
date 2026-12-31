@@ -50,6 +50,14 @@ date of each file are kept in each table's `about` block.
   rest are left out. One stat written as text in the files of 2026-12-09 (Ribboned Pig Headband's `incPDD` "26") is read as
   its number.
 
+### One item on each line
+
+**In `items.json` each item stands on a line of its own, with its `id` and its `name` first.** This is a promise and not only for the look of a change in Git: the plugin kit finds an item by its line and reads that one alone
+(`web/plugin-kit/src/items.ts`). All of the more than 5,000 as objects took each plugin some 7 to 18 MB in the browser. `cargo dev tables update` writes it so, and a test holds the file to it. In another form the kit reads the whole table
+once and gives the same answers, with that memory.
+
+**A web page gets the same tables in letters of one byte** (`oneByte` in `tools/plugin-files.mjs`): the few others, such as the curly apostrophe, are written as `\u2019`. The files here stay as they are.
+
 ### What an NPC shop pays
 
 `npc_price` in `items.json` is what the player gets for one item in an NPC shop, in mesos. It is not what such a shop asks. Only a record that has one has the field: 2,121 in the files of 2026-12-09.

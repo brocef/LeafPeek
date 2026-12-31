@@ -100,6 +100,18 @@ CGEventPostToPSN
 CGEventCreateKeyboardEvent
 CGEventCreateMouseEvent
 CGEventCreateScrollWheelEvent
+CGEventTapPostEvent
+# the Mac's older ways, which are still there
+CGPostMouseEvent
+CGPostKeyboardEvent
+CGPostScrollWheelEvent
+IOHIDPostEvent
+AXUIElementPostKeyboardEvent
+# moving the mouse on a Mac, or parting it from the pointer
+CGWarpMouseCursorPosition
+CGDisplayMoveCursorToPoint
+CGAssociateMouseAndMouseCursorPosition
+IOHIDSetMouseLocation
 SendInput
 keybd_event
 mouse_event
@@ -182,7 +194,7 @@ wget
 import - (?:^|[;:])\s*(?:import\s+(?P<modules>[A-Za-z_][\w.]*(?:\s+as\s+\w+)?(?:\s*,\s*[A-Za-z_][\w.]*(?:\s+as\s+\w+)?)*)|from\s+(?P<module>[A-Za-z_][\w.]*)\s+import\b)
 importer - (?<!\w)(?:__import__|import_module)\s*\(\s*(?:name\s*=\s*)?(?:[rR][bB]?|[bB][rR]?|[uU])?(?P<q>[\"'])(?P<module>[A-Za-z_][\w.]*)(?P=q)
 command_only - (?<![\w\])])\[\s*(?:[rR][bB]?|[bB][rR]?|[uU])?(?P<q1>[\"'])(?:(?:/usr)?/bin/)?(?P<w1>ps)(?P=q1)\s*[,\]]|(?<!\w)(?:run|Popen|call|check_call|check_output|getoutput|getstatusoutput|system|popen|create_subprocess_exec|create_subprocess_shell|start)\s*\(\s*(?:(?:args|command|cmd|program)\s*=\s*)?(?:[rR][bB]?|[bB][rR]?|[uU])?(?P<q2>[\"'])(?:(?:/usr)?/bin/)?(?P<w2>ps)(?P=q2)|(?P<q3>[\"'])(?:(?:/usr)?/bin/)?(?P<w3>ps)\s+[^\s\"']
-rust_names - \b({rust})\b|\b(CGEvent\s*::\s*(?:post\w*|new_(?:keyboard|mouse|scroll)\w*)|post_to_(?:pid|psn))\b|\b((?:global_|naked_)?asm!)|(/proc/[^\"\s]*/mem)\b
+rust_names - \b({rust})\b|\b(CGEvent\s*::\s*(?:post\w*|tap_post\w*|new_(?:keyboard|mouse|scroll)\w*)|post_to_(?:pid|psn))\b|\b((?:global_|naked_)?asm!)|(/proc/[^\"\s]*/mem)\b
 network - \b((?:std|core)\s*::\s*(?:os\s*::\s*\w+\s*::\s*)?net|TcpStream|TcpListener|UdpSocket|UnixStream|UnixListener|UnixDatagram|ToSocketAddrs|WinSock|WSA[SC]\w+|WinHttp\w+|InternetOpen\w*|URLDownloadToFile\w*|NSURLSession|NSURLConnection|tungstenite)\b|\bextern\s*\"[^\"]*\"\s*\{[^}]*?\bfn\s+(socket|connect|bind|recv|recvfrom|sendto|getaddrinfo)\b
 used_together - \b(?:std|core)\s*::\s*\{[^;]*?\b(net)\b[^;]*;
 started - \bCommand\s*::\s*new\s*\(\s*(?:r(?P<hashes>#*)"(?P<raw>[^"]*)"(?P=hashes)|"(?P<text>[^"]*)")

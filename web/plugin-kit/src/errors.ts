@@ -1,13 +1,13 @@
 // Errors in a plugin's own code: what its log and its panel say of them. As rust/plugin/src/errors.rs does it.
 import type { Part } from "./elements.js";
-import { SILENT, textOr } from "./in-words.js";
+import { SILENT, cut, textOr, traceOf } from "./in-words.js";
 import { LIMITS } from "./limits.js";
 
 /** Seconds between two lines that count the same error again. */
 const AGAIN_EVERY = 60;
 
 function said(error: unknown): string {
-  return textOr(() => (error instanceof Error ? `${error.name}: ${error.message}` : `Error: ${String(error)}`), `Error: ${SILENT}`);
+  return textOr(() => (error instanceof Error ? `${error.name}: ${cut(String(error.message))}` : `Error: ${String(error)}`), `Error: ${SILENT}`);
 }
 
 /** The error in the place of what could not be drawn. LeafPeek refuses a longer text, and the log has all of it. */
@@ -32,7 +32,7 @@ class ErrorsOf {
   met(error: unknown): void {
     const text = said(error);
     // Some browsers begin the stack with the error's text and some do not
-    const stack = textOr(() => (error instanceof Error ? error.stack : ""), "");
+    const stack = textOr(() => (error instanceof Error ? traceOf(error) : ""), "");
     const calls = stack.startsWith(text) ? stack.slice(text.length) : `\n${stack}`;
     // By its text and the line of code that it comes from: two lines can fail with the same words
     const key = `${text}\n${calls.split("\n").find((line) => /:\d+:\d+/.test(line)) ?? ""}`;

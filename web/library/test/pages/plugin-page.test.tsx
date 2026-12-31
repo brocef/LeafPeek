@@ -42,6 +42,18 @@ describe("a plugin from a file", () => {
   });
 });
 
+describe("a plugin that was started again", () => {
+  it.each([[undefined, null], [1, "Started again once."], [6, "Started again 6 times."]])("says how often: %s", (started_again, words) => {
+    page([], NAME, { started_again });
+    expect(screen.queryByText(/^Started again/)?.textContent ?? null).toBe(words);
+  });
+
+  it("says why one from a file was stopped, after its name", () => {
+    page([], NAME, { from: "file", on: false, problem: "Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it." });
+    expect(document.querySelector(".lp-banner")?.textContent).toContain("Every Part: Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it.");
+  });
+});
+
 describe("Run", () => {
   it("sends turn, and is the only switch: whether a plugin is drawn on the game is the overlay's own", () => {
     const { connection } = page([]);
