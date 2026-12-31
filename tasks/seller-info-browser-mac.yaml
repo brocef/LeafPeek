@@ -7,6 +7,7 @@ title: The window Character Info, through Chrome
 work: leafpeek.work/2026-12-29-the-browser-takes-a-seller-s-whole-name-from-the-window-character-info
 kind: recording        # recording or capture
 platform: mac          # mac, windows or any
+pictures: exact        # exact, browser or any: may they come through a browser's screen sharing
 amount: 1              # how many results finish the task
 seconds: 60            # the longest one recording lasts
 instructions: |

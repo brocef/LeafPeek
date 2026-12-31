@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use files::{About, Files, Memory};
+use host::collecting::tasks::Sort;
 use host::collecting::{Clips, Hears, Kept, Local, Pictures, Readings, TaskCollector, Tools};
 use host::core::{Reporting, locked};
 use host::given::{CoreLog, Level, Line};
@@ -260,6 +261,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
             log: lines.clone(),
             clock: Arc::new(|| 0.0),
             local: Arc::new(move || time_after(*locked(&passed))),
+            pictures: Sort::Exact,
             alone: host::collecting::Alone::Assumed,
             pause: Arc::new(move |seconds| locked(&waited).push(Json::Fraction(seconds))),
         },

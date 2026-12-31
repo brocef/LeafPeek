@@ -511,7 +511,7 @@ fn area(given: &Json) -> Option<(&'static str, &'static str)> {
 
 fn readings(of: Given) -> Answer {
     let given = Given(of.0.get("kept").ok_or("nothing kept")?);
-    let mut kept = Kept { time: given.number("time")?, width: given.whole("width")?, height: given.whole("height")?, ..Kept::default() };
+    let mut kept = Kept { time: given.number("time")?, width: given.whole("width")?, height: given.whole("height")?, pictures: "exact", ..Kept::default() };
     (kept.font_set, kept.pictures_from) = (given.text("font_set")?, given.maybe("pictures_from"));
     for one in given.list("readings").iter().filter_map(Json::list) {
         let [name, value, reason] = one else { return Err("no reading".to_string()) };

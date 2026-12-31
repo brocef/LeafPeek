@@ -20,6 +20,10 @@ const NOT_FOUND: [&str; 3] = ["not_open", "not_needed", "not_looked_for"];
 const WITHHELD: [&str; 2] = ["player_shop.seller_letters", "character_info.seller"];
 /// The host's two sentences that list panels, by their words before the lists.
 const SENTENCES: [&str; 2] = ["what is read: ", "must be `all` or a list of "];
+/// In a report's `readings.json` and in a line of the events: of which sort the pictures are. Python knew one sort alone.
+const PICTURES: &str = "\"pictures\": \"exact\"";
+/// In the list of a task file's fields.
+const NEW_FIELD: &str = ", pictures";
 /// Before the panels that are not read, in the first of them.
 const LEFT_OUT: &str = "needs it: ";
 /// A report counts the values that were not read.
@@ -176,6 +180,8 @@ fn without(answer: &Json, reported: usize) -> Json {
     match answer {
         Json::Text(text) => {
             let withheld = WITHHELD.iter().flat_map(|field| [",\r\n  ", ",\n  ", ", "].map(|before| format!("{before}\"{field}\"")));
+            let pictures = [", ", ",\n ", ",\r\n "].map(|before| format!("{before}{PICTURES}"));
+            let withheld = withheld.chain(pictures).chain([NEW_FIELD.to_owned()]);
             let text = reports().chain(withheld).fold(text.clone(), |text, report| text.replace(&report, ""));
             let text = if SENTENCES.iter().any(|words| text.contains(words)) { unlisted(&text) } else { text };
             fewer(&text, reported).unwrap_or(text).into()
@@ -187,7 +193,13 @@ fn without(answer: &Json, reported: usize) -> Json {
         Json::Object(fields) => {
             let newer = |name: &str, value: &Json| NAMES.contains(&name) && not_found(value) || name == "elements" && *value == ELEMENTS.into() && fields.has("minimap_right");
             let from = |name: &str, value: &Json| name == "from" && matches!(value.text(), Some("leafpeek" | "file")) && fields.has("short_title") && fields.has("problem");
-            fields.iter().filter(|(name, value)| !newer(name, value) && !from(name, value)).map(|(name, value)| (name, without(value, reported))).collect::<Object>().into()
+            let pictures = |name: &str, value: &Json| name == "pictures" && value.text() == Some("exact") && fields.has("font_set");
+            fields
+                .iter()
+                .filter(|(name, value)| !newer(name, value) && !from(name, value) && !pictures(name, value))
+                .map(|(name, value)| (name, without(value, reported)))
+                .collect::<Object>()
+                .into()
         }
         _ => answer.clone(),
     }

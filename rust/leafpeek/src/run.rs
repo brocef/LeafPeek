@@ -9,6 +9,7 @@ use engine::inputs::LocalCapture;
 use files::Files;
 use frames::clips::Clips;
 use host::collecting::OfEngine;
+use host::collecting::tasks::Sort;
 use host::core::Host;
 use host::joining::{CoreLogs, Reader};
 use host::screen::{self, IconPixels, Opens, Screen, Tells};
@@ -232,7 +233,7 @@ pub fn run_told(given: &Given, around: &Around, server: QuietServer, clicked: bo
     recorder.joined(&host, &reader);
     told(&host, &reader);
     if let Some(collector) = &collector {
-        collector.read_from(Arc::new(OfEngine { reader: reader.clone(), tools: recorder.tools.clone() }));
+        collector.read_from(Arc::new(OfEngine { reader: reader.clone(), tools: recorder.tools.clone(), pictures: Sort::Exact }));
     }
     let mut watching = Watching::new(recorder.clone(), reader, given.is("record"), around, &logs);
     let controls = Controls::new("leafpeek run", page.clone(), &host, Some(clips.clone()), &logs, around);

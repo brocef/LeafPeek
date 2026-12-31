@@ -8,6 +8,7 @@ use std::sync::Arc;
 use ::development::{Development, NO_FOLDER};
 use files::Disk;
 use host::collecting::board::{Board, Results, about};
+use host::collecting::tasks::Sort;
 use plugin::{Around, Runner};
 use types::{Json, Object};
 
@@ -55,7 +56,7 @@ impl Session {
     /// The message `tasks` as the disk is now. Its board is a new one each time, since the book writes results of a name that it had before.
     fn now(&self) -> Json {
         let results = self.results.as_deref().map(|folder| Results { folder, written: &BTreeSet::new });
-        Board::new(Arc::new(Disk), self.folder.join("tasks")).message(results.as_ref(), if results.is_some() { "" } else { NO_FOLDER })
+        Board::new(Arc::new(Disk), self.folder.join("tasks"), Sort::Exact).message(results.as_ref(), if results.is_some() { "" } else { NO_FOLDER })
     }
 
     fn send(&mut self, given: &Json) -> Result<Json, String> {
@@ -109,9 +110,10 @@ struct Recorded {
 }
 
 impl Matched {
-    /// One of the plugin's messages goes out: a request is kept, and loses its number.
+    /// One of the plugin's messages goes out: a request is kept, and loses its number and which pictures its task needs.
     fn asked(&mut self, message: &mut Json) {
         let Json::Object(fields) = message else { return };
+        fields.remove("pictures"); // which pictures the task needs: Python knew one sort alone
         let Some(number) = fields.remove("number").and_then(|number| number.whole()) else { return };
         let (kind, task) = (fields.get("kind").and_then(Json::text).unwrap_or_default(), fields.get("task").and_then(Json::text).unwrap_or_default().to_owned());
         match kind {

@@ -6,6 +6,7 @@ title: Moving and covering the minimap
 work: leafpeek.work/2026-12-15-read-the-minimap-s-height-so-cards-start-below-its-map-picture
 kind: recording        # recording or capture
 platform: any          # mac, windows or any
+pictures: any          # exact, browser or any: may they come through a browser's screen sharing
 amount: 1              # how many results finish the task
 instructions: |
   Open the minimap fully, then press Start Recording.

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use engine::subscriptions::Subscriptions;
 use engine::view::Shown;
 use files::{Files, Memory};
+use leafpeek_host::collecting::tasks::Sort;
 use leafpeek_host::collecting::{Alone, Clips, Hears, Kept, Local, Pictures, Readings, TaskCollector, Tools};
 use leafpeek_host::core::{Host, Icons, Logs, Options, Reads, Refused, Reporting, Subscribed, locked};
 use leafpeek_host::driven::{Driven, InProgram, Speaks};
@@ -678,7 +679,16 @@ fn collector_as(alone: Alone, hook: Hook) -> Collects {
     let files = Arc::new(Memory::new(|| 0.0));
     let clips = Arc::new(Recorder { files: files.clone(), told: Mutex::default() });
     let local = Arc::new(|| Local { written: "2026-12-08T14:03:12-05:00".to_owned(), stamp: "20261208-140312".to_owned() });
-    let tools = Tools { clips: clips.clone(), files: Arc::new(Hooked { files: files.clone(), hook }), log: Arc::new(Quiet), clock: clock(), local, pause: Arc::new(|_| ()), alone };
+    let tools = Tools {
+        clips: clips.clone(),
+        files: Arc::new(Hooked { files: files.clone(), hook }),
+        log: Arc::new(Quiet),
+        clock: clock(),
+        local,
+        pause: Arc::new(|_| ()),
+        pictures: Sort::Exact,
+        alone,
+    };
     (TaskCollector::new(Path::new("/data/tasks"), tools), clips, files)
 }
 
@@ -1216,5 +1226,24 @@ fn a_result_that_was_begun_while_the_folder_was_listed_is_looked_at_again_once_i
     files.write(entries, whole.as_bytes())?;
     std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told("saved", "a picture"));
     assert_eq!([heard(&answers)?, heard(&answers)?], ["capture saved", "tasks 1 shops-1"]);
+    Ok(())
+}
+
+#[test]
+fn a_task_is_complete_only_with_the_pictures_that_it_needs() -> Tried {
+    for (needed, lines) in [("exact", 1), ("browser", 0), ("any", 1)] {
+        let (collector, clips, files) = collector();
+        let (tell, answers) = channel::<Json>();
+        ask(&collector, capture(1).with("pictures", needed), &tell);
+        std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told("saved", "a picture"));
+        assert_eq!(status(&answers)?.0, "saved");
+        let events = String::from_utf8(files.read(Path::new("/data/tasks/events.jsonl"))?)?;
+        assert_eq!(events.lines().filter(|line| line.contains(r#""event": "complete""#)).count(), lines, "{needed}: {events}");
+        assert!(events.contains(&format!(r#""count": {lines}, "amount": 1, "pictures": "exact""#)), "{events}");
+    }
+    let (collector, _, _) = collector();
+    let (tell, answers) = channel::<Json>();
+    ask(&collector, capture(1).with("pictures", "chrome"), &tell);
+    assert_eq!(status(&answers)?, ("refused".to_owned(), "pictures must be exact, browser or any".to_owned()));
     Ok(())
 }
