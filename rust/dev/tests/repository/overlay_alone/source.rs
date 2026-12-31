@@ -389,6 +389,12 @@ fn a_change_of_what_the_rules_rest_on_is_found() {
         ("rust/look/src/lib.rs", "env!(\"OUT_DIR\")", "env!(\"OTHER\")"),
         ("rust/link/src/port.rs", "ports.served(port)", "(ports.served(80) || ports.served(port))"),
         ("rust/link/src/page_link.rs", "served(self.link.port)", "served(8000)"),
+        // The disk is handed over and used for nothing else on the way
+        (
+            "rust/overlay-program/src/computer.rs",
+            "files: Arc::new(Disk),",
+            "files: { let disk = Disk; let _ = files::Files::read(&disk, &PathBuf::from(\"/etc/hosts\")); Arc::new(disk) },",
+        ),
         ("rust/overlay-program/src/computer.rs", "Arc::new(here::nameless)", "Arc::new(|| false)"),
         (
             "rust/overlay-program/src/computer.rs",

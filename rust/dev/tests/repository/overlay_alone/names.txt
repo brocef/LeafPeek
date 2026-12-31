@@ -256,6 +256,7 @@ rust/link/src/page_link.rs | quiet_server::listen(ports,HERE,given.port)
 rust/windows/src/ports.rs | S_addr:u32::from_ne_bytes(address.ip().octets())
 rust/link/src/port.rs | if port!=0&&ports.can_be_shared()&&ports.served(port){return Err(ErrorKind::AddrInUse.into());}
 rust/link/src/page_link.rs | if quiet_server::served(self.link.port)||thread.is_finished(){
+rust/overlay-program/src/computer.rs | files:Arc::new(Disk),
 rust/overlay-program/src/computer.rs | nameless:Arc::new(here::nameless),
 rust/overlay-program/src/computer.rs | #[cfg(target_os="macos")]pub use mac::{list::nameless,open::open_address};
 rust/mac/src/list.rs | fn number(entry:&Entry,key:&CFString)->Option<objc2::rc::Retained<NSNumber>>{entry.objectForKey(as_ns(key))?.downcast::<NSNumber>().ok()}
