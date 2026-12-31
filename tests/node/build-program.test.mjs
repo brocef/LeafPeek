@@ -8,7 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
 import { inflateRawSync } from "node:zlib";
-import { NEEDED, copyOf, flagsFor, licences, madeFolder, needsNothing, pageS, put, saysItsVersion, shownByWindows, zipped } from "../../tools/build-program.mjs";
+import { NEEDED, OVERLAY, WHOLE, copyOf, flagsFor, flagsOf, licences, madeFolder, needsNothing, pageS, put, saysItsSite, saysItsVersion, shownByWindows, siteOf, zipped } from "../../tools/build-program.mjs";
 import { Stop, TREE, askedWith, check, telling, userName, withoutFolders } from "../../tools/program-parts.mjs";
 
 process.env.CARGO_NET_OFFLINE = "true"; // no test asks the internet, and cargo would for a package that is not here
@@ -143,10 +143,16 @@ test("for Windows the C library goes into the program, and with it its icon and 
   write(copy, "rust/Cargo.toml", '[package]\nname = "leafpeek"\nversion = "1.2.3"\nedition = "2024"\n');
   write(copy, "rust/src/lib.rs", "");
   write(copy, "rust/Cargo.lock", 'version = 4\n\n[[package]]\nname = "leafpeek"\nversion = "1.2.3"\n');
-  assert.deepEqual(flagsFor(copy, "aarch64-apple-darwin"), withoutFolders(copy));
-  const shown = join(copy, "shown.res");
-  assert.deepEqual(flagsFor(copy, "x86_64-pc-windows-msvc").slice(-4), ["-Ctarget-feature=+crt-static", "-Clink-arg=/PDBALTPATH:%_PDB%", "-Clink-arg=/Brepro", `-Clink-arg=${shown}`]);
-  assert.ok(readFileSync(shown).equals(shownByWindows(readFileSync(join(TREE, "docs/brand/leafpeek-icon-256.png")), "1.2.3")));
+  const mac = "aarch64-apple-darwin", windows = "x86_64-pc-windows-msvc", icon = readFileSync(join(TREE, "docs/brand/leafpeek-icon-256.png"));
+  assert.deepEqual([flagsFor(copy, mac), flagsOf(copy, mac, OVERLAY)], [withoutFolders(copy), []]);
+  assert.deepEqual(flagsFor(copy, windows).slice(-3), ["-Ctarget-feature=+crt-static", "-Clink-arg=/PDBALTPATH:%_PDB%", "-Clink-arg=/Brepro"]);
+  for (const which of [WHOLE, OVERLAY]) {
+    const shown = join(copy, "rust", "target", `shown-${which.name}.res`);
+    assert.deepEqual(flagsOf(copy, windows, which), [`-Clink-arg=${shown}`]);
+    assert.ok(readFileSync(shown).equals(shownByWindows(icon, "1.2.3", which)));
+  }
+  const holds = (text) => shownByWindows(icon, "1.2.3", OVERLAY).includes(Buffer.from(`${text}\0`, "utf16le"));
+  assert.ok(holds("LeafPeek overlay") && holds("leafpeek-overlay.exe") && !holds("leafpeek.exe"));
   assert.throws(() => needsNothing(Buffer.from("\0VCRUNTIME140.dll\0")), says("not every computer has"));
 });
 
@@ -161,6 +167,22 @@ test("a program that does not say its version stops the build", { skip: process.
   saysItsVersion(Buffer.from("#!/bin/sh\necho leafpeek 1.2.3\n"), "leafpeek", "1.2.3");
   assert.throws(() => saysItsVersion(Buffer.from("#!/bin/sh\necho leafpeek 1.2.30\n"), "leafpeek", "1.2.3"), says("and not 1.2.3."));
   assert.throws(() => saysItsVersion(Buffer.from("#!/bin/sh\necho 1.2.3; exit 1\n"), "leafpeek", "1.2.3"), says("and not 1.2.3."));
+});
+
+test("an overlay that was built for another page than was asked for stops the build", { skip: process.platform === "win32" ? "it is tried with a script of the shell" : false }, () => {
+  const built = (words) => Buffer.from(`#!/bin/sh\n[ "$1" = --help ] && echo "  ${words}"\n`), none = "(needed, since this copy was built for no page)";
+  saysItsSite(built("(without it: https://example.org)"), "leafpeek-overlay", "https://example.org");
+  saysItsSite(built(none), "leafpeek-overlay", "");
+  for (const [words, site] of [[none, "https://example.org"], ["(without it: https://example.org)", ""], ["(without it: https://example.org.other)", "https://example.org"]]) {
+    assert.throws(() => saysItsSite(built(words), "leafpeek-overlay", site), says("does not say"));
+  }
+});
+
+test("--site takes the address of a page alone", () => {
+  for (const [given, site] of [["https://example.org", "https://example.org"], ["https://Example.org:443/", "https://example.org"], ["http://localhost:3000", "http://localhost:3000"]]) assert.equal(siteOf(given), site);
+  for (const given of ["", "example.org", "http://example.org", "https://example.org/play", "https://example.org/?a", "https://a@example.org", "file:///a", "https://example.org/#a"]) {
+    assert.throws(() => siteOf(given), says("--site takes the address of a page"), given);
+  }
 });
 
 test("what the web page holds has its licence", (t) => {

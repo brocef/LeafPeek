@@ -1,6 +1,9 @@
 // Builds what is given out of LeafPeek for the computer that this runs on, and says what it built:
 //
-//     node tools/build-program.mjs        into build/release/<version>/
+//     node tools/build-program.mjs --site https://example.org        into build/release/<version>/
+//
+// Two programs are built: `leafpeek`, and the overlay for the page at --site, which is searched for what it may not hold (tools/what-it-holds.mjs). The overlay is in no zip yet, so **what this makes is no release**:
+// that is step 12 of docs/work/2026-12-29-players-run-leafpeek-only-in-the-browser-the-overlay-is-the-one-program-on-their-computer/plan/plan.md.
 //
 // It builds from a fresh copy of the commit that is checked out, so nothing gets in that Git does not hold. In the zip lie the program, LICENCES.txt and, for a Mac, a file to double-click. The files for web pages are made by
 // tools/build-reader.mjs. No built file may tell who built it or where: each is searched for this computer's folders and the user's name. Nothing is published here.
@@ -12,11 +15,14 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { crc32, deflateRawSync } from "node:zlib";
+import { holdsNoCapture, isSmall } from "./what-it-holds.mjs";
 import { PARTS, Stop, TREE, asked, askedWith, check, crates, partsOf, telling, textOf, userName, withoutFolders, written } from "./program-parts.mjs";
 
 /** Of the repository. Its longest paths, which Windows refuses, are elsewhere. */
 export const NEEDED = ["LICENSE", "docs/brand", "leafpeek", "package-lock.json", "rust", "tools", "web/library/package.json", "web/local-app/package.json"];
-const SYSTEMS = { "darwin arm64": "mac-arm64", "win32 x64": "windows-x64" }; // what is given out, by the names that Node has for a computer
+/** What is built: cargo's name for the package, the program's own, and what Windows calls it where it lists programs. */
+export const WHOLE = { crate: "leafpeek", name: "leafpeek", title: "LeafPeek" }, OVERLAY = { crate: "leafpeek-overlay-program", name: "leafpeek-overlay", title: "LeafPeek overlay" };
+export const SYSTEMS = { "darwin arm64": "mac-arm64", "win32 x64": "windows-x64" }; // what is given out, by the names that Node has for a computer
 const OLDEST_MAC = "14.0"; // the first with SCScreenshotManager, by which rust/mac-dev takes its pictures
 const SUMS = "SHA256SUMS.txt", LICENCES = "LICENCES.txt", START = "Start LeafPeek.command";
 const IN_THE_PAGE = ["react", "react-dom", "scheduler"]; // the packages from outside in the web page that is in the program
@@ -61,10 +67,10 @@ function named(key, value, words, text, inside = Buffer.alloc(0)) {
 }
 
 /** What Windows shows of the program: its icon, name and version. Virus scanners look at them too. */
-export function shownByWindows(icon, version) {
+export function shownByWindows(icon, version, { name, title } = WHOLE) {
   const [major, minor, patch, build] = [...(version.split("-")[0].match(/\d+/g) ?? []).map(Number), 0, 0, 0, 0], numbers = [((major << 16) | minor) >>> 0, ((patch << 16) | build) >>> 0];
   const fixed = long(0xfeef04bd, 0x10000, ...numbers, ...numbers, 0x3f, 0, 0x40004, 1, 0, 0, 0), none = Buffer.alloc(0);
-  const texts = { FileDescription: "LeafPeek", FileVersion: version, InternalName: "leafpeek", LegalCopyright: "MIT licence, see LICENCES.txt", OriginalFilename: "leafpeek.exe", ProductName: "LeafPeek", ProductVersion: version };
+  const texts = { FileDescription: title, FileVersion: version, InternalName: name, LegalCopyright: "MIT licence, see LICENCES.txt", OriginalFilename: `${name}.exe`, ProductName: "LeafPeek", ProductVersion: version };
   const lines = Object.entries(texts).flatMap(([key, text]) => {
     const line = named(key, wide(text), text.length + 1, true);
     return [line, upTo4(line.length)];
@@ -79,21 +85,37 @@ export function shownByWindows(icon, version) {
 /** What rustc is told besides, for this computer's kind. */
 export function flagsFor(copy, target) {
   const flags = withoutFolders(copy);
-  if (!target.includes("windows")) return flags;
   // Microsoft's C library goes into the program, since not every computer has it. The file for debuggers is named without its folder. And with /Brepro the linker writes no
   // time and no number made by chance, so that the same commit gives the same program and anybody can check a download
-  const shown = join(copy, "shown.res");
-  writeFileSync(shown, shownByWindows(readFileSync(join(copy, "docs", "brand", "leafpeek-icon-256.png")), versionOf(copy)));
-  return [...flags, "-Ctarget-feature=+crt-static", "-Clink-arg=/PDBALTPATH:%_PDB%", "-Clink-arg=/Brepro", `-Clink-arg=${shown}`];
+  return target.includes("windows") ? [...flags, "-Ctarget-feature=+crt-static", "-Clink-arg=/PDBALTPATH:%_PDB%", "-Clink-arg=/Brepro"] : flags;
 }
 
-/** The program `leafpeek`, built with the profile `release`, without the names of its functions. */
-function program(copy, target, jobs) {
-  const said = askedWith(copy, { MACOSX_DEPLOYMENT_TARGET: OLDEST_MAC, CARGO_TARGET_DIR: join(copy, "rust", "target") }, "cargo", "build", "--release", "--locked", "--quiet", "--message-format=json", "-p", "leafpeek",
-    ...(jobs ? ["--jobs", String(jobs)] : []), "--config", `target.${target}.rustflags=${JSON.stringify(flagsFor(copy, target))}`, "--config", 'profile.release.strip="symbols"');
-  const made = said.split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line)).filter(({ executable, target: its }) => executable && its.name === "leafpeek");
+/** What rustc is told for this one program alone, so that the packages below both are built once. */
+export function flagsOf(copy, target, which) {
+  if (!target.includes("windows")) return [];
+  const folder = join(copy, "rust", "target"), shown = join(folder, `shown-${which.name}.res`);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(shown, shownByWindows(readFileSync(join(copy, "docs", "brand", "leafpeek-icon-256.png")), versionOf(copy), which));
+  return [`-Clink-arg=${shown}`];
+}
+
+/** One of the two programs, built with the profile `release`, without the names of its functions. `site`: the page that the overlay draws for when it is told of none. */
+export function program(copy, target, which, { jobs, site = "" } = {}) {
+  const said = askedWith(copy, { MACOSX_DEPLOYMENT_TARGET: OLDEST_MAC, CARGO_TARGET_DIR: join(copy, "rust", "target"), LEAFPEEK_SITE: site }, "cargo", "rustc", "--release", "--locked", "--quiet", "--message-format=json",
+    "-p", which.crate, "--bin", which.name, ...(jobs ? ["--jobs", String(jobs)] : []), "--config", `target.${target}.rustflags=${JSON.stringify(flagsFor(copy, target))}`, "--config", 'profile.release.strip="symbols"',
+    "--", ...flagsOf(copy, target, which));
+  const made = said.split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line)).filter(({ executable, target: its }) => executable && its.name === which.name);
   if (!made.length) throw new Stop("cargo did not say where it put the program.");
   return needsNothing(readFileSync(made.at(-1).executable));
+}
+
+/** The address as the overlay takes it: a page's, without anything behind the name and the port. */
+export function siteOf(given) {
+  const address = URL.parse(given), here = ["localhost", "127.0.0.1"].includes(address?.hostname);
+  if (!address || !(address.protocol === "https:" || (address.protocol === "http:" && here)) || address.href !== `${address.origin}/`) {
+    throw new Stop(`--site takes the address of a page, such as https://example.org, and not ${JSON.stringify(given)}.`);
+  }
+  return address.origin;
 }
 
 /** Gives the program back when it runs on a computer that has nothing but its system. */
@@ -141,19 +163,37 @@ export function zipped(folder, files, commit, when) {
   return Buffer.concat([...parts, central, long(0x06054b50), short(0, 0, count, count), long(central.length, at), short(comment.length), comment]);
 }
 
-/** Starts the program once, alone in an empty folder, for its version. It reads and writes nothing else then. */
-export function saysItsVersion(data, name, version) {
+/** What the program prints when it is started once with this word, alone in an empty folder. With the two words that it is tried with, it reads and writes nothing else. */
+function said(data, name, word) {
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-try-")), file = join(folder, name);
   try {
     writeFileSync(file, data);
     chmodSync(file, 0o755);
     const kept = Object.fromEntries(Object.entries(process.env).filter(([one]) => one.toUpperCase() === "SYSTEMROOT")); // without which Windows starts little
-    const done = spawnSync(file, ["--version"], { cwd: folder, env: { ...kept, HOME: folder, USERPROFILE: folder }, encoding: "utf8", timeout: 60_000, killSignal: "SIGKILL" });
-    const said = `${done.stdout ?? ""}${done.stderr ?? ""}${done.error ?? ""}`.trim();
-    if (done.status !== 0 || !said.split(/\s+/).includes(version)) throw new Stop(`The program was built, but \`${name} --version\` says ${JSON.stringify(said)} and not ${version}.`);
+    const done = spawnSync(file, [word], { cwd: folder, env: { ...kept, HOME: folder, USERPROFILE: folder }, encoding: "utf8", timeout: 60_000, killSignal: "SIGKILL" });
+    return [done.status === 0, `${done.stdout ?? ""}${done.stderr ?? ""}${done.error ?? ""}`.trim()];
   } finally {
     rmSync(folder, { recursive: true, force: true, maxRetries: 10 }); // Windows may hold the program for a moment
   }
+}
+
+export function saysItsVersion(data, name, version) {
+  const [well, text] = said(data, name, "--version");
+  if (!well || !text.split(/\s+/).includes(version)) throw new Stop(`The program was built, but \`${name} --version\` says ${JSON.stringify(text)} and not ${version}.`);
+}
+
+/** Whether the overlay was built for this page, or for none with "". Its help says so. */
+export function saysItsSite(data, name, site) {
+  const [well, text] = said(data, name, "--help"), wanted = site ? `(without it: ${site})` : "(needed, since this copy was built for no page)";
+  if (!well || !text.includes(wanted)) throw new Stop(`The overlay was built, but \`${name} --help\` does not say ${JSON.stringify(wanted)}: ${JSON.stringify(text)}`);
+}
+
+/** The overlay as it may be given out, or the reason why not. */
+export function overlay(copy, target, system, { jobs, site = "" } = {}) {
+  const data = isSmall(holdsNoCapture(program(copy, target, OVERLAY, { jobs, site }), system)), name = system.startsWith("windows") ? `${OVERLAY.name}.exe` : OVERLAY.name;
+  saysItsVersion(data, name, versionOf(copy));
+  saysItsSite(data, name, site);
+  return data;
 }
 
 /** Writes the zip and its checksum, in the form that `shasum -c` reads, and says what they are. */
@@ -177,7 +217,7 @@ export function madeFolder(folder) {
   return folder;
 }
 
-function build(tree, to, workIn, jobs) {
+function build(tree, to, workIn, jobs, site) {
   const system = SYSTEMS[`${process.platform} ${process.arch}`];
   if (!system) throw new Stop(`LeafPeek is given out for ${Object.values(SYSTEMS).join(" and ")}, and this computer is ${process.platform} ${process.arch}.`);
   const commit = git(tree, ["rev-parse", "HEAD"]).toString().trim(), when = new Date(Number(git(tree, ["show", "-s", "--format=%ct", commit]).toString()) * 1000);
@@ -188,24 +228,28 @@ function build(tree, to, workIn, jobs) {
     const copy = copyOf(tree, commit, join(work, "copy")), compiler = asked(copy, "rustc", "-vV"), target = /^host: (\S+)/m.exec(compiler)[1], version = versionOf(copy);
     process.stdout.write(`LeafPeek ${version} for ${system}, from commit ${commit}, with ${compiler.split("\n")[0]}. This takes several minutes.\n`);
     const onWindows = system.startsWith("windows"), name = onWindows ? "leafpeek.exe" : "leafpeek";
-    const files = { [name]: [program(copy, target, jobs), true], [LICENCES]: [licences(copy, target), false] };
+    const drawing = overlay(copy, target, system, { jobs, site });
+    const files = { [name]: [program(copy, target, WHOLE, { jobs }), true], [LICENCES]: [licences(copy, target), false] };
     if (!onWindows) files[START] = [Buffer.from(readFileSync(join(copy, PARTS, START), "utf8").replaceAll("\r\n", "\n")), true]; // on Windows the program itself is double-clicked
     const tells = telling(homedir(), userName(), [tree, work]);
     // Licences name their authors, one of whom may be called as this computer's user
     for (const [file, [data]] of Object.entries(files)) check(file, data, tells.filter(([what]) => !(file === LICENCES && what.startsWith("the user name"))));
+    check(OVERLAY.name, drawing, tells);
     saysItsVersion(files[name][0], name, version);
     const whole = `leafpeek-${version}-${system}`;
     put(join(to, version), `${whole}.zip`, zipped(whole, files, commit, when), files);
+    process.stdout.write(`The overlay ${site ? `for ${site}` : "for no page of its own"} has ${drawing.length.toLocaleString("en-US")} bytes and holds nothing that it may not. It is not in the zip yet, so this is no release.\n`);
   } finally {
     rmSync(work, { recursive: true, force: true, maxRetries: 10 });
   }
 }
 
 function main() {
-  // --to: where the version's folder is put. --work: where the copy is built, about 2 GB; on Windows a short path. --jobs: how many things cargo does at once
-  const { values } = parseArgs({ options: { to: { type: "string", default: join(TREE, "build", "release") }, work: { type: "string", default: tmpdir() }, jobs: { type: "string" } } });
+  // --to: where the version's folder is put. --work: where the copy is built, about 2 GB; on Windows a short path. --jobs: how many things cargo does at once. --site: the page
+  // that the overlay draws for when it is started without --page. Without it the overlay asks for --page
+  const { values } = parseArgs({ options: { to: { type: "string", default: join(TREE, "build", "release") }, work: { type: "string", default: tmpdir() }, jobs: { type: "string" }, site: { type: "string" } } });
   if (values.jobs !== undefined && !/^[1-9]\d*$/.test(values.jobs)) throw new Stop(`--jobs takes a whole number, and not ${JSON.stringify(values.jobs)}.`);
-  build(TREE, resolve(values.to), resolve(values.work), values.jobs);
+  build(TREE, resolve(values.to), resolve(values.work), values.jobs, values.site === undefined ? "" : siteOf(values.site));
 }
 
 if (import.meta.main) {

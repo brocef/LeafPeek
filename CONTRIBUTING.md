@@ -298,6 +298,18 @@ settings window, and it stays on.
 program and `LICENCES.txt`, and `SHA256SUMS.txt`. It takes several minutes, and stops when a built file would tell of this computer's folders or user. So no
 code that players get may hold a folder of whoever built it, such as `env!("CARGO_MANIFEST_DIR")`. Nothing is published by it.
 
+It also builds the overlay, `leafpeek-overlay`, which is not in the zip yet. `--site https://example.org` names the page that this copy draws for when it is started without `--page`. The build stops when the finished
+overlay loads a library or names a function by which it could take pictures or ask another computer, or when it has more than 3,000,000 bytes (`tools/what-it-holds.mjs`).
+
+**The overlay is the one program for a player's computer, and holds no code for more than players were promised** ([design, section 2](docs/design.md#2-rules-that-cannot-be-broken)). Three tests hold it to that:
+
+- **What it is built from:** `cargo dev test` compares its packages, and the features of those that speak with the system, with a list (`rust/dev/tests/repository/overlay_alone/packages.rs`).
+- **What the source of these packages names:** the same run looks for the names in `overlay_alone/names.txt`. Where one is right, `source.rs` there says why.
+- **What the finished file holds:** `npm run test:program`, at the top. It builds the overlay and `leafpeek` as they are given out; the first has to pass, and the second, which takes pictures, has to be found out. It is apart
+  from `npm test`, since a first build takes minutes. Run it on a Mac and on Windows after a change to the overlay's packages, to `rust/Cargo.toml` or to the builder, and before each version.
+
+Whoever makes one of them pass by adding to a list changes what players were promised: say so in the review.
+
 ## Making a version
 
 The owner decides when. Until then, `main` keeps the last version's number.
@@ -321,7 +333,7 @@ part to raise:
    (GitHub shows every line break there), and write links in full (`https://github.com/brocef/LeafPeek/blob/main/...`).
 3. **The README.** Change the version and the link to its notes under "Status and limitations". A test of `leafpeek-dev` fails
    until steps 1 to 3 agree, once the number has no `-dev`.
-4. **The checks.** All of these must pass: `cargo dev test` on a Mac and on Windows, `npm test`, and `tcw validate`.
+4. **The checks.** All of these must pass: `cargo dev test` and `npm run test:program` on a Mac and on Windows, `npm test`, and `tcw validate`.
 5. **Merge** into `main` after the review, and push `main`: the release's links and the install steps use what is there. If anything else reaches `main` before the tag, add its waiting notes to the
    version's file, and run the checks again.
 6. **Ask the owner.** The tag and the release wait for their word on this version.
