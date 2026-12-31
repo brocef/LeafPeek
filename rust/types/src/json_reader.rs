@@ -354,3 +354,32 @@ fn decoded_utf8(content: &[u8]) -> Result<Vec<u32>, String> {
     }
     Ok(found)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The room that each list has, from the outermost in, going by the first value of each.
+    fn rooms(text: &str) -> Result<Vec<usize>, String> {
+        let (read, mut rooms) = (read_text(text, true)?, Vec::new());
+        let mut one = &read;
+        while let Json::List(values) = one {
+            rooms.push(values.capacity());
+            let Some(first) = values.first() else { break };
+            one = first;
+        }
+        Ok(rooms)
+    }
+
+    /// A message may hold lists 800 deep in each other, and room for four in each of them is more than twice the memory.
+    #[test]
+    fn a_list_of_one_has_room_for_one_and_a_longer_one_grows_as_any_list_does() {
+        assert_eq!(rooms("[[[1]]]"), Ok(vec![1, 1, 1]));
+        assert_eq!(rooms("[ [ ] ]"), Ok(vec![1, 0]));
+        let mut pushed = Vec::new();
+        for value in [Json::Null, Json::Null] {
+            pushed.push(value);
+        }
+        assert_eq!(rooms("[[1, 2], 3]"), Ok(vec![pushed.capacity(); 2]));
+    }
+}
