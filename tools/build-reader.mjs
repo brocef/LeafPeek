@@ -93,10 +93,11 @@ export function forPlayers(files) {
 }
 
 /** The version, and every file of it by name. Nothing is written but what cargo writes.
- * @param more features that only a test asks for (`tried` in rust/web/Cargo.toml). They are never in what is given out */
-export function make(tree = TREE, more = []) {
+ * @param more features that only a test asks for (`tried` in rust/web/Cargo.toml). They are never in what is given out
+ * @param build what gives the program. Only a test hands in another */
+export function make(tree = TREE, more = [], build = built) {
   const forPlugins = pluginFiles(tree), tables = Object.keys(forPlugins).filter((name) => name.startsWith("table-"));
-  const files = { [FILE]: built(tree, more), "worker.js": Buffer.from(at(tree, WORKER).replaceAll("\r\n", "\n")), ...forPlugins };
+  const files = { [FILE]: build(tree, more), "worker.js": Buffer.from(at(tree, WORKER).replaceAll("\r\n", "\n")), ...forPlugins };
   const parts = partsOf(tree, crates(tree, [PROGRAM, "--features", FEATURE], TARGET));
   /** The packages of cargo's are in the program alone. */
   const others = (name) => (name === "LeafPeek" ? ["worker.js", ...Object.keys(forPlugins)] : / data of |^Names and pictures from the game$/.test(name) ? tables : []);

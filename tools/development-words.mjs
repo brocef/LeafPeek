@@ -5,6 +5,8 @@
 //
 // tools/build-reader.mjs and tools/what-it-holds.mjs ask it before a reader and the overlay are given out, web/library/scripts/import-check.mjs for the npm package, and `npm run site -- deploy` for the site.
 // It needs nothing but Node.
+//
+// **What this cannot see:** a word that is written in another form, such as with escapes, compressed, or put together while the program runs. Nothing of ours writes files so; if something ever does, this has to look into them.
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 
