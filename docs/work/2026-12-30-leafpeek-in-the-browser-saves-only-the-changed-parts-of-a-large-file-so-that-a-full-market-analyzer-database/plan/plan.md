@@ -98,7 +98,7 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - The time limit for one file (`FOR_A_FILE`) holds from one piece to the next: `Pair` sees the pieces, and not the questions behind them. A piece that comes after the limit is not handed on.
   - When both copies fail, `save` tells the first one's reason. Today it tells the second one's, since each failure takes the place of the one before, and "the first reason is told" (spec, Design, 9) asks for the other.
 - **Until step 4** `keeping.ts` joins the pieces that it reads, as its `whole` holds files today, and gives all parts of each changed file. So it need not ask `asOneValue()` yet.
-- **Changed as callers:** the scripts in `tests/reader_page/` that call `save` or `read` of a store.
+- **Changed as callers:** the scripts in `tests/reader_page/` that call `save` or `read` of a store, and `official-web-app/test/browser/share.test.ts`, whose test of a player with version 0.3 reads the database by itself.
 - **Tests, without a browser:** `web/library/test/reader/made-up-store.ts` gets both forms and `asOneValue`. `pair.test.ts` and `deleting.test.ts` go on. New in `pair.test.ts`, with the clock that it already gives to `Pair`, so that nobody waits a minute:
   - one copy refuses a change of part X, then a save changes only part Y: of the same file, and of another one. The same with a cut at the end of a part and a deletion in the refused save (criterion 6);
   - a copy that is missing, or empty, at the beginning is made whole; one deleted during the visit is not made anew (criterion 6);
