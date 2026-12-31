@@ -3,7 +3,7 @@ import { Channels } from "./lib/reader/plugins/channels.js";
 import { PluginFiles } from "./lib/reader/plugins/files.js";
 import { keepsPluginsApart } from "./lib/reader/plugins/keeps-apart.js";
 
-const files = new PluginFiles(new URL("./", location.href).href), channels = new Channels({ start: (id, handed, port) => postMessage({ type: "start_plugin", id, handed, port }, [port]), end: (id) => postMessage({ type: "end_plugin", id }) });
+const files = new PluginFiles(new URL("./", location.href).href), channels = new Channels({ start: (id, handed, port) => postMessage({ type: "start_plugin", id, handed, port }, [port]), end: (id) => postMessage({ type: "end_plugin", id }) }, () => files.forGuard());
 const open = new Map();
 
 const HELLO = JSON.stringify({ type: "hello", protocol: 1, leafpeek: "0.0.0", settings: {} });
