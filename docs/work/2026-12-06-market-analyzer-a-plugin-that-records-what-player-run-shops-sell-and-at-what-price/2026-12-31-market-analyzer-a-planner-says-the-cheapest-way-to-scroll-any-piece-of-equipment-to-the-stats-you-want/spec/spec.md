@@ -24,16 +24,16 @@ Which scroll comes after a failure. When to give up. What bad luck costs. Whethe
 
 ### The calculation works for all equipment
 
-Tried on 31 December 2026 with a general version in JavaScript, over the whole table `leafpeek/tables/equipment.json`, with made-up prices:
+Tried on 31 December 2026 over the whole table `leafpeek/tables/equipment.json`, with made-up prices. `resources/figures.mjs` in this item's folder does it again: `node figures.mjs`, about a minute. It also works out the figures of the criteria.
 
 | | Result |
 |---|---|
-| Against a calculation written separately, for a dagger with 7 slots, +1 to +23 | the same |
-| Against the plugin's own `cost`, the five plans of criteria 1 and 2 | the same to the last digit |
-| One stat, goals +3, +10 and +20: 12,417 plans | median 0.01 ms, longest 0.4 ms |
-| Overall with 10 slots, two stats at +8 each | 0.3 ms |
-| Three stats at +8 each | 2 ms |
-| Four stats at +8 each | 17 ms |
+| One stat at +3, +10 and +20, for every piece and stat: 12,417 plans | the same as a second calculation in the script that shares no code with the first; median 0.04 ms, longest 1.3 ms |
+| An overall with 10 slots, two stats at +8 each | 5 ms |
+| Three stats at +8 each | 62 ms |
+| Four stats at +8 each | 424 ms |
+
+The script is written to be read and not to be fast. An earlier version with plain arrays took 17 ms for the four stats; it was not kept. The five plans of criteria 1 and 2, there with Blue Avenger in place of Red Kendo Robe, were compared with the plugin's own `cost` too and were the same; that test was not kept either.
 
 ## Goals
 
@@ -51,7 +51,7 @@ Tried on 31 December 2026 with a general version in JavaScript, over the whole t
 
 ## Non-goals
 
-- **Anything on the overlay.** What stands there stays. A line about the player's goal beside a hovered piece is a good next item, once the planner has been used (Open for the owner, 2).
+- **Anything on the overlay.** What stands there stays. A line about the player's goal beside a hovered piece is a good next item, once the planner has been used (Open for the owner, 3).
 - **A command.** `leafpeek price` stays as it is.
 - **Prices from anywhere else.** They come from the shops that the player opened and from what they type. Nothing is fetched, from no market site and no other (`docs/design.md`, section 2).
 - **Typed prices as market values.** They count in the planner and nowhere else.
@@ -249,9 +249,9 @@ So the cost of the piece that succeeds is in it. It can be much larger than that
 | Goal | Chance of one piece | Figure | Share of the full plays that cost no more |
 |---|---|---|---|
 | 84 | 0.84% | 59.2 million | 90.0% of 200,000 |
-| 87 | 0.14% | 402.8 million | 90.1% of 60,000 |
+| 87 | 0.14% | 402.8 million | 90.0% of 60,000 |
 
-10,000 plays took 9 to 37 ms in all, in both ways.
+10,000 plays took 11 to 54 ms in all, in both ways.
 
 ### 10. It never makes the labels late
 
@@ -282,6 +282,18 @@ Lines under the plan:
 The second is needed, since the difference can be large. For the dagger of criterion 1 with 79 attack and 2 slots left, the cost to make is 7,113,714, since 11 attack came from 5 scrolls. The plan for 79 costs 1,587,219. Both are right: the first piece has two slots left.
 
 `docs/bundled-plugins.md` gets a part about the planner, and `docs/release-notes/upcoming/` its note. `docs/design.md` gets a paragraph beside the cost to make (line 2803). `docs/privacy.md` names typed prices, the goal and the own piece among what is kept.
+
+### 13. Planning while the game is closed
+
+That is when a player plans. Two things decide whether it works, and only one of them is there today.
+
+**The drawing comes.** A plugin draws in answer to a message, and never by itself (`web/plugin-kit/src/kit.ts:189`). What a timer changed is seen at the next one. Without a picture the reader takes a step each second (`QUIET` and `rest`, `web/library/src/reader/reading.ts:59` and 365; tested in `web/library/test/reader/reading.test.ts:259`), and each step sends every plugin a state (`rust/host/src/plugins/running.rs:637`). So a finished figure is on the page within about a second, and "…" does not stay. A click or a typed text is answered at once.
+
+The planner therefore works on timers, needs no value of the game, and takes a state without pictures as any other.
+
+**The page does not show it.** Until a game was shared since the page was opened, the library's `App` puts "Here you see a plugin's own page, while a game is shared." in the place of every plugin's page (`web/library/src/pages/App.tsx:94`, `NotShared.tsx`), and the reader gives no view (`web/library/src/reader/reader.ts:401`). The official site makes a reader only for a share, and starts no plugin before the player presses Start (`official-web-app/app/(player)/sharing.ts`, its first lines). It does so on purpose: no page is to draw the game or a plugin before.
+
+**So planning with the game closed needs a change outside this plugin:** the library and the site show a plugin's page without a share, from what the plugin has kept. That concerns every plugin, and the site's rule about Start. It is an item of its own, and it is not filed yet (Open for the owner, 2). Until it is there, the planner works from the first share on. In the library it goes on after a share has ended, as long as the page is open (`shared`, `reader.ts:108`).
 
 ## Acceptance criteria
 
@@ -326,6 +338,13 @@ The second is needed, since the difference can be large. For the dagger of crite
 22. **The overlay's other figure:** for a hovered dagger with 79 attack and 2 slots left the cost to make is 7,113,714, the plan for 79 is 1,587,219, and the line of section 12 stands under the plan.
 23. **Speed.** While the largest plan that the limit lets through is worked out (an overall with 10 slots, +9 on each of STR, DEX, INT and LUK) and a full shop is open, the time from a state to its labels is within 50 ms at 95 of 100. It is measured on the computer and in the way of the Market Analyzer's trial, from the choice of the goal to the last figure.
 
+### Step 1, without the game
+
+These have the numbers 31 and 32, so that the others keep theirs.
+
+31. **No picture at all:** the plugin gets only states without a picture, one a second (`picture_time` is null, no world, no values). An item, a goal and all prices are typed. Within a second after the work is done every figure of section 5 is in its drawing, "9 of 10" among them, and nothing says "…". The same runs once in the library's reader, begun without a share.
+32. **On the page:** a browser opens the page and shares nothing. The player opens the Market Analyzer's page, types item, goal and prices, and sees the same figures. This one can be met only after the change of section 13; until then it is said to be open, and not passed over.
+
 ### Step 2
 
 24. **For sale now,** for the dagger at 79:
@@ -355,14 +374,16 @@ The second is needed, since the difference can be large. For the dagger of crite
 - **The clean price can be too high.** It is a low figure of all listings of the name, clean and scrolled mixed. The table names that, shows the price of the clean, average pieces beside it, and takes a typed one.
 - **The kit's files.** What the player types is kept through `leafpeek.files`, which is step 5a of the kit's plan (`2026-12-29-leafpeek-s-own-plugins-…`, plan). The Market Analyzer's move waits for the kit's storage anyway, so this adds no blocker. If the files came later than the move, this item would wait for them.
 - **Gloves, and what the price groups leave out.** The planner shows a gap of today's market values. Scrolls add Weapon Attack to gloves, but the list of primary stats for gloves (`groups.rs:25`) does not have it. So gloves with 10 attack and with none count as the same piece, once their other primary stats and slots left agree. The same holds for Magic Attack and Accuracy on gloves, Evasion on shoes and earrings, and the defences, HP and MP that some scrolls add. "For sale now" compares the stats that were read, so it is not wrong by this. But the listed value of clean, average pieces takes only pieces with all slots left, so scrolled gloves are not in it either.
+- **The page hides plugins until a game is shared** (section 13). Without the change there, the planner cannot be used when it is wanted most.
 - **A long section.** Two parts are folded, and the second step comes only when the first one works.
 - **The move changes what this rests on.** Its spec is not written yet. Before the plan stage, this spec is held against the plugin as it then is, above all sections 10 and 11.
 
 ## Open for the owner
 
-What is assumed stands with each. The first is settled before the plan stage, and the others hold nothing up.
+What is assumed stands with each. The first two are settled before the plan stage, and the others hold nothing up.
 
 1. **Does a failed scroll use up its slot in the game?** Assumed: yes.
-2. **Should the overlay say, beside a hovered piece, what it costs in all to your goal?** Assumed: not in this item, but as the next one.
-3. **Should the planner wait for the move to TypeScript?** Assumed: yes. The price of not waiting is writing it twice.
-4. **Should Weapon Attack and Magic Attack count for the price of gloves?** Proposed: yes, as a small item of its own. Not part of this one.
+2. **Should a plugin's page be there without a shared game?** Proposed: yes, as an item of its own for the library and the site, done before step 1 is given to players. It changes the site's rule that no plugin is drawn before Start.
+3. **Should the overlay say, beside a hovered piece, what it costs in all to your goal?** Assumed: not in this item, but as the next one.
+4. **Should the planner wait for the move to TypeScript?** Assumed: yes. The price of not waiting is writing it twice.
+5. **Should Weapon Attack and Magic Attack count for the price of gloves?** Proposed: yes, as a small item of its own. Not part of this one.
