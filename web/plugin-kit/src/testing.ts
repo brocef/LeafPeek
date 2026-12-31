@@ -11,6 +11,9 @@ import type { PluginFile } from "./tested.js";
 import type { Values } from "./values.js";
 import { noSuch } from "./words.js";
 
+/** Node's, in which tests run. */
+declare const TextDecoder: new (label: string, how: { fatal: boolean; ignoreBOM: boolean }) => { decode(bytes: Uint8Array): string };
+
 export { type Different, playBook, type PlayedBook } from "./book.js";
 export type { Draw, ToPlugin } from "./protocol.js";
 export type { With } from "./stage.js";
@@ -25,9 +28,11 @@ export interface Played {
   /**
    * The lines in the plugin's log: errors in its functions, what it uses and its manifest does not name, and why LeafPeek would refuse a drawing. Empty when all went well.
    *
-   * What an `async` function says comes after `play` has ended: wait for `ended`, or for whatever the plugin waits for.
+   * What an `async` function says comes after `play` has ended: use `playInTurn`, or wait for `ended`.
    */
   log: string[];
+  /** The plugin's files as they are now, by their names. One that is no text is a Uint8Array. */
+  readonly files: Record<string, string | Uint8Array>;
   /** Is kept when the plugin's `end` is over, after a message `goodbye`. */
   ended: Promise<void>;
 }
@@ -68,37 +73,104 @@ function moment(date: string): [seconds: number, ahead: number] {
   return [seconds, sign ? (sign === "-" ? -1 : 1) * (Number(hours) * 60 + Number(minutes)) : 0];
 }
 
+/** A plugin that is given one message after the other. */
+class Playing {
+  readonly stage: Stage;
+  readonly #at: (time: number) => void;
+  readonly #given: With;
+  readonly #drawings: (Draw | null)[] = [];
+  #elapsed = 0;
+  #refused: string | undefined;
+  #ended: Promise<unknown> = Promise.resolve();
+
+  constructor(plugin: Plugin | PluginFile, given: With) {
+    const stage = this.stage = new Stage(plugin, given);
+    this.#given = given;
+    const [begin, ahead] = moment(given.date ?? stage.date);
+    this.#at = (time) => { [this.#elapsed, stage.seconds, stage.date] = [time, begin + time, dateIn(begin + time, ahead)]; };
+    this.#at(0);
+  }
+
+  /** Starts the plugin as LeafPeek does, for a test that sends no `hello` of its own. */
+  start(): Promise<void> | undefined {
+    if (!this.stage.running) this.stage.tell({ type: "hello", settings: this.#given.settings, development: this.#given.development });
+    return this.stage.running?.starting;
+  }
+
+  /** Gives it a message, and keeps what it drew. */
+  hand(message: ToPlugin): void {
+    const { stage } = this;
+    if (!MESSAGES.includes(message?.type)) throw new TypeError(`a test's message: ${noSuch("type", String(message?.type), MESSAGES, true)}`);
+    if (message.type === "state" || message.type === "now") this.#at(message.time);
+    if (message.type === "event") this.#at(Math.max(message.event.time, this.#elapsed));
+    const used = message.type === "click" || message.type === "input" || message.type === "page" ? message : undefined;
+    if (used && !stage.running?.takes(used.type, used.id)) stage.log.push(`the test's message "${used.type}" goes nowhere: nothing that is drawn takes it with this id`);
+    // As LeafPeek sends them: a plugin that changes a message must not change the test's
+    const drawing = stage.tell(JSON.parse(JSON.stringify(message)));
+    if (drawing instanceof Promise) this.#ended = drawing;
+    const drawn = drawing instanceof Promise ? null : drawing;
+    this.#drawings.push(drawn);
+    const why = drawn ? refusalOf(drawn, stage.manifest?.groups) : this.#refused;
+    if (why !== undefined && why !== this.#refused) stage.log.push(`LeafPeek would refuse this drawing. ${why}`);
+    this.#refused = why;
+  }
+
+  played(): Played {
+    const { log, files } = this.stage, drawings = this.#drawings;
+    return { drawings, last: drawings.filter((drawing) => drawing !== null).at(-1) ?? null, log, get files() { return textsOf(files); }, ended: this.#ended.then(() => undefined) };
+  }
+}
+
 /**
  * Starts the plugin, gives it these messages, and says what it drew.
  *
  * `plugin`: its file, `new URL("./kill-counter.js", import.meta.url)`, so that the manifest at its head counts too. Or its function alone.
  */
 export function play(plugin: Plugin | PluginFile, messages: Iterable<ToPlugin>, given: With = {}): Played {
-  const stage = new Stage(plugin, given);
-  const [begin, ahead] = moment(given.date ?? stage.date);
-  let elapsed = 0;
-  const at = (time: number): void => { [elapsed, stage.seconds, stage.date] = [time, begin + time, dateIn(begin + time, ahead)]; };
-  at(0);
-  let refused: string | undefined;
-  let ended: Promise<unknown> = Promise.resolve();
-  const drawings = Array.from(messages, (message) => {
-    if (!MESSAGES.includes(message?.type)) throw new TypeError(`a test's message: ${noSuch("type", String(message?.type), MESSAGES, true)}`);
-    if (message.type === "state" || message.type === "now") at(message.time);
-    if (message.type === "event") at(Math.max(message.event.time, elapsed));
-    const used = message.type === "click" || message.type === "input" || message.type === "page" ? message : undefined;
-    if (used && !stage.running?.takes(used.type, used.id)) stage.log.push(`the test's message "${used.type}" goes nowhere: nothing that is drawn takes it with this id`);
-    // As LeafPeek sends them: a plugin that changes a message must not change the test's
-    const drawing = stage.tell(JSON.parse(JSON.stringify(message)));
-    if (drawing instanceof Promise) {
-      ended = drawing;
-      return null;
-    }
-    const why = drawing ? refusalOf(drawing, stage.manifest?.groups) : refused;
-    if (why !== undefined && why !== refused) stage.log.push(`LeafPeek would refuse this drawing. ${why}`);
-    refused = why;
-    return drawing;
-  });
+  const playing = new Playing(plugin, given);
+  /** Everything here is over before `play` is, and nothing that the plugin waits for can come meanwhile. */
+  const mayNotWait = (): void => {
+    if (!playing.stage.running?.starting) return;
+    playing.stage.running.starting.catch(() => undefined);
+    throw new TypeError("the plugin's function is async, and play does not wait for it. Use: await playInTurn(plugin, messages)");
+  };
+  for (const message of messages) {
+    playing.hand(message);
+    mayNotWait();
+  }
   // Without a message the plugin starts all the same, so that what it does wrong there is told
-  if (!stage.running) stage.tell({ type: "hello", settings: given.settings, development: given.development });
-  return { drawings, last: drawings.filter((drawing) => drawing !== null).at(-1) ?? null, log: stage.log, ended: ended.then(() => undefined) };
+  playing.start();
+  mayNotWait();
+  return playing.played();
+}
+
+/** Node's: it is called once all that waits for nothing but promises is done. */
+declare const setImmediate: (does: () => void) => void;
+const turn = (): Promise<void> => new Promise((over) => setImmediate(over));
+
+/**
+ * As `play`, for a plugin that waits for something, as one with files does: gives it a message only when it is done with the one before, as LeafPeek does. An `async` function that waits for a timer counts as done.
+ */
+export async function playInTurn(plugin: Plugin | PluginFile, messages: Iterable<ToPlugin>, given: With = {}): Promise<Played> {
+  const playing = new Playing(plugin, given), [first, ...rest] = messages;
+  if (first?.type === "hello") playing.hand(first);
+  await playing.start();
+  for (const message of first && first.type !== "hello" ? [first, ...rest] : rest) {
+    await turn();
+    playing.hand(message);
+  }
+  await turn();
+  return playing.played();
+}
+
+/** The files by their names: a text, or the bytes of what is none. */
+function textsOf(files: ReadonlyMap<string, Uint8Array>): Record<string, string | Uint8Array> {
+  const one = (bytes: Uint8Array): string | Uint8Array => {
+    try {
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+      return bytes.slice();
+    }
+  };
+  return Object.fromEntries([...files].sort(([name], [other]) => (name < other ? -1 : 1)).map(([name, bytes]) => [name, one(bytes)]));
 }

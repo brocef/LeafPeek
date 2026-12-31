@@ -44,6 +44,12 @@ export class MadeUpFolder implements Folder {
     this.files.clear();
     for (const [path, { data }] of files) this.write(path, data);
   }
+  /** Gives a file another name. It keeps its time, and is new at its path (`rename` in rust/files/src/memory.rs). */
+  move(from: string, to: string): void {
+    const file = this.files.get(from)!, number = ++this.version;
+    this.files.delete(from);
+    this.files.set(to, { ...file, version: number, made: number, parts: file.parts.map(() => number) });
+  }
   put(path: string, what: string): void { this.write(path, bytes(what)); }
   all = () => Object.fromEntries([...this.files].map(([path, { data }]) => [path, text(data)]));
 }

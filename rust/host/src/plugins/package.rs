@@ -128,7 +128,7 @@ fn written(item: &Item) -> String {
 }
 
 /// Whether Windows takes this name for a device, also with an ending. A plugin's settings, log and folder have its name.
-fn is_of_windows(name: &str) -> bool {
+pub fn is_of_windows(name: &str) -> bool {
     let numbered = |of: &str| name.strip_prefix(of).is_some_and(|number| matches!(number.as_bytes(), [b'1'..=b'9']));
     ["con", "prn", "aux", "nul"].contains(&name) || numbered("com") || numbered("lpt")
 }

@@ -15,6 +15,7 @@ interface Offered {
   page_went_well(): number;
   page_call(): number;
   page_heard(channel: number): number;
+  page_file_heard(channel: number, length: number): number;
   page_picture(width: number, height: number): number;
   page_picture_room(bytes: number): number;
   page_picture_copied(width: number, height: number): number;
@@ -35,6 +36,9 @@ interface Offered {
 }
 
 const CONSOLE = ["log", "warn", "error"] as const;
+
+/** Bytes of a file that a plugin writes. LeafPeek refuses more, so they are not even copied. */
+const LARGEST = 1_000_000;
 
 /** Throws unless each is a whole number from 0 to `most`. The program would silently make another number of it: WebAssembly cuts a size or a place to 32 bits. */
 function whole(most: number, ...numbers: number[]): void {
@@ -82,6 +86,12 @@ export class Running {
       this.offered.page_room(written); // the room stays where it is when it needs less
       return this.offered.page_heard(channel);
     })));
+  }
+
+  /** What such a plugin wants of its files, and the bytes that it hands over for it. */
+  fileHeard(channel: number, text: string, bytes: ArrayBuffer | null): string {
+    const wanted = utf8(text), given = bytes && bytes.byteLength <= LARGEST ? new Uint8Array(bytes) : new Uint8Array();
+    return this.asked([wanted, given], () => this.offered.page_file_heard(channel, wanted.length));
   }
 
   picture(pixels: Uint8ClampedArray, width: number, height: number): string {
@@ -188,9 +198,9 @@ export class Running {
   }
 
   /** Asks the reader. After a fault the reason stays the first one, and nothing is asked. */
-  private asked(given: Uint8Array | Uint8ClampedArray | null, call: () => number): string {
+  private asked(given: Uint8Array | Uint8ClampedArray | Uint8Array[] | null, call: () => number): string {
     if (this.broken) throw this.broken;
-    return decoded(this.answer(given ? this.given([given], call) : this.unlessItBreaks(call)));
+    return decoded(this.answer(given ? this.given(Array.isArray(given) ? given : [given], call) : this.unlessItBreaks(call)));
   }
 
   /** Every call that can break goes through this, also those for the files. */
@@ -295,6 +305,13 @@ function made(running: Running, checking: boolean, plugins: readonly string[], o
     hand: (plugin, data) => running.call("hand", plugin, data) === "true",
     view: () => running.call("view"),
     heard: (channel, text) => running.heard(channel, text),
+    file_heard: (channel, text, bytes) => running.fileHeard(channel, text, bytes),
+    file(path, size) {
+      const whole = new Uint8Array(size);
+      running.eachPiece(path, (at, bytes) => whole.set(bytes, at));
+      return whole.buffer;
+    },
+    goodbye: () => running.call("goodbye"),
     guard_answered: (channel) => void running.call("guard_answered", channel),
     plugin_gone: (channel, how, why, log, seconds) => running.call("plugin_gone", channel, how, why, log, seconds),
     close: () => void running.call("close"),

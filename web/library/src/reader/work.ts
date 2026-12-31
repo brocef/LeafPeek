@@ -33,6 +33,12 @@ export interface Called extends Reads {
   view(): string;
   /** What a plugin that runs shut in said. The answer is a step's, or empty when nothing follows from it. */
   heard(channel: number, text: string): string;
+  /** What such a plugin wants of its files, with what it writes. The answer is as that of `heard`. */
+  file_heard(channel: number, text: string, bytes: ArrayBuffer | null): string;
+  /** A copy of a file of LeafPeek's, which has so many bytes. */
+  file(path: string, size: number): ArrayBuffer;
+  /** Tells such plugins that they end. The answer is a step's. */
+  goodbye(): string;
   /** The guard of such a plugin has answered since it was last asked, a second ago. */
   guard_answered(channel: number): void;
   /** Such a plugin does not run any more. `log`: what it had written before it was ready. `seconds`: for how long nobody had answered, when it is silent. */
@@ -41,7 +47,9 @@ export interface Called extends Reads {
 }
 
 /** What LeafPeek has the worker do for the plugins that run shut in (`rust/web/src/shut_in.rs`). The number is that of the plugin's channel. */
-type ToDo = { start: number; file: number; name: string; manifest: Given["manifest"]; tables: TableName[] } | { to: number; text: string } | { end: number };
+type ToDo = { start: number; file: number; name: string; manifest: Given["manifest"]; tables: TableName[]; room: number } | { to: number; text: string } | { end: number }
+  /** What came of the last thing that the plugin wanted of its files. `read`: the file whose bytes go with it. */
+  | { answers: number; text: string; read?: string; size?: number };
 
 /** LeafPeek, loaded and not started. */
 export interface Program {
@@ -154,9 +162,12 @@ async function finish(): Promise<void> {
 }
 let finishing = false;
 
+/** Milliseconds that plugins which run shut in have to save when LeafPeek ends, as when one is turned off (`PATIENCE` in rust/host/src/plugins/running.rs). */
+const PATIENCE = 2000;
+
 /** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
 async function lastSave(): Promise<string | null> {
-  const end = reading.finish();
+  const end = await reading.finish();
   plugins.close();
   try {
     pixels?.end();
@@ -200,20 +211,34 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
     return steps(asks());
   };
 
+  /** While LeafPeek ends: settles the wait for the plugins, or fails it with what LeafPeek broke over. */
+  let ending: { over(): void; fails(error: unknown): void } | null = null;
+
   /** Something came from outside of LeafPeek's program. */
-  const comes = (asks: () => string): void => reading.heard(core, () => {
-    const said = asks();
-    return said === "" ? null : steps(said);
-  });
+  const comes = (asks: () => string): void => {
+    const does = (): Step | null => {
+      const said = asks();
+      return said === "" ? null : steps(said);
+    };
+    if (!ending) return reading.heard(core, does);
+    try {
+      does(); // no page is shown a view any more, and what the plugins save still counts
+      if (open.size === 0) ending.over();
+      else keeping?.look();
+    } catch (error) {
+      ending.fails(error);
+    }
+  };
 
   function does(one: ToDo): void {
     if ("to" in one) open.get(one.to)?.send(one.text);
+    else if ("answers" in one) open.get(one.answers)?.answer(one.text, one.read === undefined ? undefined : reader.file(one.read, one.size!));
     else if ("end" in one) {
       open.get(one.end)?.end();
       open.delete(one.end);
       says.delete(one.end);
     } else {
-      const { start: id, name, manifest, tables } = one;
+      const { start: id, name, manifest, tables, room } = one;
       const gone = (how: Parameters<Called["plugin_gone"]>[1], why: string, log: string[] = [], seconds = 0): void => {
         open.delete(id);
         says.delete(id);
@@ -221,18 +246,19 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
       };
       const its = new BetweenSteps();
       says.set(id, its);
-      open.set(id, plugins.start(pluginFiles().forPlugin({ name, file: texts[one.file]!, manifest }, tables), {
+      open.set(id, plugins.start(pluginFiles().forPlugin({ name, file: texts[one.file]!, manifest, room }, tables), {
         ready: () => comes(() => reader.heard(id, READY)),
         said(text) {
           const now = its.takes(text);
           if (now !== null) comes(() => reader.heard(id, now));
         },
+        file: (text, bytes) => comes(() => reader.file_heard(id, text, bytes)),
         failed: (why, log) => gone("could not start", why, log),
         notLoaded: (why) => gone("not loaded", why),
         ended: (why) => gone("ended", why),
         lives: () => { if (!its.waits) comes(() => (reader.guard_answered(id), "")); },
         silent: (seconds) => gone("silent", "", [], seconds),
-      }));
+      }, room));
     }
   }
 
@@ -266,6 +292,17 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
     send: (message) => JSON.parse(reader.send(JSON.stringify(message))),
     hand: (plugin, data) => reader.hand(plugin, data),
     view: () => steps(reader.view()),
+    goodbye() {
+      if (open.size === 0) return null;
+      let late: ReturnType<typeof setTimeout> | undefined;
+      return new Promise<void>((settle, fail) => {
+        ending = { over: settle, fails: fail };
+        comes(() => reader.goodbye());
+        late = setTimeout(settle, PATIENCE);
+        // What there is to save by now does not wait for a plugin that is slow to end: the browser may end this worker meanwhile
+        keeping?.soon();
+      }).finally(() => clearTimeout(late));
+    },
     close: () => reader.close(),
   };
   return core;

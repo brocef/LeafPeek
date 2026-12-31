@@ -87,7 +87,7 @@ impl Page {
             web_page: true,
         };
         let (manifests, numbers) = plugins::with_files(plugins, ours, &log)?;
-        self.shut_in = (!numbers.is_empty()).then(|| Arc::new(ShutIn::new(numbers, steady.clone())));
+        self.shut_in = (!numbers.is_empty()).then(|| Arc::new(ShutIn::new(numbers, self.files.clone(), steady.clone())));
         self.reader = Some(BrowserReader::new(Within {
             folder: PathBuf::from(FOLDER),
             files: self.files.clone(),
@@ -138,6 +138,12 @@ impl Page {
             "view" => Ok(self.started()?.view()),
             "plugin_gone" => self.plugin_gone(given),
             "guard_answered" => self.guard_answered(given),
+            "goodbye" => {
+                if let Some(shut_in) = &self.shut_in {
+                    shut_in.goodbye();
+                }
+                Ok(self.started()?.without_a_view())
+            }
             "close" => {
                 self.started()?.close();
                 nothing()
@@ -149,6 +155,12 @@ impl Page {
     /// What a plugin that is shut in said, on the channel with this number. The answer is as that of a step, or empty when nothing follows for the page.
     pub fn heard(&self, channel: i64, text: &[u8]) -> Result<String, String> {
         self.after(|shut_in| shut_in.heard(channel, text))
+    }
+
+    /// What such a plugin wants of its files: a text of so many bytes, and right after it what is to be written. The answer is as that of `heard`.
+    pub fn file_heard(&self, channel: i64, given: &[u8], length: usize) -> Result<String, String> {
+        let (text, bytes) = given.split_at_checked(length).ok_or("the text is longer than what was given")?;
+        self.after(|shut_in| shut_in.file_heard(channel, text, bytes))
     }
 
     /// The guard of such a plugin has answered since it was last asked: the number of its channel.

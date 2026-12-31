@@ -18,7 +18,7 @@ pub use blame::{End, Ended, Past, Stands, Then, Whose, Why, judge};
 pub use drawing::{Drawing, Told};
 pub use intake::{Intake, MOST_SHARE};
 pub use manifest::{Manifest, find, told_apart};
-pub use package::{KIT, Package, of as of_file};
+pub use package::{KIT, Package, is_of_windows, of as of_file};
 pub use portion::{OF_THE_ENGINE, Portion};
 pub use program::Programs;
 pub use run::{Run, Start, Starts};

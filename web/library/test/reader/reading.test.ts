@@ -28,7 +28,7 @@ function made({ every = 100, reads = 60 } = {}) {
     return { ...step(), refused: picture ? set.refused : null, error: set.error };
   };
   const core = {
-    sharedFrom: vi.fn(), picture: vi.fn(async (picture: unknown) => (await set.fetching, () => look(picture as Picture))), again: vi.fn(() => look(null)), step: vi.fn(step), handle: vi.fn(step), shareOver: vi.fn(), begin: vi.fn(step), close: vi.fn(),
+    sharedFrom: vi.fn(), picture: vi.fn(async (picture: unknown) => (await set.fetching, () => look(picture as Picture))), again: vi.fn(() => look(null)), step: vi.fn(step), handle: vi.fn(step), shareOver: vi.fn(), begin: vi.fn(step), goodbye: vi.fn((): Promise<void> | null => null), close: vi.fn(),
     view: vi.fn((): Step => ({ view: set.view, refused: null, error: null, per_second: set.perSecond })),
     covered: vi.fn((): TakenPixels | null => {
       blocked += set.covers;
@@ -517,7 +517,7 @@ describe("while the browser still copies a picture", () => {
 
   it("the reader's end drops the picture", async () => {
     const game = await fetching();
-    expect(game.reading.finish()).toBe("ended");
+    expect(await game.reading.finish()).toBe("ended");
     await game.go();
     await game.run(3000);
     expect([game.looks.length, game.of("look").length]).toEqual([0, 0]);
@@ -681,10 +681,10 @@ describe("a program that breaks off", () => {
     }
   });
 
-  it("has its files taken out also when it breaks at its end", () => {
+  it("has its files taken out also when it breaks at its end", async () => {
     const game = breakable();
     game.core.close.mockImplementationOnce(() => { throw broke(); });
-    expect(game.reading.finish()).toBe("broke");
+    expect(await game.reading.finish()).toBe("broke");
     expect([game.recovery.rescue.mock.calls.length, game.recovery.make.mock.calls.length]).toEqual([1, 0]);
   });
 
@@ -893,27 +893,50 @@ describe("keeping", () => {
     expect(game.core.handle).toHaveBeenCalled();
   });
 
-  it("finishing says that LeafPeek ended well", () => {
+  it("finishing says that LeafPeek ended well", async () => {
     const game = made();
     game.reading.start(game.core);
-    expect(game.reading.finish()).toBe("ended");
+    expect(await game.reading.finish()).toBe("ended");
+  });
+
+  it("waits for the plugins before LeafPeek itself ends, and reads nothing more meanwhile", async () => {
+    const game = made();
+    game.reading.start(game.core);
+    game.share();
+    await game.run(1000);
+    let over!: () => void;
+    game.core.goodbye.mockReturnValue(new Promise((settle) => (over = settle)));
+    const end = game.reading.finish(), looks = game.looks.length;
+    await game.run(1000);
+    expect([game.looks.length, game.core.close.mock.calls.length]).toEqual([looks, 0]);
+    over();
+    expect([await end, game.core.close.mock.calls.length]).toEqual(["ended", 1]);
+  });
+
+  it("takes the files out of a LeafPeek that breaks while its plugins save", async () => {
+    quietConsole();
+    const game = made(), recovery = { rescue: vi.fn(), make: vi.fn(), last: vi.fn() };
+    game.reading.start(game.core, recovery);
+    game.core.goodbye.mockReturnValue(Promise.reject(new Broke("a.rs:1:2", "")));
+    expect(await game.reading.finish()).toBe("broke");
+    expect([recovery.rescue.mock.calls.length, game.core.close.mock.calls.length]).toEqual([1, 0]);
   });
 
   it("finishing ends the share and LeafPeek, once, and nothing runs afterwards", async () => {
     quietConsole();
     const game = made();
-    expect(game.reading.finish()).toBe("did not run"); // it still loads
+    expect(await game.reading.finish()).toBe("did not run"); // it still loads
     game.reading.start(game.core);
     game.share();
     await game.run(1000);
     game.core.close.mockImplementation(() => { throw new Error("a plugin's error"); });
-    expect(game.reading.finish()).toBe("broke");
+    expect(await game.reading.finish()).toBe("broke");
     expect([game.cancelled.mock.calls.length, game.of("ended")]).toEqual([1, [{ type: "ended", error: null }]]);
     const looks = game.looks.length, steps = game.core.step.mock.calls.length;
     await game.run(5000);
     game.reading.send(1, {});
     game.reading.begin();
-    expect(game.reading.finish()).toBe("did not run");
+    expect(await game.reading.finish()).toBe("did not run");
     expect([game.core.close.mock.calls.length, game.looks.length, game.core.step.mock.calls.length, game.core.send.mock.calls.length, game.core.begin.mock.calls.length]).toEqual([1, looks, steps, 0, 0]);
   });
 });

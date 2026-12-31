@@ -309,6 +309,17 @@ describe("saving", () => {
     expect(store.all()).toEqual({ a: "2" });
   });
 
+  it("a file that takes the name of another one with the same size and time is not missed", async () => {
+    store.fill({ now: "BBBB", old: "AAAA" });
+    await keeping.load(); // both are put back in the same millisecond
+    const [one, other] = folder.walk().files;
+    expect([one!.size, one!.changed]).toEqual([other!.size, other!.changed]);
+    folder.files.delete("old");
+    folder.move("now", "old");
+    await step(5000);
+    expect(store.all()).toEqual({ old: "BBBB" });
+  });
+
   it("a save that failed is said, tried again after 10 seconds with all that changed, and then forgotten", async () => {
     folder.put("a", "one");
     store.refuses = new DOMException("Failed to write blobs", "DataError");

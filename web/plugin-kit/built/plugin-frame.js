@@ -1,8 +1,8 @@
 // The script of a plugin's frame. Built by `npm run build:shut-in`: never change it by hand.
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
-// db4b6bacb096ac392c9df39193d69736938459aa87ef994c2860c51ea5203d24 web/library/src/reader/plugins/handed.ts
+// 3c8ce39e80acd1a92dd24c927865be08c23b7247941d02b1553b96e4a318838d web/library/src/reader/plugins/handed.ts
 // 21d38fd64348a98da383d8bc8c539ff8ca7b97ecd1a369d25534e3f32356e32c web/plugin-kit/scripts/shut-in.mjs
-// eb569a5fc813b39289729b90779996355f390a7fb8e9b24eb402642eda7344e3 web/plugin-kit/src/shut-in/browser.ts
+// c5f39da70570d15dce369c0554ba79b38467f0fbba89c6b7495cfc891d3ab400 web/plugin-kit/src/shut-in/browser.ts
 // 4a07587065248386bff8a8c90c8d0b6bddc2b17f2e95b4e1ebd6d9f81b5fb927 web/plugin-kit/src/shut-in/frame-script.ts
 // 463ab908c10febaacef91c5f191359b729cc33118691449740a50d06f555476b web/plugin-kit/src/shut-in/frame.ts
 // 2577c9e8dfa0a08e5968837825ea61746f4189212ec592a3cbf3a20807b5fe45 the rest of this file

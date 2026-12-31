@@ -74,7 +74,7 @@ export default (leafpeek) => {
   - `reads`, which every such file needs, if only as `[]` (["What your plugin reads"](#what-your-plugin-reads));
   - `tables`, if the plugin uses what LeafPeek knows of the game: `[items]`, `[equipment]`, `[maps]` or several (["The game's tables"](#the-games-tables)).
 - **The `default` is a function.** It is called once, and gives LeafPeek your own functions. What the plugin remembers are ordinary variables in it.
-- **The file has no browser and no Node.** It cannot reach the internet, a page or a file.
+- **The file has no browser and no Node.** It cannot reach the internet, a page or a file of the computer. It has [a few small files of its own](#files).
 - **It has at most 2 MB.**
 
 **Besides `leafpeek` a plugin has these, and nothing else is promised:**
@@ -232,6 +232,102 @@ export default ({ draw, settings }) => {
 - **An id names the thing, and not its place in the list.** With `id: "delete 2"` a click could remove another item than the one that the player saw, when the list changed just before it.
 - **A button whose text changes needs an `id` too,** such as `Reset (${count})`. Otherwise a click on the old text finds nothing.
 
+### Files
+
+A plugin can keep up to 5 MB, and finds it again the next time. This one keeps a list of items, [`examples/plugins/shopping-list.js`](../examples/plugins/shopping-list.js):
+
+```js
+/* leafpeek-plugin
+name: shopping_list
+title: Shopping List
+version: 1.0.0
+kit: 1
+events: [item_gained]
+reads: []
+tables: [items]
+settings:
+  count: {type: integer, default: 100, minimum: 1, description: "How many of an item you want when you put it on the list."}
+*/
+
+// Keeps a list of items that the player wants, counts what is picked up, and has the list again the next time.
+const FILE = "list.json";
+
+export default async ({ draw, files, format, items, on, settings }) => {
+  let wrong = "";
+  // LeafPeek draws nothing and tells of nothing before this function is over, so the list is there from the beginning
+  const wanted = JSON.parse((await files.read(FILE)) ?? "[]");
+
+  const save = async () => {
+    // It is written whole. If the browser closes meanwhile, the old list is still there
+    await files.write(FILE, JSON.stringify(wanted));
+  };
+
+  const add = (text) => {
+    const item = items.named(text.trim());
+    wrong = item ? "" : "No item has this name";
+    if (!item || wanted.some(({ name }) => name === item.name)) return;
+    wanted.push({ name: item.name, left: settings.count });
+    return save(); // an error in it comes into the plugin's log
+  };
+
+  const remove = (gone) => {
+    wanted.splice(wanted.indexOf(gone), 1);
+    return save();
+  };
+
+  on("item_gained", ({ data }) => {
+    const one = wanted.find(({ name }) => name === data.item);
+    if (!one || one.left === 0) return;
+    one.left = Math.max(0, one.left - data.count);
+    return save();
+  });
+
+  draw(() => [
+    { type: "input", id: "add", button: "Add", placeholder: "The name of an item", action: add },
+    wrong && { type: "notice", text: wrong },
+    wanted.length > 0 && {
+      type: "table",
+      columns: ["Item", "Still to find", ""],
+      rows: wanted.slice(0, 20).map((one) => ({
+        cells: [one.name, one.left > 0 ? format.number(one.left) : "done", { button: { text: "Delete", id: `delete ${one.name}`, action: () => remove(one) } }],
+      })),
+    },
+  ]);
+};
+```
+
+| `leafpeek.files` | |
+|---|---|
+| `read(name)` | the text of a file, or `null` when there is none of this name. A file that is no text is an error |
+| `readBytes(name)` | the same as a `Uint8Array`, for a file that may be no text |
+| `write(name, content)` | writes a file whole, in the place of the old one. `content` is a text or a `Uint8Array` |
+| `append(name, content)` | adds to the end of a file, and makes it when there is none |
+| `move(name, to)` | gives a file another name. It never takes the place of another file |
+| `remove(name)` | removes a file. When there is none, nothing happens |
+| `list()` | the files, each with `name` and `size` in bytes, in the order of their names |
+
+Each gives a promise.
+
+**Reading first.** The plugin's own function may be `async`. LeafPeek waits for it, 10 seconds at most, and meanwhile asks for no drawing and tells of no event. What happened meanwhile comes afterwards.
+
+**What holds for a file:**
+
+- **It is there whole or not at all.** When the plugin or the browser ends in the middle of a `write` or an `append`, the file is as it was before.
+- **It is the plugin's alone.** No other plugin can read it, and there is no way to a folder or to another file.
+- **A name is one word with an ending,** such as `list.json`, of at most 100 of the letters `a` to `z`, digits, `_` and `-`. It begins with a letter or a digit. There are no capital letters, since Windows and a Mac take `List.json` and `list.json` for one file. The names that Windows keeps for itself, such as `con.json`, do not work anywhere.
+- **At most 1 MB for a file, 5 MB for all, and 200 files.** What is too much is refused with an error, and the old file stays. A file can always be written smaller, or removed.
+
+**Saving.**
+
+- **Save when something has changed,** and not at each drawing.
+- **The functions are done one after the other,** in the order in which you called them, and each with what you gave it at that moment. You need not wait for one before you call the next.
+- **Give the promise back,** as `return save()` above, or `await` it. An error then stands in the plugin's log.
+- **LeafPeek takes about 200 of these in 10 seconds,** and 15 MB. Beyond that the kit waits by itself before it goes on. So do not write hundreds of files in the `async` function with which your plugin starts: it has 10 seconds in all.
+- **At its end** a plugin has 2 seconds, and the kit waits for files that are still being written. It keeps room for about 1 MB until then. What is given up because the time is over, or because more was written than fits, stands in the plugin's log. When a tab closes, the browser may stop everything at once.
+- **What a file holds can be old or broken:** a later version of your plugin reads what an earlier one wrote. Put a file that you cannot read aside with `move`, and do not write over it.
+
+A page or a player can still lose them: when the player deletes LeafPeek's data in the browser, the files go too.
+
 ### When something goes wrong
 
 | Where the error is | Where it is told |
@@ -257,6 +353,7 @@ export default ({ draw, settings }) => {
 | `settings`, `settingsChanged(does)` | the plugin's own settings. It is one object, which always holds them as they are now, and which a plugin can only read. A setting with `local: true` is there only in local development, and to read it in a web page is an error: ask `"folder" in settings` first |
 | `handed(does)` | what a page hands the plugin (["What a page hands a plugin"](#on-a-web-page-and-for-other-programs)) |
 | `clicked(does)` | a click on what has an `id` and no function |
+| `files` | the plugin's own files (["Files"](#files)) |
 | `end(does)` | the plugin ends, and has 2 seconds at most. `does` may be `async`. It is a last chance and no promise: when the tab closes, the browser may stop everything at once. So save as you go |
 | `where` | `"page"` in a web page, `"program"` on a developer's computer |
 | `clock.seconds()`, `clock.date()` | seconds since 1970; the date and time with its zone |
@@ -270,7 +367,7 @@ export default ({ draw, settings }) => {
 | `log(text)` | a line in the plugin's log (["What a log may keep"](#logs)) |
 | `report(gives)` | what a report of LeafPeek's development mode keeps of the plugin. It is asked only in that mode, after `draw`; `null` says that there is nothing. So far LeafPeek takes it from its own plugins alone |
 
-**Call these while the plugin starts,** in its own function: `on`, `draw`, and all that take a function of yours. Later, such as inside of `draw`, they are an error. The plugin's function itself cannot be `async` yet.
+**Call these while the plugin starts,** in its own function: `on`, `draw`, and all that take a function of yours. Later, such as inside of `draw`, they are an error. If the function is `async`, it starts until its promise is kept ("Files", above).
 
 **Types.** `npm run build:kit` writes them into one file, `web/plugin-kit/dist/plugin-kit.d.ts`. With it beside your plugin an editor knows every field, in plain JavaScript too:
 
@@ -425,6 +522,7 @@ Put the file into `~/LeafPeekData/plugins`, beside the folders of other plugins.
 - **After a change of the code** turn the plugin off and on, on its page under Settings: each start reads the file anew.
 - **After a change of the manifest** start LeafPeek again. Until then the old one holds, and the plugin's log says so.
 - **What is wrong with a manifest** stands in LeafPeek's log, `logs/core.log`, such as `the manifest: it needs a "version" of three numbers`. The plugin is then left out.
+- **Its files** lie in `~/LeafPeekData/plugin-data/<name>`, as they are, and you can look into them. They have the same limits there. A file that you put there yourself is not written over: a name that differs from it only in capital letters is refused.
 - **An error while the plugin starts** stands in its panel and in its log.
 - **`console.log`** writes into the plugin's log, `logs/plugins/<name>.log`, and never between the messages.
 - **An error in a timer** or in a promise is told in the log, and the plugin goes on.
@@ -461,6 +559,8 @@ test("two kills are counted", () => {
 - **What the player does** is a message as ["In another language"](#in-another-language) has it: `{ type: "click", id: "Reset" }`.
 - **A third object** says what is around the plugin: `settings` that are others than the defaults, `date` at LeafPeek's time 0, `where`, and `development` for `report`. The clock goes on with the `time` of the messages.
 - **`ended`** is a promise that is kept once the plugin's `end` is over, after `{ type: "goodbye" }`.
+- **Files lie in the computer's memory** in a test. `files` in the third object puts some there before the plugin starts, each a text or a `Uint8Array` by its name, and what `play` gives has `files` as they are afterwards.
+- **`await playInTurn(plugin, messages)`** is for a plugin that waits for something, as one with files does. It waits for the plugin's start, and gives it a message only when it is done with the one before. `play` waits for nothing, and says so when the plugin's function is `async`.
 - **The game's tables** a test hands over itself. In LeafPeek's repository they lie in `leafpeek/tables/`:
 
 ```js

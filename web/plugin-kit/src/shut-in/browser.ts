@@ -31,6 +31,7 @@ export interface Browser {
   Blob: new (parts: (string | ArrayBuffer)[], options?: { type: string }) => object;
   URL: { createObjectURL(blob: object): string; revokeObjectURL(address: string): void };
   performance: { now(): number };
+  setTimeout(does: () => void, milliseconds: number): number;
 }
 
 /** A script that is there as text or its bytes, as a worker. An ordinary one: Chromium starts no worker of the kind "module" from such text inside the frame. */

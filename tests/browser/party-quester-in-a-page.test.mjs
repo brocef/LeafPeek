@@ -57,6 +57,18 @@ test("a page that is open while the site gets a new version keeps it running, sa
   assert.deepEqual([on, problem, again, finished], [true, "", "", null]);
 });
 
+/** With the first thing that it is handed it reads a file, and with the second it does nothing else for a second. So the answer comes while it is busy, and more is handed over than may wait for it. */
+const BUSY = `/* leafpeek-plugin\nname: busy\ntitle: Busy\nversion: 1.0.0\nkit: 1\nreads: []\n*/
+export default async ({ data, files, handed }) => { let last = null, read = null, got = 0; await files.write("a.txt", "kept");
+  handed(({ number }) => { [last, got] = [number, got + 1]; if (number === 0) void files.read("a.txt").then((text) => { read = text; }); if (number === 1) { const end = Date.now() + 1000; while (Date.now() < end); } });
+  data(() => ({ last, read, got })); };`;
+
+test("what a page hands a busy plugin and the answer about one of its files both arrive", { skip }, async (t) => {
+  const files = { ...filesFor("busy", { file: "shut-in-worker.js" }), ...under("1-0", { ...scripts("shut-in-worker.js", "breaks.mjs"), ...filesOf("lib/"), "busy.js": BUSY, "plugins.json": '{"ours": ["busy.js"], "files": []}' }) };
+  // `all`: whether it got each of them. Then it was not behind, and this shows nothing
+  assert.deepEqual(await played(t, files, folderFor(t), LIMIT), { last: 29, read: "kept", all: false });
+});
+
 test("where the web server gives out a page in the place of its file, LeafPeek says so and does not start without it", { skip }, async (t) => {
   const files = { ...filesFor("foreign"), "reader/1-0/own-party_quester.js": "<!doctype html>\n<title>A site</title>\n" };
   assert.match((await played(t, files, folderFor(t), LIMIT)).why, /The file of one of LeafPeek's own plugins holds no plugin\. The web server may have given out something else in its place\./);

@@ -199,6 +199,16 @@ const VISITS = {
     await tell("/told", told);
   },
 
+  /** Another plugin, which is busy for a while: much is handed over, and an answer about a file comes meanwhile. */
+  async busy() {
+    const seen = new Seen(), its = () => plugin(seen.view, "busy")?.data;
+    void seen.reader.read(share());
+    await seen.until(its);
+    for (let number = 0; number < 30; number += 1) seen.reader.hand("busy", { number });
+    const { got, ...told } = await seen.until(() => its().last === 29 && its().read !== null && its());
+    await tell("/told", { ...told, all: got === 30 });
+  },
+
   /** The web server gives out a page in the place of the plugin's file. */
   async foreign() {
     const seen = new Seen();
