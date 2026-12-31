@@ -66,11 +66,11 @@ export async function measuring(t, own, how, first, more = []) {
   });
   const port = await listening(server), browser = start(program(), join(folderFor(t), "profile"), `http://127.0.0.1:${port}/measure/measure.html`, { more });
   void browser.ended.then((code) => told.put({ well: false, said: `the browser ended with ${code}` }));
+  afterwards(t, () => closed(server)); // after the browser's end, also when that does not come
   afterwards(t, async () => {
     ended = true;
     states.put(null);
     await killed(browser);
-    await closed(server);
   });
   const next = async (state) => {
     if (state) {

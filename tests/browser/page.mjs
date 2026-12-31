@@ -72,7 +72,10 @@ const LATER = new WeakMap();
 
 /** Does this after the test, the last one that was asked for first: so a browser ends before its folder is removed and before its server closes. Node's own `t.after` begins with the first. All are done, also when one fails. */
 export function afterwards(t, does) {
-  if (LATER.has(t)) return void LATER.get(t).push(does);
+  if (LATER.has(t)) {
+    if (LATER.get(t) === null) throw new Error("the test has been cleaned up already, so this would never be done");
+    return void LATER.get(t).push(does);
+  }
   const all = [does], wrong = [];
   LATER.set(t, all);
   t.after(async () => {
@@ -83,6 +86,7 @@ export function afterwards(t, does) {
         wrong.push(error);
       }
     }
+    LATER.set(t, null);
     if (wrong.length) throw wrong.length === 1 ? wrong[0] : new AggregateError(wrong, wrong.map(({ message }) => message).join("\n"));
   });
 }
@@ -139,13 +143,18 @@ export const closed = (server) => new Promise((settle) => {
   server.closeAllConnections();
 });
 
-/** Waits until a browser and all that it started have ended, for at most `TO_END` seconds. Says whether they have. */
-export async function hasEnded(browser) {
+/** What this promise gives, or an error that names it when it gives nothing within `TO_END` seconds. */
+export async function within(promise, what) {
   let timer;
-  const over = await Promise.race([browser.gone.then(() => true), new Promise((settle) => { timer = setTimeout(settle, TO_END * 1000, false); })]);
-  clearTimeout(timer);
-  return over;
+  try {
+    return await Promise.race([promise, new Promise((_, fail) => { timer = setTimeout(() => fail(new Error(`${what} did not come within ${TO_END} seconds`)), TO_END * 1000); })]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
+
+/** Waits until a browser and all that it started have ended, for at most `TO_END` seconds. Says whether they have. */
+export const hasEnded = (browser) => within(browser.gone.then(() => true), "the browser's end").catch(() => false);
 
 /** Kills a browser, and fails where it or something that it started is still there after `TO_END` seconds. */
 export async function killed(browser) {

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { Failed, playwrightS, program, tied } from "../../tools/browser.mjs";
 import { Stop } from "../../tools/program-parts.mjs";
 import { everything, listening, put, serverOf } from "../../tools/reader-page.mjs";
-import { afterwards, closed, folderFor, givenOut, hasEnded, noBrowser, pageWith } from "./page.mjs";
+import { afterwards, closed, folderFor, givenOut, hasEnded, noBrowser, pageWith, within } from "./page.mjs";
 
 test("Playwright's newest browser without a window comes first", (t) => {
   const folder = folderFor(t), env = { PLAYWRIGHT_BROWSERS_PATH: folder };
@@ -47,19 +47,19 @@ test("a browser that says nothing fails after the limit, and is ended", async (t
 
 test("a browser is gone only when what it started has ended too", async (t) => {
   // It starts a program that lives until this test closes its line, as a browser's helper does that saves for a moment longer
-  let line;
-  const joined = new Promise((settle) => { line = settle; }), server = createServer((socket) => line(socket.on("error", () => {}))), port = await listening(server);
+  let line, socket, gone = false;
+  const joined = new Promise((settle) => { line = settle; }), server = createServer((one) => { socket = one.on("error", () => {}); line(); }), port = await listening(server);
   afterwards(t, async () => {
-    (await joined).destroy(); // else a failure would wait here for the program's end
-    await new Promise((settle) => { server.close(settle); });
+    socket?.destroy(); // else a failure would wait here for the program's end
+    await within(new Promise((settle) => { server.close(settle); }), "the server's end");
   });
   const helper = `require("node:net").connect(${port}, "127.0.0.1").on("close", () => process.exit()).on("error", () => {}).resume()`;
   const browser = tied(process.execPath, ["-e", `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(helper)}], { detached: true, stdio: ["ignore", "inherit", "ignore"] }); setInterval(() => {}, 1000)`]);
-  const socket = await joined;
-  let gone = false;
+  afterwards(t, () => browser.kill("SIGKILL"));
+  await within(joined, "the program that it starts");
   void browser.gone.then(() => { gone = true; });
   browser.kill("SIGKILL");
-  assert.equal(await browser.ended, "SIGKILL");
+  assert.equal(await within(browser.ended, "its end"), "SIGKILL");
   assert.ok(!gone && !socket.closed);
   socket.destroy();
   assert.ok(await hasEnded(browser));
@@ -73,6 +73,7 @@ test("what a test has to clean up is done from the last to the first, and all of
   assert.equal(cleans.length, 1);
   await assert.rejects(cleans[0](), /^Error: folder$/);
   assert.deepEqual(done, ["browser", "folder", "server"]);
+  assert.throws(() => afterwards(t, () => {}), /has been cleaned up already/);
 });
 
 test("an error that nobody in the page catches is told at once, with the last step", { skip: noBrowser() }, async (t) => {

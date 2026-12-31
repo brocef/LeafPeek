@@ -67,11 +67,11 @@ async function sharePage(t, way, held = 0) {
     if (!answer.closed) answered(answer, 204);
   });
   const port = await listening(server), browser = start(program(), join(folderFor(t), "profile"), `http://127.0.0.1:${port}/`);
+  afterwards(t, () => closed(server)); // after the browser's end, also when that does not come
   afterwards(t, async () => {
     ended = true;
     presses.put("");
     await killed(browser);
-    await closed(server);
   });
   return { press: (...buttons) => presses.put(buttons.join(" ")), picture: () => pictures.next(LIMIT) };
 }

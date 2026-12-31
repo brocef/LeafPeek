@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { program, start } from "../../tools/browser.mjs";
 import { TREE } from "../../tools/program-parts.mjs";
 import { listening, typeOf } from "../../tools/reader-page.mjs";
-import { TESTS, Told, afterwards, answered, bodyOf, closed, filesOf, folderFor, hasEnded, noBrowser, noLibrary } from "./page.mjs";
+import { TESTS, Told, afterwards, answered, bodyOf, closed, filesOf, folderFor, hasEnded, noBrowser, noLibrary, within } from "./page.mjs";
 
 const RUST = join(TREE, "rust");
 const LIMIT = 60; // seconds for one word of the overlay or of a page; only a failing test takes that long
@@ -119,7 +119,7 @@ async function theOverlay(t, page) {
   void over.then(() => Object.values(said).forEach((one) => one.put(null)));
   afterwards(t, async () => {
     overlay.kill("SIGKILL");
-    await over;
+    await within(over, "the overlay's end");
   });
   return {
     port, folder,
