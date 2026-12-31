@@ -159,7 +159,6 @@ fn manifests(folder: &Path, log: &Log) -> Vec<Manifest> {
     }
     let ours = [repository().join("leafpeek/plugins"), repository().join("leafpeek/devtools")];
     let mut all = find(&Disk, &ours, Path::new("python"), log);
-    all.retain(|one| one.name != "party_quester"); // the Rust one, which nobody starts any more
     all.iter_mut().for_each(|one| one.own = true);
     all.extend(find(&Disk, &[folder.join("more")], Path::new("python"), log));
     for one in &all {

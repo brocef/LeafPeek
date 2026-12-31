@@ -215,8 +215,8 @@ url: http://a.example/#b
 });
 
 test("the manifests of LeafPeek's own plugins can be read", () => {
-  const folder = new URL("../../../leafpeek/plugins/", import.meta.url);
-  const manifests = readdirSync(folder).map((name) => new URL(`${name}/plugin.yaml`, folder)).filter((manifest) => existsSync(manifest));
+  const folders = ["leafpeek/plugins/", "plugins/"].map((folder) => new URL(`../../../${folder}`, import.meta.url));
+  const manifests = folders.flatMap((folder) => readdirSync(folder).map((name) => new URL(`${name}/plugin.yaml`, folder))).filter((manifest) => existsSync(manifest));
   expect(manifests.length).toBeGreaterThanOrEqual(4);
   for (const manifest of manifests) {
     const { title, reads, events, settings } = readYaml(readFileSync(manifest, "utf8"));

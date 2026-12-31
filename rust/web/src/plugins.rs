@@ -13,11 +13,10 @@ use host::plugins::{Manifest, find, told_apart};
 use plugin::{Around, Runner};
 use types::Json;
 
-/// Each plugin's folder with its plugin.yaml, which Python and Rust share.
-const MANIFESTS: [(&str, &str); 4] = [
+/// The plugins that are in this program, each with its plugin.yaml. Party Quester is a file that the page hands in (`web/library/src/reader/plugins/own.ts`).
+const MANIFESTS: [(&str, &str); 3] = [
     ("debugger", include_str!("../../../leafpeek/plugins/debugger/plugin.yaml")),
     ("market_analyzer", include_str!("../../../leafpeek/plugins/market_analyzer/plugin.yaml")),
-    ("party_quester", include_str!("../../../leafpeek/plugins/party_quester/plugin.yaml")),
     ("progression_tracker", include_str!("../../../leafpeek/plugins/progression_tracker/plugin.yaml")),
 ];
 
@@ -185,7 +184,6 @@ pub fn made(name: &str, around: Around, clocks: &Clocks) -> Option<Box<dyn Speak
             let clock = clocks.seconds.clone();
             kept(Box::new(Runner::new(market::analyzer::Analyzer::new(Rc::new(move || clock())), around)))
         }
-        "party_quester" => kept(Box::new(Runner::new(quester::PartyQuester::new(clocks.web_page), around))),
         "progression_tracker" => kept(Box::new(Runner::new(tracker::Progression::new(tracker::Outside { date: clocks.date.clone(), web_page: clocks.web_page }), around))),
         _ => return None,
     })

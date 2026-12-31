@@ -111,7 +111,7 @@ fn checked_setting(setting: &str) -> Result<&str, String> {
 
 fn named(list: &str) -> Result<Vec<&'static str>, String> {
     let one =
-        |name: &str| plugin_program::NAMES.into_iter().find(|own| *own == name).ok_or_else(|| format!("--plugins names {name:?}; there are {}", plugin_program::NAMES.join(", ")));
+        |name: &str| plugin_program::ALL.into_iter().find(|own| *own == name).ok_or_else(|| format!("--plugins names {name:?}; there are {}", plugin_program::ALL.join(", ")));
     list.split(',').map(str::trim).filter(|name| !name.is_empty() && *name != "none").map(one).collect()
 }
 
@@ -189,7 +189,7 @@ fn play(film: &Arc<Film>, goes: Goes, wanted: &Wanted, says: &Print) -> Result<O
     let folder = Folder::new(says.clone())?;
     let letters = if wanted.windows { "windows" } else { "crossover" };
     folder.write("settings/core.yaml", &format!("pictures_per_second: {}\nfont_set: {letters}\n", wanted.setting))?;
-    for name in plugin_program::NAMES {
+    for name in plugin_program::ALL {
         if let Some(plugins) = &wanted.plugins {
             folder.write(&format!("settings/plugins/{name}.yaml"), &format!("started: {}\n", plugins.contains(&name)))?;
         }
