@@ -1,4 +1,5 @@
 // Where a test plays a plugin.
+import { inMemory, laid } from "./files-in-memory.js";
 import { Running } from "./kit.js";
 import type { LeafPeek, Plugin } from "./leafpeek.js";
 import { notNamed } from "./manifest.js";
@@ -18,6 +19,8 @@ export interface With {
   manifest?: string;
   /** The game's tables that the plugin uses, by `tableTexts`. Of these the plugin gets those that its manifest names, and without a manifest all. */
   tables?: TableTexts;
+  /** The plugin's files, by their names, as they lie there before it starts. */
+  files?: Readonly<Record<string, string | Uint8Array>>;
   /** Where the plugin believes to run. Without it "page". */
   where?: LeafPeek["where"];
   /** The date and time, with its zone, at LeafPeek's time 0. It goes on with the time of the messages. Without it noon of the first day of 2026, in UTC. */
@@ -26,7 +29,7 @@ export interface With {
   development?: boolean;
 }
 
-const WITH = ["settings", "manifest", "tables", "where", "date", "development"];
+const WITH = ["settings", "manifest", "tables", "files", "where", "date", "development"];
 
 /** One plugin, with clocks that stand still between messages. @internal */
 export class Stage {
@@ -41,12 +44,14 @@ export class Stage {
   /** Those that the plugin has now. */
   #settings: Settings = {};
   running: Running | undefined;
+  readonly files: Map<string, Uint8Array>;
   readonly #write = (line: string): void => { this.log.push(withoutMark(line)); };
 
   constructor(plugin: Plugin | PluginFile, given: With) {
     const strange = Object.keys(given).find((name) => !WITH.includes(name));
     if (strange !== undefined) throw new TypeError(`the third argument: ${noSuch("field", strange, WITH, true)}`);
     this.#given = given;
+    this.files = laid(given.files);
     ({ plugin: this.#plugin, manifest: this.manifest } = namedRightly(() => testedOf(plugin, given.manifest, this.#write)));
     // A page has none of the settings that are for the player's own computer
     this.#declared = new Map([...(this.manifest?.settings ?? [])].filter(([, { local }]) => !local || given.where === "program"));
@@ -60,7 +65,7 @@ export class Stage {
       if (this.manifest) lookAtSettings(hello.settings ?? {}, this.#declared);
       this.#settings = { ...Object.fromEntries([...this.#declared].map(([name, its]) => [name, its.default])), ...hello.settings };
       const texts = this.manifest ? textsFor(this.manifest.tables, tables) : tables;
-      this.running = namedRightly(() => new Running(this.#plugin(), { ...hello, settings: this.#settings }, { where, clock, manifest: this.manifest, tables: texts, log: this.#write }));
+      this.running = namedRightly(() => new Running(this.#plugin(), { ...hello, settings: this.#settings }, { where, clock, manifest: this.manifest, tables: texts, files: inMemory(this.files), log: this.#write }));
       if (message.type === "hello") return null;
     }
     if (message.type === "settings") {

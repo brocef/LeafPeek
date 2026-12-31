@@ -74,7 +74,7 @@ SQLite, which is written in C, is part of that file. The Mac's own Clang compile
 
 ### Node, for web work
 
-Only changing the web code (`web/`), and a plugin in JavaScript under `leafpeek run`, need Node; playing never does. Use Node 24 (`.nvmrc` says so, for
+Only changing the web code (`web/`), and a plugin in JavaScript under `leafpeek run`, such as Party Quester, need Node; playing never does. Use Node 24 (`.nvmrc` says so, for
 `nvm use`), then run `npm ci` at the repository's root. It fills one `node_modules/` there, which Git ignores. The library
 and how it is built are in [docs/design.md](docs/design.md), "The web library and the workspace".
 
@@ -125,7 +125,9 @@ which Git ignores. `npm test` does so first.
 - **What a plugin may use** is held by `tests/node/plugins-use-the-kit.test.mjs`: it takes from its own folder and from `@leafpeek/plugin-kit`, and from nothing else, and knows no name of the browser or of Node. Its folder holds `plugin.yaml` and files in TypeScript (`.ts`) alone.
   The test is an early warning for who writes a plugin; what really shuts a plugin in is its frame in the browser.
 - **Its answers** are held to its book in `rust/books/`, in `plugins/test/`. `npm test` runs both.
-- **Party Quester is there, and nobody uses it yet.** Players have the one in `rust/quester/`. Until that one goes, make each change in both.
+- **Party Quester is there.** The Debugger, the Market Analyzer and the Progression Tracker are still in `rust/`.
+- **In a web page** the reader's worker loads them beside `leafpeek.wasm` (`web/library/src/reader/plugins/own.ts` has their names) and shuts each in. A test fails when that list and `plugins/built/` differ.
+- **In `leafpeek run`** Node starts them, so without Node 24 on `PATH` such a plugin is off and its page says so. `rust/leafpeek/src/own_plugins.rs` has their names too. A change of one is there after `npm run build:plugins` and a new build of LeafPeek, which holds each one's manifest.
 
 **The tests in a real browser:** `npm run test:browser` tries LeafPeek in a browser without a window (`tests/browser/`). They need a Chromium, the built library, the built page and cargo, and a test without what it needs is skipped and says why. Run them after a change to `web/library/src/reader/`, `web/library/src/overlay/`, `rust/web/`, the
 look of the web app, or the page of `leafpeek browser-share`.
@@ -136,7 +138,7 @@ look of the web app, or the page of `leafpeek browser-share`.
 
 ### Measuring the gate
 
-`tests/browser/measure/gate.mjs` measures whether LeafPeek's own plugins in TypeScript are fast and small enough to take the place of those in Rust. The limits stand in the plugin kit's spec
+`tests/browser/measure/gate.mjs` measures whether LeafPeek's own plugins in TypeScript are fast and small enough. It compares LeafPeek with Party Quester and without it. Until 31 December 2026 it compared with Party Quester in Rust, so numbers from before are a little lower. The limits stand in the plugin kit's spec
 ([section 11](docs/work/2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not/spec/spec.md)). No test runs it: somebody starts it by hand, on a computer that does nothing else.
 
 ```sh
@@ -156,7 +158,7 @@ node tests/browser/measure/gate.mjs --memory             # the memory alone, som
 - **A run with an unfinished picture** does not count: else just the slowest pictures would be missing. Nor does one in which a plugin was started again, or a second guard beside a silent one, or the measured window came to the front. Such a run is done once more, up to three in a whole measurement; a fourth ends it. The answer says how many were refused and why. The first ten pictures of a run count for the first drawing alone.
 - **The memory is counted 25 times over a run of five minutes,** and the limit holds for the middle of these counts. The highest is printed beside it. A plugin's memory goes up with each picture and falls every two or three minutes, when the browser clears up, so a single count tells mostly when it was taken. Until 31 December 2026 the script counted once, after 240 pictures; that number is still in the answer.
 - **To see that it notices a fault,** `--plant slow`, `large`, `late` or `heavy` with `--trial` makes the plugin too slow, too large, late to start, or its data too much for the reader.
-- **"Cannot be told"** stands where a number is above its limit by no more than the Rust version differs from itself in the same measurement. Measure again with more rounds (`--rounds 9`) or on a quieter computer.
+- **"Cannot be told"** stands where a number is above its limit by no more than LeafPeek without the plugin differs from itself in the same measurement. Measure again with more rounds (`--rounds 9`) or on a quieter computer.
 
 ### On Windows
 

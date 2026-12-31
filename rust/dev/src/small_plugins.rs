@@ -1,5 +1,5 @@
-//! Compares the small plugins with the books that Python wrote (`tools/answers_small_plugins.py`): each run's messages are sent to a new plugin, and what
-//! it draws after each is compared with what Python drew.
+//! Compares the Debugger with the book that Python wrote (`tools/answers_small_plugins.py`): each run's messages are sent to a new plugin, and what
+//! it draws after each is compared with what Python drew. Party Quester's book has the same form, and `plugins/test/books.test.ts` plays it.
 
 use std::path::Path;
 
@@ -18,13 +18,9 @@ fn running(plugin: impl Plugin + 'static) -> Send {
     Box::new(move |message| runner.receive(message))
 }
 
-/// A new plugin of this book. `web`: as it is inside a web page.
-fn begun(book: &str, web: bool) -> Result<Send, String> {
-    let mut send = match book {
-        "plugin debugger" => running(debugger::Debugger::default()),
-        "plugin quester" => running(quester::PartyQuester::new(web)),
-        _ => return Err(format!("Rust does not know the book \"{book}\"")),
-    };
+/// A new Debugger.
+fn begun() -> Result<Send, String> {
+    let mut send = running(debugger::Debugger::default());
     send(&Object::new().with("type", "hello").with("data_folder", ".").into())?;
     Ok(send)
 }
@@ -80,8 +76,7 @@ pub fn plain(value: &Json, bits: bool) -> Json {
     }
 }
 
-/// An answer as it is compared: its numbers plain, but its data as the exact text that is sent, with 5.0 told from 5 and the fields in their order, since
-/// pages pass Party Quester's on to players who can have another LeafPeek.
+/// An answer as it is compared: its numbers plain, but its data as the exact text that is sent, with 5.0 told from 5 and the fields in their order.
 fn compared(answer: &Json) -> Json {
     let Some(fields) = answer.object() else { return answer.clone() };
     Json::Object(fields.iter().map(|(name, value)| (name, if name == "data" { value.written().into() } else { plain(value, false) })).collect())
@@ -141,8 +136,11 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     if head.get("format").and_then(Json::whole) != Some(1) {
         return Err("this is no book of format 1".to_owned());
     }
-    let (mut run, mut send) = (String::new(), begun(&book, false)?);
-    let (way, plugin) = (Way::new()?, if book == "plugin debugger" { "debugger" } else { "party_quester" });
+    let plugin = "debugger";
+    if book != format!("plugin {plugin}") {
+        return Err(format!("Rust does not know the book \"{book}\""));
+    }
+    let (mut run, mut send, way) = (String::new(), begun()?, Way::new()?);
     let (mut state, mut answer) = (Json::Null, Json::Null);
     let (mut equal, mut step, mut different) = (0, 0, Vec::<String>::new());
     for (number, line) in (2..).zip(lines) {
@@ -152,7 +150,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         };
         if name != run {
             (run, step) = (name.to_owned(), 0);
-            send = begun(&book, line.get("web").and_then(Json::truth) == Some(true))?;
+            send = begun()?;
         }
         step += 1;
         let mut given = changed(&state, given)?;

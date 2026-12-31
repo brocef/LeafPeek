@@ -4,11 +4,13 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../src/pages/App.js";
+import type { Route } from "../../src/pages/routes.js";
+import type { HeldBack } from "../../src/reader/messages.js";
 import { realLook, withStyles } from "../helpers.js";
 import everyPart from "./every-part.json" with { type: "json" };
 import killCounter from "./kill-counter.json" with { type: "json" };
 import { FakeConnection } from "./fake-connection.js";
-import { pluginEntry, view } from "./views.js";
+import { pluginEntry, threePlugins, view } from "./views.js";
 
 const NAME = "every_part";
 
@@ -39,6 +41,33 @@ describe("a plugin from a file", () => {
 
   it("says that the overlay is too old for it, and for no other plugin or overlay", () => {
     expect([shown("file", true), shown("file", false), shown("file"), shown("leafpeek", true)]).toEqual([true, false, false, false]);
+  });
+});
+
+describe("a plugin that has no room for a file", () => {
+  it("says so on its page until there is room, and claims nothing of what else is saved", () => {
+    const { connection } = page([], NAME, { no_room: true });
+    expect(screen.getByText(/^This plugin has no room for more files\. If it can delete something of its own, that makes room\.$/)).toBeTruthy();
+    act(() => connection.set(view({ plugins: [pluginEntry(NAME)] })));
+    expect(screen.queryByText(/no room/)).toBeNull();
+  });
+});
+
+describe("what gets no more room in the browser", () => {
+  const RECORDS = { what: "databases", plugin: "market" } as const, WORDS = /^The Market Analyzer's records are full and get no new ones\./;
+  it.each([[{ page: "overview" }], [{ page: "plugin", name: "kills" }], [{ page: "settings" }]] as Route[][])("is said on every page, by the plugin's title: %j", (route) => {
+    const shown = (heldBack?: HeldBack[]) => <App connection={connection} look={realLook()} route={route} go={() => undefined} heldBack={heldBack} />;
+    const connection = new FakeConnection(threePlugins()), { rerender } = render(shown([RECORDS]));
+    expect(screen.getAllByText(WORDS)).toHaveLength(1);
+    rerender(shown([]));
+    expect(screen.queryByText(WORDS)).toBeNull();
+    rerender(shown());
+    expect(screen.queryByText(WORDS)).toBeNull();
+  });
+
+  it("is said also while there is nothing to show yet", () => {
+    render(<App connection={new FakeConnection(null)} look={null} route={{ page: "overview" }} go={() => undefined} heldBack={[RECORDS]} />);
+    expect(screen.getAllByText(/records are full/)).toHaveLength(1);
   });
 });
 

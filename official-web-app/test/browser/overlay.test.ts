@@ -198,16 +198,18 @@ it("joins at the player's press, and from then on connects by itself when the pa
   expect(program.secret).not.toBe(code);
   expect(program.kinds()).toEqual(["hello", "proof", "nothing"]);
 
+  /** What the program heard since the page connected. Before it the page that is left can still send a view, since a plugin that is shut in draws a moment later. */
+  const ofThisPage = <One extends { type: unknown }>(heard: One[]) => heard.slice(heard.map(({ type }) => type).concat("hello").indexOf("hello"));
   for (const time of ["first", "second"]) {
     program.heard = [];
     await page.goto(HOME);
     await page.reload();
     await heading("Overview");
     await shares();
-    await program.until((heard) => heard.filter(({ type }) => type === "view").length > 0 && heard.at(-1)!.type === "same");
-    expect(program.heard[0], time).toMatchObject({ type: "hello", by: "key" });
+    await program.until((heard) => ofThisPage(heard).some(({ type }) => type === "view") && heard.at(-1)!.type === "same");
+    expect(ofThisPage(program.heard)[0], time).toMatchObject({ type: "hello", by: "key" });
   }
-  const { view } = program.heard.find(({ type }) => type === "view")! as unknown as { view: Record<string, unknown> };
+  const { view } = ofThisPage(program.heard).find(({ type }) => type === "view")! as unknown as { view: Record<string, unknown> };
   expect(view).toMatchObject({ picture: [2560, 1440], scale: 2, share: { surface: "window" } });
   expect(Object.keys(view)).not.toContain("values");
   // What the player presses on the game arrives at the reader.

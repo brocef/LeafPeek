@@ -4,6 +4,7 @@ import { Broke } from "./broke.js";
 import type { Folder } from "./keeping.js";
 import type { Loading } from "./messages.js";
 import { LONGEST } from "./plugins/allowed.js";
+import { OWN, fileOf } from "./plugins/own.js";
 import type { Called, Program } from "./work.js";
 
 /** What the program offers. An address or a length comes as a signed number, so one above 2 GB would be below zero without `>>> 0`. */
@@ -14,6 +15,7 @@ interface Offered {
   page_went_well(): number;
   page_call(): number;
   page_heard(channel: number): number;
+  page_file_heard(channel: number, length: number): number;
   page_picture(width: number, height: number): number;
   page_picture_room(bytes: number): number;
   page_picture_copied(width: number, height: number): number;
@@ -34,6 +36,9 @@ interface Offered {
 }
 
 const CONSOLE = ["log", "warn", "error"] as const;
+
+/** Bytes of a file that a plugin writes. LeafPeek refuses more, so they are not even copied. */
+const LARGEST = 1_000_000;
 
 /** Throws unless each is a whole number from 0 to `most`. The program would silently make another number of it: WebAssembly cuts a size or a place to 32 bits. */
 function whole(most: number, ...numbers: number[]): void {
@@ -81,6 +86,12 @@ export class Running {
       this.offered.page_room(written); // the room stays where it is when it needs less
       return this.offered.page_heard(channel);
     })));
+  }
+
+  /** What such a plugin wants of its files, and the bytes that it hands over for it. */
+  fileHeard(channel: number, text: string, bytes: ArrayBuffer | null): string {
+    const wanted = utf8(text), given = bytes && bytes.byteLength <= LARGEST ? new Uint8Array(bytes) : new Uint8Array();
+    return this.asked([wanted, given], () => this.offered.page_file_heard(channel, wanted.length));
   }
 
   picture(pixels: Uint8ClampedArray, width: number, height: number): string {
@@ -147,6 +158,11 @@ export class Running {
     this.answer(this.unlessItBreaks(() => this.offered.page_clear()));
   }
 
+  /** A program that broke writes nothing more, and the next one is told anew. */
+  holdBack(files: Parameters<Folder["holdBack"]>[0]): void {
+    if (!this.broken) this.call("hold_back", ...files);
+  }
+
   /** Each piece of a file in its turn, and one without bytes for an empty file. What `take` gets of them holds until the next call. */
   eachPiece(path: string, take: (at: number, bytes: Uint8Array) => void): void {
     for (let at = 0; ;) {
@@ -187,9 +203,9 @@ export class Running {
   }
 
   /** Asks the reader. After a fault the reason stays the first one, and nothing is asked. */
-  private asked(given: Uint8Array | Uint8ClampedArray | null, call: () => number): string {
+  private asked(given: Uint8Array | Uint8ClampedArray | Uint8Array[] | null, call: () => number): string {
     if (this.broken) throw this.broken;
-    return decoded(this.answer(given ? this.given([given], call) : this.unlessItBreaks(call)));
+    return decoded(this.answer(given ? this.given(Array.isArray(given) ? given : [given], call) : this.unlessItBreaks(call)));
   }
 
   /** Every call that can break goes through this, also those for the files. */
@@ -234,14 +250,19 @@ function forSqlite(memory: () => ArrayBuffer): Record<string, (...given: never[]
   };
 }
 
-/** @param plugins the files of the plugins that are not in the program. They run shut in
+/** Loads LeafPeek's program, and with it the files of LeafPeek's own plugins that are not in it. They belong together: when one is missing, nothing of this version runs.
+ * @param plugins others in their place. They run shut in too
  * @param ours the numbers of those among them that come with LeafPeek. All others count as strangers' */
-export async function rust(loading: (part: Loading) => void, plugins: readonly string[] = [], ours: readonly number[] = []): Promise<Program> {
+export async function rust(loading: (part: Loading) => void, plugins?: readonly string[], ours: readonly number[] = []): Promise<Program> {
   loading("leafpeek");
   const here = new URL(".", location.href).href;
-  const answer = await fetch(`${here}leafpeek.wasm`);
-  if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
-  return programOf(await WebAssembly.compileStreaming(answer), plugins, ours);
+  const loaded = async (name: string): Promise<Response> => {
+    const answer = await fetch(here + name);
+    if (!answer.ok) throw new Error(`${name} could not be loaded (${answer.status}).`);
+    return answer;
+  };
+  const [program, files] = await Promise.all([WebAssembly.compileStreaming(loaded("leafpeek.wasm")), plugins ?? Promise.all(OWN.map(async (name) => (await loaded(fileOf(name))).text()))]);
+  return programOf(program, files, plugins ? ours : [...OWN.keys()]);
 }
 
 export function programOf(module: WebAssembly.Module, plugins: readonly string[] = [], ours: readonly number[] = []): Program {
@@ -256,6 +277,7 @@ export function programOf(module: WebAssembly.Module, plugins: readonly string[]
       take: (path, size, at, bytes) => running.take(path, size, at, bytes),
       letGo: () => running.letGo(),
       clear: () => running.clear(),
+      holdBack: (files) => running.holdBack(files),
     },
     plugins,
     make: (checking, anew = false) => made(running, checking, plugins, ours, anew),
@@ -289,6 +311,14 @@ function made(running: Running, checking: boolean, plugins: readonly string[], o
     hand: (plugin, data) => running.call("hand", plugin, data) === "true",
     view: () => running.call("view"),
     heard: (channel, text) => running.heard(channel, text),
+    file_heard: (channel, text, bytes) => running.fileHeard(channel, text, bytes),
+    file(path, size) {
+      const whole = new Uint8Array(size);
+      running.eachPiece(path, (at, bytes) => whole.set(bytes, at));
+      return whole.buffer;
+    },
+    room_asked: (channel, text) => running.call("room_asked", channel, text),
+    goodbye: () => running.call("goodbye"),
     guard_answered: (channel) => void running.call("guard_answered", channel),
     plugin_gone: (channel, how, why, log, seconds) => running.call("plugin_gone", channel, how, why, log, seconds),
     close: () => void running.call("close"),

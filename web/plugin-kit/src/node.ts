@@ -4,6 +4,7 @@
 // The plugin is not shut in here: loading.ts takes the names away that a web page does not have either, and that is no protection.
 import { COMPUTERS_CLOCK } from "./computers-clock.js";
 import { Errors, errorRow } from "./errors.js";
+import { type Disk, onDisk } from "./files-on-disk.js";
 import { Running } from "./kit.js";
 import { bytesOf, loadedFrom, textOf, withoutMark } from "./loading.js";
 import { LONGEST_FILE, manifestOf } from "./manifest.js";
@@ -31,8 +32,8 @@ interface Bytes {
 interface Modules {
   "node:buffer": { Buffer: { from(text: string): Bytes } };
   "node:crypto": { createHash(kind: "sha256"): { update(text: string): { digest(how: "hex"): string } } };
-  "node:fs": { readFileSync(file: string, encoding: "utf8"): string; writeSync(to: number, bytes: Bytes): number };
-  "node:path": { join(...parts: string[]): string };
+  "node:fs": Disk["fs"] & { readFileSync(file: string, encoding: "utf8"): string; writeSync(to: number, bytes: Bytes): number };
+  "node:path": Disk["path"];
   "node:worker_threads": { Worker: new (code: string, how: { eval: true; workerData: unknown }) => { unref(): void } };
   "node:url": { pathToFileURL(file: string): { href: string } };
 }
@@ -81,7 +82,8 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) proces
 
 let running: Running | undefined;
 
-function start(hello: Hello): void {
+/** Until it is over no other message is read: the plugin's function may be async. */
+async function start(hello: Hello): Promise<void> {
   try {
     const { href } = process.getBuiltinModule("node:url").pathToFileURL(given.file);
     // LeafPeek looked when it started, and the file is read anew at each start of the plugin
@@ -90,9 +92,12 @@ function start(hello: Hello): void {
     const manifest = process.getBuiltinModule("node:crypto").createHash("sha256").update(manifestOf(text) ?? "").digest("hex");
     if (manifest !== given.manifest) log("the manifest has changed since LeafPeek started. Start LeafPeek again, so that it reads the new one");
     const { events, reads, local_settings: localSettings } = given;
-    const { join } = process.getBuiltinModule("node:path");
-    const tables = tableTexts(given.tables, (file) => process.getBuiltinModule("node:fs").readFileSync(join(given.tables_folder, file), "utf8"));
-    running = new Running(loadedFrom(href, text, log), hello, { where: "program", clock: COMPUTERS_CLOCK, manifest: { events, reads, localSettings }, tables, log });
+    const [fs, path] = [process.getBuiltinModule("node:fs"), process.getBuiltinModule("node:path")];
+    const tables = tableTexts(given.tables, (file) => fs.readFileSync(path.join(given.tables_folder, file), "utf8"));
+    const files = hello.data_folder ? onDisk({ fs, path }, hello.data_folder, setTimeout) : undefined;
+    const its = new Running(loadedFrom(href, text, log), hello, { where: "program", clock: COMPUTERS_CLOCK, manifest: { events, reads, localSettings }, tables, files, log });
+    await its.starting;
+    running = its;
   } catch (error) {
     // Another start would fail in the same way. So the program stays, and its panel says why
     errors.met("the start", error);
@@ -110,7 +115,7 @@ function end(): void {
   });
 }
 
-function receive(message: ToPlugin): void {
+function receive(message: ToPlugin): void | Promise<void> {
   if (message.type === "hello") return start(message);
   if (message.type === "goodbye") return end();
   const drawing = running?.receive(message);
@@ -132,7 +137,7 @@ async function listen(): Promise<void> {
         log("LeafPeek sent a message that cannot be read");
         process.exit(1);
       }
-      receive(message);
+      await receive(message);
       await new Promise<void>((over) => setImmediate(over));
     }
   }
