@@ -755,6 +755,7 @@ fn a_second_leafpeek_on_the_same_folder_ends_and_what_only_reads_does_not() {
             return Some(next);
         }
         assert_eq!(*next.errors.lock().unwrap(), says);
+        assert_eq!(next.ended.join().unwrap(), 1);
         None
     });
     end(next);
