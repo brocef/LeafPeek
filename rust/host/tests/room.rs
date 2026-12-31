@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use files::{Files, Memory};
-use leafpeek_host::plugins::room::{FROM_FILES, Most, Room, Row};
+use leafpeek_host::plugins::room::{ALL, FROM_FILES, Most, Room, Row};
 use types::Json;
 
 const TOP: &str = "/data";
@@ -43,7 +43,7 @@ fn the_rows_have_the_numbers_of_the_table_and_each_file_its_row() {
     for (name, row) in ROWS {
         assert_eq!(row.most(), most(rows.get(name).unwrap()), "{name}");
     }
-    assert_eq!(FROM_FILES, most(cases.get("all_from_files").unwrap()));
+    assert_eq!([FROM_FILES, ALL], ["all_from_files", "all"].map(|name| most(cases.get(name).unwrap())));
     for one in cases.get("belongs").and_then(Json::list).unwrap() {
         let [path, row] = one.list().unwrap() else { panic!("{one:?}") };
         let expected = row.text().map(|name| ROWS.iter().find(|(its, _)| *its == name).unwrap().1);
@@ -76,6 +76,9 @@ fn what_is_left_for_a_plugin_is_the_least_of_what_its_row_and_all_from_files_lea
     assert_eq!(left(r#"{"plugin-data/m/a.sqlite3": [1, 179999000], "logs/a.log": [1, 5000000]}"#, "loaded/one/data"), 1000);
     assert_eq!(left(r#"{"plugin-data/m/a.sqlite3": [1, 199000000]}"#, "loaded/one/data"), 0);
     assert_eq!(left(r#"{"plugin-data/m/a.sqlite3": [1, 199000000]}"#, "plugin-data/one"), 21_000_000);
+    // What plugins from files have takes nothing from LeafPeek's own, until everything together is at its end
+    assert_eq!(left(r#"{"plugin-data/m/a.sqlite3": [1, 180000000], "loaded/one/data/a": [1, 50000000]}"#, "plugin-data/one"), 40_000_000);
+    assert_eq!(left(r#"{"plugin-data/m/a.sqlite3": [1, 170000000], "loaded/one/data/a": [1, 90000000]}"#, "plugin-data/one"), 10_000_000);
 }
 
 /// What the last save held back of a plugin's files would have to be saved with the next write there.

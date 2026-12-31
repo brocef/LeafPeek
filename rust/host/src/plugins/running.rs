@@ -1,7 +1,7 @@
 //! Plugins that can be turned on and off, and are started again after a crash. Follows `Running` and `Plugins`.
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
@@ -11,8 +11,7 @@ use types::{Json, Object};
 
 use super::blame::{End, Ended, Past, REST, Stands, Then, Whose, Why, judge};
 use super::flag::Flag;
-use super::room::LOADED;
-use super::{Drawing, Manifest, PART, Portion, Run, Start, Starts, VERSION, locked, threads};
+use super::{Drawing, Loaded, Manifest, NAMES_OF_OTHERS, NamesOfOthers, PART, Portion, Run, Start, Starts, VERSION, locked, shown_titles, threads};
 use crate::core::as_json;
 use crate::given::{Clock, Hide, Level, Log, PluginLog, say};
 use crate::settings::{ADDED, Value};
@@ -23,6 +22,11 @@ const MOST_WAITING: usize = 100;
 const MOST_CLICKS: usize = 10;
 /// What the page of a plugin from a file says that was stopped because one of LeafPeek's own ended (design section 16.3).
 const OTHERS_ENDED: &str = "Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it.";
+/// What the page of a plugin from a file says that the player has turned on, and that still waits (`REST`).
+const RESTS: &str = "It was ended just now, and starts again within 45 seconds.";
+/// The line in the log of a plugin from a file for which a page has something. It says why the plugin shows nothing, such as a copy of Party Quester that waits for its party.
+const NOT_HANDED: &str =
+    "The page has something for this plugin, and LeafPeek does not pass it on: other players' names may be in it, and a plugin from a file does not get those.";
 /// What the page of a plugin says while the browser does not seem to start it. That is known long before it counts as one that could not be loaded.
 const UNSTARTED: &str = "The browser does not seem to start it. LeafPeek goes on trying.";
 /// Seconds a plugin has to end.
@@ -33,6 +37,8 @@ const TRY_AGAIN: f64 = 10.0;
 const TRY_AGAIN_AT_MOST: f64 = 160.0;
 /// Seconds after which a plugin that was started again is well.
 const STEADY: f64 = 10.0;
+/// At LeafPeek's start, seconds that plugins from files wait at most until LeafPeek's own have drawn.
+const OURS_FIRST: f64 = 5.0;
 /// Seconds for which LeafPeek's line about a run's end waits for the end of that run's output.
 const OUTPUT_WAIT: f64 = 1.0;
 
@@ -77,6 +83,8 @@ pub struct Given {
     pub hide: Option<Hide>,
     pub starts: Arc<dyn Starts>,
     pub files: Arc<dyn files::Files>,
+    /// The plugins that a player loads from files. Only a web page has any.
+    pub loaded: Option<Arc<Loaded>>,
     pub log: Log,
     pub clock: Clock,
     /// The home folder is written as ~ in the core's log: `leafpeek.host.logs.shown`.
@@ -98,6 +106,10 @@ pub struct Running {
     whose: Whose,
     /// What it gets of each state.
     portion: Portion,
+    /// Whether it gets the names of other players.
+    names: NamesOfOthers,
+    /// The title and the short title under which it is shown (`shown_titles`).
+    titles: Mutex<(String, Option<String>)>,
     folder: PathBuf,
     given: Given,
     log: Option<Arc<dyn PluginLog>>,
@@ -137,7 +149,9 @@ impl<'a> Lines<'a> {
         if let Some((_, line)) = self.made.borrow().iter().find(|(its, _)| its == portion) {
             return line.clone();
         }
-        let mut line = (self.make)(portion).written().into_bytes();
+        let mut message = (self.make)(portion);
+        portion.keep_names_out(&mut message);
+        let mut line = message.written().into_bytes();
         line.push(b'\n');
         let line = Arc::new(line);
         self.made.borrow_mut().push((portion.clone(), line.clone()));
@@ -192,16 +206,24 @@ struct State {
     /// How often in a row it could not be loaded.
     in_vain: i32,
     /// What a page handed it last, for one that a page shuts in. Its next run gets it again, and it goes when the plugin is turned off. For the parts of LeafPeek's own program the page's worker does that (`reading.ts`):
-    /// in a browser a fault of one ends them all.
+    /// in a browser a fault of one ends them all. One that stands in for LeafPeek's own and may not have it (`NamesOfOthers`) keeps it for that one, and is sent nothing of it.
     handed: Option<Json>,
     /// The last of that came while too much waited for the plugin, and is still to be sent.
     hand_waits: bool,
+    /// Its log says already that a page has something for it which it does not get.
+    refusal_told: bool,
     /// How often it was started again, for one that a page shuts in.
     again: u32,
     start_at: f64,
+    /// For one from a file that was ended: until then what is left of that run may still keep a processor core busy (`REST`), so nothing makes it start earlier.
+    rests_until: f64,
     started_at: f64,
     /// The core's log has said that this plugin may not collect.
     refused: bool,
+    /// LeafPeek has turned it off, and not the player.
+    given_up: bool,
+    /// Runs that were told goodbye and have not ended yet.
+    ending: usize,
 }
 
 /// What is wrong with a plugin, so that its run is over.
@@ -226,20 +248,22 @@ impl Drop for Done {
 
 impl Running {
     fn new(manifest: Manifest, folder: PathBuf, given: Given, held: bool) -> Arc<Self> {
-        let wants = !held && wanted(&manifest, &given);
-        let barred = if wants { given.starts.barred(&manifest) } else { None };
-        let on = wants && barred.is_none();
-        let events = on.then(|| (given.subscribe)(&manifest.events));
-        let log = (given.plugin_log)(&manifest.name);
         let whose = match (given.starts.shuts_in(&manifest), manifest.own) {
             (false, _) => Whose::Program,
             (true, true) => Whose::LeafPeek,
             (true, false) => Whose::File,
         };
+        // One from a file that was stopped stays off, also when LeafPeek was made anew or the page was loaded again
+        let stopped = given.loaded.as_ref().filter(|_| whose == Whose::File).and_then(|loaded| loaded.stopped(&manifest.name));
+        let wants = !held && stopped.is_none() && wanted(&manifest, &given);
+        let barred = if wants { given.starts.barred(&manifest) } else { None };
+        let on = wants && barred.is_none();
+        let events = on.then(|| (given.subscribe)(&manifest.events));
+        let log = (given.plugin_log)(&manifest.name);
         let state = State {
             on,
             held,
-            problem: String::new(),
+            problem: stopped.unwrap_or_default(),
             events,
             process: None,
             told_look: None,
@@ -250,16 +274,27 @@ impl Running {
             in_vain: 0,
             handed: None,
             hand_waits: false,
+            refusal_told: false,
             again: 0,
             start_at: 0.0,
+            rests_until: 0.0,
             started_at: 0.0,
             refused: false,
+            given_up: false,
+            ending: 0,
         };
-        let portion = Portion::of(&manifest);
+        let names = match whose {
+            Whose::File => given.loaded.as_ref().map_or(NAMES_OF_OTHERS, |loaded| loaded.names()),
+            _ => NamesOfOthers::Shown,
+        };
+        let portion = Portion::of(&manifest).with(names);
+        let titles = Mutex::new((manifest.title.clone(), manifest.short_title.clone()));
         let new = Arc::new_cyclic(|this| Self {
             manifest,
             whose,
             portion,
+            names,
+            titles,
             folder,
             given,
             log,
@@ -278,13 +313,27 @@ impl Running {
         &self.manifest
     }
 
+    /// The title and the short title under which it is shown: another one's can be the same as its own.
+    pub fn titles(&self) -> (String, Option<String>) {
+        locked(&self.titles).clone()
+    }
+
+    fn title(&self) -> String {
+        locked(&self.titles).0.clone()
+    }
+
+    /// Whether it was stopped, and the player has not started it since.
+    fn is_stopped(&self) -> bool {
+        self.whose == Whose::File && self.given.loaded.as_ref().is_some_and(|loaded| loaded.stopped(&self.manifest.name).is_some())
+    }
+
     pub fn on(&self) -> bool {
         locked(&self.state).on
     }
 
     /// Holds it no longer: it is on if its settings say so now, and subscribed at once, before any program is started.
     fn release(&self) {
-        if !std::mem::replace(&mut locked(&self.state).held, false) || !wanted(&self.manifest, &self.given) {
+        if !std::mem::replace(&mut locked(&self.state).held, false) || self.is_stopped() || !wanted(&self.manifest, &self.given) {
             return;
         }
         if let Some(why) = self.given.starts.barred(&self.manifest) {
@@ -299,7 +348,7 @@ impl Running {
     /// The player wants it, and it may not run here: it stays off and says why, in the log once for as long as the page shows it. Its setting stays as it is, so
     /// that it runs again where it may.
     fn is_barred(&self, why: &str) {
-        let problem = format!("{} is off: {why}", self.manifest.title);
+        let problem = format!("{} is off: {why}", self.title());
         if std::mem::replace(&mut locked(&self.state).problem, problem.clone()) == problem {
             return;
         }
@@ -418,25 +467,57 @@ impl Running {
             if on == state.on || state.held {
                 return;
             }
-            (state.on, state.problem, state.start_at) = (on, String::new(), 0.0);
-            (state.past, state.comes_back, state.in_vain, state.handed) = (Past::default(), false, 0, None);
+            state.problem = if on && state.rests_until > (self.given.clock)() { RESTS.to_owned() } else { String::new() };
+            state.start_at = state.rests_until;
+            (state.on, state.given_up) = (on, false);
+            (state.past, state.comes_back, state.in_vain) = (Past::default(), false, 0);
+            if self.may_be_handed() {
+                state.handed = None; // else it only waits for LeafPeek's own
+            }
+        }
+        if let Some(loaded) = self.given.loaded.as_ref().filter(|_| self.whose == Whose::File) {
+            loaded.is_turned(&self.manifest.name);
         }
         if on {
             return;
         }
         self.tell(Level::Info, "was turned off by the player".to_string());
         self.say(vec!["stopped (turned off by the player)".to_string()], None);
+        self.let_end();
+    }
+
+    /// Whether it has left its place and nothing of it saves any more.
+    fn is_gone(&self) -> bool {
+        let state = locked(&self.state);
+        state.closed && state.ending == 0
+    }
+
+    /// Says goodbye to its run, which has `PATIENCE` seconds to save. Nobody waits for that but `finish`.
+    fn let_end(&self) {
         let Some(process) = self.forget((self.given.clock)()) else { return };
+        locked(&self.state).ending += 1;
         process.ask_to_end();
         let (this, run, clock) = (self.this.clone(), process.clone(), self.given.clock.clone());
         let end = Box::new(move || {
             let forced = run.end(clock() + PATIENCE);
-            if let Some(this) = this.upgrade() {
+            let this = this.upgrade();
+            if let Some(this) = &this {
                 this.ended(&run, forced, "");
             }
             // Nothing is said of a run turned off (above, before it ended), so it is silenced here, once its output has ended
             run.output_ended(OUTPUT_WAIT);
             run.silence();
+            if let Some(this) = this {
+                let mut state = locked(&this.state);
+                state.ending = state.ending.saturating_sub(1);
+                if forced && this.whose == Whose::File {
+                    let until = clock() + REST;
+                    (state.start_at, state.rests_until) = (until, until);
+                    if state.on {
+                        state.problem = RESTS.to_owned();
+                    }
+                }
+            }
         });
         // The overlay must not wait for it; `finish` does
         if let Some(thread) = process.aside(end, format!("leafpeek end {}", self.manifest.name)) {
@@ -444,6 +525,22 @@ impl Running {
             ending.retain(|thread| !thread.is_finished());
             ending.push(thread);
         }
+    }
+
+    /// It leaves its place to another one, or was taken away.
+    fn leaves(&self) {
+        {
+            let mut state = locked(&self.state);
+            (state.on, state.comes_back, state.closed) = (false, false, true);
+        }
+        self.say(vec!["stopped (another one takes its place, or it was removed)".to_owned()], None);
+        self.let_end();
+    }
+
+    /// When the next one in its place may start: not before what this one left has rested. None: at once.
+    fn rests_until(&self) -> Option<f64> {
+        let until = locked(&self.state).rests_until;
+        (until > (self.given.clock)()).then_some(until)
     }
 
     /// Its declared settings, without the one the core adds.
@@ -474,6 +571,19 @@ impl Running {
 
     /// What a page hands the plugin to show. Whether it is taken: one that is off never gets it. One that ended and is started again gets the last of it then.
     pub fn hand(&self, data: Json) -> bool {
+        if !self.may_be_handed() {
+            let told = {
+                let mut state = locked(&self.state);
+                if self.stands_in() && !state.closed {
+                    state.handed = Some(data); // for LeafPeek's own, should it get its place back: a page hands it once
+                }
+                std::mem::replace(&mut state.refusal_told, true)
+            };
+            if !told {
+                self.say(vec![NOT_HANDED.to_owned()], None);
+            }
+            return false;
+        }
         let runs = {
             let mut state = locked(&self.state);
             if self.whose != Whose::Program && state.on && !state.closed {
@@ -484,6 +594,16 @@ impl Running {
         let passed = self.pass(&send::handed(data));
         locked(&self.state).hand_waits = !passed; // a page hands it once, so it would be missing until something changes
         runs || self.whose != Whose::Program && self.on()
+    }
+
+    /// Whether it is one from a file in the place of one of LeafPeek's own.
+    fn stands_in(&self) -> bool {
+        self.whose == Whose::File && self.given.loaded.as_ref().is_some_and(|loaded| loaded.own(&self.manifest.name).is_some())
+    }
+
+    /// Whether it gets anything that a page hands over: it can hold other players' names.
+    pub fn may_be_handed(&self) -> bool {
+        self.names.may_be_handed()
     }
 
     /// Whether it was sent: with more waiting, the goodbye would come too late.
@@ -647,6 +767,9 @@ impl Running {
             {
                 *text = hide(text, false); // an error of the engine, with paths of this computer
             }
+            if !self.names.keep_out_of_an_event(&mut message) {
+                continue;
+            }
             process.send(&Object::new().with("type", "event").with("event", message).into());
         }
         process.stepped(now);
@@ -660,7 +783,7 @@ impl Running {
             let mut state = locked(&self.state);
             let sends = begins || state.hand_waits && process.waiting() < MOST_CLICKS;
             state.hand_waits &= !sends;
-            state.handed.clone().filter(|_| sends)
+            state.handed.clone().filter(|_| sends && self.may_be_handed())
         };
         if let Some(data) = handed {
             process.send(&send::handed(data)); // after the first state, as when it came
@@ -673,6 +796,9 @@ impl Running {
             // Before its program is started, so that what comes meanwhile waits for it
             let events = (self.given.subscribe)(&self.manifest.events);
             locked(&self.state).events = Some(events);
+        }
+        if let Some(loaded) = self.given.loaded.as_ref().filter(|_| self.whose == Whose::File) {
+            loaded.make_the_copy(&self.manifest.name)?;
         }
         let collector = self.collector();
         let (tasks, this) = (collector.map(|collector| collector.folder()), self.this.clone());
@@ -736,7 +862,7 @@ impl Running {
             let mut state = locked(&self.state);
             let wait = (TRY_AGAIN * 2f64.powi(state.in_vain)).min(TRY_AGAIN_AT_MOST);
             (state.start_at, state.in_vain) = (now + wait, state.in_vain.saturating_add(1));
-            state.problem = format!("{} could not be loaded: {why} LeafPeek tries it again. If that does not help, load the page anew.", self.manifest.title);
+            state.problem = format!("{} could not be loaded: {why} LeafPeek tries it again. If that does not help, load the page anew.", self.title());
             wait
         };
         self.listens();
@@ -766,7 +892,7 @@ impl Running {
         if let Some(process) = &process {
             process.end(0.0);
         }
-        let title = &self.manifest.title;
+        let title = &self.title();
         let (why, how) = match trouble {
             Some(Trouble { why, told, .. }) => {
                 let told = told.or_else(|| process.as_ref().map(|process| process.how_it_ended())).unwrap_or_else(|| why.clone());
@@ -787,12 +913,29 @@ impl Running {
             }
             Then::Off(Why::OthersEnded) => (OTHERS_ENDED.to_owned(), FOR_GOOD.to_owned()),
         };
+        if let (Then::Off(_), Some(loaded)) = (then, self.given.loaded.as_ref().filter(|_| self.whose == Whose::File)) {
+            loaded.was_stopped(&self.manifest.name, &problem);
+        }
         {
             let mut state = locked(&self.state);
             state.problem = problem;
             match then {
-                Then::Again(wait) => (state.start_at, state.comes_back) = (now + wait, true),
-                Then::Off(_) => (state.on, state.comes_back, state.handed) = (false, false, None),
+                Then::Again(wait) => {
+                    (state.start_at, state.comes_back) = (now + wait, true);
+                    if self.whose == Whose::File {
+                        state.rests_until = now + wait;
+                    }
+                }
+                Then::Off(why) => {
+                    (state.on, state.comes_back, state.given_up) = (false, false, true);
+                    if !self.stands_in() {
+                        state.handed = None; // else LeafPeek's own gets it, which runs again now
+                    }
+                    // Where the process itself has ended, or the plugin failed at its start, nothing of it goes on
+                    if self.whose == Whose::File && matches!(why, Why::Often(_)) {
+                        state.rests_until = now + REST;
+                    }
+                }
             }
         }
         self.listens();
@@ -810,34 +953,202 @@ fn wanted(manifest: &Manifest, given: &Given) -> bool {
     }
 }
 
+/// Plugins from files that have left their places, together: when the last run of one ended. It can have caused an end that is noticed only now.
+#[derive(Clone, Copy)]
+struct Left {
+    until: f64,
+}
+
 pub struct Plugins {
-    pub all: Vec<Arc<Running>>,
-    clock: Clock,
+    /// Replaced whole when one takes another's place, so whoever goes through it is not disturbed.
+    all: Mutex<Arc<Vec<Arc<Running>>>>,
+    /// Those that have left their places and may still save.
+    leaving: Mutex<Vec<Arc<Running>>>,
+    left: Mutex<Left>,
+    /// Until when the next plugin from a file of this name rests.
+    rests: Mutex<BTreeMap<String, f64>>,
+    data_folder: PathBuf,
+    given: Given,
+    held: Mutex<bool>,
+    /// Since when plugins from files wait for LeafPeek's own to draw. None before the first step, and it is over once they need not wait any more.
+    ours_first: Mutex<OursFirst>,
     closed: Mutex<bool>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum OursFirst {
+    NotBegun,
+    Since(f64),
+    Over,
 }
 
 impl Plugins {
     /// While `held`, no plugin runs, until `release`. `data_folder` holds a folder for each plugin.
     pub fn new(manifests: Vec<Manifest>, data_folder: &Path, given: Given, held: bool) -> Self {
-        let clock = given.clock.clone();
-        let all = manifests.into_iter().map(|manifest| {
-            // In a page a stranger's plugin has a place of its own: there one that stands in for another gets at nothing of that one, and its room is counted apart (`room.rs`)
-            let is_loaded = given.starts.shuts_in(&manifest) && !manifest.own;
-            let folder = if is_loaded { data_folder.with_file_name(LOADED).join(&manifest.name).join("data") } else { data_folder.join(&manifest.name) };
-            Running::new(manifest, folder, given.clone(), held)
-        });
-        Self { all: all.collect(), clock, closed: Mutex::new(false) }
+        let new = Self {
+            all: Mutex::default(),
+            leaving: Mutex::default(),
+            left: Mutex::new(Left { until: f64::NEG_INFINITY }),
+            rests: Mutex::default(),
+            data_folder: data_folder.to_owned(),
+            given,
+            held: Mutex::new(held),
+            ours_first: Mutex::new(OursFirst::NotBegun),
+            closed: Mutex::new(false),
+        };
+        new.are(manifests.into_iter().map(|manifest| new.made(manifest)).collect());
+        new
+    }
+
+    pub fn all(&self) -> Arc<Vec<Arc<Running>>> {
+        locked(&self.all).clone()
+    }
+
+    fn made(&self, manifest: Manifest) -> Arc<Running> {
+        // In a page a stranger's plugin has a place of its own: there one that stands in for another gets at nothing of that one, and its room is counted apart (`room.rs`). The place goes by what the
+        // plugin is and not by its name, and each run is tied to its place when it starts
+        let loaded = self.given.loaded.as_ref().filter(|_| self.given.starts.shuts_in(&manifest) && !manifest.own);
+        let folder = loaded.map_or_else(|| self.data_folder.join(&manifest.name), |loaded| loaded.data(&manifest.name));
+        Running::new(manifest, folder, self.given.clone(), *locked(&self.held))
+    }
+
+    fn are(&self, all: Vec<Arc<Running>>) {
+        let manifests: Vec<&Manifest> = all.iter().map(|plugin| plugin.manifest()).collect();
+        for (plugin, titles) in all.iter().zip(shown_titles(&manifests)) {
+            *locked(&plugin.titles) = titles;
+        }
+        *locked(&self.all) = Arc::new(all);
+    }
+
+    /// Puts a plugin in the place of the one with its name, which has 2 seconds to save, or adds it: one from a file behind LeafPeek's own, by its name. It starts at one of the next steps, once the one before it has ended.
+    pub fn put(&self, manifest: Manifest) {
+        let mut all: Vec<Arc<Running>> = self.all().to_vec();
+        let at = all.iter().position(|plugin| plugin.manifest.name == manifest.name);
+        let before = at.and_then(|at| all.get(at).cloned());
+        if let Some(before) = &before {
+            self.leaves(before);
+        }
+        let new = self.made(manifest);
+        if let Some(before) = &before {
+            let handed = locked(&before.state).handed.take();
+            if new.whose != Whose::Program && (new.may_be_handed() || new.stands_in()) {
+                locked(&new.state).handed = handed; // a page hands it once
+            }
+        }
+        self.rests_as_the_one_before(&new);
+        match at.and_then(|at| all.get_mut(at)) {
+            Some(place) => *place = new,
+            None => {
+                let place = |plugin: &Running| (plugin.whose == Whose::File && !plugin.stands_in(), plugin.manifest.name.clone());
+                let at = all.iter().position(|plugin| place(plugin) > place(&new));
+                all.insert(at.unwrap_or(all.len()), new);
+            }
+        }
+        self.are(all);
+    }
+
+    /// What one from a file has left may still keep a processor core busy. So the next one of its name rests, whoever had the place meanwhile.
+    fn rests_as_the_one_before(&self, new: &Running) {
+        let until = locked(&self.rests).get(&new.manifest.name).copied().filter(|until| *until > (self.given.clock)());
+        if let Some(until) = until.filter(|_| new.whose == Whose::File) {
+            let mut state = locked(&new.state);
+            (state.start_at, state.rests_until) = (until, until);
+            if state.on {
+                state.problem = RESTS.to_owned();
+            }
+        }
+    }
+
+    fn note_rest_of(&self, plugin: &Running) {
+        if let Some(until) = plugin.rests_until().filter(|_| plugin.whose == Whose::File) {
+            let mut rests = locked(&self.rests);
+            let noted = rests.entry(plugin.manifest.name.clone()).or_insert(until);
+            *noted = noted.max(until);
+        }
+    }
+
+    /// Takes a plugin away, which has 2 seconds to save. Whether there was one.
+    pub fn take_away(&self, name: &str) -> bool {
+        let all = self.all();
+        let Some(plugin) = all.iter().find(|plugin| plugin.manifest.name == name) else { return false };
+        self.leaves(plugin);
+        self.are(all.iter().filter(|plugin| plugin.manifest.name != name).cloned().collect());
+        true
+    }
+
+    fn leaves(&self, plugin: &Arc<Running>) {
+        plugin.leaves();
+        locked(&self.leaving).push(plugin.clone());
+    }
+
+    /// Those from files that LeafPeek has turned off and that stand in for one of its own, with the reason. That one takes its place back.
+    pub fn given_up(&self) -> Vec<(String, String)> {
+        let failed = |plugin: &Arc<Running>| {
+            let state = locked(&plugin.state);
+            (state.given_up && plugin.stands_in()).then(|| (plugin.manifest.name.clone(), state.problem.clone()))
+        };
+        self.all().iter().filter_map(failed).collect()
+    }
+
+    /// Closes the logs of those that have left and ended. When one from a file had to be ended, the one in its place rests before it starts, as that one itself would.
+    fn forget_the_left(&self) {
+        let mut leaving = locked(&self.leaving);
+        if leaving.is_empty() {
+            return;
+        }
+        let (gone, rest) = std::mem::take(&mut *leaving).into_iter().partition(|plugin| plugin.is_gone());
+        *leaving = rest;
+        drop(leaving);
+        let gone: Vec<Arc<Running>> = gone;
+        for plugin in gone {
+            self.note_end_of(&plugin);
+            self.note_rest_of(&plugin); // known by now, also when it had to be ended
+            if let Some(next) = self.all().iter().find(|one| one.manifest.name == plugin.manifest.name && one.process().is_none()) {
+                self.rests_as_the_one_before(next);
+            }
+            plugin.finish();
+        }
+    }
+
+    fn note_end_of(&self, plugin: &Running) {
+        if plugin.whose == Whose::File {
+            let mut left = locked(&self.left);
+            left.until = left.until.max(locked(&plugin.state).ran_until);
+        }
     }
 
     /// Holds the plugins no longer. Every one is let go before a step starts the first program, which takes time, so none misses an event meanwhile.
     pub fn release(&self) {
-        self.all.iter().for_each(|plugin| plugin.release());
+        *locked(&self.held) = false;
+        self.all().iter().for_each(|plugin| plugin.release());
+    }
+
+    /// Whether plugins from files may start: LeafPeek's own that are on have drawn, or had `OURS_FIRST` seconds for it. That counts from LeafPeek's start on, and once.
+    fn may_strangers_start(&self, now: f64, all: &[Arc<Running>]) -> bool {
+        let mut ours_first = locked(&self.ours_first);
+        if *locked(&self.held) {
+            return false;
+        }
+        let since = match *ours_first {
+            OursFirst::Over => return true,
+            OursFirst::Since(since) => since,
+            OursFirst::NotBegun => now,
+        };
+        // One in the host's own program answers within its step
+        let has_drawn = |plugin: &Arc<Running>| match plugin.whose {
+            Whose::Program => plugin.process().is_some(),
+            _ => *plugin.drawing() != Drawing::default() || !plugin.shown_problem().is_empty(),
+        };
+        let over = now - since >= OURS_FIRST || all.iter().filter(|plugin| plugin.manifest.own && plugin.on()).all(has_drawn);
+        *ours_first = if over { OursFirst::Over } else { OursFirst::Since(since) };
+        over
     }
 
     /// The panels that the plugins that are on use, or None for all, while one of them does not say. One that crashed and waits to be started again is on,
     /// and keeps its panels.
     pub fn needed(&self) -> Option<BTreeSet<String>> {
-        let said: Option<Vec<_>> = self.all.iter().filter(|plugin| plugin.on()).map(|plugin| plugin.manifest.reads.as_ref()).collect();
+        let all = self.all();
+        let said: Option<Vec<_>> = all.iter().filter(|plugin| plugin.on()).map(|plugin| plugin.manifest.reads.as_ref()).collect();
         said.map(|said| said.into_iter().flatten().cloned().collect())
     }
 
@@ -848,12 +1159,12 @@ impl Plugins {
             let report = plugin.drawing().report.clone();
             (!report.is_null()).then(|| (plugin.manifest.name.clone(), report))
         };
-        self.all.iter().filter(|plugin| plugin.manifest.own && plugin.on()).filter_map(report).collect()
+        self.all().iter().filter(|plugin| plugin.manifest.own && plugin.on()).filter_map(report).collect()
     }
 
     /// The plugins that are on and do not say what they use, by their names.
     pub fn silent(&self) -> Vec<String> {
-        self.all.iter().filter(|plugin| plugin.on() && plugin.manifest.reads.is_none()).map(|plugin| plugin.manifest.name.clone()).collect()
+        self.all().iter().filter(|plugin| plugin.on() && plugin.manifest.reads.is_none()).map(|plugin| plugin.manifest.name.clone()).collect()
     }
 
     /// Passes on what is new, where every picture is a look. `state` is the message without its `type`, for programs that have it as JSON.
@@ -883,27 +1194,40 @@ impl Plugins {
             return;
         }
         // One that a page shuts in can end all others of its kind with it. So they are judged together, and before any is started again
-        let shut_in = self.all.iter().enumerate().filter(|(_, plugin)| plugin.whose != Whose::Program);
-        self.judge(now, shut_in.filter_map(|(at, plugin)| Some((at, plugin.trouble(now)?))).collect());
-        for (at, plugin) in self.all.iter().enumerate() {
-            if is_closed() {
+        self.forget_the_left();
+        let all = self.all();
+        let shut_in = all.iter().enumerate().filter(|(_, plugin)| plugin.whose != Whose::Program);
+        self.judge(now, &all, shut_in.filter_map(|(at, plugin)| Some((at, plugin.trouble(now)?))).collect());
+        // Those from files come last, so that they can start in the very step in which LeafPeek's own have drawn
+        for strangers in [false, true] {
+            if strangers && !is_closed() && !self.may_strangers_start(now, &all) {
                 return;
             }
-            if let Some(trouble) = plugin.step(now, told) {
-                self.judge(now, vec![(at, trouble)]);
+            for (at, plugin) in all.iter().enumerate().filter(|(_, plugin)| (plugin.whose == Whose::File) == strangers) {
+                if is_closed() {
+                    return;
+                }
+                if let Some(trouble) = plugin.step(now, told) {
+                    self.judge(now, &all, vec![(at, trouble)]);
+                }
             }
         }
     }
 
     /// Ends, stops and starts again as `blame.rs` says.
-    fn judge(&self, now: f64, mut troubles: Vec<(usize, Trouble)>) {
+    fn judge(&self, now: f64, all: &[Arc<Running>], mut troubles: Vec<(usize, Trouble)>) {
         if troubles.is_empty() {
             return;
         }
         let ended: Vec<Ended> = troubles.iter().map(|(plugin, trouble)| Ended { plugin: *plugin, how: trouble.how, at: trouble.at }).collect();
-        let mut stands: Vec<Stands> = self.all.iter().map(|plugin| plugin.stands()).collect();
+        let mut stands: Vec<Stands> = all.iter().map(|plugin| plugin.stands()).collect();
+        // One from a file that has just left its place can still have caused it. It has no place in the list any more, and nothing becomes of it
+        let ran_until = |plugin: &Arc<Running>| if plugin.is_gone() { locked(&plugin.state).ran_until } else { now };
+        let left = locked(&self.left).until;
+        let leaves = locked(&self.leaving).iter().filter(|plugin| plugin.whose == Whose::File).map(ran_until).fold(left, f64::max);
+        stands.push(Stands { whose: Whose::File, runs: false, ran_until: leaves, past: Past::default() });
         for (at, then) in judge(now, &mut stands, &ended) {
-            let (Some(plugin), Some(stands)) = (self.all.get(at), stands.get_mut(at)) else { continue };
+            let (Some(plugin), Some(stands)) = (all.get(at), stands.get_mut(at)) else { continue };
             locked(&plugin.state).past = std::mem::take(&mut stands.past);
             let trouble = troubles.iter().position(|(plugin, _)| *plugin == at).map(|found| troubles.swap_remove(found).1);
             plugin.over(now, then, trouble);
@@ -912,20 +1236,23 @@ impl Plugins {
 
     /// The host was made anew after a fault of LeafPeek's own, and the runs before it were ended just now. A plugin from a file waits as after any other end.
     pub fn rest(&self) {
-        let until = (self.clock)() + REST;
-        self.all.iter().filter(|plugin| plugin.whose == Whose::File).for_each(|plugin| locked(&plugin.state).start_at = until);
+        let until = (self.given.clock)() + REST;
+        for plugin in self.all().iter().filter(|plugin| plugin.whose == Whose::File) {
+            let mut state = locked(&plugin.state);
+            (state.start_at, state.rests_until) = (until, until);
+        }
     }
 
     /// Whether a plugin that is on asked for every picture.
     pub fn shows(&self) -> bool {
-        self.all.iter().any(|plugin| plugin.shows() && plugin.on())
+        self.all().iter().any(|plugin| plugin.shows() && plugin.on())
     }
 
     /// Passes on what a picture that came between two steps shows, to the plugins that asked for every picture. The others are not touched, and nothing is
     /// started or ended.
     pub fn show(&self, now: f64, to_show: &ToShow) {
         let showings = Showings::new(to_show);
-        for plugin in &self.all {
+        for plugin in self.all().iter() {
             if *locked(&self.closed) {
                 return;
             }
@@ -938,14 +1265,16 @@ impl Plugins {
         if std::mem::replace(&mut *locked(&self.closed), true) {
             return;
         }
-        self.all.iter().for_each(|plugin| plugin.close()); // first, so that a step still going on starts and ends nothing from here on
-        let running: Vec<_> = self.all.iter().filter_map(|plugin| Some((plugin, plugin.process()?))).collect();
+        let all = self.all();
+        all.iter().for_each(|plugin| plugin.close()); // first, so that a step still going on starts and ends nothing from here on
+        let running: Vec<_> = all.iter().filter_map(|plugin| Some((plugin, plugin.process()?))).collect();
         running.iter().for_each(|(_, process)| process.ask_to_end());
-        let until = (self.clock)() + PATIENCE;
+        let until = (self.given.clock)() + PATIENCE;
         for (plugin, process) in &running {
             plugin.ended(process, process.end(until), "ended (shut down)");
         }
-        self.all.iter().for_each(|plugin| plugin.finish());
+        let leaving = std::mem::take(&mut *locked(&self.leaving));
+        all.iter().chain(&leaving).for_each(|plugin| plugin.finish());
     }
 }
 

@@ -22,17 +22,21 @@ mod own_files;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, VecDeque};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
-use files::Memory;
+use files::{Files, Memory};
 use host::driven::Outside;
 use host::given::{Clock, PluginLog};
+use host::plugins::loaded::NOT_APART;
 use host::plugins::room::Room as AllRoom;
-use host::plugins::{End, Intake, LONGEST, MOST_SHARE, Manifest, PATIENCE, Run, Start, Starts};
+use host::plugins::{End, Intake, LONGEST, Loaded, MOST_SHARE, Manifest, PATIENCE, Run, Start, Starts};
 use host::settings::declarations;
 use types::protocol::send;
 use types::{Json, Object};
+
+use crate::plugins::Numbers;
 
 /// Letters of a line for a plugin's log that are kept. The kit sends no more (`web/plugin-kit/src/shut-in/log.ts`).
 const LINE: usize = 2000;
@@ -176,9 +180,19 @@ enum Came {
 /// What the page has to do, in its order.
 type ToDo = Arc<Mutex<Vec<Json>>>;
 
+/// Where a plugin's text is.
+enum Source {
+    /// The number of the page's file.
+    OfThePage(i64),
+    /// A file that the player loaded, which lies in LeafPeek's folder.
+    Kept(PathBuf),
+}
+
 pub struct ShutIn {
-    /// Which of the page's files each plugin is, by its name.
-    files: BTreeMap<String, i64>,
+    /// Which of the page's files each plugin is.
+    files: Numbers,
+    /// The plugins that the player loaded.
+    loaded: Arc<Loaded>,
     /// Where everything of LeafPeek lies, and so each plugin's own files.
     held: Arc<Memory>,
     /// Who may use how much of it.
@@ -191,9 +205,21 @@ pub struct ShutIn {
 }
 
 impl ShutIn {
-    pub fn new(files: BTreeMap<String, i64>, held: Arc<Memory>, room: Arc<AllRoom>, clock: Clock) -> Self {
+    pub fn new(files: Numbers, loaded: Arc<Loaded>, held: Arc<Memory>, room: Arc<AllRoom>, clock: Clock) -> Self {
         let view = Mutex::new(View { waits: Waits::No, may_come_again: true });
-        Self { files, held, room, clock, runs: Mutex::default(), last: Mutex::new(0), to_do: ToDo::default(), view }
+        Self { files, loaded, held, room, clock, runs: Mutex::default(), last: Mutex::new(0), to_do: ToDo::default(), view }
+    }
+
+    /// None for a plugin that is in this program.
+    fn source(&self, manifest: &Manifest) -> Option<Source> {
+        if self.is_kept(manifest) {
+            return Some(Source::Kept(manifest.folder.clone()));
+        }
+        self.files.get(&(manifest.name.clone(), manifest.own)).copied().map(Source::OfThePage)
+    }
+
+    fn is_kept(&self, manifest: &Manifest) -> bool {
+        !manifest.own && manifest.folder == self.loaded.file(&manifest.name)
     }
 
     /// Those that run or are ending. Nothing is locked afterwards.
@@ -288,7 +314,15 @@ impl Starts for ShutIn {
 
     fn start(&self, start: Start) -> Result<Arc<dyn Run>, String> {
         let manifest = start.manifest;
-        let file = *self.files.get(&manifest.name).ok_or("the page has no such file")?;
+        let source = self.source(manifest).ok_or("the page has no such file")?;
+        let mut asks = Object::new();
+        let file = match source {
+            Source::OfThePage(number) => ("file", number.into()),
+            Source::Kept(path) => {
+                asks.set("size", self.held.about(&path).map_err(|error| files::said(&error, &path))?.size as i64);
+                ("kept", Json::from(path.to_string_lossy().into_owned()))
+            }
+        };
         let hello = start.hello();
         let channel = {
             let mut last = locked(&self.last);
@@ -302,9 +336,9 @@ impl Starts for ShutIn {
         let its = Object::new().with("events", list(manifest.events.iter().map(String::as_str).collect())).with("reads", reads).with("localSettings", list(local));
         let tables = manifest.package.iter().flat_map(|package| &package.tables).map(String::as_str).collect();
         let own_files = own_files::Folder { files: self.held.clone(), path: start.data_folder.to_path_buf(), room: self.room.clone() };
-        let asks = Object::new()
+        let asks = asks
             .with("start", channel)
-            .with("file", file)
+            .with(file.0, file.1)
             .with("name", manifest.name.as_str())
             .with("manifest", its)
             .with("tables", list(tables))
@@ -316,6 +350,7 @@ impl Starts for ShutIn {
         let run = Arc::new(Shut {
             channel,
             name: manifest.name.clone(),
+            own: manifest.own,
             files: own_files,
             lacks: Mutex::new(None),
             intake: Intake::new(manifest, start.on_collect, start.hide, start.core_log, start.clock.clone()),
@@ -330,15 +365,27 @@ impl Starts for ShutIn {
         Ok(run)
     }
 
-    /// Not while the last run of it still saves.
+    /// Not while the last run of it still saves, nor before it is known whether this browser keeps plugins from files apart.
     fn ready(&self, manifest: &Manifest) -> bool {
+        if self.is_kept(manifest) && self.loaded.apart().is_none() {
+            return false;
+        }
         !self.all().iter().any(|run| run.name == manifest.name && run.running())
+    }
+
+    fn end_at_once(&self, name: &str) {
+        self.all().iter().filter(|run| !run.own && run.name == name).for_each(|run| run.finish("was ended: it was removed"));
+        self.forget_the_ended();
+    }
+
+    fn barred(&self, manifest: &Manifest) -> Option<String> {
+        (self.is_kept(manifest) && self.loaded.apart() == Some(false)).then(|| NOT_APART.to_owned())
     }
 }
 
 impl Outside for ShutIn {
     fn runs(&self, manifest: &Manifest) -> bool {
-        self.files.contains_key(&manifest.name)
+        self.source(manifest).is_some()
     }
 
     fn stepped(&self) {
@@ -433,6 +480,8 @@ impl State {
 struct Shut {
     channel: i64,
     name: String,
+    /// It comes with LeafPeek.
+    own: bool,
     files: own_files::Folder,
     /// The last file for which there was no room, until there is.
     lacks: Mutex<Option<own_files::Lacks>>,

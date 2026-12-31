@@ -211,27 +211,74 @@ const LEAFPEEK: &str = "LeafPeek";
 /// - Any other whose title is LeafPeek's or an own plugin's is left out, and the log says why.
 /// - One whose short title alone is such a name, or an own plugin's short title, loses only that: the dock then shows its title.
 pub fn told_apart(others: Vec<Manifest>, own: &[Manifest], log: &Log) -> Vec<Manifest> {
-    let title_taken = |title: &str| same_title(title, LEAFPEEK) || own.iter().any(|one| same_title(title, &one.title));
-    let short_taken = |short: &str| title_taken(short) || own.iter().filter_map(|one| one.short_title.as_deref()).any(|taken| same_title(short, taken));
-    let apart = |mut other: Manifest| {
-        other.own = false;
-        if let Some(replaced) = own.iter().find(|one| one.name == other.name) {
-            (other.title, other.short_title) = (replaced.title.clone(), replaced.short_title.clone());
-            return Some(other);
+    let apart = |other: Manifest| {
+        let (folder, name) = (other.folder.clone(), other.name.clone());
+        match one_apart(other, own) {
+            Ok((other, short_title_goes)) => {
+                if short_title_goes {
+                    say(log, Level::Warning, PART, format!("the plugin {name}'s short_title is left out: it is the name of LeafPeek or of a plugin that comes with it"));
+                }
+                Some(other)
+            }
+            Err(why) => {
+                say(log, Level::Error, PART, format!("the plugin in {} cannot be used: {why}", folder.display()));
+                None
+            }
         }
-        if title_taken(&other.title) {
-            let folder = other.folder.display();
-            say(log, Level::Error, PART, format!("the plugin in {folder} cannot be used: its title is the name of LeafPeek or of a plugin that comes with it"));
-            return None;
-        }
-        if other.short_title.as_deref().is_some_and(short_taken) {
-            let name = &other.name;
-            say(log, Level::Warning, PART, format!("the plugin {name}'s short_title is left out: it is the name of LeafPeek or of a plugin that comes with it"));
-            other.short_title = None;
-        }
-        Some(other)
     };
     others.into_iter().filter_map(apart).collect()
+}
+
+/// The same for one plugin, with whether its short title went; or why it is left out.
+pub fn one_apart(mut other: Manifest, own: &[Manifest]) -> Result<(Manifest, bool), String> {
+    let title_taken = |title: &str| same_title(title, LEAFPEEK) || own.iter().any(|one| same_title(title, &one.title));
+    let short_taken = |short: &str| title_taken(short) || own.iter().filter_map(|one| one.short_title.as_deref()).any(|taken| same_title(short, taken));
+    other.own = false;
+    if let Some(replaced) = own.iter().find(|one| one.name == other.name) {
+        (other.title, other.short_title) = (replaced.title.clone(), replaced.short_title.clone());
+        return Ok((other, false));
+    }
+    if title_taken(&other.title) {
+        return Err("its title is the name of LeafPeek or of a plugin that comes with it".to_owned());
+    }
+    let short_title_goes = other.short_title.as_deref().is_some_and(short_taken);
+    if short_title_goes {
+        other.short_title = None;
+    }
+    Ok((other, short_title_goes))
+}
+
+/// The title and the short title under which each of these plugins is shown. Two of strangers with one title would look the same on a page and on the overlay, so each of them gets its name behind it, as in
+/// "Kill Counter (kills_2)": no two plugins have the same name. A short title that two have goes, and the title stands in its place.
+pub fn shown_titles(all: &[&Manifest]) -> Vec<(String, Option<String>)> {
+    let named = |one: &Manifest| {
+        let room = LONGEST_TITLE.saturating_sub(one.name.chars().count() + 3); // a space and the brackets
+        match one.title.chars().count() {
+            length if length <= room => format!("{} ({})", one.title, one.name),
+            _ if room > 4 => format!("{}… ({})", one.title.chars().take(room - 1).collect::<String>().trim_end(), one.name),
+            _ => one.name.clone(),
+        }
+    };
+    let mut titles: Vec<String> = all.iter().map(|one| one.title.clone()).collect();
+    let twice = |titles: &[String], at: usize| titles.iter().enumerate().any(|(other, title)| other != at && titles.get(at).is_some_and(|its| same_title(its, title)));
+    // Again, since a title can be the very text that another one just got. Each time at least one more gets its name, which no title of a stranger's can take from it
+    for _ in all {
+        let same: Vec<usize> = (0..all.len()).filter(|&at| all.get(at).is_some_and(|one| !one.own) && twice(&titles, at)).collect();
+        for at in same {
+            if let (Some(title), Some(one)) = (titles.get_mut(at), all.get(at)) {
+                *title = named(one);
+            }
+        }
+    }
+    let shorts: Vec<Option<&str>> = all.iter().map(|one| one.short_title.as_deref().filter(|short| !short.is_empty())).collect();
+    let short = |at: usize, one: &Manifest| {
+        let its = shorts.get(at).copied().flatten()?;
+        let taken = shorts.iter().enumerate().any(|(other, short)| other != at && short.is_some_and(|short| same_title(its, short)));
+        let is_a_title = titles.iter().enumerate().any(|(other, title)| other != at && same_title(its, title));
+        (one.own || !taken && !is_a_title).then(|| its.to_owned())
+    };
+    let shorts: Vec<_> = all.iter().enumerate().map(|(at, one)| if one.short_title.as_deref() == Some("") { one.short_title.clone() } else { short(at, one) }).collect();
+    titles.into_iter().zip(shorts).collect()
 }
 
 /// The plugins in these folders. One with a wrong plugin.yaml, or one that cannot be read, is left out, and the log says why. A folder without a

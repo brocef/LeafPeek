@@ -1123,6 +1123,7 @@ describe("what is kept in this browser", () => {
     expect(keepingWords(kept({ state: "failing", why: FILE_TOO_LARGE }))).toEqual(["LeafPeek cannot save: a file is too large for this browser. What is new is lost when this page closes."]); // more room would not help
     expect(keepingWords(kept({ state: "off", why: "The browser refused." }))).toEqual(["LeafPeek keeps nothing in this browser now: The browser refused."]);
     expect(keepingWords(kept({ state: "full", bytes: 221_000_000 }))).toEqual(["LeafPeek keeps at most 220 MB in this browser, and there are 221 MB now. Nothing new is kept."]);
+    expect(keepingWords(kept({ state: "full", bytes: 219_000_000, files: 9 }))).toEqual(["LeafPeek has as much in this browser as it may keep. Nothing new is kept."]); // all together, with what plugins from files have
     expect(keepingWords(kept({ state: "on", bytes: MOST_FOR_RECORDS * 0.74, files: 9 }))).toEqual([]);
     expect(keepingWords(kept({ state: "on", bytes: MOST_FOR_RECORDS * 0.75, files: 9 }))).toEqual(["LeafPeek keeps 135 MB in this browser. At 180 it can save no new shop visits."]);
     expect(keepingWords(kept({ state: "on", files: 1650 }))).toEqual(["LeafPeek keeps 1,650 files in this browser. At 2,200 it can save no more."]);

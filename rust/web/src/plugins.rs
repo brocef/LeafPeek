@@ -55,12 +55,24 @@ fn stand_in(all: &mut [Manifest], others: Vec<Manifest>) -> Vec<Manifest> {
     rest
 }
 
+/// The plugins of a page.
+pub struct Found {
+    /// Those that run.
+    pub all: Vec<Manifest>,
+    /// LeafPeek's own, whether or not another one has the place.
+    pub own: Vec<Manifest>,
+    /// The numbers of the files, by the plugins' names and whether they are LeafPeek's own.
+    pub numbers: Numbers,
+}
+
+pub type Numbers = BTreeMap<(String, bool), i64>;
+
 /// The plugins of a page: LeafPeek's own, in the order of their names, whether they are in this program or a file that the page shuts in; and then others' files. With it the number of each one's file.
 /// A stranger's file that has the name of an own plugin takes its place. One with anything wrong in its manifest is left out, and the log says why.
 ///
 /// `ours`: the numbers of the files that come with LeafPeek. Only the page's own code can say that, and never a file of itself. When one of those is no plugin, nothing starts: many servers
 /// answer with a page where a file is missing, and a plugin would be gone without a word.
-pub fn with_files(files: &[&str], ours: &[i64], log: &Log) -> Result<(Vec<Manifest>, BTreeMap<String, i64>), String> {
+pub fn with_files(files: &[&str], ours: &[i64], log: &Log) -> Result<Found, String> {
     let (own, others): (Vec<_>, Vec<_>) = (0..).zip(files.iter().copied()).partition(|(number, _)| ours.contains(number));
     let own: Vec<Manifest> = in_files(&own, log)?.into_iter().map(|one| Manifest { own: true, ..one }).collect();
     if own.len() < ours.len() {
@@ -70,12 +82,13 @@ pub fn with_files(files: &[&str], ours: &[i64], log: &Log) -> Result<(Vec<Manife
     let more = stand_in(&mut all, own);
     all.extend(more);
     all.sort_by(|one, other| one.name.cmp(&other.name)); // pages and the overlay show them in this order
+    let own = all.clone();
     let others = told_apart(in_files(&others, log)?, &all, log);
     let more = stand_in(&mut all, others);
     all.extend(more);
-    let number = |one: &Manifest| Some((one.name.clone(), one.package.as_ref().and(one.folder.file_stem())?.to_str()?.parse().ok()?));
-    let numbers = all.iter().filter_map(number).collect();
-    Ok((all, numbers))
+    let number = |one: &Manifest| Some(((one.name.clone(), one.own), one.package.as_ref().and(one.folder.file_stem())?.to_str()?.parse().ok()?));
+    let numbers = own.iter().chain(&all).filter_map(number).collect();
+    Ok(Found { all, own, numbers })
 }
 
 /// The plugins as the host finds them, with what each gets of a state.
@@ -217,7 +230,7 @@ mod tests {
         let log: Log = Arc::new(Nowhere);
         let page = "<!doctype html>\n<title>A site</title>\n";
         assert!(with_files(&[page], &[0], &log).is_err_and(|why| why.contains("holds no plugin")));
-        assert!(with_files(&[page], &[], &log).is_ok_and(|(all, numbers)| all.len() == MANIFESTS.len() && numbers.is_empty()));
+        assert!(with_files(&[page], &[], &log).is_ok_and(|found| found.all.len() == MANIFESTS.len() && found.numbers.is_empty()));
     }
 
     /// As in LeafPeek on a computer: they may ask for every picture. What a label belongs to anybody's plugin may say.

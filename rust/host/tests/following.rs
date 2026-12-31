@@ -884,6 +884,7 @@ fn made_with(own: bool, clock: Clock, lines: &str) -> Result<Made, Box<dyn std::
     let mut manifests = find(shared.as_ref(), &[PathBuf::from("/data/plugins")], Path::new("python"), &core);
     manifests.iter_mut().for_each(|manifest| manifest.own = own && manifest.name == "shows");
     let options = Options {
+        loaded: None,
         folder: PathBuf::from("/data/host"),
         settings_folder: None,
         home: PathBuf::from("/home"),
@@ -1035,7 +1036,9 @@ fn the_view_says_where_a_plugin_comes_from_and_no_plugin_can() -> Tried {
         }
         for view in [host.view(), host.view_to_draw()] {
             let said: Vec<_> = entries(&view).iter().map(|one| ["name", "title", "from"].map(|name| one.get(name).and_then(Json::text).unwrap_or_default().to_owned())).collect();
-            let wanted = [["records", "One", "file"], ["shows", "One", if own { "leafpeek" } else { "file" }]];
+            // Of those with one title each stranger's has its name behind it, so that it is not taken for the other
+            let shows = if own { ["shows", "One", "leafpeek"] } else { ["shows", "One (shows)", "file"] };
+            let wanted = [["records", "One (records)", "file"], shows];
             assert_eq!(said, wanted);
         }
         host.stop();

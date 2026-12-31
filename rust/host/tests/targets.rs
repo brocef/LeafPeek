@@ -44,6 +44,7 @@ fn host(files: &Arc<Memory>) -> Result<Arc<Host>, Box<dyn std::error::Error>> {
     let logs = CoreLogs::new(places, Prints::OnError(Arc::new(|_| ())));
     let core = logs.clone() as Arc<dyn CoreLog>;
     let host = Host::new(Options {
+        loaded: None,
         folder: PathBuf::from("/data"),
         settings_folder: Some(PathBuf::from("/settings")),
         home: PathBuf::from("/home"),

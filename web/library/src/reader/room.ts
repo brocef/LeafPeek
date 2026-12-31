@@ -9,9 +9,9 @@ export interface Most {
   files: number;
 }
 
-/** The rows of the order. The first gives up room first. Each may grow only as long as all files together stay within its numbers. */
+/** The rows of the order. The first gives up room first. Those of LeafPeek's own may grow only as long as all of LeafPeek's own files stay within their numbers, as if there were no plugin from a file. */
 export const ROWS = {
-  /** What plugins from files have, their code too. */
+  /** What plugins from files have, their code too. It may grow only as long as **all** files, LeafPeek's own among them, stay within these numbers, and theirs within `FROM_FILES`. */
   "from files": { bytes: 180_000_000, files: 1800 },
   /** The databases of LeafPeek's own plugins, by their names. */
   databases: { bytes: 180_000_000, files: 2200 },
@@ -25,10 +25,15 @@ export const ROWS = {
 export type Row = keyof typeof ROWS;
 /** What all plugins from files may have together, besides. */
 export const FROM_FILES: Most = { bytes: 50_000_000, files: 200 };
+/** The most of everything, whatever its row. The rows do not reach it by themselves: it is there so that a fault in one of them cannot fill the browser without end. */
+export const ALL: Most = { bytes: 270_000_000, files: 2400 };
 
 /** They can hold other players' names, so they are not kept. */
 const LOGS = "logs/";
 export const isKept = (path: string): boolean => !path.startsWith(LOGS);
+
+/** The sum of LeafPeek's own files, by which its rows are measured. */
+export const ownOf = (files: Sizes): Most => sumOf([...files].filter(([path]) => rowOf(path) !== "from files").map(([, size]) => size));
 
 const DATABASE = /\.sqlite3(-journal|-wal|-shm)?$/;
 const PICTURE = /^items\/.+\.png$/, LIST_OF_PICTURES = "items/seen.json";
@@ -55,7 +60,7 @@ interface Whole {
 }
 
 export interface Plan {
-  /** Not even the small files fit: then nothing is saved. */
+  /** Not even LeafPeek's own small files fit: then nothing is saved. */
   full: boolean;
   /** The files as they are kept after this save, with their sizes. */
   files: Map<string, number>;
@@ -91,21 +96,24 @@ export function plan(now: Sizes, kept: Sizes): Plan {
     wholes.set(name, whole);
   }
   const all = [...wholes.values()], growing = new Set(all.filter((one) => !within(one.now, one.kept))), strangers = (one: Whole) => one.row === "from files";
-  const before = (one: Whole) => (growing.has(one) ? one.kept : one.now), add = (ones: Whole[]) => ones.map(before).reduce(plus, NOTHING);
-  let sum = add(all), ofStrangers = add(all.filter(strangers));
+  const already = (one: Whole) => (growing.has(one) ? one.kept : one.now), add = (ones: Whole[]) => ones.map(already).reduce(plus, NOTHING);
+  let own = add(all.filter((one) => !strangers(one))), theirs = add(all.filter(strangers));
+  const fits = (row: Row): boolean => {
+    const both = plus(own, theirs);
+    return within(both, ALL) && (row === "from files" ? within(both, ROWS[row]) && within(theirs, FROM_FILES) : within(own, ROWS[row]));
+  };
 
   const small = [...growing].filter(({ row }) => row === "small").map(({ now, kept }) => less(now, kept)).reduce(plus, NOTHING);
-  sum = plus(sum, small);
-  const full = !within(small, NOTHING) && !within(sum, ROWS.small), held = new Map<string, number | null>(), heldBack: HeldBack[] = [];
+  own = plus(own, small);
+  const full = !within(small, NOTHING) && !fits("small"), held = new Map<string, number | null>(), heldBack: HeldBack[] = [];
   const hold = (path: string) => held.set(path, kept.get(path) ?? null);
   for (const row of ["pictures", "databases", "from files"] as const) {
     for (const one of [...growing].filter((one) => one.row === row).sort((one, other) => (one.paths[0]! < other.paths[0]! ? -1 : 1))) {
-      const more = less(one.now, one.kept), then = plus(sum, more), theirs = plus(ofStrangers, more);
-      if (within(then, ROWS[row]) && (!strangers(one) || within(theirs, FROM_FILES))) {
-        sum = then;
-        if (strangers(one)) ofStrangers = theirs;
-        continue;
-      }
+      const more = less(one.now, one.kept), before = [own, theirs] as const;
+      if (strangers(one)) theirs = plus(theirs, more);
+      else own = plus(own, more);
+      if (fits(row)) continue;
+      [own, theirs] = before;
       one.paths.forEach(hold);
       if (!heldBack.some(({ what, plugin }) => what === row && plugin === one.plugin)) heldBack.push({ what: row, plugin: one.plugin });
     }

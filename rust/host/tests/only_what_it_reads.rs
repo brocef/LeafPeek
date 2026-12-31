@@ -119,6 +119,7 @@ impl Played {
             time: Arc::new(|| 0.0),
         };
         let given = Given {
+            loaded: None,
             subscribe: Arc::new(move |kinds| Arc::new(Its(events.subscribe(kinds.iter().cloned())))),
             settings: Arc::new(|_| Vec::new()),
             plugin_log: Arc::new(|_| None),
@@ -262,7 +263,7 @@ fn a_state_that_is_json_already_is_portioned_too() -> Tried {
 #[test]
 fn a_plugin_gets_the_events_that_it_names_and_not_what_they_are_told_from() -> Tried {
     let played = Played::of(&[("one", "events: [exp_received]\nreads: []"), ("two", "events: [item_gained]\nreads: [gain_messages]"), ("none", "reads: all")])?;
-    let needed = |name: &str| played.plugins.all.iter().find(|one| one.manifest().name == name).and_then(|one| one.manifest().reads.clone());
+    let needed = |name: &str| played.plugins.all().iter().find(|one| one.manifest().name == name).and_then(|one| one.manifest().reads.clone());
     assert_eq!(needed("one"), Some(BTreeSet::from(["gain_messages".to_owned()])), "it is read because of the event");
     let event = |sequence, kind| Event { kind, stint: 1, time: 1.0, sequence, data: vec![("amount", Data::Whole(5))], frequent: false };
     played.engine.publish(&[event(1, "exp_received"), event(2, "item_gained"), event(3, "mesos_gained")]);
@@ -297,7 +298,7 @@ fn no_event_tells_a_value_that_not_every_plugin_gets() {
 fn what_is_not_known_is_kept_back_and_two_names_for_the_same_portion_are_equal() -> Tried {
     let portion = |yaml: &str| -> Result<Portion, String> {
         let played = Played::of(&[("one", yaml)])?;
-        Ok(played.plugins.all.first().map(|one| Portion::of(one.manifest())).ok_or("no plugin")?)
+        Ok(played.plugins.all().first().map(|one| Portion::of(one.manifest())).ok_or("no plugin")?)
     };
     let nothing = portion("reads: []")?;
     assert!(!nothing.value("something_new") && !nothing.reader("something_new") && nothing.value("hp") && nothing.value("server"));

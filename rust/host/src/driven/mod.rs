@@ -115,6 +115,11 @@ impl Driven {
         Json::parse(data).is_ok_and(|value| found.hand(value))
     }
 
+    /// Whether a page may hand a plugin of this name anything at all (`NamesOfOthers::may_be_handed`).
+    pub fn may_be_handed(&self, plugin: &str) -> bool {
+        self.host.plugin(plugin).is_none_or(|found| found.may_be_handed())
+    }
+
     /// Handles what displays sent before it, lets each plugin save, and closes the logs. A second call does nothing.
     pub fn stop(&self) {
         if std::mem::replace(&mut *locked(&self.stage), Stage::Stopped) != Stage::Stopped {

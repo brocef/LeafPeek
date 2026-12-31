@@ -154,6 +154,7 @@ fn options(shared: Arc<dyn Files>) -> (Options, Receiver<Json>, Sender<()>) {
     let (folder, plugin_logs, core) = (PathBuf::from("/data/host"), logs.clone(), logs.clone() as Arc<dyn CoreLog>);
     let own = folder.join("logs");
     let options = Options {
+        loaded: None,
         settings_folder: None,
         home: PathBuf::from("/home"),
         manifests: find(shared.as_ref(), &[PathBuf::from("/data/plugins")], Path::new("python"), &core),

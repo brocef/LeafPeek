@@ -34,8 +34,8 @@ const TYPES = ["text", "integer", "number", "boolean"];
 const CORE = "core"; // whose settings lie beside the plugins'
 /** YAML reads these as true, false or nothing. */
 const YAML_WORDS = ["y", "n", "yes", "no", "on", "off", "true", "false", "null"];
-/** Letters, and how many groups there can be: rust/types/src/ui/check/words.rs. */
-const [LONGEST_NAME, LONGEST_TITLE, SHORT_TITLE, LONGEST_GROUP, LONGEST_DESCRIPTION, MOST_GROUPS] = [40, 40, 16, 120, 200, 8];
+/** Letters, and how many groups and settings there can be: rust/types/src/ui/check/words.rs, and rust/host/src/plugins/package.rs for the settings. */
+const [LONGEST_NAME, LONGEST_TITLE, SHORT_TITLE, LONGEST_GROUP, LONGEST_DESCRIPTION, MOST_GROUPS, MOST_SETTINGS, LONGEST_DEFAULT] = [40, 40, 16, 120, 200, 8, 200, 10_000];
 
 const wrong = (what: string): Error => new Error(`the manifest: ${what}`);
 const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -111,6 +111,7 @@ function setting(name: string, its: Fields, where: string): Declared {
   const isWithin = !isNumber || (isKind(usual) && (written.minimum ?? -Infinity) <= written.usual && written.usual <= (written.maximum ?? Infinity));
   const plain = isNumber && isWithin ? Number(usual) : usual;
   if (!isWithin || !fits(plain, limits)) throw wrong(`${where}its "default" has to be ${takes(limits)}`);
+  if (typeof plain === "string" && lettersOf(plain) > LONGEST_DEFAULT) throw wrong(`${where}its "default" has to have at most ${LONGEST_DEFAULT} letters`);
   return { ...limits, default: plain as Declared["default"], local: truth(its.local, "local", false, where) };
 }
 
@@ -135,6 +136,7 @@ export function declared(text: string): Known {
   const groups = declarations(given.groups, "groups", ["description", "shown"], LONGEST_GROUP);
   if (groups.length > MOST_GROUPS) throw wrong(`it has more than ${MOST_GROUPS} "groups"`);
   for (const [, its, where] of groups) truth(its.shown, "shown", true, where);
+  if (isFields(given.settings) && Object.keys(given.settings).length > MOST_SETTINGS) throw wrong(`it has more than ${MOST_SETTINGS} "settings"`);
   const settings = new Map(declarations(given.settings, "settings", OF_A_SETTING, LONGEST_DESCRIPTION).map(([one, its, where]) => [one, setting(one, its, where)]));
   return {
     events: names("events", events, "[exp_received]", (kind) => noKind(kind, { toDeveloper: true })),

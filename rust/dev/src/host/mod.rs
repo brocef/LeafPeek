@@ -9,7 +9,7 @@ mod screen;
 
 use types::{Json, Object};
 
-use crate::newer::DEVELOPMENT;
+use crate::newer::{DEVELOPMENT, TITLES};
 use crate::recorded::differences::{Difference, Rust};
 
 const STOPPING: &str = "A display sends something once the host has begun to stop: it is refused";
@@ -21,6 +21,15 @@ pub const WANTED: &[Difference] = &[
     ("evening: development", "0|heard|0|1", Rust::And("development", "true"), DEVELOPMENT),
     ("evening: development", "0|heard|2|1", Rust::And("development", "true"), DEVELOPMENT),
     ("evening: development", "3|heard|1|1", Rust::And("development", "true"), DEVELOPMENT),
+    ("evening: development", "0|view|plugins|0|title", Rust::Is(r#""Echo (echo)""#), TITLES),
+    ("evening: development", "0|view|plugins|1|title", Rust::Is(r#""Echo (collects)""#), TITLES),
+    ("evening: development", "2|view|plugins|0|title", Rust::Is(r#""Echo (echo)""#), TITLES),
+    ("evening: development", "2|view|plugins|1|title", Rust::Is(r#""Echo (collects)""#), TITLES),
+    ("evening: development", "3|view|plugins|0|title", Rust::Is(r#""Echo (echo)""#), TITLES),
+    ("evening: development", "3|view|plugins|1|title", Rust::Is(r#""Echo (collects)""#), TITLES),
+    ("evening: development", "4|view|plugins|0|title", Rust::Is(r#""Echo (echo)""#), TITLES),
+    ("evening: development", "4|view|plugins|1|title", Rust::Is(r#""Echo (collects)""#), TITLES),
+    ("evening: development", "4|view|plugins|1|problem", Rust::Is(r#""Echo (collects) stopped""#), TITLES),
     ("evening: development with a plugin found first", "0|heard|0|1", Rust::And("development", "true"), DEVELOPMENT),
     ("evening: development without a plugin", "0|heard|0|1", Rust::And("development", "true"), DEVELOPMENT),
 ];

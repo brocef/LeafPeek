@@ -119,6 +119,7 @@ impl Played {
         let drawn = Arc::<Mutex<Vec<(bool, Json)>>>::default();
         let kept = drawn.clone();
         let options = Options {
+            loaded: None,
             folder: PathBuf::from("/data/host"),
             settings_folder: None,
             home: PathBuf::from("/home"),

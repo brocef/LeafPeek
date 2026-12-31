@@ -48,6 +48,10 @@ impl Starts for Either {
         self.of(manifest).ready(manifest)
     }
 
+    fn end_at_once(&self, name: &str) {
+        self.outside.end_at_once(name);
+    }
+
     fn barred(&self, manifest: &Manifest) -> Option<String> {
         self.of(manifest).barred(manifest)
     }

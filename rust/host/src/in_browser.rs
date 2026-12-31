@@ -21,8 +21,9 @@ use crate::driven::{Driven, Either, InProgram, Makes, Outside, Steps};
 use crate::given::{Clock, Level, Log, say};
 use crate::held::Shelf;
 use crate::joining::{Console, CoreLogs, Places, Prints, Reader, Sentences, for_engine};
-use crate::plugins::room::Room;
-use crate::plugins::{Manifest, Starts};
+use crate::plugins::loaded::{Copying, NOT_APART};
+use crate::plugins::room::{EACH, Room};
+use crate::plugins::{Loaded, Manifest, Starts};
 
 /// The number of what lies in the folder once a browser keeps it (web/library/src/reader/keeping.ts). A LeafPeek that finds a higher one than its own
 /// changes nothing there. Raise it when an older LeafPeek could no longer read what this one writes, in the host or in a plugin that comes with it.
@@ -83,6 +84,8 @@ pub struct Within {
     pub files: Arc<Memory>,
     /// Who may use how much of the folder. None for as much as anybody wants.
     pub room: Option<Arc<Room>>,
+    /// The plugins that a player loaded from files. Those of them that run take their places among `manifests`.
+    pub loaded: Option<Arc<Loaded>>,
     /// The plugins, and what makes each of those that are in this program.
     pub manifests: Vec<Manifest>,
     pub makes: Makes,
@@ -126,14 +129,21 @@ pub struct BrowserReader {
     logs: Arc<CoreLogs>,
     showable: Tells,
     outside: Option<Arc<dyn Outside>>,
+    loaded: Option<Arc<Loaded>>,
     state: Mutex<State>,
 }
 
 impl BrowserReader {
     /// No plugin has started before the first step.
     pub fn new(within: Within) -> Result<Self, String> {
-        let Within { folder, files, room, manifests, makes, outside, console, showable, clock, now, version, system, checking } = within;
+        let Within { folder, files, room, loaded, mut manifests, makes, outside, console, showable, clock, now, version, system, checking } = within;
         files.let_go(); // whoever sent a file has ended
+        for from_file in loaded.iter().flat_map(|loaded| loaded.placed()) {
+            match manifests.iter_mut().find(|one| one.name == from_file.name) {
+                Some(place) => *place = from_file,
+                None => manifests.push(from_file),
+            }
+        }
         let shared: Arc<dyn Files> = files.clone();
         let places = Places { files: shared.clone(), now: now.clone(), clock: clock.clone(), home: None, version: version.clone(), system, hiding: None };
         let logs = CoreLogs::new(places, Prints::Console(console));
@@ -182,6 +192,7 @@ impl BrowserReader {
             collector: None,
             icons: None,
             starts,
+            loaded: loaded.clone(),
             plugin_log: Box::new(move |name, sizes| Some(plugin_logs.plugin_log(&logs_folder, name, sizes))),
             saying: Arc::new(Sentences::new(reader::analysis::ALL)),
             engine: Box::new(|_| Err("the driven host puts its own here".to_owned())),
@@ -199,7 +210,7 @@ impl BrowserReader {
         host.start()?;
         let reader = locked(&made).take().ok_or("the host made no engine")?;
         let state = Mutex::new(State { last: None, read_well: false, told: String::new() });
-        Ok(Self { folder, files, reader, host, logs, showable, outside, state })
+        Ok(Self { folder, files, reader, host, logs, showable, outside, loaded, state })
     }
 
     /// A share begins. `browser` is what the page says of its browser, ending with its system, whose letters the game then has. `surface` is the kind of
@@ -364,6 +375,114 @@ impl BrowserReader {
         self.host.hand(plugin, data)
     }
 
+    /// Whether a page may hand a plugin of this name anything at all, whether it runs or not. One that is not there counts as one that may.
+    pub fn may_be_handed(&self, plugin: &str) -> bool {
+        self.host.may_be_handed(plugin)
+    }
+
+    // Plugins from files. What each of these changes shows after `handle`, or the next step
+
+    fn loaded(&self) -> Result<&Arc<Loaded>, String> {
+        self.loaded.as_ref().ok_or_else(|| "this LeafPeek takes no plugins from files".to_owned())
+    }
+
+    /// The same, where they may run.
+    fn loaded_apart(&self) -> Result<&Arc<Loaded>, String> {
+        let loaded = self.loaded()?;
+        match loaded.apart() {
+            Some(true) => Ok(loaded),
+            Some(false) => Err(format!("LeafPeek takes no plugin from a file here: {NOT_APART}")),
+            None => Err("LeafPeek has not found out yet whether this browser keeps plugins from files apart.".to_owned()),
+        }
+    }
+
+    /// Whether this browser keeps strangers' plugins apart (`web/library/src/reader/plugins/keeps-apart.ts`). None from a file runs before this was said, and none where it does not: there LeafPeek's own run in their places.
+    pub fn apart(&self, apart: bool) -> Result<(), String> {
+        let (loaded, host) = (self.loaded()?, self.host.host());
+        let before = loaded.apart();
+        loaded.found_out(apart);
+        for manifest in if apart { loaded.placed() } else { Vec::new() } {
+            if before == Some(false) || !host.is_from_a_file(&manifest.name) {
+                host.put(manifest, None);
+            }
+        }
+        for own in loaded.all_own().iter().filter(|own| !apart && host.is_from_a_file(&own.name)) {
+            host.put(own.clone(), None);
+        }
+        Ok(())
+    }
+
+    /// What a file holds, as JSON, for what the player is asked: `{"name", "title", "version", "checksum", "stands_in_for", "reads", "events", "every_picture", "keeps", "before", "left_by", "new", "copy", "why_no_copy"}`. Nothing
+    /// is changed. `stands_in_for`: the title of LeafPeek's own plugin whose place it takes, or null. `reads`: the panels. `keeps`: bytes. `sees_names`: whether it gets other players' names. `before`: title and
+    /// version of the one that is there, or null, and `new` then what this one asks for beyond that (`Look::new`). `left_by`: the title of an earlier plugin of this name, whose data are still there, or null. `copy`: whether what LeafPeek's own has kept can be copied for it. An error says why it is not taken.
+    pub fn look_at_plugin(&self, content: &[u8]) -> Result<String, String> {
+        let loaded = self.loaded_apart()?;
+        let look = loaded.look(content)?;
+        let manifest = &look.manifest;
+        let list = |all: &mut dyn Iterator<Item = &String>| all.map(|one| Json::from(one.as_str())).collect::<Json>();
+        let found = Object::new()
+            .with("name", manifest.name.as_str())
+            .with("title", look.title.as_str())
+            .with("version", manifest.package.as_ref().map(|package| package.version.clone()))
+            .with("checksum", look.checksum.as_str())
+            .with("stands_in_for", look.stands_in_for.clone())
+            .with("reads", list(&mut manifest.names.iter().flatten()))
+            .with("events", list(&mut manifest.events.iter()))
+            .with("every_picture", manifest.every_picture())
+            .with("sees_names", loaded.sees_names(manifest))
+            .with("keeps", EACH.bytes as i64)
+            .with("before", look.before.as_ref().map(|(title, version)| Object::new().with("title", title.as_str()).with("version", version.as_str())))
+            .with("left_by", look.left_by.as_deref())
+            .with("new", list(&mut look.new.iter()))
+            .with("copy", look.copying == Copying::Offered)
+            .with("why_no_copy", if let Copying::Refused(why) = &look.copying { Some(why.as_str()) } else { None });
+        Ok(Json::from(found).written())
+    }
+
+    /// Loads the file that was looked at. `asked`, as JSON: `{"checksum", "agreed", "copy"}`: the checksum that `look_at_plugin` told; all of its `new`, which the player has seen; and whether to copy what LeafPeek's own
+    /// has kept. It starts once the one before it has ended. An error says why nothing was changed.
+    pub fn load_plugin(&self, asked: &str, content: &[u8]) -> Result<(), String> {
+        let loaded = self.loaded_apart()?;
+        let asked = Json::parse(asked)?;
+        let checksum = asked.get("checksum").and_then(Json::text).ok_or("the call needs the checksum of the file that was looked at")?;
+        let agreed: Vec<&str> = asked.get("agreed").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).collect();
+        let copy = asked.get("copy") == Some(&Json::Bool(true));
+        let look = loaded.take(content, checksum, &agreed, copy)?;
+        // One whose copy was never made can have settings already, which the player may have changed since
+        let from = loaded.own(&look.manifest.name).filter(|own| copy && !loaded.has_settings(&own.name));
+        self.host.host().put(look.manifest, from);
+        Ok(())
+    }
+
+    /// LeafPeek's own plugin runs again in the place of the one from a file, which keeps all it has. It is back when its file is loaded again.
+    pub fn go_back(&self, name: &str) -> Result<(), String> {
+        self.loaded()?;
+        if self.host.host().go_back(name, "") { Ok(()) } else { Err("No plugin from a file runs in the place of one of LeafPeek's own under this name.".to_owned()) }
+    }
+
+    /// Takes a plugin from a file away. With `data`, all that it has kept goes too, and then it cannot save any more. LeafPeek's own, if there is one, runs again.
+    pub fn remove_plugin(&self, name: &str, data: bool) -> Result<(), String> {
+        let (loaded, host) = (self.loaded()?, self.host.host());
+        if !loaded.knows(name) {
+            return Err("There is no such plugin from a file.".to_owned());
+        }
+        if data {
+            host.end_at_once(name); // also one that has left its place and still saves
+        }
+        if host.is_from_a_file(name) {
+            match loaded.own(name) {
+                Some(own) => host.put(own.clone(), None),
+                None => _ = host.take_away(name),
+            }
+        }
+        loaded.remove(name, data)
+    }
+
+    /// What is kept of plugins from files (`Loaded::list`).
+    pub fn plugins_from_files(&self) -> Result<String, String> {
+        Ok(self.loaded()?.list().written())
+    }
+
     /// This reader takes the place of one that broke, whose plugins were ended just now (`Plugins::rest`).
     pub fn rest_plugins(&self) {
         self.host.host().rest_plugins();
@@ -412,6 +531,7 @@ mod tests {
             folder: PathBuf::from("/data"),
             files: Arc::new(Memory::new(|| 0.0)),
             room: None,
+            loaded: None,
             manifests: Vec::new(),
             makes: Box::new(|_, _| None),
             outside: None,

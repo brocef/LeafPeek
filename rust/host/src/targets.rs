@@ -37,7 +37,7 @@ impl Targets<'_> {
             "report" => Answer::Open(Target::new(Place::Web, ISSUES)),
             "configure" => {
                 let file = self.host.settings_file(owner).ok_or_else(|| format!("there are no settings of {}", repr_text(owner)))?;
-                let missing = format!("{} does not exist; LeafPeek writes it within a few seconds, or the log says why it cannot", (self.shown)(file));
+                let missing = format!("{} does not exist; LeafPeek writes it within a few seconds, or the log says why it cannot", (self.shown)(&file));
                 Answer::Open(Target { missing, ..Target::new(Place::Edit, file.to_string_lossy()) })
             }
             "logs" => Answer::Open(log_of(self.host, self.files, owner)?),

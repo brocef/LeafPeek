@@ -341,7 +341,7 @@ Measured before the change-over, so that nothing has to be taken back when a lim
   - A plugin's databases are held back together, and so is all that one plugin from a file has.
   - Row 2 has databases alone, by their names. The spec leaves open where a file of LeafPeek's own above 1 MB belongs that is none: it stays in row 4, whatever its size. Else a finished session could be lost once the list of sessions is that long (found in the review).
   - The guard does not refuse by itself, since its number can be old. It asks with the text alone, and hands the bytes over once it may.
-  - Rows 1 and 2 have the same 180 MB, as the spec says. So plugins from files can take room, up to 50 MB, that the Market Analyzer's records would have had.
+  - Rows 1 and 2 have the same 180 MB, as the spec says. So plugins from files can take room, up to 50 MB, that the Market Analyzer's records would have had. **7a changed that.**
 
 ### 5c. One LeafPeek for each data folder, also on a disk without locks
 
@@ -368,6 +368,31 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 - **Two strangers with one title** must be told apart on the page and on the overlay. Today only a title of LeafPeek's own is guarded (found in the review of 4d).
 - **Tests:** `rust/host/tests/loaded.rs`: criterion 12 with bytes compared, a save that comes after "Go back", names with `../`, a file that asks for more than before; `rust/host/tests/names_of_others.rs`: both positions of the switch.
 - **Meets:** criteria 12 and 23.
+- **As it was built** (31 December 2026), where it differs from the above:
+  - The plugins are changed while LeafPeek runs. `Host::put`, `go_back` and `take_away` replace one plugin, with its settings, and leave the others alone.
+  - The calls are `apart`, `plugins_from_files`, `go_back` and `remove_plugin`, and `page_plugin_file` for a file that is looked at or loaded, since that one takes bytes. The worker's part is `web/library/src/reader/plugins/loading.ts`, with the messages `plugins` in both directions. The functions of `BrowserReader` are left to 7b.
+  - The tests with runs that save, go back and are removed are in `rust/web/src/shut_in/tests/loaded.rs`, where runs can be played. `rust/host/tests/loaded.rs` has those of files, names, room and copies.
+  - The copy for a stand-in is made at its first start and not at loading, since LeafPeek's own still saves until then.
+  - A plugin's settings and its own file count among the 200 files that those from files have together.
+  - The manifest has no field for how much a plugin wants to keep. So each needs room for the 5 MB that it may have.
+  - What a page hands over (`reader.hand`) does not reach a plugin from a file while the switch stands at "no": the official site hands Party Quester the names of the party. The spec now names this third way. **For the owner,** with the question of the switch.
+    - The page learns it: `reader.hand(plugin, data, answered)` calls `answered` with null, "not running" or "names". The plugin's own log says it once.
+    - A fourth way was looked for and none is open (the list stands in `names_of_others.rs`). One can come: once Party Quester keeps its numbers in a file, that file must hold nothing of the party that the page handed it, since a stand-in may get a copy.
+- **Decided: what plugins from files may take from the room of the records.** Three rules were weighed:
+  - **A, taken: nothing.** LeafPeek's own rows count LeafPeek's own files alone. Plugins from files have 50 MB and 200 files, and get nothing new once everything together would pass 180 MB or 1,800 files.
+  - **B, not taken: the records keep 50 MB free for them.** It would refuse a plugin, or stop the records at 130 MB, while most of the room is free.
+  - **C, not taken: the records push out what plugins from files have.** It would take from a player what was already kept.
+  - **The price of A** is that a browser can hold more: 270 MB in 2,400 files in place of 220 in 2,200. That is also the limit of everything together, which holds by itself.
+  - **Measured** in Chromium on the Mac on 31 December 2026 (`tests/browser/large-files.test.mjs`, with `LEAFPEEK_MEASURE=1`), with everything kept in two copies: 270 MB in 2,400 files open whole in 2.0 seconds, the program's loading included, and 220 MB in 2,200 files in 1.7. The program's memory is 287 MB then, against 234. One changed setting is saved in 10 ms with either.
+  - **What stays true from 5b:** what one step changes in two files lies in one row, and an older store above its row is not cut, only not grown.
+- **Mended after the review** (31 December 2026):
+  - A copy is offered only while nothing of the stand-in is there. Before, an update could write over its settings and its last save.
+  - Data that an earlier plugin left are named by its title, and have to be agreed to (`left_by`, and `data` in `new`). The title lies in `loaded/<name>/title` for as long as the data do.
+  - A stand-in that LeafPeek turns off gives its place back, whatever the reason (spec, section 7).
+  - What a page hands over while a stand-in runs is kept for LeafPeek's own, and the stand-in hears nothing of it.
+  - The 45 seconds of rest belong to the name.
+  - At most 200 settings, and at most 10,000 letters in a text among their defaults. A setting's description had its limit of 200 letters already. LeafPeek's own need far less. `tests/plugin-manifests.json` holds the core and the kit to the same numbers and words.
+- **A stand-in's copy lies in the strangers' place too,** so it has to fit into the 5 MB of one plugin and the 50 MB of all. The records of most who have played for long are larger. They will meet the missing tick and the line that says why, and their stand-in for the Market Analyzer begins empty, also if the switch is turned to "yes".
 
 ### 7a+. A player soon reads that the browser starts no frame
 
@@ -409,6 +434,8 @@ A small step of its own beside 7a, found in the review of 4d. Built on 31 Decemb
   - `web/library/src/reader/reader.ts`, `index.ts`: `look at`, `load`, `load again`, `remove` and `go back` as functions
   - `web/library/src/pages/`: new `LoadPlugin.tsx` (the button, the list before loading, the two sentences) and `LoadedPlugins.tsx`; `PluginPage.tsx` (from a file, the time it takes, "Stopped, because…"), `routes.ts`, `navigation.tsx`
   - `web/local-app/reader/main.tsx`: switches it on for the small page
+- **To show, from 7a:** `left_by` in the answer to a look, "LeafPeek keeps data of an earlier plugin with this name: <title>. This one would get them."
+- **Before the switch for other players' names may ever stand at "yes":** what the player agreed to has to be kept, and compared at each start. It is not kept today. A plugin that names `player_shop` and was loaded at "no" was never asked about names, and would get them without a word after a turn to "yes".
 - **A page of somebody else's** gets the functions, and the button only when it asks for it. So the official site shows nothing new until its own step.
 - **Tests:** `web/library/test/pages/load-plugin.test.tsx`: each line of the list, only what is new at an update, the missing tick without room, the line on Party Quester's numbers. `npm run check:next`.
 

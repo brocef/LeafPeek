@@ -103,7 +103,10 @@ export function keepingWords(keeping: SharingState["keeping"]): string[] {
   const much = byFiles ? `${numberText(files)} files` : `${numberText(Math.round(bytes / 1e6))} MB`, most = numberText(byFiles ? MOST_KEPT.files : MOST_KEPT.bytes / 1e6);
   switch (state) {
     case "failing": return [`LeafPeek cannot save: ${withStop(why ?? "")} What is new is lost when this page closes.${why === FILE_TOO_LARGE ? "" : " Free some space on the disk."}`];
-    case "full": return [`LeafPeek keeps at most ${most}${byFiles ? " files" : " MB"} in this browser, and there are ${much} now. Nothing new is kept.`];
+    case "full":
+      // Only a fault can bring this about: LeafPeek's own are within their room, and yet everything together is not
+      if (files <= MOST_KEPT.files && bytes <= MOST_KEPT.bytes) return ["LeafPeek has as much in this browser as it may keep. Nothing new is kept."];
+      return [`LeafPeek keeps at most ${most}${byFiles ? " files" : " MB"} in this browser, and there are ${much} now. Nothing new is kept.`];
     case "off": return [`LeafPeek keeps nothing in this browser now: ${withStop(why ?? "")}`];
     case "on":
       if (heldBack.length > 0) return heldBackWords(heldBack, undefined, "The button for that is in your profile.");
