@@ -6,13 +6,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
-import { archiver, bare, forPlayers, lacksClang, put, versionOf } from "../../tools/build-reader.mjs";
+import { FILE, archiver, bare, forPlayers, lacksClang, make, put, versionOf } from "../../tools/build-reader.mjs";
 import { KIND, WORDS } from "../../tools/development-words.mjs";
 import { pluginFiles } from "../../tools/plugin-files.mjs";
 import { Stop, TREE, approvedIn, check, crates, partsOf, printfS, telling, textsOf, unescaped, written } from "../../tools/program-parts.mjs";
 
 process.env.CARGO_NET_OFFLINE = "true"; // no test asks the internet, and cargo would for a package that is not here
 
+const cargo = [join(homedir(), ".cargo", "bin", "cargo"), "cargo"].find((one) => spawnSync(one, ["--version"], { stdio: "ignore" }).status === 0);
 const HEAD = Buffer.from("\0asm\x01\0\0\0", "latin1");
 const says = (words) => (error) => error instanceof Stop && error.message.includes(words);
 
@@ -135,6 +136,12 @@ test("a reader for players that holds a word of LeafPeek for development is not 
   }
 });
 
+test("the whole tool finishes no reader whose program holds a word of LeafPeek for development", { skip: cargo ? false : "there is no cargo here" }, () => {
+  const program = (text) => () => Buffer.concat([HEAD, Buffer.from(text)]);
+  assert.deepEqual(make(TREE, [], program("Discard Lost")).files[FILE], program("Discard Lost")());
+  assert.throws(() => make(TREE, [], program("Discard Last")), says(`${FILE} holds "Discard Last"`));
+});
+
 test("an option that it does not know ends the command", () => {
   const done = spawnSync(process.execPath, [join(TREE, "tools", "build-reader.mjs"), "--rust"], { encoding: "utf8" });
   assert.equal(done.status, 1);
@@ -170,8 +177,6 @@ test("on Windows SQLite is packed by the llvm-ar beside the clang that is used, 
   assert.throws(() => archiver({ PATH: path(none, bare, whole) }, true), (error) => error instanceof Stop && error.message.startsWith(`${join(bare, "llvm-ar.exe")} is missing.`));
   for (const [env, windows] of [[{ PATH: none }, true], [{}, true], [{ PATH: bare, AR_wasm32_unknown_unknown: "mine" }, true], [{ PATH: whole }, false]]) assert.deepEqual(archiver(env, windows), {});
 });
-
-const cargo = [join(homedir(), ".cargo", "bin", "cargo"), "cargo"].find((one) => spawnSync(one, ["--version"], { stdio: "ignore" }).status === 0);
 
 test("a build gives every file, with every part and its licence", { skip: cargo ? false : "there is no cargo on this computer (docs/browser-reader.md)", timeout: 900_000 }, (t) => {
   const folder = folderFor(t), done = spawnSync(process.execPath, [join(TREE, "tools", "build-reader.mjs"), "--to", folder], { encoding: "utf8" });

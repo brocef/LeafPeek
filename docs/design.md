@@ -4143,6 +4143,7 @@ LeafPeek/
     mac/  windows/         # how each system does it: finding the game's window, drawing over it, being asked to stop
     mac-dev/  windows-dev/ # the same for developers' programs: taking pictures, https, starting programs. These four are the only places with system calls
     frames/                # recordings, clips, labels, and pictures sent as differences
+    keeper/                # the program `leafpeek-keeper`, which saves what a developer's page in the browser collects, with the collector of `leafpeek run`
     leafpeek/              # the developers' program: its commands (section 13)
     web/                   # the entry points for the worker of a web page
     python/                # what Python does differently, where an answer of LeafPeek depends on it

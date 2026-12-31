@@ -1,0 +1,31 @@
+[package]
+name = "leafpeek-keeper"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Saves what a developer's page in the browser collects, as `leafpeek run` saves its own"
+
+[lib]
+name = "keeper"
+
+[[bin]]
+name = "leafpeek-keeper"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+commands.workspace = true
+engine.workspace = true
+files.workspace = true
+frames.workspace = true
+host.workspace = true
+picture.workspace = true
+system.workspace = true
+telling.workspace = true
+types.workspace = true
+
+[dev-dependencies]
+png.workspace = true
