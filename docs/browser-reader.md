@@ -135,7 +135,7 @@ default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ances
 
 **Your page's own policy** needs one entry, if it has a policy: `frame-src <host>/<folder>/plugin-frame.html`. Name this one file and not `'self'`: a frame could otherwise lead itself to any address of your site, with something in it. One thing stays possible: a browser does not count what stands behind a `?`, so the frame's document could load its own file again with something there, and your server would get that request. Only the script in that document could do it, which is LeafPeek's: a plugin runs in a worker, and a worker can lead nothing to another address.
 
-**What the guard does.** It stands between the plugin and the reader, and passes on texts and nothing else. It ends a plugin that sends anything else, or more than 1,000,000 letters at once, or too much over time. The reader checks the same once more (`web/library/src/reader/plugins/`).
+**What the guard does.** It stands between the plugin and the reader, and passes on texts, and the bytes of [a file](#a-plugins-files) that a text has announced. It ends a plugin that sends anything else, or more than 1,000,000 letters at once, or too much over time. The reader checks the same once more (`web/library/src/reader/plugins/`).
 
 **How much is too much:** 200 messages or 4,000,000 letters a second. The guard counts them over 10 seconds and the reader over 20. Both can stand still for a while in a hidden page on a busy computer, and what an honest plugin said meanwhile then comes all at once. `allowed.ts` works the numbers out: a plugin that writes 100 lines a second, the most that the kit lets out, and draws 25 times a second is not ended when each of the two stands still for 5 seconds. LeafPeek asks for 5 drawings a second at most.
 
@@ -179,6 +179,28 @@ These times are from a Mac that was busy with other work. On the same Mac with l
 - A plugin can keep the processor busy and fill the memory. In Chromium one that was ended inside a single long call of the browser's own, such as sorting 30 million numbers, kept a processor core busy for another 20 to 40 seconds.
 - It can draw wrong numbers.
 - With the browser's developer tools open, the browser itself may fetch an address that a script names for them (`sourceMappingURL`). This was not tried.
+
+### A plugin's files
+
+A plugin has up to 5 MB of its own ([docs/plugins.md](plugins.md#files)). They lie among LeafPeek's files, in `plugin-data/<name>/`, and are saved, taken out and deleted with them.
+
+**How one goes over.** The plugin says in a text what it wants: `{"type":"file","does":"write","name":"list.json","bytes":120}`. When it writes, the bytes come right after that as a message of their own, which is handed over and not copied. LeafPeek answers with what came of it, and with the bytes of a file that is read.
+
+| What | Who looks |
+|---|---|
+| Bytes come only right after a text that announced them, and are just as many | the guard and the reader (`allowed.ts`), then LeafPeek's program |
+| One thing at a time: the next only after the answer | the guard and the reader |
+| In 10 seconds at most three times the room, which is 15 MB. Each time counts as 65,536 bytes at least | the guard and the reader |
+| The name, the size of a file, the room and the number of files | the kit, so that the plugin's author is told; then LeafPeek's program (`rust/web/src/shut_in/own_files.rs`), as if nobody had looked |
+
+- **Whose file it is** goes by the channel, as with a drawing. A name can hold no folder, so there is no way to another's.
+- **A plugin that breaks one of the first three** is ended, since the kit never does. One that asks for a wrong name or too much is told so, and goes on.
+- **The kit waits by itself** before the third is reached. So a plugin that saves very often gets slower, and is not ended.
+- **Whole or not at all:** LeafPeek touches the file only once all its bytes are there, in one step. A worker that ends meanwhile leaves the old one.
+- **What is added to a file** changes only its last parts of 4,096 bytes, so only those are saved in the player's browser.
+- **When LeafPeek ends** the plugins are told first, and have 2 seconds to save. A tab that is closed may give them less.
+
+These limits are the same for every plugin so far.
 
 ### When a plugin goes wrong
 
@@ -231,6 +253,7 @@ They run in Chromium, and in the Firefox and WebKit that Playwright keeps, where
 - **`tests/browser/plugin-apart.test.mjs`** has two plugins look for what they share.
 - **`tests/browser/plugin-channel.test.mjs`** has plugins send what they should not, loop without end, and be honest while everybody else stands still.
 - **`tests/browser/plugin-draws.test.mjs`** has the whole reader run both examples, a plugin that is always late and one that hangs. LeafPeek is made to break over what a plugin says, and the window is shared a second time.
+- **`tests/browser/plugin-files.test.mjs`** has plugins that go around the kit reach for files that are not theirs and hand over too much, ends one in the middle of a write, and looks from a second tab at what the first saved last.
 - **`tests/browser/plugin-goes-wrong.test.mjs`** has plugins loop without end, fill their memory and go around the kit, beside the whole reader. It needs a whole Chromium, since the small one without windows gives the frames no process of their own. On a Mac it also makes the plugins' process stand still behind another tab, where nothing may be started again.
 - **`tests/browser/measure/hidden-under-load.mjs`** is run by hand: 10 minutes behind another tab, beside twice as many busy programs as the computer has cores.
 

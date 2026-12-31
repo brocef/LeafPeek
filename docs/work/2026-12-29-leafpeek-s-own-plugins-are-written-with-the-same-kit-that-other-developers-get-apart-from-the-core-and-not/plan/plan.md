@@ -299,6 +299,12 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 - **At its end** a plugin has 2 seconds, and then the reader makes its last save (`web/library/src/reader/work.ts`).
 - **Tests:** `web/plugin-kit/test/files.test.ts` (the same cases in the browser's form and in Node's), `tests/browser/plugin-files.test.mjs`: the files of criterion 5, the honest plugin with 200 small files among them; a worker ended in the middle of handing over 100 MB; two tabs.
 - **Meets:** criterion 5 whole, criterion 18 but for the database, criterion 19.
+- **As built** (31 December 2026), where it differs from the above:
+  - The guard lies in `web/plugin-kit/src/shut-in/guard.ts`, and the budget in `allowed.ts`, which the guard and the reader both use. The core's part is `rust/web/src/shut_in/own_files.rs`.
+  - The store of 120 MB is played for the guard's and the reader's check alone, with a clock of the test's own. LeafPeek's program takes no file above 1 MB before the database is there, so the whole way has to be measured in that item.
+  - "Ended in the middle" is a plugin that announced 1 MB and was ended before the bytes came. A message of bytes itself arrives whole or not at all.
+  - The two tabs are two readers in one page, each with a worker of its own, as in the other test of a data part that goes over.
+  - `tests/plugin-files.json` holds the kit and the core to the same names, limits and answers.
 
 ### 5b. Room, and one store that is full
 
