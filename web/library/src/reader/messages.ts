@@ -1,6 +1,7 @@
 // What a page and LeafPeek's reader in its worker say to each other. A page uses `BrowserReader` (reader.ts), which speaks them for it.
 import type { Surface } from "../share/share.js";
 import type { TakenPixels } from "./covering.js";
+import type { OfFrame } from "./plugins/frames.js";
 import type { Handed } from "./plugins/handed.js";
 
 /** What is loading: first the worker itself, which then tells that LeafPeek's program is. */
@@ -80,6 +81,8 @@ export type ToReader =
   | { type: "picture"; ask: number; seconds: number }
   /** The page does not want that picture any more. */
   | { type: "no_picture"; ask: number }
+  /** What became of the frame of a plugin, by the number of its `start_plugin`. */
+  | { type: "plugin_frame"; id: number; is: OfFrame }
   | { type: "hidden"; hidden: boolean };
 
 export type FromReader =

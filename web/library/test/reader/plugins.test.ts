@@ -51,6 +51,20 @@ describe("the page", () => {
     expect(sent.mock.calls).toEqual([[handed, { targetOrigin: "*", transfer: [one, handed.plugin.kit, handed.plugin.given.tables["items.json"]] }]]);
   });
 
+  it("says when the browser is done with a frame, whichever word it has for that, and when the frame runs, each once", () => {
+    const told: unknown[] = [], frames = new Frames("https://example.org/plugin-frame.html", (...what) => told.push(what));
+    for (const id of [1, 2, 3, 4]) frames.start(id, HANDED, port());
+    const [one, two, three, four] = shown().map(({ frame }) => frame);
+    for (const frame of [one!, one!]) frame.dispatchEvent(new Event("load"));
+    for (const frame of [two!, two!]) frame.dispatchEvent(new Event("error")); // Firefox, when the page's policy refuses it
+    hears(one!.contentWindow);
+    hears(three!.contentWindow); // the browser may say so only afterwards
+    three!.dispatchEvent(new Event("load"));
+    frames.end(4);
+    four!.dispatchEvent(new Event("load"));
+    expect(told).toEqual([[1, "loaded"], [2, "loaded"], [1, "ready"], [3, "ready"]]);
+  });
+
   it("removes a frame, and hears nothing more of it", () => {
     const frames = new Frames("about:blank");
     for (const id of [1, 2, 3]) frames.start(id, HANDED, port());
@@ -69,6 +83,8 @@ describe("the page", () => {
     const tell = (data: FromReader) => (worker.onmessage as (event: { data: FromReader }) => void)({ data });
     for (const id of [1, 2, 3]) tell({ type: "start_plugin", id, handed: HANDED, port: port() });
     expect(shown().map(({ frame }) => new URL(frame.src).pathname)).toEqual(Array(3).fill("/reader/1-0/plugin-frame.html"));
+    shown()[2]!.frame.dispatchEvent(new Event("load"));
+    expect(worker.postMessage.mock.lastCall![0]).toEqual({ type: "plugin_frame", id: 3, is: "loaded" });
     tell({ type: "end_plugin", id: 2 });
     expect(shown()).toHaveLength(2);
     tell({ type: "failed", why: "made up" });
@@ -191,8 +207,28 @@ describe("the reader", () => {
     const channels = new Channels(page, async () => HANDED, { now: () => now, after: (milliseconds, does) => { next = () => { now += milliseconds; does(); }; return () => undefined; } });
     channels.start(Promise.resolve(HANDED), new Proxy({}, { get: (_, name) => (how: unknown) => heard.push(`${String(name)}: ${String(how)}`) }) as Hears);
     for (let n = 0; n < 100; n += 1) { await Promise.resolve(); next(); }
-    expect(heard).toEqual(["notLoaded: the browser does not start what it runs in, or that does not answer."]);
+    expect(heard).toEqual(["unstarted: true", "notLoaded: the browser does not start what it runs in, or that does not answer."]);
     expect([page.start.mock.calls.length, page.end.mock.calls.length]).toEqual([6, 6]); // the plugin and five new guards, and none is left
+  });
+
+  it("passes on what the page says of a frame to the plugin in it alone", async () => {
+    let now = 0, next: () => void = () => undefined;
+    const page = { start: vi.fn(), end: vi.fn() }, heard: string[] = [];
+    const channels = new Channels(page, async () => HANDED, { now: () => now, after: (milliseconds, does) => { next = () => { now += milliseconds; does(); }; return () => undefined; } });
+    const [, two, three] = ["one", "two", "three"].map((which) => channels.start(Promise.resolve(HANDED), { silent: () => undefined, unstarted: (is: boolean) => heard.push(`${which}: ${is}`) } as unknown as Hears));
+    await Promise.resolve();
+    const [first, second, third] = page.start.mock.calls.map(([id]) => id as number);
+    channels.frame(first!, "loaded");
+    channels.frame(second!, "loaded");
+    channels.frame(second!, "ready");
+    channels.frame(third!, "loaded");
+    three!.end();
+    for (const is of ["loaded", "ready"] as const) channels.frame(third!, is);
+    for (let n = 0; n < 5; n += 1) next();
+    expect(heard).toEqual(["one: true"]);
+    channels.frame(first!, "ready");
+    expect(heard).toEqual(["one: true", "one: false"]);
+    two!.end();
   });
 
   it("puts a plugin's own words on one line each, without what controls a screen or turns the direction of writing", async () => {

@@ -74,11 +74,14 @@ test("where the web server gives out a page in the place of its file, LeafPeek s
   assert.match((await played(t, files, folderFor(t), LIMIT)).why, /The file of one of LeafPeek's own plugins holds no plugin\. The web server may have given out something else in its place\./);
 });
 
-test("where the browser shows no frame, its page says why, and everything else goes on", { skip }, async (t) => {
+test("where the browser shows no frame, its page and the overlay say so within seconds and later why it was given up, and everything else goes on", { skip }, async (t) => {
   const policies = (address, host, files) => policyOf(address, host, files)?.replace(address.endsWith("index.html") ? /; frame-src [^;]*/ : /$^/, "") ?? null;
   const page = await givenOut(t, filesFor("blocked"), { policies });
-  const { what: { why, seconds, ...told } } = await page.visit(join(folderFor(t), "profile"), () => page.get(LIMIT), { gently: true });
-  t.diagnostic(`said after ${seconds.toFixed(0)} s`);
-  assert.deepEqual(told, { others: [true, "", true], on: true, readsOn: true, sharing: true });
+  const { what: { why, soon, seconds, ...told } } = await page.visit(join(folderFor(t), "profile"), () => page.get(LIMIT), { gently: true });
+  t.diagnostic(`said after ${soon.toFixed(1)} s, and given up after ${seconds.toFixed(0)} s`);
+  assert.ok(soon < 40, `${soon} s`); // five looks and the next step. Under a heavy load looks come late, and those do not count
+  assert.ok(seconds > 80, `${seconds} s`); // the sentence ends nothing sooner
+  const sentence = "The browser does not seem to start it. LeafPeek goes on trying.";
+  assert.deepEqual(told, { first: [true, sentence, sentence], sameRun: true, others: [true, "", true], on: true, readsOn: true, sharing: true });
   assert.equal(why, "Party Quester could not be loaded: the browser does not start what it runs in, or that does not answer. LeafPeek tries it again. If that does not help, load the page anew.");
 });
