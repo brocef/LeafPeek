@@ -243,6 +243,8 @@ Built on what T1 and T2 found.
 Measured before the change-over, so that nothing has to be taken back when a limit fails.
 
 - **New:** `tests/browser/measure/gate.mjs`, run by hand. It plays the recorded evenings through the reader with the Rust version, then with the one in TypeScript, then with four copies under different names.
+  - Beside it lie what runs in the page, in the reader's worker and around the kit (`gate-page.js`, `gate-worker.js`, `gate-parts.mjs`). Nothing in LeafPeek is made for it. How to run it stands in `CONTRIBUTING.md`, "Measuring the gate".
+  - The Rust version is played a second time in each round, which shows how exact a difference is, and once with an empty plugin beside it, which shows how much memory the browser needs for any plugin at all.
 - **Where:** the Mac and the Windows PC, in Chrome, with the window behind another one.
 - **The numbers of the spec's section 11,** with the computers and the date, are a comment on this item.
 - **If all hold:** 4d, the trial for the Market Analyzer, and the other plugins can go on.
