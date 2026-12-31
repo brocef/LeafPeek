@@ -234,10 +234,12 @@ function storeOf(database: IDBDatabase): Store {
     read: (path) => asked<Uint8Array | undefined>((files) => files.get(path)),
     save: (changed, gone, list) => new Promise((done, fail) => {
       const change = database.transaction(FILES, "readwrite", { durability: "strict" });
-      let refused: unknown = null;
-      // Only these two end it. A request that fails ends the whole transaction by itself, as long as nobody holds its error back.
+      let thrown: unknown = null;
+      /** What went wrong first. When the browser ends the transaction by itself, it keeps its reason there, and the next call throws only that the transaction has finished. When `abort` ends it, there is none. */
+      const reason = () => change.error ?? thrown ?? new Error("the browser broke off the save");
+      // A request that fails ends the whole transaction by itself, as long as nobody holds its error back.
       change.oncomplete = () => done();
-      change.onabort = () => fail(refused ?? change.error ?? new Error("the browser broke off the save"));
+      change.onabort = () => fail(reason());
       try {
         const files = change.objectStore(FILES);
         for (const [path, bytes] of changed) files.put(bytes, path);
@@ -245,8 +247,12 @@ function storeOf(database: IDBDatabase): Store {
         files.put(list, LIST);
         change.commit();
       } catch (error) {
-        refused = error; // what was put before it must not stay
-        change.abort();
+        thrown = error;
+        try {
+          change.abort(); // what was put before it must not stay
+        } catch {
+          fail(reason()); // the browser has ended it already, and nothing of it stays
+        }
       }
     }),
     lost: () => lost,
