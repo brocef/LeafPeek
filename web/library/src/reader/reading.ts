@@ -134,6 +134,11 @@ export class Reading {
     if (this.core) this.try(() => this.core!.sharedFrom(browser, surface));
   }
 
+  /** Whether this LeafPeek is there and does what it is asked. */
+  runs(core: Core): boolean {
+    return this.core === core && !this.failed;
+  }
+
   send(ask: number, message: unknown): void {
     if (!this.core || this.failed) return; // the page answers for a reader that does not run
     this.try(() => {

@@ -12,12 +12,14 @@ import { READY } from "./plugins/allowed.js";
 import { type Channel, Channels } from "./plugins/channels.js";
 import { PluginFiles } from "./plugins/files.js";
 import { type Given, bytesOf } from "./plugins/handed.js";
+import { keepsPluginsApart } from "./plugins/keeps-apart.js";
+import { Loading as LoadsFromFiles, type LoadsPlugins } from "./plugins/loading.js";
 import type { TableName } from "./plugins/tables.js";
 import { type Core, Reading, type Recovery, type Step } from "./reading.js";
 import { copiesOf } from "./store.js";
 
 /** `BrowserReader` of rust/host/src/in_browser.rs. */
-export interface Called extends Reads {
+export interface Called extends Reads, LoadsPlugins {
   shared_from(browser: string, surface?: string): void;
   /** The pixels of the picture that was read last: red, green, blue and alpha. An error when there is none. */
   last_picture(): Uint8ClampedArray<ArrayBuffer>;
@@ -48,8 +50,9 @@ export interface Called extends Reads {
   close(): void;
 }
 
-/** What LeafPeek has the worker do for the plugins that run shut in (`rust/web/src/shut_in.rs`). The number is that of the plugin's channel. */
-type ToDo = { start: number; file: number; name: string; manifest: Given["manifest"]; tables: TableName[]; room: number; most: number } | { to: number; text: string } | { end: number }
+/** What LeafPeek has the worker do for the plugins that run shut in (`rust/web/src/shut_in.rs`). The number is that of the plugin's channel. A plugin that starts is one of the page's files, or one that the player loaded, which
+ * lies in LeafPeek's folder. */
+type ToDo = { start: number; name: string; manifest: Given["manifest"]; tables: TableName[]; room: number; most: number } & ({ file: number } | { kept: string; size: number }) | { to: number; text: string } | { end: number }
   /** What came of the last thing that the plugin wanted of its files. `read`: the file whose bytes go with it. */
   | { answers: number; text: string; read?: string; size?: number; most: number }
   /** There is room for the bytes that its guard holds back. */
@@ -75,6 +78,8 @@ const tell = (message: FromReader): void => page.postMessage(message, message.ty
   : message.type === "start_plugin" ? [message.port, ...bytesOf(message.handed.plugin)] : []);
 /** The plugins that run shut in: those of LeafPeek's own that have a file (plugins/own.ts). The others are in the program. */
 const plugins = new Channels({ start: (id, handed, port) => tell({ type: "start_plugin", id, handed, port }), end: (id) => tell({ type: "end_plugin", id }) }, () => pluginFiles().forGuard());
+/** Those that the player loads. */
+const fromFiles = new LoadsFromFiles(() => keepsPluginsApart(plugins), () => keeping?.soon());
 const loading = (part: Loading): void => tell({ type: "loading", part });
 let program: (loading: (part: Loading) => void) => Promise<Program>;
 let take: () => void;
@@ -251,7 +256,7 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
       };
       const its = new BetweenSteps();
       says.set(id, its);
-      open.set(id, plugins.start(pluginFiles().forPlugin({ name, file: texts[one.file]!, manifest, room, most }, tables), {
+      open.set(id, plugins.start(pluginFiles().forPlugin({ name, file: "kept" in one ? new TextDecoder().decode(reader.file(one.kept, one.size)) : texts[one.file]!, manifest, room, most }, tables), {
         ready: () => comes(() => reader.heard(id, READY)),
         said(text) {
           const now = its.takes(text);
@@ -311,6 +316,11 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
     },
     close: () => reader.close(),
   };
+  fromFiles.is(reader, (asks) => {
+    if (ending || !reading.runs(core)) return false;
+    comes(asks);
+    return true;
+  });
   return core;
 }
 
@@ -327,6 +337,7 @@ export function work(gets: typeof program): void {
     else if (data.type === "finish") void finish();
     else if (data.type === "send") reading.send(data.ask, data.message);
     else if (data.type === "hand") reading.hand(data.plugin, data.data);
+    else if (data.type === "plugins") void fromFiles.ask(data.asks, (answer) => tell({ type: "plugins", ask: data.ask, answer }));
     else if (data.type === "picture") reading.picture(data.ask, data.seconds);
     else if (data.type === "no_picture") reading.noPicture(data.ask);
     else reading.setHidden(data.hidden);

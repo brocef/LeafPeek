@@ -7,6 +7,9 @@ import { Pixels } from "../../src/reader/pixels.js";
 import { Channels } from "../../src/reader/plugins/channels.js";
 import type { Called, Program } from "../../src/reader/work.js";
 
+/** It keeps no plugin from a file. */
+const none = { plugins_from_files: () => '{"apart": null, "plugins": []}' };
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -30,7 +33,7 @@ test("a program made anew over a click ends the plugins and the fetching of pict
   const step = JSON.stringify({ view: null, refused: null, error: null, per_second: 2 }), made: Record<string, ReturnType<typeof vi.fn>>[] = [];
   const make = () => {
     const steps = Object.fromEntries(["picture", "again", "step", "handle", "begin"].map((name) => [name, vi.fn(() => step)]));
-    const one = { ...steps, shared_from: vi.fn(), room: vi.fn((bytes: number) => new Uint8Array(bytes)), forget_room: vi.fn(), send: vi.fn(() => { throw new Broke("", "unreachable"); }) };
+    const one = { ...steps, ...none, shared_from: vi.fn(), room: vi.fn((bytes: number) => new Uint8Array(bytes)), forget_room: vi.fn(), send: vi.fn(() => { throw new Broke("", "unreachable"); }) };
     made.push(one as unknown as typeof made[0]);
     return one as unknown as Called;
   };
@@ -89,7 +92,7 @@ test("a plugin that runs shut in gets what LeafPeek has for it on its own channe
   const make = () => {
     const number = (made += 1);
     let steps = 0;
-    return { step: () => step((steps += 1) === 1 ? { plugins: [start, hello] } : {}), handle: () => step({ plugins: [{ to: 1, text: "a click" }, { to: 9, text: "nobody's" }] }), send: () => "null", close: () => undefined,
+    return { ...none, step: () => step((steps += 1) === 1 ? { plugins: [start, hello] } : {}), handle: () => step({ plugins: [{ to: 1, text: "a click" }, { to: 9, text: "nobody's" }] }), send: () => "null", close: () => undefined,
       heard: (channel: number, text: string) => {
         if (breaks) { breaks = false; throw new Breaks("", "unreachable"); }
         heard.push([number, channel, text]);
@@ -162,7 +165,7 @@ test("LeafPeek is told how a plugin went that did not run any more", async () =>
   const { work } = await import("../../src/reader/work.js"), gone: unknown[][] = [];
   const starts = (id: number) => JSON.stringify({ view: null, refused: null, error: null, per_second: 2, plugins: [{ start: id, file: 0, name: "one", manifest: { events: [], reads: [] }, tables: [] }] });
   let id = 0;
-  const make = () => ({ step: () => starts((id += 1)), handle: () => starts((id += 1)), send: () => "null", heard: () => "", plugin_gone: (...how: unknown[]) => { gone.push(how); come(); return ""; } }) as unknown as Called;
+  const make = () => ({ ...none, step: () => starts((id += 1)), handle: () => starts((id += 1)), send: () => "null", heard: () => "", plugin_gone: (...how: unknown[]) => { gone.push(how); come(); return ""; } }) as unknown as Called;
   work(async () => ({ format: 1, folder: {}, make, plugins: ["file"] }) as unknown as Program);
   const say = (data: unknown) => (globalThis as unknown as { onmessage(event: { data: unknown }): void }).onmessage({ data });
   const next = (does: () => void, is: () => boolean) => new Promise<void>((settle) => { come = () => { if (is()) settle(); }; does(); come(); });
@@ -192,7 +195,7 @@ test("a plugin's files go to LeafPeek and back, and at the end the plugins save 
     const until = (is: () => boolean) => new Promise<void>((settle) => { come = () => { if (is()) settle(); }; come(); });
     const { work } = await import("../../src/reader/work.js");
     let steps = 0;
-    const make = () => ({
+    const make = () => ({ ...none,
       step: () => step((steps += 1) === 1 ? [start(1), start(2)] : []), guard_answered: () => undefined,
       file_heard: (channel: number, text: string, bytes: ArrayBuffer | null) => { did.push(["file", channel, text, bytes && [...new Uint8Array(bytes)]]); return step([{ answers: channel, text: "came", read: "/x/a.txt", size: 2 }]); },
       file: (path: string, size: number) => { did.push(["read", path, size]); return new Uint8Array([7, 8]).buffer; },
@@ -248,7 +251,7 @@ test("a plugin's bytes for which there may be no room wait for LeafPeek's word, 
   const { work } = await import("../../src/reader/work.js");
   const step = (plugins: object[] = []) => JSON.stringify({ view: null, refused: null, error: null, per_second: 2, plugins });
   let steps = 0, room = false;
-  const make = () => ({
+  const make = () => ({ ...none,
     step: () => step((steps += 1) === 1 ? [{ start: 1, file: 0, name: "one", manifest: { events: [], reads: [] }, tables: [], room: 5_000_000, most: 0 }] : []), guard_answered: () => undefined,
     room_asked: (channel: number, text: string) => { asked.push(["room", channel, text]); return step([room ? { hand_over: channel } : { answers: channel, text: "refused", most: 0 }]); },
     file_heard: (channel: number, text: string, bytes: ArrayBuffer) => { asked.push(["file", channel, text, bytes.byteLength]); return step([{ answers: channel, text: "kept", most: 9 }]); },
@@ -280,7 +283,7 @@ test("a LeafPeek that breaks while its plugins save is not waited for", async ()
   const { work } = await import("../../src/reader/work.js"), { Broke: Breaks } = await import("../../src/reader/broke.js");
   const step = (plugins: object[]) => JSON.stringify({ view: null, refused: null, error: null, per_second: 2, plugins });
   let steps = 0;
-  const make = () => ({
+  const make = () => ({ ...none,
     step: () => step((steps += 1) === 1 ? [{ start: 1, file: 0, name: "one", manifest: { events: [], reads: [] }, tables: [], room: 5 }] : []), guard_answered: () => undefined, plugin_gone: () => "",
     goodbye: () => { queueMicrotask(() => says("its last word")); return step([]); }, heard: (_: number, text: string) => { if (text === "its last word") throw new Breaks("a.rs:1:2", ""); return ""; }, close,
   }) as unknown as Called;
@@ -296,4 +299,38 @@ test("a LeafPeek that breaks while its plugins save is not waited for", async ()
   say({ type: "finish" });
   await until("finished");
   expect(close).not.toHaveBeenCalled();
+});
+
+test("a plugin that the player loaded runs with the text that lies in LeafPeek's folder, and what the page asks of such plugins is answered with its number", async () => {
+  vi.resetModules();
+  vi.stubGlobal("location", { href: "https://example.org/reader/1/worker.js" });
+  vi.stubGlobal("fetch", async () => new Response("text"));
+  const told: FromReader[] = [];
+  let looks = (): void => undefined;
+  vi.stubGlobal("postMessage", (message: FromReader) => { told.push(message); looks(); });
+  const comes = <Type extends FromReader["type"]>(type: Type) => new Promise<FromReader & { type: Type }>((settle) => {
+    looks = () => { const one = told.find((one) => one.type === type); if (one) settle(one as FromReader & { type: Type }); };
+    looks();
+  });
+  for (const how of ["warn", "log", "error"] as const) vi.spyOn(console, how).mockImplementation(() => undefined);
+  const apart = vi.fn(async () => true);
+  vi.doMock("../../src/reader/plugins/keeps-apart.js", () => ({ keepsPluginsApart: apart }));
+  const { work } = await import("../../src/reader/work.js");
+  const step = (more: object = {}) => JSON.stringify({ view: null, refused: null, error: null, per_second: 2, ...more });
+  const files: unknown[][] = [];
+  let loaded = false;
+  const start = { start: 1, kept: "/data/loaded/one/plugin.js", size: 7, name: "one", manifest: { events: [], reads: [] }, tables: [], room: 5, most: 5 };
+  const make = () => ({ ...none, step: () => step(), apart: () => undefined, handle: () => step(loaded ? { plugins: [start] } : {}), plugin_file: () => ((loaded = true), ""), close: () => undefined,
+    file: (...asked: unknown[]) => (files.push(asked), new TextEncoder().encode("its öde").buffer) }) as unknown as Called;
+  work(async () => ({ format: 1, folder: {}, make, plugins: ["another file"] }) as unknown as Program);
+  const say = (data: ToReader) => (globalThis as unknown as { onmessage(event: { data: ToReader }): void }).onmessage({ data });
+  say({ type: "load", checking: false });
+  await comes("ready");
+  say({ type: "plugins", ask: 5, asks: { does: "load", file: new ArrayBuffer(1), checksum: "5", agreed: [], copy: false } });
+  const started = await comes("start_plugin");
+  expect(started.handed.plugin!.given).toMatchObject({ name: "one", file: "its öde" });
+  expect(files).toEqual([["/data/loaded/one/plugin.js", 7]]);
+  expect(told.find(({ type }) => type === "plugins")).toEqual({ type: "plugins", ask: 5, answer: { answer: null } });
+  expect(apart).toHaveBeenCalledTimes(1);
+  vi.doUnmock("../../src/reader/plugins/keeps-apart.js");
 });

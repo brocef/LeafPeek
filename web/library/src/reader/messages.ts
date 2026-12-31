@@ -2,6 +2,7 @@
 import type { Surface } from "../share/share.js";
 import type { TakenPixels } from "./covering.js";
 import type { Handed } from "./plugins/handed.js";
+import type { PluginAnswer, PluginAsk } from "./plugins/loading.js";
 
 /** What is loading: first the worker itself, which then tells that LeafPeek's program is. */
 export type Loading = "worker" | "leafpeek";
@@ -76,6 +77,8 @@ export type ToReader =
   | { type: "send"; ask: number; message: unknown }
   /** Something for a plugin to show, as JSON text of at most 4,000 bytes. There is no answer. */
   | { type: "hand"; plugin: string; data: string }
+  /** Asks something about plugins from files. The answer comes as `plugins`. */
+  | { type: "plugins"; ask: number; asks: PluginAsk }
   /** Asks for a picture without the names that LeafPeek knows the place of, so many seconds from now. One at a time: a new one ends the one before. */
   | { type: "picture"; ask: number; seconds: number }
   /** The page does not want that picture any more. */
@@ -99,6 +102,8 @@ export type FromReader =
   | { type: "view"; view: string }
   /** `reason` is null when the host took the message. */
   | { type: "answer"; ask: number; reason: string | null }
+  /** The answer to `plugins`. The view that shows what changed comes after it. */
+  | { type: "plugins"; ask: number; answer: PluginAnswer }
   | ({ type: "look" } & Look)
   /** The answer to `picture`, and the only message that holds pixels. The view and the look that belong to it were told just before. */
   | { type: "picture"; ask: number; picture: TakenPixels }

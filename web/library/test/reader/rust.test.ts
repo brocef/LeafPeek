@@ -40,7 +40,7 @@ beforeEach(() => {
     exports = {
       memory: { get buffer() { return buffer; } },
       __stack_pointer: stack, page_room: (bytes: number) => ((length = bytes), ROOM), page_answer: () => ANSWER, page_went_well: () => well, page_format: () => 1,
-      page_call: call, page_heard: call, page_file_heard: number("file"), page_picture: call, page_files: call, page_changed: number("changed"), page_piece: number("piece"), page_take: number("take"), page_clear: call, page_let_go: () => void (letGo += 1),
+      page_call: call, page_heard: call, page_file_heard: number("file"), page_plugin_file: number("plugin file"), page_picture: call, page_files: call, page_changed: number("changed"), page_piece: number("piece"), page_take: number("take"), page_clear: call, page_let_go: () => void (letGo += 1),
       page_picture_room: () => PICTURE, page_picture_copied: call, page_picture_as_it_is: call, page_off_the_last: call, page_last_picture: call, page_forget_room: () => void (forgotten += 1), page_free_spare: () => void (freed += 1),
     };
     constructor(_: unknown, imports: Given) { given = imports; }
@@ -234,4 +234,15 @@ test("LeafPeek is told which files the browser holds back, and one that broke is
   answers = () => { throw new Error("unreachable"); };
   expect(() => program.folder.walk()).toThrow(Broke);
   expect(() => program.folder.holdBack([])).not.toThrow();
+});
+
+test("a plugin's file goes in behind what is said of it, and one that is too long is cut where LeafPeek still sees that it is", () => {
+  buffer = new ArrayBuffer(4_100_000);
+  const running = made(), bytes = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
+  answers = (asked) => `${asked.length}:${asked.slice(0, 20)}`;
+  expect(running.pluginFile(bytes("a file"), "")).toBe("6:a file");
+  expect(running.pluginFile(bytes("a file"), "é")).toBe("7:éa file");
+  running.pluginFile(new ArrayBuffer(3_000_000), "");
+  expect(asked).toEqual([["plugin file", 0], ["plugin file", 2], ["plugin file", 0]]);
+  expect(room.length).toBe(2_000_001);
 });
