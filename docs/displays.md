@@ -2,11 +2,11 @@
 
 LeafPeek has three parts: the **core**, which reads pictures of the game; the **plugins**; and the **displays**, which show the plugins. They exchange JSON messages. On the computer with the game there must be only what takes or shares its pictures, and the overlay, which is optional.
 
-The core and the plugins can run in three places:
+The core and the plugins can run in these places:
 
-- **On the player's computer:** `leafpeek run` shows the plugins on a web page there, and with `--overlay` on the game too.
-- **In the player's browser:** a web page runs both. LeafPeek's reader sends no picture anywhere; the page around it is its maker's, and could ([LeafPeek's reader in a page of your own](#leafpeeks-reader-in-a-page-of-your-own)). An overlay on the same computer can draw what such a page reads, if the page's maker has built that in ([below](#the-overlay-for-a-page-in-your-browser)).
-- **On a server,** from pictures that the player's browser shares. It shows the plugins on a web page.
+- **In the player's browser:** a web page runs both. This is the way for players. LeafPeek's reader sends no picture anywhere; the page around it is its maker's, and could ([LeafPeek's reader in a page of your own](#leafpeeks-reader-in-a-page-of-your-own)). An overlay on the same computer can draw what such a page reads, if the page's maker has built that in ([below](#the-overlay-for-a-page-in-your-browser)).
+- **On a developer's computer:** `leafpeek run` shows the plugins on a web page there, and with `--overlay` on the game too.
+- **On a server,** from pictures that the player's browser shares, with `leafpeek host-process`. This way will be taken out (decided on 29 December 2026).
 
 [The README](../README.md#where-each-part-runs) shows where each part is, and [for-developers.md](for-developers.md) has an example for each way.
 
@@ -549,6 +549,8 @@ pages. Its source is `web/local-app/reader/`. `--to FOLDER` writes everything in
 
 ## A host in a process of its own
 
+**`leafpeek host-process` is for developers, and will be taken out,** since LeafPeek runs in the browser for players.
+
 A program in any language, such as a web server in Node, can run each player's host as a process of its own:
 
 ```bash
@@ -855,6 +857,8 @@ through at all.
 
 ## Sharing the game once, for readers that come and go
 
+**`leafpeek browser-share` and `browser-app` are for developers, and will be taken out.**
+
 While LeafPeek is being changed, sharing the game again for every run is tiresome. `leafpeek browser-share` keeps one share
 running instead:
 
@@ -1007,7 +1011,7 @@ speaks with the overlay by a WebSocket at `ws://127.0.0.1:8773/`. Nothing goes o
 end of what follows. `@leafpeek/web/overlay` is that end, ready to use ("The page's end", below). The official web app, https://leafpeek.app, takes part.
 
 It is a program of its own, in [`rust/overlay-program/`](../rust/overlay-program/src/lib.rs). It takes no picture, reads nothing of the game but where its window is, and speaks with no other computer. From a working copy it
-is started with `cargo run -p leafpeek-overlay-program -- --page https://example.org`, in `rust/`. (Up to version 0.4.0 it was the command `leafpeek overlay --page`. That command also drew views from standard input, for a host on
+is started with `cargo run -p leafpeek-overlay-program -- --page https://example.org`, in `rust/`. (Up to version 0.4.0 it was a command of `leafpeek`, which also drew views from standard input, for a host on
 another computer. Nobody used that, and it is gone.)
 
 | Option | What it does |

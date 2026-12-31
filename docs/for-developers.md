@@ -27,18 +27,21 @@ all the others lay under the mouse pointer or a description. Wrong readings rema
 
 | You want | Use | Language | Runs on |
 |---|---|---|---|
-| Values in a program of your own | [a host that your program starts](#in-a-program-of-your-own) | any | wherever your program has pictures |
-| A panel in LeafPeek, on the game and on its web page | [a plugin](#as-a-plugin) | any | the player's computer |
 | A web page with nothing to install, whose server gets no pictures | [the reader for web pages](#in-a-web-page-of-your-own) | JavaScript or TypeScript | the player's browser |
-| A server that reads for its players | [a host for each player](#on-a-server-of-your-own) | any | your server |
+| A panel in LeafPeek, on the game and on its web page | [a plugin](#as-a-plugin) | any | your own computer, with the program `leafpeek` |
+| Values in a program of your own (will be taken out) | [a host that your program starts](#in-a-program-of-your-own) | any | wherever your program has pictures |
+| A server that reads for its players (will be taken out) | [a host for each player](#on-a-server-of-your-own) | any | your server |
 | Another look for what the plugins show | [a display of your own](#a-display-of-your-own) | any | anywhere that your program can send the view to |
 | Something read that LeafPeek does not read | [a change to LeafPeek](#read-something-more) | Rust | wherever LeafPeek runs |
+
+**For players LeafPeek runs in the browser alone,** with [the overlay](#the-overlay-for-a-site-of-your-own) as the one program on their computer (decided on 29 December 2026). So `leafpeek host-process`, on which two of these ways stand, works today and will be taken out.
+Begin nothing new on it.
 
 ## Getting it
 
 **From version 0.4 on LeafPeek is written in Rust, and is no Python package any more.** Whoever used `import leafpeek` can stay with version 0.3 (`git checkout v0.3.0`), or take one of the ways below, which work from Python too.
 
-- **The program:** download it as [Install](../README.md#install) says, or build it with `cargo build --release -p leafpeek` in `rust/` ([CONTRIBUTING.md](../CONTRIBUTING.md#setting-up)). A server on Linux has to build it; nobody has tried that yet.
+- **The program `leafpeek`:** build it with `cargo build --release -p leafpeek` in `rust/` ([CONTRIBUTING.md](../CONTRIBUTING.md#setting-up)). It is not given out. On Linux nobody has tried it yet. [What it does](#leafpeek-on-your-own-computer) is below.
 - **The web library, `@leafpeek/web`:** with Node 24, in LeafPeek's folder:
 
   ```sh
@@ -49,7 +52,117 @@ all the others lay under the mouse pointer or a description. Wrong readings rema
 
   Then `npm install <path>/leafpeek-web-0.0.0.tgz` in your own project. Its components need React 19. The reader and the window chooser use no React.
 
+## LeafPeek on your own computer
+
+The program `leafpeek` takes pictures of the game's window itself, reads them, and runs the plugins, all without a browser that shares the game. It is for people who build on LeafPeek or develop it. It is not given out: you build it from the source
+([CONTRIBUTING.md](../CONTRIBUTING.md#setting-up)). Players use the site.
+
+In the folder `rust/`:
+
+```sh
+cargo run --release -p leafpeek -- doctor           # checks permission, finds the game's window, checks its interface size, takes one picture
+cargo run --release -p leafpeek -- run              # reads the game and starts the plugins that are on, shown at http://127.0.0.1:8770
+cargo run --release -p leafpeek -- run --overlay    # also draws on the game
+```
+
+Below, `leafpeek` stands for `cargo run --release -p leafpeek --`. `cargo build --release -p leafpeek` puts the program into `rust/target/release/`; it runs from any folder.
+
+- **On a Mac** allow Terminal, or whatever program you start it in, to record the screen: System Settings > Privacy & Security > Screen & System Audio Recording. Then quit that program and open it again. Every program that you run in it can then see your screen, not only LeafPeek.
+- **On a Mac only one program at a time can take pictures of the game.** A second one (`leafpeek record` included) gets none, and the first may get none until the second ends.
+- **What it reads** at which window size stands in [compatibility.md](compatibility.md). It is more than from a browser's pictures.
+
+### The web page and the overlay
+
+The page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed. **Pictures per second** there
+says how many pictures of the game LeafPeek reads each second at most: 1 to 20, or `-1` for no limit. Until you choose, it is 10.
+
+- **More** lets what is shown follow the game sooner: HP, MP, EXP and the map on the page, and the labels beside a shop's rows. It takes more of the processor and the battery.
+- **What is counted and recorded** goes by 5 pictures a second at most, so a higher number changes nothing there. At 1 many short messages are missed.
+- **On a Mac** the number may not be reached, since macOS can take long to hand over a picture.
+- **While you choose a channel** it is up to 8, whatever you chose.
+
+Its **Controls** page saves the picture of the game (**Capture**, at once or after a wait), opens the captures' folder and LeafPeek's
+log, links to the issues page, and shuts LeafPeek down. Each settings file and log can be opened under Settings. All of this but the link works only on the computer that runs LeafPeek. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
+
+`leafpeek run --overlay` also draws the plugins on top of the game, with **Settings** and **Hide** buttons at its top. On the
+login, channel and character screens only a small **Show** button is left, so far only with the game at 1366 × 768 or 2560 × 1440. The
+settings window starts, stops, shows and hides each plugin, saves the picture on screen (**Capture**), opens the web page (**Open web UI**) and shuts LeafPeek down
+([plugins.md](plugins.md)).
+
+### On Windows
+
+- The game is pictured even when other windows cover it.
+- The overlay works in a window or borderless full screen, not exclusive full screen, and never takes the
+  keyboard. The mouse wheel does not scroll its settings window; it goes to the game.
+- Stop LeafPeek with Shut down on the page's Controls, by closing its console window, or with Ctrl+C or Ctrl+Break in it.
+- After you closed the console window, logged off or shut Windows down, LeafPeek has about 5 seconds to save. A long recording can
+  lose its end. When you log off or shut down, Windows ends the plugins first, so
+  up to the last 10 seconds of a session can be missing. If they matter, shut LeafPeek down before.
+
+### Where it keeps its files
+
+| Folder | Where | What it holds |
+|---|---|---|
+| The LeafPeek folder | `~/LeafPeekData` (on Windows `%USERPROFILE%\LeafPeekData`), or the `LEAFPEEK_DATA` environment variable's folder | Settings (`settings/core.yaml`, and `settings/plugins/`, explained by their comments), what you chose on the overlay, such as its text size, and where you put things (`overlay.json`), your plugins (`plugins/`) |
+| The data folder | The LeafPeek folder, unless the `data_folder` setting names another | Recordings and captures (`recordings/`), debug pictures (`debug/`), learned items (`items/`), items' icons (`item-icons/`), plugins' files (`plugin-data/`), logs (`logs/`) |
+
+The program `leafpeek-overlay` uses the same LeafPeek folder and the same `overlay.json` ([README](../README.md#what-it-asks-of-your-computer)). When something goes wrong, look in the logs first ([plugins.md](plugins.md#logs)).
+
+**Saved by itself.** Unless turned off in `settings/core.yaml`, `leafpeek run` saves:
+
+- a recording of each level-up, death and unreadable level, from 10 seconds before to 15 seconds after (`record_moments`).
+  **Each can take more than 100 MB, and none is ever deleted by itself:** delete those you do not want from `recordings/`;
+- a picture when something cannot be read for 5 seconds or a new item's name is shown shortened, and one of the message area
+  alone when a message cannot be read (`debug_pictures`; the newest 100 are kept, or `debug_pictures_kept`).
+
+Both show other players' names and chat, so do not share them ([recordings.md](recordings.md)). The Market Analyzer
+keeps the names and shop titles of the players whose shops you open, with no limit, in `plugin-data/`.
+
+### What it contacts
+
+One web site while it runs: osmsdataexplorer.com, for the icons of items that its tables show. It downloads an icon when it is first
+shown, keeps it, and may renew it after 30 days. That site can see your internet address and which icons were asked for. LeafPeek sends it
+nothing else: no picture of your game, no character name, nothing it has read. To stop this, turn off `item_icons` under Settings; tables then
+show names alone.
+
+### Commands
+
+`leafpeek --help` lists every command, and `leafpeek <command> --help` explains one.
+
+| Command | |
+|---|---|
+| `leafpeek run` | Reads the game, starts the plugins that are on and shows them on a web page, where it can also be shut down. `--overlay` also draws on the game; `--port` picks the page's port; `--record` records everything. `--page`, once needed for the page, is still accepted and changes nothing. |
+| `leafpeek doctor` | Checks that LeafPeek can see the game. |
+| `leafpeek browser-check` | Shows what LeafPeek reads from a browser's screen sharing ([displays.md](displays.md#checking-a-browsers-pictures)). |
+| `leafpeek check-rules FOLDER` | Scans Python and Rust files for what the rules forbid. |
+| `leafpeek read [NAME]` | Prints the status bar's values as they change, from the game (as many pictures a second as chosen in the settings, but 5 at most, and 4 without a choice) or a recording. |
+| `leafpeek events [NAME]` | Prints every change, from the game (as many pictures a second as for `read`) or a recording. |
+| `leafpeek record NAME` | Records until Ctrl+C. Type a line and press Return to add a note. |
+| `leafpeek recording ...` | `info`, `list`, `moments`, `cut`, `describe`, `task-folders` ([recordings.md](recordings.md)). |
+| `leafpeek items --find TEXT` | Looks up items and maps by name, with a link to each one's page on OSMS Data Explorer. |
+| `leafpeek price NAME --stats ...` | The average cost of making a scrolled piece of equipment from a clean one ([plugins.md](plugins.md)). |
+| `leafpeek host-process`, `browser-share`, `browser-app` | Run parts of LeafPeek elsewhere ([displays.md](displays.md)). These three will be taken out. |
+
+What brings the tables up to date after a patch, or teaches LeafPeek new letters, is in `cargo dev` ([CONTRIBUTING.md](../CONTRIBUTING.md)).
+
+## The overlay for a site of your own
+
+`leafpeek-overlay` draws on the game what a page reads that is open in a browser on the same computer ([displays.md](displays.md#the-overlay-for-a-page-in-your-browser)). The copy that LeafPeek gives out draws for https://leafpeek.app after a double click, and for any other page
+with `--page`:
+
+```sh
+./leafpeek-overlay --page https://example.org                                       # the copy that LeafPeek gives out
+cargo run --release -p leafpeek-overlay-program -- --page http://localhost:3000     # from the source, in rust/
+```
+
+To give your players a copy that draws for your site after a double click, build one: `node tools/build-program.mjs --site https://example.org`, at the repository's top. It makes a zip for the system that it runs on, a Mac with an M1 processor or later or Windows on Intel or AMD. Until every
+condition of a release of LeafPeek itself is met, it says so and puts the zip into `build/no-release/` ([CONTRIBUTING.md](../CONTRIBUTING.md#building-leafpeek-as-it-is-given-out)).
+
+Your page has to take part, with `@leafpeek/web/overlay` ([displays.md](displays.md#the-pages-end-leafpeekweboverlay)).
+
 ## In a program of your own
+
+**This way will be taken out** ([above](#which-way-fits)).
 
 Your program starts `leafpeek host-process FOLDER`, hands it pictures of the game's window, and gets what was read. ["On a server of your own"](#on-a-server-of-your-own) has the example, and it works on the player's computer in the same way.
 
@@ -89,9 +202,9 @@ for line in sys.stdin:                                   # one message a line
         break
 ```
 
-- **It needs** `leafpeek run`. The panel is then on LeafPeek's web page, and with `--overlay` on the game too. The plugin can also give its own card for the page's Overview ([plugins.md](plugins.md#ui-parts), "The plugin's card on the Overview").
+- **It needs** `leafpeek run`, built from the source. The panel is then on LeafPeek's web page, and with `--overlay` on the game too. The plugin can also give its own card for the page's Overview ([plugins.md](plugins.md#ui-parts), "The plugin's card on the Overview").
 - **In every language it is the same:** [plugins.md](plugins.md#in-another-language) has all messages. This one uses nothing but Python's own library. `python` in the command is the player's own Python, which has to be installed; a plugin that is a finished program needs none.
-- **Limits:** plugins run on the computer where LeafPeek runs, and players put the folder there by hand. In a web page only the plugins that come with LeafPeek run.
+- **Limits:** plugins run on the computer where LeafPeek runs, and you put the folder there by hand. In a web page only the plugins that come with LeafPeek run, so players cannot use yours yet.
 - **More:** [plugins.md](plugins.md) has tables, buttons, charts, settings and marks on the game.
 
 ## In a web page of your own
@@ -131,10 +244,12 @@ document.getElementById("share").onclick = async () => {
 - **It can give your page a picture** of the window that it reads, for somebody who looks for a fault. Other players' names are covered where LeafPeek knows their place. A page that sends one must tell the player ([displays.md](displays.md#leafpeeks-reader-in-a-page-of-your-own)).
 - **It reads the same as on the desktop:** on 2026-12-23, 545 pictures that Chrome had shared gave the same 8,752 values both ways ([browser-reader.md](browser-reader.md#browser-and-desktop-compared)).
 - **Limits:** less can be read from a browser's pictures than from LeafPeek's own. With the interface at its normal size only the status bar is known to read; the shops, the inventory, the descriptions and the map need the interface at double size, as in a window 1440 pixels tall under UI Size Ideal, or on a
-  Retina screen. It needs Chrome or Edge on a computer (Edge has not been tried), since Firefox and Safari lack a function that it uses. It was tried with made and with kept pictures; a check with the running game is not on record yet. An overlay on the game needs LeafPeek installed on the same computer ([displays.md](displays.md#the-overlay-for-a-page-in-your-browser)), and there are no item icons
+  Retina screen. It needs Chrome or Edge on a computer (Edge has not been tried), since Firefox and Safari lack a function that it uses. It was tried with made and with kept pictures; a check with the running game is not on record yet. An overlay on the game needs [the program `leafpeek-overlay`](#the-overlay-for-a-site-of-your-own) on the same computer, and there are no item icons
   ([compatibility.md](compatibility.md#a-browsers-screen-sharing-a-way-pictures-arrive-not-a-system)).
 
 ## On a server of your own
+
+**This way will be taken out** ([above](#which-way-fits)).
 
 The player's browser can also send its pictures to a server, which reads them:
 
@@ -144,7 +259,6 @@ flowchart LR
         Game["The game"]
         Tab["A browser tab sharing the game's screen"]
         View["The web pages, in the player's browser"]
-        Overlay["The overlay (only for drawings on top of the game)"]
     end
 
     subgraph Server["Web server"]
@@ -154,7 +268,6 @@ flowchart LR
 
     Game -->|"the screen"| Tab
     Tab -->|"screen pictures"| Host
-    Host <-->|"views, and clicks and settings back"| Overlay
     Host <-->|"views, and clicks and settings back"| Page
     Page <-->|"shown in, and clicks back"| View
 ```
@@ -223,9 +336,9 @@ In version 0.3 an **extension** in Python could add a part of the screen and a r
 
 You need not do it in one step.
 
-1. **Keep how you take pictures.** Hand them to a [`leafpeek host-process`](#in-a-program-of-your-own), as PNG. They must be lossless and show the game's window in full size.
-2. **Compare.** Let LeafPeek read beside your own code, from the same pictures, and see which values agree.
-3. **Replace your reading** value by value, by what stands in the view. Then drop your own way of taking pictures too, if LeafPeek's works for you: as a plugin of `leafpeek run`.
+1. **Compare.** Let LeafPeek read beside your own code: [in a web page](#in-a-web-page-of-your-own), or as [a plugin](#as-a-plugin) of `leafpeek run`. See which values agree. On a Mac only one program at a time gets pictures of the game's window, so there take turns, or compare on a recording.
+2. **Replace your reading** value by value, by what stands in the view or in the plugin's messages.
+3. **Then drop your own way of taking pictures.** (A tool that has to keep its own can hand them to [`leafpeek host-process`](#in-a-program-of-your-own) as long as that is there.)
 4. **Keep your window, or give it up.** Your program can go on drawing by itself. As a plugin it needs no window code: it says what to show, and LeafPeek draws it on the game and on the web page.
 5. **What LeafPeek does not read,** you go on reading yourself.
 

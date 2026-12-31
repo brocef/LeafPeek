@@ -47,10 +47,17 @@ LeafPeek is written in Rust, and its web pages in TypeScript.
 Run every command of this page **in the folder `rust/`**, unless it says otherwise. Only there do cargo and rustup see which compiler and which options count.
 
 ```sh
-cargo run --release -p leafpeek -- run --overlay     # LeafPeek from the source
-cargo run -p leafpeek-overlay-program -- --page http://localhost:3000   # the overlay for a page in the browser on this computer
+cargo run --release -p leafpeek -- run --overlay     # LeafPeek from the source, which takes its own pictures of the game
 cargo dev                                            # lists the developers' commands
 ```
+
+**To try what players get,** start the official web app on your computer with `npm run dev` in `official-web-app/` ([its guide](official-web-app/docs/development.md) says what it needs, and how to sign in by a name alone), open http://localhost:3000 in Chrome, and start the overlay for it:
+
+```sh
+cargo run --release -p leafpeek-overlay-program -- --page http://localhost:3000
+```
+
+**Which package may hold what:** all that takes pictures, starts programs, reads titles of windows or uses https is in `rust/mac-dev/` and `rust/windows-dev/`, and the overlay uses neither. `rust/mac/` and `rust/windows/` hold only what the overlay needs too ([design, section 5](docs/design.md#5-platform-layer)).
 
 `cargo dev` stands for `cargo run --profile books -p leafpeek-dev --`. That build is nearly as fast as the one that is given out, and takes a fraction of its time.
 
@@ -347,7 +354,7 @@ part to raise:
    `# LeafPeek <version>`, under the headings that [their README](docs/release-notes/upcoming/README.md) names. Then delete
    them; that README stays. The file is also the GitHub release's text, so keep each paragraph and list item on one line
    (GitHub shows every line break there), and write links in full (`https://github.com/brocef/LeafPeek/blob/main/...`).
-3. **The README.** Change the version and the link to its notes under "Status and limitations". A test of `leafpeek-dev` fails
+3. **The README.** Change the version and the link to its notes under "Status and limitations", and delete the paragraph that says that the overlay "is not out yet as a program of its own". A test of `leafpeek-dev` fails
    until steps 1 to 3 agree, once the number has no `-dev`.
 4. **The checks.** All of these must pass: `cargo dev test` and `npm run test:program` on a Mac and on Windows, `npm test`, and `tcw validate`.
 5. **Merge** into `main` after the review, and push `main`: the release's links and the install steps use what is there. If anything else reaches `main` before the tag, add its waiting notes to the
@@ -388,10 +395,10 @@ Nothing is published to a package registry such as PyPI or npm. Never move a tag
 ## Reporting problems
 
 Report bugs and ideas in [GitHub issues](https://github.com/brocef/LeafPeek/issues); the settings window's **Report
-issue** button opens the same page. Say which version you have (`leafpeek --version`) and which system you use, what you
+issue** button opens the same page. Say which version you have (it stands under LeafPeek's name on the page; for the overlay, `leafpeek-overlay --version`) and which system you use, what you
 did, what you expected and what happened.
 
-Attach the relevant part of the log (`logs/core.log`, or `logs/plugins/<name>.log`, in the data folder). Do not attach whole
+Attach the relevant part of the log: on the site "Save the log", for the overlay `logs/overlay.log` in the LeafPeek folder, and for `leafpeek run` `logs/core.log`, or `logs/plugins/<name>.log`, in the data folder. Do not attach whole
 pictures of the game: crop and blur other players' names first.
 
 ## License
