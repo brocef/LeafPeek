@@ -6,6 +6,7 @@ Each file is a whole plugin in plain JavaScript, with no build step. [docs/plugi
 |---|---|
 | `kill-counter.js` | the smallest plugin that does something: it counts an event and shows a number |
 | `price-watch.js` | outlines on the game, a value that is asked whether it is `visible`, and a button beside each row of a table |
+| `shopping-list.js` | a file that the plugin keeps, a function that is `async` and reads it first, a text that the player types, and a name looked up among the game's items |
 
 To see one on your own computer, copy it into `~/LeafPeekData/plugins` and start `leafpeek run` (["Trying it with LeafPeek"](../../docs/plugins.md#trying-it-with-leafpeek)).
 

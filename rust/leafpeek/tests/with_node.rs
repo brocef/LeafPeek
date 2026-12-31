@@ -130,6 +130,38 @@ export default ({ on, draw, where, version, items }) => {
     assert!(settings.contains("most: 5000"), "{settings}");
 }
 
+/// Party Quester, which comes with LeafPeek, is such a file too. It stands among the others as before, and is no stranger's.
+#[test]
+fn leafpeek_s_own_plugin_that_is_a_file_draws() {
+    let Some(node) = node() else { return };
+    let folder = Folder::new();
+    let (run, port) = started(&folder.0, &node);
+    let view = when("Party Quester draws nothing", || {
+        let view = Json::parse(&asked(port, "GET /view", "").1).unwrap();
+        let its = view.get("plugins")?.list()?.get(2)?;
+        (its.get("name")?.text()? == "party_quester" && its.get("web_panel")?.list()?.len() > 1).then_some(view)
+    });
+    let its = &view.get("plugins").and_then(Json::list).unwrap()[2];
+    let text = |name: &str| its.get(name).and_then(Json::text).unwrap();
+    assert_eq!((text("title"), text("from"), text("problem"), its.get("on")), ("Party Quester", "leafpeek", "", Some(&Json::Bool(true))));
+    ended(run);
+    assert!(log(&folder, "plugins/party_quester.log").contains("ended (shut down)"));
+}
+
+#[test]
+fn without_node_leafpeek_s_own_plugin_that_is_a_file_is_off_and_the_others_run() {
+    let folder = Folder::new();
+    let (run, port) = started(&folder.0, &folder.0.join("empty"));
+    let its = when("Party Quester stays on", || shown(port, "party_quester").filter(|its| its.get("on").and_then(Json::truth) == Some(false)));
+    let why = "Party Quester is off: it needs Node 24, and no folder of PATH has a Node. Install it and start LeafPeek again";
+    assert_eq!(its.get("problem").and_then(Json::text), Some(why));
+    for name in ["market_analyzer", "progression_tracker"] {
+        let its = when("another plugin draws nothing", || shown(port, name).filter(|its| its.get("panel").is_some_and(|panel| *panel != Json::Null)));
+        assert_eq!((its.get("on"), its.get("problem").and_then(Json::text)), (Some(&Json::Bool(true)), Some("")), "{name}");
+    }
+    ended(run);
+}
+
 #[test]
 fn plugins_that_go_wrong_disturb_nobody() {
     let Some(node) = node() else { return };

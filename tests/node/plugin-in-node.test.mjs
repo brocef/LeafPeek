@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -139,7 +139,7 @@ test("a plugin that does not start stays and shows why, also after more messages
     ["export default () => {", /SyntaxError/],
     ["export default 5;", /gives no function as its default/],
     [`export default ({ on }) => on("died", () => {});`, /the manifest does not name under "events"/],
-    ["export default async () => {};", /the plugin's function is async/],
+    ["export default async () => { await null; throw new Error('made up'); };", /Error: made up/],
   ]) {
     const run = started(t, plugin(t, body));
     run.say(HELLO, state(), { type: "settings", settings: {} }, state());
@@ -150,6 +150,22 @@ test("a plugin that does not start stays and shows why, also after more messages
     assert.equal(await run.ended, 0);
     assert.match(run.log.join("\n"), why);
   }
+});
+
+test("its files lie in its folder, are read before anything is drawn, and are saved at its end though nobody waits", async (t) => {
+  const file = plugin(t, `export default async ({ draw, end, files }) => {
+  const before = await files.read("a.txt");
+  draw(() => [{ type: "notice", text: String(before?.length) }]);
+  end(() => { void files.write("a.txt", "x".repeat(1_000_000)); void files.append("b.txt", "more"); });
+};`), data_folder = join(folder(t), "plugin-data", "made_up"), seen = [];
+  for (let round = 0; round < 2; round += 1) {
+    const run = started(t, file);
+    run.say({ ...HELLO, data_folder }, state(), GOODBYE); // all at once: the plugin gets them one after the other
+    seen.push((await run.drawing()).panel[0].text);
+    assert.deepEqual([await run.ended, run.log], [0, []]);
+  }
+  assert.deepEqual(seen, ["undefined", "1000000"]);
+  assert.deepEqual(readdirSync(data_folder).sort().map((name) => [name, readFileSync(join(data_folder, name), "utf8").length]), [["a.txt", 1_000_000], ["b.txt", 8]]);
 });
 
 test("it waits for the plugin's end, and for nothing else of it", async (t) => {

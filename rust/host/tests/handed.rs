@@ -83,6 +83,7 @@ impl Page {
         let reader = BrowserReader::new(Within {
             folder: PathBuf::from("/data"),
             files: files.clone(),
+            room: None,
             manifests: find(files.as_ref(), &[PathBuf::from("/plugins")], Path::new("python"), &nobody),
             makes: Box::new(|manifest, around: Around| {
                 Some(if manifest.name == "shows" { Box::new(Runner::new(Shows::default(), around)) } else { Box::new(Runner::new(TakesNothing, around)) })

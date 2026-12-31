@@ -5,6 +5,7 @@ import type { ComputersClock } from "./computers-clock.js";
 import { Errors, errorRow } from "./errors.js";
 import { type EventKind, type Events, noKind } from "./events.js";
 import { eventFor, own, ownWithin, stateFor } from "./fields.js";
+import { type Folder, filesIn } from "./files.js";
 import { equal } from "./helpers/common.js";
 import { HELPERS } from "./helpers/index.js";
 import { cut } from "./in-words.js";
@@ -30,6 +31,8 @@ export interface Around {
   manifest?: Manifest;
   /** The tables that the manifest names (`tableTexts`). */
   tables?: TableTexts;
+  /** Where the plugin's files lie. */
+  files?: Folder;
   /** Takes one line for the plugin's log. */
   log(line: string): void;
 }
@@ -57,8 +60,11 @@ export class Running {
   readonly #clocks: Clocks;
   /** What stands behind the values of each state. */
   readonly #behindValues: object;
-  /** Whether the plugin's function has returned. */
+  /** Whether the plugin's function is over. */
   #begun = false;
+  /** Of a plugin whose function is async: kept once that is over. Whoever runs the plugin hands it no message before that. */
+  readonly starting: Promise<void> | undefined;
+  readonly #files: ReturnType<typeof filesIn>;
   #state: State | undefined;
   #uses: Uses = new Map();
   #over: Promise<null> | undefined;
@@ -67,17 +73,15 @@ export class Running {
   constructor(plugin: Plugin, hello: Hello, around: Around) {
     if (typeof plugin !== "function") throw new TypeError("the plugin's file gives no function as its default");
     this.#around = around;
+    this.#files = filesIn(around.files);
     this.#errors = new Errors(around.log, around.clock.seconds);
     this.#clocks = new Clocks(around.clock);
     this.#behindValues = this.#missingValues();
     this.#settings = new HeldSettings(hello.settings, around.manifest?.localSettings);
     this.#development = hello.development === true;
     const given: unknown = plugin(this.#leafpeek(hello.leafpeek ?? null));
-    this.#begun = true;
-    if (isPromise(given)) {
-      given.then(undefined, () => undefined); // it is told below
-      throw new TypeError("the plugin's function is async: it has to give LeafPeek its functions at once");
-    }
+    if (isPromise(given)) this.starting = given.then(() => { this.#begun = true; });
+    else this.#begun = true;
   }
 
   #leafpeek(version: string | null): LeafPeek {
@@ -104,6 +108,7 @@ export class Running {
         this.#events.set(kind, [...its, { from: `on("${kind}")${its.length > 0 ? `, function ${its.length + 1}` : ""}`, does: does as (event: Event) => void }]);
       },
       settings: this.#settings.settings,
+      files: own("leafpeek.files", this.#files.files),
       where,
       clock: own("leafpeek.clock", {
         seconds: () => clock.seconds(),
@@ -189,11 +194,13 @@ export class Running {
     return this.#state ? this.#drawing(this.#state) : null;
   }
 
-  #end(): Promise<null> {
+  async #end(): Promise<null> {
     const waits = this.#call("end", () => this.#given.end?.());
-    if (waits) return waits.then(() => { this.#errors.flush(); return null; });
+    if (!waits) this.#errors.flush();
+    await waits;
+    await this.#files.done(); // also what the plugin itself did not wait for
     this.#errors.flush();
-    return Promise.resolve(null);
+    return null;
   }
 
   /** What comes of reading a value that the state does not have: nothing for one that was not read yet, and an error for one that never comes. */

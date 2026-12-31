@@ -56,7 +56,7 @@ function plain(text: unknown, longest: number): string {
   if (typeof text !== "string") return "";
   // A letter takes one or two places in a text of JavaScript's. Cut first, so that a very long text is not taken apart
   const letters = lettersOf(text.slice(0, 8 * longest)).slice(0, 4 * longest);
-  const shown = letters.filter((letter) => letter === " " || !/[\p{C}\p{Z}]/u.test(letter)).join("").trim();
+  const shown = letters.filter((letter) => letter === " " || !/[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/u.test(letter)).join("").trim();
   return lettersOf(shown).slice(0, longest).join("");
 }
 

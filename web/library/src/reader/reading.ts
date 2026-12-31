@@ -42,7 +42,9 @@ export interface Core {
   hand(plugin: string, data: string): boolean;
   /** The view as it is now, whatever it waited for. */
   view(): Step;
-  /** Each plugin saves, and LeafPeek ends. */
+  /** Tells the plugins that run shut in that they end. Kept once all have saved, or after 2 seconds; null when none runs. It fails when LeafPeek breaks over it. */
+  goodbye(): Promise<void> | null;
+  /** Each other plugin saves, and LeafPeek ends. */
   close(): void;
 }
 
@@ -226,12 +228,14 @@ export class Reading {
   }
 
   /** Ends the share and LeafPeek, whose plugins save then. Nothing is read or handled any more. Says whether LeafPeek ran, and whether it broke over it: then what the plugins wanted to save last can be missing. */
-  finish(): "did not run" | "ended" | "broke" {
+  async finish(): Promise<"did not run" | "ended" | "broke"> {
     const { core, share } = this;
     if (!core || this.failed) return "did not run";
     this.halt();
     if (share) this.tell({ type: "ended", error: null });
     try {
+      const plugins = core.goodbye();
+      if (plugins) await plugins;
       core.close();
     } catch (error) {
       console.error(error); // what it has written so far is saved all the same

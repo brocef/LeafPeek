@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use engine::engine::{Engine, Options as Reading};
 use engine::inputs::{Given, PushInput, system_of};
 use engine::schedule::LOOKS;
-use engine::seen::Around as Seen;
+use engine::seen::{Around as Seen, HasRoom};
 use files::{Files, Found, Memory, said};
 use picture::{LetterSet, Pixels};
 use reader::panels::{Context, Fault, PanelPlace};
@@ -21,6 +21,7 @@ use crate::driven::{Driven, Either, InProgram, Makes, Outside, Steps};
 use crate::given::{Clock, Level, Log, say};
 use crate::held::Shelf;
 use crate::joining::{Console, CoreLogs, Places, Prints, Reader, Sentences, for_engine};
+use crate::plugins::room::Room;
 use crate::plugins::{Manifest, Starts};
 
 /// The number of what lies in the folder once a browser keeps it (web/library/src/reader/keeping.ts). A LeafPeek that finds a higher one than its own
@@ -80,6 +81,8 @@ pub struct Within {
     /// Everything it writes goes in here.
     pub folder: PathBuf,
     pub files: Arc<Memory>,
+    /// Who may use how much of the folder. None for as much as anybody wants.
+    pub room: Option<Arc<Room>>,
     /// The plugins, and what makes each of those that are in this program.
     pub manifests: Vec<Manifest>,
     pub makes: Makes,
@@ -129,7 +132,7 @@ pub struct BrowserReader {
 impl BrowserReader {
     /// No plugin has started before the first step.
     pub fn new(within: Within) -> Result<Self, String> {
-        let Within { folder, files, manifests, makes, outside, console, showable, clock, now, version, system, checking } = within;
+        let Within { folder, files, room, manifests, makes, outside, console, showable, clock, now, version, system, checking } = within;
         files.let_go(); // whoever sent a file has ended
         let shared: Arc<dyn Files> = files.clone();
         let places = Places { files: shared.clone(), now: now.clone(), clock: clock.clone(), home: None, version: version.clone(), system, hiding: None };
@@ -147,6 +150,7 @@ impl BrowserReader {
             let options = Reading {
                 helpers: (helpers::BUILT_IN, &helpers::BUILT_IN.iter().map(|helper| helper.name).collect::<Vec<_>>()),
                 learn: Some(wanted.learn.clone()),
+                room: room.clone().map(|room| -> HasRoom { Arc::new(move |path, size| room.has(path, size as u64)) }),
                 browser: true,
                 font_set: wanted.font_set.clone(),
                 ..Reading::new(around)
@@ -407,6 +411,7 @@ mod tests {
         let reader = BrowserReader::new(Within {
             folder: PathBuf::from("/data"),
             files: Arc::new(Memory::new(|| 0.0)),
+            room: None,
             manifests: Vec::new(),
             makes: Box::new(|_, _| None),
             outside: None,

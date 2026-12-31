@@ -11,7 +11,7 @@ const HELLO = JSON.stringify({ type: "hello", protocol: 1, leafpeek: "0.0.0", se
 const does = {
   /** `kit` and `guard` take the place of LeafPeek's own. Without `file` it is a guard alone. */
   start({ name, file, reads = [], events = [], tables = [], kit, guard, hello = HELLO }) {
-    const handed = (file === undefined ? files.forGuard() : files.forPlugin({ name: "made_up", file, manifest: { events, reads } }, tables)).then((all) => {
+    const handed = (file === undefined ? files.forGuard() : files.forPlugin({ name: "made_up", file, manifest: { events, reads }, room: 5_000_000 }, tables)).then((all) => {
       if (kit !== undefined) all.plugin.kit = new TextEncoder().encode(kit).buffer;
       if (guard !== undefined) all.guard = guard;
       return all;

@@ -1,7 +1,7 @@
 tcw-version: 4.1.2
 name: Keep plugins from breaking each other
 Status: Partial
-Gaps: Plugins only, not extensions. No page has a plugin that is shut in yet. A plugin that runs in the host's own program, as
+Gaps: Plugins only, not extensions. Of LeafPeek's own plugins only Party Quester is shut in so far. A plugin that runs in the host's own program, as
   in a browser, and never returns stops the host and the other plugins too, until the player starts
   LeafPeek again, which the official web app offers.
 Subject:

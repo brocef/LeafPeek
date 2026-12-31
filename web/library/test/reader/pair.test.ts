@@ -492,6 +492,44 @@ describe("saving", () => {
   });
 });
 
+describe("a copy that is behind while something is held back", () => {
+  it("gets what is held back as it was kept last, and both get all of it once there is room", async () => {
+    const told: Told[] = [], folder = new MadeUpFolder(() => now), A = "loaded/one/data/a", B = "loaded/one/data/b", OLD = new Uint8Array(IN_ONE + 5000).fill(1), NEW = OLD.slice().fill(2, 5000, 5001);
+    const make = (its: MadeUpFolder) => new Keeping(new Pair([first, second], { clock: () => now, after, warn, format: 2 }), its, 2, (one) => told.push(one), () => now, () => 1000 + now);
+    const both = (path: string) => [first, second].map(({ there }) => [there!.held!.files.get(path), there!.bytesOf(path)]);
+    const ended = () => new Promise((settle) => setImmediate(settle)); // more files are read than `settled` waits for
+    const keeping = make(folder), step = async (later: number) => { now += later; keeping.look(); await ended(); };
+    await keeping.load();
+    // All plugins from files have 200 files together
+    for (let n = 0; n < 199; n++) folder.put(`loaded/two/data/${n}`, "x");
+    folder.write(A, OLD);
+    folder.put("settings", "one");
+    await step(5000);
+    expect(both(A)).toEqual([[OLD.length, OLD], [OLD.length, OLD]]);
+
+    second.there!.refuses = new Error("not now");
+    folder.write(A, NEW);
+    folder.put(B, "new");
+    folder.put("settings", "two");
+    await step(5000);
+    expect(told.at(-1)).toMatchObject({ state: "on", heldBack: [{ what: "from files", plugin: "one" }] });
+    expect(both("settings").map(([, data]) => data)).toEqual([bytes("two"), bytes("one")]);
+
+    second.there!.refuses = null;
+    await step(60_000);
+    expect(both("settings").map(([, data]) => data)).toEqual([bytes("two"), bytes("two")]);
+    expect([both(A), both(B)]).toEqual([[[OLD.length, OLD], [OLD.length, OLD]], [[undefined, undefined], [undefined, undefined]]]);
+    // The next visit finds all of it whole
+    const next = new MadeUpFolder(() => now), later = make(next);
+    await later.load();
+    expect([told.at(-1)!.state, told.at(-1)!.lost, next.files.get(A)!.data]).toEqual(["on", [], OLD]);
+
+    folder.files.delete("loaded/two/data/0");
+    await step(60_000);
+    expect([both(A), both(B).map(([, data]) => data)]).toEqual([[[NEW.length, NEW], [NEW.length, NEW]], [bytes("new"), bytes("new")]]);
+  });
+});
+
 describe("copies of different formats, as after the first save of a new version", () => {
   const LARGE = new Uint8Array(IN_ONE + 1).fill(7);
   let told: Told[], folder: MadeUpFolder;

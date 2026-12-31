@@ -5,7 +5,7 @@ import type { Share } from "@leafpeek/web/share";
 import { vi } from "vitest";
 import type { Reader } from "../app/(player)/sharing.ts";
 
-export const OPENING: Keeping = { state: "opening", why: null, lost: [], empty: false, files: 0, bytes: 0, savedAt: null };
+export const OPENING: Keeping = { state: "opening", why: null, lost: [], empty: false, heldBack: [], files: 0, bytes: 0, savedAt: null };
 
 /** Does what the library's `BrowserReader` does, in the order in which it does it. */
 export class MadeUpReader implements Reader {
