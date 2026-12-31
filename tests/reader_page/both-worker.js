@@ -77,6 +77,7 @@ async function step({ later = 250, call, given = [], picture, withBytes = false 
   const pixels = picture && (await pixelsOf(picture)), began = real();
   let answer;
   try {
+    if (call === "close") withPlugins(reader.goodbye()); // as work.ts, which then waits for the plugins. Here each answers at once
     answer = picture ? reader.picture(pixels.data, pixels.width, pixels.height) : call === "nothing" ? null : reader[call](...given);
   } catch (error) {
     answer = { failed: String(error?.message ?? error).trim().split("\n").at(-1) };
