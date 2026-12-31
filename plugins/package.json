@@ -1,0 +1,19 @@
+{
+  "name": "@leafpeek/plugins",
+  "version": "0.0.0",
+  "private": true,
+  "description": "LeafPeek's own plugins, written with the plugin kit alone (CONTRIBUTING.md, \"LeafPeek's own plugins\").",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+  },
+  "devDependencies": {
+    "@leafpeek/plugin-kit": "*",
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

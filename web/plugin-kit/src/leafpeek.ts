@@ -24,8 +24,8 @@ export interface LeafPeek {
   webPanel(gives: (state: State) => ListOf<DrawnPart> | null | undefined): void;
   /** What the plugin's card on the Overview shows. null for the first parts of the panel. */
   overview(gives: (state: State) => ListOf<DrawnPart> | null | undefined): void;
-  /** Whatever JSON can hold, for pages and programs that want more than the panel. Asked at each drawing, before `draw`. */
-  data(gives: () => unknown): void;
+  /** Whatever JSON can hold, for pages and programs that want more than the panel. Asked at each drawing, before `draw`, and with the same state. */
+  data(gives: (state: State) => unknown): void;
   /** What a report of LeafPeek's development mode keeps of the plugin: fixed words, numbers and yes or no, never a name read from the game. null for nothing. Asked in that mode alone, after `draw`. */
   report(gives: () => unknown): void;
 

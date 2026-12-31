@@ -546,7 +546,15 @@ An answer book holds messages and what was answered to each, whatever the langua
 | `market-held.jsonl.gz` | in part | runs in which another program holds the database are given up. Those with a write that is refused stay |
 | `market-together.jsonl.gz` | given up | several LeafPeeks on one database, which can no longer be (section 10) |
 
-The kit's function for tests runs them in Node. Numbers are compared as numbers, since JavaScript writes 1.0 as 1. Whole numbers above 2^53 cannot be held exactly: the kit's database refuses to give one. The Rust version does it otherwise in made-up cases, which are listed as the only differences allowed.
+The kit's function for tests runs them in Node. Numbers are compared as numbers, since JavaScript writes 1.0 as 1. Whole numbers above 2^53 cannot be held exactly: the kit's database refuses to give one. The Rust version does it otherwise in made-up cases, which are listed as differences that are allowed.
+
+**A whole number written with .0** is the other difference that is allowed, and only in answers that are named one by one (added on 30 December 2026, when Party Quester was written in TypeScript). Rust tells `60.0` from `60`, and Party Quester refuses the first where a page hands it over. `JSON.parse` makes 60 of both, so in JavaScript the plugin takes it. A page in JavaScript never writes a number so.
+
+**Which letters are shown in names** goes by the version of Unicode that the browser or Node has, and by version 16 in Rust (added on 30 December 2026). With Unicode 17 in Node, 4,803 letters differ. JavaScript shows each of them and Rust hides it, never the other way round. None of them is invisible or turns the direction of writing, and no number depends on a name. So this difference is accepted, and the plugin has no table of letters of its own. No answer in the books shows it.
+
+- **In `quester.jsonl` these are the lines 1754, 1763 and 2333.** `plugins/test/quester-otherwise.json` holds the plugin's whole answer to each. The test fails when one agrees with the book again or becomes a third answer, and compares the messages after them as before.
+- **A number with a real fraction, such as 60.5, is refused as before.** A test holds that with the same lines.
+- **The books of the plugins that move later can hold such numbers too.** Whoever moves one names each answer that differs, with its line, and makes no general rule.
 
 ### 14. The order of work
 
@@ -584,7 +592,7 @@ This is too much for one item. The plan stage should make an item of each step. 
 7. The three tests of section 9 pass for each plugin from the step that moves it on. Each fails when a line that breaks it is put in.
 8. After step 12 no `own` and no name of a plugin stands in `rust/host/src` and `rust/web/src`, outside of tests and but for `TURNED_OFF_ONCE` (`settings/mod.rs:20`), which old settings files need.
 9. While the Market Analyzer and the Debugger run, a plugin with `reads: []` gets a state in which `values` and `unread` name nothing but the status bar, the map, the world and the channel, and only the events that it named. For each panel there is a plugin that reads it alone and gets no other. `areas` is whole for all.
-10. All entries of the books that section 13 keeps agree, also the newly recorded ones, but for the listed ones with numbers above 2^53.
+10. All entries of the books that section 13 keeps agree, also the newly recorded ones, but for those that section 13 allows and that are listed one by one: made-up cases with numbers above 2^53, and the lines 1754, 1763 and 2333 of `quester.jsonl`, in which a page hands over a whole number written with .0.
 11. A folder that the released version 0.4.0 wrote in a browser, with sessions, a running session, settings and a database, is opened by the new reader. The Progression Tracker shows the running session, and the Market Analyzer the same prices as 0.4.0 did. The folder is made with 0.4.0 before step 9 and is kept as a test file, with made-up names.
 12. A stand-in for the Market Analyzer that deletes all its data, changes its settings, and hands over another database in its last 2 seconds: after "Go back to LeafPeek's own" the bytes of the built-in one's database and settings file are those from before.
 13. Loading a file whose manifest asks for more than the version before shows what is new. Until the player presses "Load", none of its code has run: a test's plugin would have sent a message.

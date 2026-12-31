@@ -11,7 +11,7 @@ use picture::{Area, View};
 use types::dragged_item::{PICTURE_COLUMNS, PICTURE_ROWS};
 use types::{DraggedItem, Fitting, Reading, Value};
 
-use crate::descriptions::{DescriptionPanel, TIPS};
+use crate::descriptions::{DescriptionPanel, TIPS, hovered_corner};
 use crate::inventory::{COLUMNS, FIRST, InventoryPart, InventoryWindow, PITCH, ROWS, TAB_ROW, tab};
 use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::player_shop::PlayerShopWindow;
@@ -40,7 +40,7 @@ const CORNERS: [(usize, usize, [u8; 3]); 4] = [(0, 0, [190, 201, 206]), (0, SIZE
 /// How dark a shadow can make the empty colour, and how far it may be from that.
 const SHADED: std::ops::RangeInclusive<f64> = 0.4..=1.001;
 const NEAR_SHADED: f64 = 1.5;
-/// Where a description draws its item, doubled: rows from the panel's corner, and columns, 5 for equipment and 4 for other items.
+/// Where a description draws its item, doubled: rows from its own corner, and columns, 5 for equipment and 4 for other items.
 const DRAWN: usize = 20;
 const DRAWN_ACROSS: [usize; 2] = [5, 4];
 
@@ -107,7 +107,7 @@ impl Reader for DraggedItemReader {
             }
             place => {
                 found.description = true;
-                found.described = place.ok().and_then(|place| described(context.whole, place));
+                found.described = place.ok().and_then(|_| described(context.whole, hovered_corner(context)?));
             }
         }
         Ok(vec![Reading::of(Value::DraggedItem(found))])
@@ -151,7 +151,7 @@ fn written(picture: View, only_own: bool) -> String {
     picture.cut(OWN).rows().flatten().map(pixel).collect()
 }
 
-/// The item's picture in the description at this place, at its normal size. Of the two places where it can stand it is the one at which more pixels are alike by
+/// The item's picture in the description with this corner, at its normal size. Of the two places where it can stand it is the one at which more pixels are alike by
 /// twos; what lies behind the see-through box is not doubled.
 fn described(whole: View, place: PanelPlace) -> Option<String> {
     let doubled = |across: usize| cut(whole, place.x + across as i64, place.y + DRAWN as i64, 2 * SIZE, 2 * SIZE);

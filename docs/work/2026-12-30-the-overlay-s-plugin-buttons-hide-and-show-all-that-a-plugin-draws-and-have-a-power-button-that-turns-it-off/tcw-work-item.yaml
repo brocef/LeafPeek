@@ -1,5 +1,5 @@
 tcw-version: 4.5.0
 title: The overlay's plugin buttons hide and show all that a plugin draws, and have
   a power button that turns it off and on
-stage: implement
+stage: qa
 priority: medium
