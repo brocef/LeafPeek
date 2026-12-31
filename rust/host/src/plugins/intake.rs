@@ -29,7 +29,8 @@ pub const MOST_SHARE: f64 = 0.2;
 /// is a piece of memory of its own, and half a million of them hold everything up for longer than a plugin may.
 ///
 /// It is the sum of what the limits of a drawing let through, each part taken larger than it can be:
-/// - `data`, and `report` once more: written as JSON each value needs two letters or more, an empty list being the shortest. 2 x 100,000
+/// - `data`, and `report` once more: written as JSON each value needs two letters or more, an empty list being the shortest. The length is that of `written_in_letters`, which puts a space behind each comma: `[], ` has two
+///   signs in four letters, though a plugin may send it as `[],`. 2 x 100,000
 /// - an entry of a panel: its own sign and those between its fields, those of its value (18 fields, with a list or a button in them), its `when` and its table's columns. 1,500 x 58
 /// - a shape, or a piece of a row without a `type`: 13 fields, what it follows, and its `when`. 2,000 x 28
 /// - a point: at most three numbers in a list. 4,000 x 4

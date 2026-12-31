@@ -41,12 +41,12 @@
 // 13fa8430c1486e5925f87054f7b98c6c00cc7b9fafca62fbd510d64847e8f0ab web/plugin-kit/src/node.ts
 // 52f0158d5fade7bd3c4863441152b14d6d889401703a2c5a96df95c032b04009 web/plugin-kit/src/panels.ts
 // e2cc42af4ad97a3ddfafc143f0ab843f0bdf2db288ac4c58f2d813dd84fa8680 web/plugin-kit/src/place.ts
-// 31e15be3f913f7e346f74a20a1446c3ee3ba04a57b7b57d402850bf29e2eb985 web/plugin-kit/src/room.ts
+// ac1150ebc1fbf561eae28e7fcfec94d1f33e31471f7d0af3a900d0808f5993cb web/plugin-kit/src/room.ts
 // 6a33eabd2abc7b383c19c1f6d293345a7ce031601af4c4527fe936b2a1c1f5f6 web/plugin-kit/src/settings.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// e298dfd0eb066c119adc4504aaa0c0a5f8f24e3070e0b1cf99485b32c76e10ee the rest of this file
+// b6b6ee549b5c959a9147ac1fc8fe2ff7a3b096a926cbbf46e25066fc1249f677 the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -4152,6 +4152,7 @@ function roomOf({ shapes, parts, explains }) {
 		count(room, part, part.type);
 	}
 	for (const { when } of [...shapes, ...parts]) for (const group of Object.keys(when ?? {})) room.letters += letters(group);
+	room.entries += explains.filter(({ of }) => of.length === 0).length;
 	for (const [...words] of explains.flatMap(({ of }) => of)) {
 		room.entries += 1;
 		for (const word of words) for (const one of typeof word === "object" ? Object.entries(word) : [[word]]) {
