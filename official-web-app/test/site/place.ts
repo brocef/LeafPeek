@@ -39,6 +39,8 @@ export class Place {
     this.write("tools/build-reader.mjs", `import { spawnSync } from "node:child_process";
 process.exitCode = spawnSync(process.execPath, [${JSON.stringify(fileURLToPath(new URL("programs.mjs", import.meta.url)))}, "node", ...process.argv.slice(1)], { stdio: "inherit" }).status;
 `);
+    // The real one, which looks at what the stand-ins leave
+    this.write("tools/development-words.mjs", readFileSync(new URL("../../../tools/development-words.mjs", import.meta.url), "utf8"));
     this.write("official-web-app/.env.production", "LEAFPEEK_DOMAIN=localhost\n");
     this.git("init", "--quiet", "--initial-branch=main");
     this.commit();

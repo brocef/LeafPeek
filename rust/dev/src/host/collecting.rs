@@ -198,7 +198,7 @@ impl Kept for Picture {
         self.broken.clone().map_or(Ok(()), Err)
     }
 
-    fn readings(&self, about: &str, readers: &[String], plugins: &[(String, Json)]) -> Readings {
+    fn readings(&self, about: &str, _: Sort, readers: &[String], plugins: &[(String, Json)]) -> Readings {
         let plugins: Object = plugins.iter().cloned().collect();
         let dump = Object::new().with("about", about).with("readers", readers.to_vec()).with("plugins", plugins);
         Readings { text: spread(&dump.into(), 0) + "\n", counted: (3, readers.len()) }

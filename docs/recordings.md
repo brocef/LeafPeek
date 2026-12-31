@@ -161,7 +161,7 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
    still work. A test of the package `leafpeek` checks that every task file loads and names a work item that exists.
 
 2. **Using the results.** In Claude Code, `.claude/agents/collected-data-processor.md` is an agent for this: give each result to one of its own (the owner, 2026-12-28). They are in `tasks/<id>/` in the data folder, each a recording named `<id>-1`, `<id>-2`, … whose notes
-   are `task <id>`, or `task <id>, pictures browser` when a browser took them; `readings.json` of a report and the lines of `events.jsonl` say `exact` or `browser` in `pictures`. A browser's never stands for an exact one. A number is never used again, even after its result is deleted: the highest number given so far is kept in
+   are `task <id>`, or `task <id>, pictures browser` when a browser took them; `readings.json` of a report and the lines of `events.jsonl` say `exact` or `browser` in `pictures`. A browser's never stands for an exact one. When a task file's `pictures` is changed while the panel is open, the next result's line may still count by what it said before; the panel is right from then on. A number is never used again, even after its result is deleted: the highest number given so far is kept in
    `tasks/<id>/.last`, written before each result is started, and the next is one more than the largest of that, the highest
    result there and the highest in `tasks/<id>/discarded/`. The screenshot limit never counts or deletes them. A recording that fails part way (a full disk, for example)
    is kept with the pictures written before the failure, the panel counts it like any other once it holds a picture, and the

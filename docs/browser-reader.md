@@ -40,8 +40,9 @@ node tools/build-reader.mjs
 ```
 
 - **It needs** Node, Rust (`rustup` gets the version that `rust/rust-toolchain.toml` names, with what it needs for WebAssembly) and a Clang that can make WebAssembly, for SQLite: the Mac's own can. It needs no package of npm's.
-- **The result** is one folder, `build/reader/<version>/`, or below `--to FOLDER`. A version that the command made there before is removed.
+- **The result** is one folder, `build/reader/<version>/`, or below `--to FOLDER`. A version of the same kind that the command made there before is removed.
 - **What is made is public.** So the command stops when a file would tell of this computer's folders or its user. `tools/program-parts.mjs` knows what may not be told.
+- **It holds nothing of LeafPeek for development,** the plugin that saves reports and captures. The command looks for its words in every file, and stops when one stands there (`tools/development-words.mjs`). A version for development has the word `development` before its checksum, as in `0.4.0-development-3f2a91c07b4e`.
 - **`worker.js` is not built here.** It is in the repository (`web/library/reader/worker.js`), and `npm run build:reader` makes it anew. So are the scripts for plugins (`web/plugin-kit/built/`, `npm run build:shut-in`).
 
 **The version** is LeafPeek's own with a checksum of the files, such as `0.4.0-3f2a91c07b4e`. So one address never changes what it holds. The same source gives the same version on computers with the same compilers; another Clang can give another version of the same source.

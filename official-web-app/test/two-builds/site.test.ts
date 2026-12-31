@@ -46,7 +46,7 @@ afterAll(async () => {
 }, 60_000);
 
 /** Asks for this address exactly as it stands here; `fetch` would first make it a tidy one. */
-async function ask(path: string, { method = "GET", ...headers }: { method?: string; "if-none-match"?: string } = {}) {
+async function ask(path: string, { method = "GET", ...headers }: { method?: string; [header: string]: string | undefined } = {}) {
   const { promise, resolve, reject } = Promise.withResolvers<IncomingMessage>();
   request({ host: address.hostname, port: address.port, path, method, headers: { host: HOST, ...headers } }, resolve).once("error", reject).end();
   const answer = await promise;
@@ -99,6 +99,13 @@ describe("all else under /reader/", () => {
   it("is a 404 that nobody keeps: what is not there, a folder, and an address with an encoded slash", async () => {
     expect([encoded, rest].every((some) => some.length > 5)).toBe(true);
     for (const path of [...encoded, ...rest]) expect(await ask(path), path).toSatisfy(isGone);
+  });
+
+  it("holds no address that takes what LeafPeek for development saves, whoever asks and with whatever", async () => {
+    for (const method of ["GET", "HEAD", "POST", "PUT"]) {
+      const { status } = await ask("/reader/v1/development-results", { method, origin: `http://${HOST}`, "sec-fetch-site": "same-origin" });
+      expect(status, method).toBe(404);
+    }
   });
 
   it("with a slash too much, is sent on to the address without it", async () => {

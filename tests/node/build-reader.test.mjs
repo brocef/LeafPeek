@@ -6,7 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
-import { archiver, bare, lacksClang, put, versionOf } from "../../tools/build-reader.mjs";
+import { archiver, bare, forPlayers, lacksClang, put, versionOf } from "../../tools/build-reader.mjs";
+import { KIND, WORDS } from "../../tools/development-words.mjs";
 import { pluginFiles } from "../../tools/plugin-files.mjs";
 import { Stop, TREE, approvedIn, check, crates, partsOf, printfS, telling, textsOf, unescaped, written } from "../../tools/program-parts.mjs";
 
@@ -110,6 +111,27 @@ test("a version's folder is made whole, and only the versions made here before g
     const target = put(files, version, folder);
     assert.deepEqual(Object.fromEntries(readdirSync(target).map((name) => [name, readFileSync(join(target, name))])), files);
     assert.deepEqual(readdirSync(folder).sort(), [".0.1.0-0123456789ab.y.new", "0.1.0-ba9876543210", version].sort());
+  }
+});
+
+test("a reader for development says so in its version, and making one kind leaves the other's folder alone", (t) => {
+  const folder = folderFor(t), of = (text) => ({ "worker.js": Buffer.from(text), "packages.json": Buffer.from("[]") });
+  const make = (text, kind) => { const version = versionOf(TREE, of(text), kind); put(of(text), version, folder); return version; };
+  const [players, development] = [make("one"), make("one", KIND)];
+  assert.match(development, /^\d+\.\d+\.\d+(-dev)?-development-[0-9a-f]{12}$/);
+  assert.equal(development.replace(`-${KIND}`, ""), players);
+  assert.deepEqual(readdirSync(folder).sort(), [players, development].sort());
+  const newer = make("two");
+  assert.deepEqual(readdirSync(folder).sort(), [newer, development].sort());
+  const newest = make("two", KIND);
+  assert.deepEqual(readdirSync(folder).sort(), [newer, newest].sort());
+});
+
+test("a reader for players that holds a word of LeafPeek for development is not finished, whichever file it stands in", () => {
+  const files = { "leafpeek.wasm": HEAD, "worker.js": Buffer.from("work") };
+  assert.equal(forPlayers(files), files);
+  for (const name of Object.keys(files)) {
+    for (const word of WORDS) assert.throws(() => forPlayers({ ...files, [name]: Buffer.concat([files[name], Buffer.from(`a${word}b`)]) }), says(`${name} holds "${word}"`));
   }
 });
 

@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { KIND, heldBy } from "./development-words.mjs";
 import { pluginFiles } from "./plugin-files.mjs";
 import { Stop, TREE, askedWith, check, crates, partsOf, telling, userName, withoutFolders, written } from "./program-parts.mjs";
 
@@ -18,6 +19,8 @@ const WORKER = "web/library/reader/worker.js"; // built and committed (`npm run 
 const PROGRAM = "leafpeek-web", TARGET = "wasm32-unknown-unknown", FEATURE = "page";
 export const FILE = "leafpeek.wasm";
 const VERSION = "[0-9A-Za-z][0-9A-Za-z._-]*-[0-9a-f]{12}";
+/** Whether a version is one for development. Only the word right before the checksum says so. */
+const develops = (version) => new RegExp(`-${KIND}-[0-9a-f]{12}$`).test(version);
 const DAY = 86_400_000; // milliseconds; no run takes as long
 const HEAD = "The parts of LeafPeek's reader for a browser, each with its licence. packages.json, beside this file, says in which file each part is.\n";
 
@@ -72,13 +75,21 @@ function built(tree, more) {
 /** JSON in letters of ASCII alone, one space deep. */
 const json = (what) => Buffer.from(`${JSON.stringify(what, null, 1).replace(/[\u0080-\uffff]/g, (one) => `\\u${one.charCodeAt(0).toString(16).padStart(4, "0")}`)}\n`);
 
-/** LeafPeek's version with a checksum of the files, so that an address never changes what it holds. */
-export function versionOf(tree, files) {
+/** LeafPeek's version with a checksum of the files, so that an address never changes what it holds.
+ * @param kind stands before the checksum, for a reader that is not for players */
+export function versionOf(tree, files, kind) {
   const own = /^\[workspace\.package\][^[]*?^version = "([^"]+)"/ms.exec(at(tree, "rust/Cargo.toml"));
   if (!own) throw new Stop("rust/Cargo.toml does not say LeafPeek's version.");
-  const version = `${own[1]}-${sha256(Object.keys(files).sort().map((name) => `${sha256(files[name])} ${name}\n`).join("")).slice(0, 12)}`;
+  const version = `${own[1]}-${kind ? `${kind}-` : ""}${sha256(Object.keys(files).sort().map((name) => `${sha256(files[name])} ${name}\n`).join("")).slice(0, 12)}`;
   if (!new RegExp(`^${VERSION}$`).test(version)) throw new Stop(`${JSON.stringify(version)} cannot be part of an address: LeafPeek's version may hold only letters, digits, '.', '_' and '-'.`);
   return version;
+}
+
+/** The files for players again, unless one holds something of LeafPeek for development. */
+export function forPlayers(files) {
+  const held = Object.entries(files).flatMap(([name, data]) => heldBy(name, data));
+  if (held.length) throw new Stop(`This reader may not be given out: ${held.join(", ")}. That belongs to LeafPeek for development.`);
+  return files;
 }
 
 /** The version, and every file of it by name. Nothing is written but what cargo writes.
@@ -91,7 +102,7 @@ export function make(tree = TREE, more = []) {
   const others = (name) => (name === "LeafPeek" ? ["worker.js", ...Object.keys(forPlugins)] : / data of |^Names and pictures from the game$/.test(name) ? tables : []);
   files["packages.json"] = json(parts.map(([part]) => ({ ...part, in: [FILE, ...others(part.name)] })));
   files["licences.txt"] = written(HEAD, parts);
-  return { version: versionOf(tree, files), files };
+  return { version: versionOf(tree, forPlayers(files)), files };
 }
 
 /** Whether this is what the build says on a computer without clang, which builds SQLite for the reader. The tests that need the reader are skipped then, and for no other fault of the build. */
@@ -116,7 +127,7 @@ const unlessGone = (what) => {
   }
 };
 
-/** Makes the folder of this version whole in one step, and then removes the versions that were made here before. Anything else there stays. Several runs may do this at once: each works in a
+/** Makes the folder of this version whole in one step, and then removes the versions of the same kind, for players or for development, that were made here before. Anything else there stays. Several runs may do this at once: each works in a
  * folder of its own. */
 export function put(files, version, folder) {
   const target = join(folder, version);
@@ -139,7 +150,7 @@ export function put(files, version, folder) {
   for (const name of readdirSync(folder)) {
     const other = join(folder, name);
     unlessGone(() => {
-      const madeHere = name !== version && new RegExp(`^${VERSION}$`).test(name) && statSync(join(other, "packages.json"), { throwIfNoEntry: false })?.isFile();
+      const madeHere = name !== version && develops(name) === develops(version) && new RegExp(`^${VERSION}$`).test(name) && statSync(join(other, "packages.json"), { throwIfNoEntry: false })?.isFile();
       if (madeHere || (new RegExp(`^\\.${VERSION}\\..+\\.new$`).test(name) && Date.now() - statSync(other).mtimeMs > DAY)) rmSync(other, { recursive: true, force: true }); // the second: its run was ended
     });
   }

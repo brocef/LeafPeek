@@ -142,7 +142,7 @@ impl Inner {
         };
         let written = caught(|| {
             kept.write(path, &self.tools.pictures.noted(&format!("report {about}")))?;
-            let readings = kept.readings(about, readers, plugins);
+            let readings = kept.readings(about, self.tools.pictures, readers, plugins);
             self.write_readings(path, &readings.text).map(|()| readings.counted)
         });
         match written.flatten() {

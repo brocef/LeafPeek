@@ -92,6 +92,13 @@ Before anything could get into it.
 
 At this step the tests are seen to fail on copies with a word written in, and that of the route on one made for the test. In steps 6 and 7 each but the overlay's is seen to fail once more on the real thing, and the item says so.
 
+**As it was built:**
+
+- The address is called `development-results` and not `results`, so that it can be looked for as the other words are. Every check looks for it.
+- `tools/development-words.mjs` is a command too, since the site may import nothing from outside its folder. Putting a version online runs the one of the fresh clone, on the reader's files of the finished result.
+- The word `development` counts only right before the checksum of a version's name.
+- The collector hands the sort of the pictures to a report's readings. Before, whoever made the engine said it a second time.
+
 ## Step 5. The keeper
 
 - **New:** `rust/keeper/` (`Cargo.toml`, `src/main.rs`, `src/given.rs`: the picture of a request as `Clips` and `Pictures`; `src/speaks.rs`: requests in, answers out), and `tests/keeper.rs`. Its arguments are the folder of the task files and, if given, the data folder; else it finds that as LeafPeek does (`rust/around/src/folder.rs`). Its first line says both folders.

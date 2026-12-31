@@ -54,6 +54,13 @@ it("when the tool fails, it says that the app has no reader", () => {
   expect(said).toContain("starts without one");
 });
 
+it("when the tool fails and only a reader for development is there, the app starts without one", () => {
+  makeVersion(folder, "0.1.0-development-0123456789ab", { "worker.js": "x" });
+  makeReader(folder, tool());
+  expect(said).toContain("starts without one");
+  expect(latestIn(folder)).toBeUndefined();
+});
+
 it("when the tool fails, the version that was made before stays, and its name is said", () => {
   makeVersion(folder, "0.1.0-abc", { "worker.js": "x" });
   makeReader(folder, tool());
