@@ -132,8 +132,8 @@ fn a_file_that_is_loaded_runs_and_is_there_when_the_page_is_loaded_again() {
     let step = played.loads(&text, false);
     let start = step.plugins.iter().find(|one| one.get("start").is_some()).unwrap();
     assert_eq!(
-        (start.get("kept").and_then(Json::text), start.get("size").and_then(Json::whole), start.get("file")),
-        (Some("/leafpeek-data/loaded/one/plugin.js"), Some(text.len() as i64), None)
+        (start.get("kept").and_then(Json::text).map(Path::new), start.get("size").and_then(Json::whole), start.get("file")),
+        (Some(Path::new("/leafpeek-data/loaded/one/plugin.js")), Some(text.len() as i64), None)
     );
     let channel = played.begins(&step, "one");
     assert_eq!(played.from("one"), "file");
