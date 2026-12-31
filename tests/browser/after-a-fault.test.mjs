@@ -120,7 +120,7 @@ test("in Chromium, whenever it breaks, its files are whole and it goes on with t
 });
 
 test("a page's reader starts again by itself, and ends with a last save when it breaks each time", { skip }, async (t) => {
-  const { lines, ...seen } = await played(t, filesOfAPage(script("broken.js"), { "picture.png": picture("shop.png") }), folderFor(t), LIMIT);
+  const { lines, ...seen } = await played(t, filesOfAPage(script("broken.js"), { ...scripts("reader-that-breaks.js"), "picture.png": picture("shop.png") }), folderFor(t), LIMIT);
   const broke = lines.filter((line) => line.includes("LeafPeek broke"));
   assert.equal(broke.length, 2);
   for (const line of broke) assert.match(line.replace(/^Error: /, ""), PLACE);

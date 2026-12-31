@@ -1,7 +1,7 @@
 // The real program's files, `Keeping` and `Pair` with both storages of a real browser: after each of 200 saves each copy holds what the program has, and only what has changed was put (tests/reader_page/chain-worker.js).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { filesOf, folderFor, noBrowser, noLibrary, noReader, pageWith, played, reader, script, triedReader } from "./page.mjs";
+import { filesOf, folderFor, noBrowser, noLibrary, noReader, pageWith, played, reader, script, scripts, triedReader } from "./page.mjs";
 
 const skip = noBrowser() || noLibrary() || noReader();
 const MOST = 1_048_576; // bytes that may be handed over at once
@@ -17,7 +17,7 @@ test("the program that is given out has no function for this test", { skip }, as
 });
 
 test("after each of 200 saves both copies hold what the program has, and only what has changed was put", { skip }, async (t) => {
-  const inside = { "leafpeek.wasm": triedReader().files["leafpeek.wasm"], "chain-worker.js": script("chain-worker.js"), "whole-files.mjs": script("whole-files.mjs"), ...filesOf("lib/") };
+  const inside = { "leafpeek.wasm": triedReader().files["leafpeek.wasm"], "chain-worker.js": script("chain-worker.js"), ...scripts("whole-files.mjs", "counted.js", "visits.js"), ...filesOf("lib/") };
   const files = Object.fromEntries(Object.entries(inside).map(([name, data]) => [`reader/1-0/${name}`, data]));
   const { saves, partial, wrong, boundary, most, again } = await played(t, { "index.html": pageWith("/page.js", '<script src="/tells.js"></script>'), "page.js": PAGE, ...files }, folderFor(t));
   assert.deepEqual(wrong, []); // each with its save, what was done before it, and what is wrong with it
