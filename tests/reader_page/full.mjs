@@ -3,6 +3,7 @@
 // Nothing in the program is made for it: only the number in the file that says how much memory it may have at most is another one.
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { readWhole, writeWhole } from "./whole-files.mjs";
 
 const { wasm, library, picture, files, rooms, windows, steps } = JSON.parse(readFileSync(process.argv[2], "utf-8"));
 const { programOf } = await import(pathToFileURL(`${library}/reader/rust.js`));
@@ -41,7 +42,7 @@ const withPages = limited(readFileSync(wasm)), frame = new Uint8ClampedArray(rea
 function begun(module) {
   now = 1000;
   const program = programOf(module);
-  for (const [path, size] of files) program.folder.write(path, new Uint8Array(size).fill(65));
+  for (const [path, size] of files) writeWhole(program.folder, path, new Uint8Array(size).fill(65));
   const reader = program.make(false);
   reader.step();
   reader.shared_from("Google Chrome 159 on MacIntel", "window");
@@ -66,7 +67,7 @@ const STEPS = {
 /** What became of the files after a fault: all are read, and a new program goes on with them. */
 function after(program) {
   let count = 0;
-  return { lost: thrown(() => { for (const { path } of program.folder.walk()) { program.folder.read(path); count += 1; } }), count, anew: thrown(() => { program.anew(); program.make(false).step(); }) };
+  return { lost: thrown(() => { for (const { path, size } of program.folder.walk().files) { readWhole(program.folder, path, size); count += 1; } }), count, anew: thrown(() => { program.anew(); program.make(false).step(); }) };
 }
 
 const told = { windows: [], full: [] };
@@ -90,7 +91,7 @@ for (const pages of rooms) {
   /** LeafPeek with so many more files of each size, or null when it broke over them. */
   function filled(counts) {
     const made = begun(module);
-    const broke = thrown(() => counts.forEach((count, n) => { for (let one = 0; one < count; one += 1) made.program.folder.write(`logs/${n}-${one}`, new Uint8Array(FILLS[n])); }));
+    const broke = thrown(() => counts.forEach((count, n) => { for (let one = 0; one < count; one += 1) writeWhole(made.program.folder, `logs/${n}-${one}`, new Uint8Array(FILLS[n])); }));
     return broke ? null : made;
   }
   const most = [];

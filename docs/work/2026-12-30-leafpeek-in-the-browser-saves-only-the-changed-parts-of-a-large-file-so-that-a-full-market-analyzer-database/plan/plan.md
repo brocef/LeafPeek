@@ -124,6 +124,7 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - **A failed save** leaves `saved` alone. `isNewest` stays as it is: it sets all to null, so everything is written anew.
   - The comparison by time, `surely` and `same` go.
   - **`load` gives the pieces straight to the folder,** before the player is asked. A file that is not whole never gets its last piece, so it is not there and is only named. When loading stops, and when the player chooses to keep nothing, `clear()` empties the folder. An error of the folder is no error of reading: it stops the loading and does not make the file a damaged one.
+  - **The end of the connection is no damage either.** The review of step 3 found an older fault: when the browser ends the connection while the files are read, each file after that was named as damaged. So after a file that cannot be read the list is asked for once more. When that fails too, the loading stops, nothing is named, and the player reads that it could not be loaded.
 - **Changed:** `web/library/src/reader/work.ts`, only where the folder's form asks for it. `rust.ts`: the two functions of step 2 that join and cut go.
 - **Changed as callers:** `tests/reader_page/both-worker.js`, `broken.mjs` and `full.mjs`, which use the folder's `read` and `write`.
 - **Tests without a browser:** `keeping.test.ts`. The made-up store can already hold a save until the test lets it go (`waits` and `settle`), so nothing rests on time. All earlier cases stay in their meaning. One check changes: while the player is asked, the good files are in the folder already. New:
@@ -140,6 +141,9 @@ One step, since `page_file` gives the address of the whole file, which no longer
   - The special sequences of the criterion come in a fixed order, and changes by chance with a set start between them.
   - One of them is there for the boundary, so that both faults are noticed for certain. Parts P and Q are changed, Q last, and saved: Q has the number N of that save. Then P alone is changed, which gets N + 1, and saved with nothing in between. Exactly P is put. "Greater or equal" puts Q too, and one number too far leaves P out.
   - The worker counts what is put, and measures each handing over (criterion 13).
+  - **The program with `tried` is built in a folder of its own,** `rust/target/tried`. Cargo gives both programs the same name, and several files of tests build and read the reader at the same time, so one could get the other's.
+  - **A file that takes the place of another counts as changed only where the bytes differ,** as Design, 4 says of a rename. The worker's own account does the same.
+- **The line about this item in `tools/no-release-yet.txt`** (branch `overlay-alone-12`) says that no version may be given out between steps 2 and 4. It goes with this step. Whichever of the two branches comes into main second deletes it.
 - **Done when:** `npm test` passes, and the reader's browser tests (`whole-chain`, `reader`, `after-a-fault`, `deleting`) pass and were not skipped. The site's tests of step 2 pass again. Planted faults that must be noticed: the counter taken at the end of the save (criterion 16); in `changed_since` "greater or equal", and one number too far (criterion 18).
 
 ## 5. In a real browser
