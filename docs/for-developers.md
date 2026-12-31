@@ -60,7 +60,7 @@ The program `leafpeek` takes pictures of the game's window itself, reads them, a
 In the folder `rust/`:
 
 ```sh
-cargo run --release -p leafpeek -- doctor           # checks permission, finds the game's window, checks its interface size, takes one picture
+cargo run --release -p leafpeek -- doctor           # checks permission, finds the game's window, checks its interface size, takes one picture, then 20 more to time them
 cargo run --release -p leafpeek -- run              # reads the game and starts the plugins that are on, shown at http://127.0.0.1:8770
 cargo run --release -p leafpeek -- run --overlay    # also draws on the game
 ```
@@ -272,13 +272,15 @@ flowchart LR
     Page <-->|"shown in, and clicks back"| View
 ```
 
-One host is LeafPeek with its plugins for one player. Run `leafpeek host-process players/17` for each player, and talk to it through its input and output; everything that it writes goes into that folder. In Node:
+One host is LeafPeek with its plugins for one player. Run `leafpeek host-process players/17` for each player, and talk to it through its input and output; everything that it writes goes into that folder.
+
+In Node, with the whole path of the program that you built in place of `/path/to/LeafPeek` (on Windows its name ends in `.exe`):
 
 ```js
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const host = spawn("leafpeek", ["host-process", "players/17"], { stdio: ["pipe", "pipe", "inherit"] });
+const host = spawn("/path/to/LeafPeek/rust/target/release/leafpeek", ["host-process", "players/17"], { stdio: ["pipe", "pipe", "inherit"] });
 
 function send(kind, content) {              // 4 bytes with the length of the rest, 1 for the kind, the content
   const head = Buffer.alloc(5);
@@ -304,7 +306,7 @@ host.stdout.on("data", (bytes) => {
 send("P", readFileSync("game.png"));        // a lossless picture of the game's window; send one 2 to 4 times a second
 ```
 
-- **It needs** lossless pictures (PNG) of the game's window at full size. For pictures from a browser, give `browser=True` or `--browser`.
+- **It needs** lossless pictures (PNG) of the game's window at full size. For pictures from a browser, add `"--browser"` to the words after `"host-process"`.
 - **You take on more:** the pictures show other players' names and chat. Accounts, consent, encryption and limits are yours to build. Whole pictures of a large window are about 5 MB each;
   [displays.md](displays.md#sending-less) says how to send only what changed.
 - **Limits:** those of a browser's pictures, as above. Reading on Linux is untested.

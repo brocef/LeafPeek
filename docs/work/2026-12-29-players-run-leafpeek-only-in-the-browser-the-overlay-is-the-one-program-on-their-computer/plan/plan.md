@@ -286,6 +286,14 @@ In `official-web-app/` alone.
 - **`docs/for-developers.md`** got what the README had on the local program. In `.tcw/tcw-config.yaml` the entry on `leafpeek`'s commands names it now.
 - **The start file for a Mac** said "use Shut down in its settings". Beside a page that button reads "Close overlay", and so does the file now.
 - **`AGENTS.md` is not changed,** since the owner says yes to each change there. The proposed line is in a comment on this item.
+- **When "To sell" from a browser** (branch `next-browser-windows`) **and this branch have come together,** these sentences are wrong and have to change. It works there only with the interface at double size:
+  - `README.md`, "If you used LeafPeek 0.4.0 or earlier", "What the site does not have": take out "the prices beside the window "To sell"".
+  - `README.md`, "Not read yet": "The window "To sell" and the window "Character Info", from a browser's pictures." keeps "Character Info", and "To sell" with the interface at normal size.
+  - `README.md`, "Plugins", Market Analyzer: "What it knows of an item while you set its price, beside the window "To sell", is so far shown by the developers' program alone."
+  - `docs/compatibility.md`, "A browser's screen sharing": two rows on "To sell" in each of the two tables. That branch has the new rows, but this one moved the whole part above "Mac", so Git may report a conflict or put them in the wrong place. Look at the four rows after the merge.
+  - This item's release note, "Removed": the line "the prices beside the game's window "To sell"".
+  - This item's spec, section 7 and the list of what a player loses, if they are still read as a plan.
+  - `docs/for-developers.md` does not name the window. Its "Limits" say in general that less is read from a browser, which stays true.
 - **The pictures in `docs/screenshots/` are not made anew.** They show the overlay of `leafpeek run --overlay`; the README says so, and what the settings window beside a page lacks.
 
 ## Verification

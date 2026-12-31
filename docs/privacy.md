@@ -128,7 +128,7 @@ absolute proof, since a name could be hidden on purpose, so a person also review
   it starts. On Windows it asks Windows.
 - **Of your settings** it reads where the LeafPeek folder is, if you have moved it (`LEAFPEEK_DATA`), and the time zone.
 
-**What it keeps** is in the folder `LeafPeekData` in your home folder. All of it stays on your computer.
+**What it keeps** is in the folder `LeafPeekData` in your home folder, or in the one that `LEAFPEEK_DATA` names. All of it stays on your computer.
 
 | File | What it holds |
 |---|---|
@@ -176,7 +176,7 @@ On the page, only a browser on the computer that runs LeafPeek can use Capture, 
 LeafPeek sends it nothing else: no picture, no character's name, nothing that it has read. The setting `item_icons` turns this off ([more about it](for-developers.md#what-it-contacts)).
 
 **With your browser's screen sharing,** `leafpeek browser-app`, which will be taken out, reads what the browser shares, on the same computer. Only with the option `--network` can another computer on your home network take part, and only
-one whose address you typed. There is no password, and what goes over your network then is not encrypted ([displays.md](displays.md#from-another-computer-on-the-home-network)).
+one whose address you typed: after `--network`, or after `--share` as the computer that shares the game. There is no password, and what goes over your network then is not encrypted ([displays.md](displays.md#from-another-computer-on-the-home-network)).
 
 ## Plugins
 

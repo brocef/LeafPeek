@@ -884,11 +884,10 @@ With each picture the page tells the share how it made it, which readers get in 
 milliseconds `frame_gap_ms` (from the frame before), `draw_ms`, `png_ms` and `send_ms` (sending the picture before).
 The page says how many pictures are read each second.
 
-`browser-app` reads the pictures as a browser's (`Host(browser=True)`), draws no overlay, and uses the owner's plugins, but
+`browser-app` reads the pictures as a browser's, draws no overlay, and uses the owner's plugins, but
 writes only in `<data>/browser-app`, so the records of `leafpeek run` are never written from a browser's pictures. It also reads
 the items that `leafpeek run` learned, in `<data>/items`, to name them in the inventory, and never changes anything there
-(docs/items.md). A program of your own does the same with `Host(..., browser=True, learned=FOLDER)`. Without `learned`, as in
-`leafpeek host-process`, only the pictures that come with LeafPeek are used. Never give one player's folder to another player's
+(docs/items.md). `leafpeek host-process` does not read them: it has the pictures that come with LeafPeek, and what it learned in its own folder. Never give one player's folder to another player's
 host: what one player has seen would show to the other. The page of `browser-app` is
 `rust/server/src/web_page.rs`, the same as `leafpeek run` shows. Like the browser check, everything stays on this
 computer unless `--network` is given (below): only this computer can connect, and no other web site can use the share through the browser. The pages of `browser-check`, `browser-share` and
