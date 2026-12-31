@@ -3549,13 +3549,23 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
     | Handed to each copy in that time | 3,539 to 4,423 MB | 19 to 22 MB |
     | A save into both copies, in the middle | 403 to 438 ms | 3 to 4 ms |
     | A save into both copies, 95 of 100 | 424 to 691 ms | 5 to 6 ms |
-    | Opening | 272 to 344 ms | 1,017 to 1,047 ms |
+    | Opening | 272 to 344 ms | 1,017 to 1,047 ms; measured again later, 1,122 to 1,341 ms (the table below) |
     | The first save after the update | 422 to 448 ms, as any other | 1,276 to 1,631 ms, once |
     | The program's memory over that first save | 779 MB, then 1,221 | 560 MB |
 
+    - **On both computers with made-up data alone,** by `node tests/browser/measure/saving.mjs`, three runs each on 2026-12-31. The Mac had other work beside it, the Windows PC nearly none:
+
+      | | Mac (Apple M5 Max), Chromium | Windows 11 (Ryzen 7 9800X3D), Edge |
+      |---|---|---|
+      | Opening 110 MB, middle of five visits | 1,135 to 1,258 ms | 1,465 to 1,494 ms |
+      | Each of the 15 visits | 1,122 to 1,341 ms | 1,415 to 2,147 ms, 4 of them above the limit of 1,500 |
+      | A save into both copies, in the middle | 4 to 5 ms | 13 ms |
+      | A save into both copies, 95 of 100 | 5 to 6 ms | 15 to 17 ms |
+      | The reader stands still for a save, in the middle | 0.6 ms | 1.2 to 1.3 ms |
+
+      Its changed parts lie all over the file, so a save takes a little longer than in the table above. On a very busy Mac an opening took 2.4 to 3.7 seconds.
     - **The price** is the slower opening, and the first save after the update, which stops the reader twice for less than 0.2 seconds. With a small database neither is noticed.
     - **With a database of 136 MB** the program has 687 MB after the start and after 50 seconds of a shop. 0.4.0 could not save that one.
-    - **To repeat it with made-up data alone,** on a Mac or on Windows: `node tests/browser/measure/saving.mjs`. Its changed parts lie all over the file, so a save takes a little longer than in the table: 4 to 5 ms.
     - **Not measured:** the opening when the second copy is taken, and a computer with little memory.
   - **One save is one transaction for each copy,** with what changed and a list of all files and their sizes. It counts as done only when the browser says so (`strict`, which writes to the disk). So a killed browser leaves one whole save, or nothing: a kill in the middle of a write can damage the database's file, and Chromium then deletes the whole database at its next start. That happened after about one of twenty kills during saves of 6 MB without a pause (2026-12-23, 14 of 307); how often at LeafPeek's own small saves is not known.
   - **So everything lies there twice** (`pair.ts`; decided 2026-12-23): in the site's usual database, and in one of the same name in a storage bucket (`navigator.storageBuckets`), which has files of its own. In 1,800 kills Chromium on a Mac deleted one of the two 68 times, and no confirmed save was lost. While only one copy works, a confirmed save can be lost as before.
