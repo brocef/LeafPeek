@@ -33,3 +33,10 @@ The parent's criteria 14 (with child 9), 15 and 30.
 ## References
 - The parent's spec, `../spec/spec.md`, question 1 and section 9 ("The data of an account").
 - `../2026-12-20-server-part-9-kept-pictures-only-with/`: the plan that question 1 would drop. It stays open until the owner has answered.
+
+## Added 2026-12-31
+
+From `2026-12-23-web-app-reports-and-captured-pictures`, which became development mode for the local site and leaves the official site out:
+
+- **"Save a report"** as a download: the picture with everything LeafPeek read from it, in one file (the parent's spec, section 15, and its criterion 45 for the download alone). That item had it until now, and "Save this picture" too, which stands here already.
+- **Ask first whether either is still wanted.** Since then a player can add a picture to a problem report, with the names covered (`2026-12-24-players-can-attach-a-screenshot-of-the-game-to-a-problem-report-if-they-want-to`). Neither is wanted now. The two buttons for data do not depend on that.

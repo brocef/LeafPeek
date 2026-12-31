@@ -15,7 +15,7 @@ Players run LeafPeek only in the browser, so most local tests are of the browser
 ## Out of scope
 
 - **Recordings from the browser:** the item "Web app: recordings of the shared picture for developers". Handing over up to 10 pictures a second for 10 minutes has to be measured first.
-- **Downloads on the official site** ("Save this picture", "Save a report"; the parent's criterion 30 and a part of 45). The plan of 2026-12-23 had them in this item. They serve players and need neither the local server nor the Development plugin, so they want an item of their own, if they are still wanted: since then a player can add a picture to a problem report.
+- **Downloads on the official site** ("Save this picture", "Save a report"; the parent's criterion 30 and a part of 45). The plan of 2026-12-23 had them in this item. They serve players and need neither the local server nor the Development plugin, so they stand in the item "Data to a file and back, and save a picture", which first asks whether they are still wanted.
 - Anything on a site that others can reach.
 
 ## Constraints
