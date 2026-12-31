@@ -323,6 +323,13 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 - **Tests in a real browser:** `tests/browser/room.test.mjs`: the folders of criterion 17, but for "not let in", which 7a brings.
 - **Meets:** criterion 17 in part.
 - **To heed** (from the review of 5a, 31 December 2026): each plugin may keep 200 files so far, so ten plugins together reach the 2,000 files at which nothing at all is saved any more. The order of who gives up room first has to count files as well as bytes, and has to be there before a player can load plugins.
+- **As built** (31 December 2026), where it differs from the above:
+  - The order stands in two functions, one for each language. `room.rs` judges one write, and `web/library/src/reader/room.ts` decides what a save holds back. The table's test for the page is `web/library/test/reader/room.test.ts`.
+  - In a browser a plugin from a file has its folder at `loaded/<name>/data/` from now on, and not at `plugin-data/<name>/`. So its row follows from the path alone, and one that stands in never touches the own plugin's folder. No player has such a plugin yet. Its settings stay where they are until 7a.
+  - A plugin's databases and large files are held back together, and so is all that one plugin from a file has.
+  - A file of LeafPeek's own above 1 MB belongs to row 2, also when it is no database, such as a very long list of sessions.
+  - The guard does not refuse by itself, since its number can be old. It asks with the text alone, and hands the bytes over once it may.
+  - Rows 1 and 2 have the same 180 MB, as the spec says. So plugins from files can take room, up to 50 MB, that the Market Analyzer's records would have had.
 
 ### 5c. One LeafPeek for each data folder, also on a disk without locks
 

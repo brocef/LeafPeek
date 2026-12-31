@@ -182,7 +182,7 @@ These times are from a Mac that was busy with other work. On the same Mac with l
 
 ### A plugin's files
 
-A plugin has up to 5 MB of its own ([docs/plugins.md](plugins.md#files)). They lie among LeafPeek's files, in `plugin-data/<name>/`, and are saved, taken out and deleted with them.
+A plugin has up to 5 MB of its own ([docs/plugins.md](plugins.md#files)). They lie among LeafPeek's files and are saved, taken out and deleted with them: those of LeafPeek's own plugins in `plugin-data/<name>/`, those of a plugin from a file in `loaded/<name>/data/`. So one that stands in for a plugin of LeafPeek's gets at nothing of that one.
 
 **How one goes over.** The plugin says in a text what it wants: `{"type":"file","does":"write","name":"list.json","bytes":120}`. When it writes, the bytes come right after that as a message of their own, which is handed over and not copied. LeafPeek answers with what came of it, and with the bytes of a file that is read.
 
@@ -201,7 +201,28 @@ A plugin has up to 5 MB of its own ([docs/plugins.md](plugins.md#files)). They l
 - **What is added to a file** of more than 65,536 bytes changes only its last parts of 4,096 bytes, so only those are saved in the player's browser. A smaller file is saved whole.
 - **When LeafPeek ends** the plugins are told first, and have 2 seconds to save. What there was to save before that is saved meanwhile, so one that is slow to end puts off nobody else's. One that has not ended by then is ended, and its log says so. A tab that is closed may give them less.
 
-These limits are the same for every plugin so far.
+- **How much there is room for** also depends on what everybody else has (below). The guard knows with how many bytes a write can have room. It asks the reader before it hands over more, with the text alone, so what is refused never reaches the reader's process.
+
+### Who gives up room first
+
+All that LeafPeek keeps for one player in a browser has a limit. Four rows say who stops first. Each may grow only while all files together stay within its numbers:
+
+| | What | May grow while all is within |
+|---|---|---|
+| 1 | What plugins from files have, everything below `loaded/` | 180 MB and 1,800 files; besides, all of them together have at most 50 MB and 200 files |
+| 2 | Databases of LeafPeek's own plugins, and any other file of theirs or LeafPeek's above 1 MB | 180 MB |
+| 3 | New small pictures of items | 200 MB and 2,000 files |
+| 4 | Settings, sessions and all other small files | 220 MB and 2,200 files. Beyond that nothing at all is saved |
+
+- **What does not grow is always saved,** also where there is too much already. So nobody is kept from making something smaller.
+- **What an older version kept is opened whole,** however large it is. Only what is new has to fit.
+- **A plugin from a file is refused** before anything is touched: its write fails with "there is no room for it", and its page tells the player, until there is room.
+- **A store of LeafPeek's own is held back by itself.** The save leaves it as it was last, and saves everything else. `current().keeping.heldBack` names it, and the page tells the player ([displays.md](displays.md)). What is new in it stays in memory. Once there is room, the next save has it, with all that changed meanwhile.
+- **What belongs together is held back together,** so that what is kept of it is of one moment: all databases and large files of one plugin, with the files that SQLite lays beside them; or all that a plugin from a file has. With a picture of an item the list `items/seen.json` is held back too, since it would name a picture that is not there.
+- **A store that is held back counts as it is kept,** not as large as it has become in memory. So it takes no room from the others.
+- **Only sizes are looked at,** so this makes a save no slower, however much there is.
+
+`web/library/src/reader/room.ts` decides it for a save, and `rust/host/src/plugins/room.rs` for a single write. `tests/room.json` holds both to the same cases.
 
 ### When a plugin goes wrong
 
@@ -255,6 +276,7 @@ They run in Chromium, and in the Firefox and WebKit that Playwright keeps, where
 - **`tests/browser/plugin-channel.test.mjs`** has plugins send what they should not, loop without end, and be honest while everybody else stands still.
 - **`tests/browser/plugin-draws.test.mjs`** has the whole reader run both examples, a plugin that is always late and one that hangs. LeafPeek is made to break over what a plugin says, and the window is shared a second time.
 - **`tests/browser/plugin-files.test.mjs`** has plugins that go around the kit reach for files that are not theirs and hand over too much, ends one in the middle of a write, and looks from a second tab at what the first saved last.
+- **`tests/browser/room.test.mjs`** has a store of 199 MB that version 0.4.0 kept, 1,995 files, and a plugin from a file that writes until it is refused. Each time settings and the running session are saved, and are there after a reload.
 - **`tests/browser/plugin-goes-wrong.test.mjs`** has plugins loop without end, fill their memory and go around the kit, beside the whole reader. It needs a whole Chromium, since the small one without windows gives the frames no process of their own. On a Mac it also makes the plugins' process stand still behind another tab, where nothing may be started again.
 - **`tests/browser/measure/hidden-under-load.mjs`** is run by hand: 10 minutes behind another tab, beside twice as many busy programs as the computer has cores.
 
