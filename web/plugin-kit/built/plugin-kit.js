@@ -14,7 +14,7 @@
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
-// 7410a92b62ec9cc2db91b60ac75cb9f3002a1daa3248aa5b4f17f4dbc050e972 web/plugin-kit/src/files.ts
+// dbddbb5d8603f6415c38d574376522414d152b4b8a6b4ff1e62a29d5cf601a66 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
 // bd12549e3047343fd95860a7f34a56325c7806f22a9697ba099f7c2eb7b99143 web/plugin-kit/src/helpers/covered.ts
@@ -41,14 +41,14 @@
 // e2cc42af4ad97a3ddfafc143f0ab843f0bdf2db288ac4c58f2d813dd84fa8680 web/plugin-kit/src/place.ts
 // 31e15be3f913f7e346f74a20a1446c3ee3ba04a57b7b57d402850bf29e2eb985 web/plugin-kit/src/room.ts
 // 6a33eabd2abc7b383c19c1f6d293345a7ce031601af4c4527fe936b2a1c1f5f6 web/plugin-kit/src/settings.ts
-// 6da8c3468325baf0191457a7cfc547b144add2c8bcdac1af99e8d869ac5ee457 web/plugin-kit/src/shut-in/files.ts
+// a5c130dadb15ff999037e34ac11ba8a81461ad2c12ae7a6f427cc051ba4312ed web/plugin-kit/src/shut-in/files.ts
 // 8e096bbb5c490299f3d144fa47184e5f2a6c05d85e315dafd2d7bbacdf211655 web/plugin-kit/src/shut-in/kit-script.ts
 // 4490c9db5d228959eeeaa0a234ab1fa2f047862517b06442bd6ef642886bf136 web/plugin-kit/src/shut-in/log.ts
 // 6b847d3117ffb040f62b67c35dce98e282a0c7c2d9f60320a8b132931d3e8721 web/plugin-kit/src/shut-in/take-away.ts
-// ae870e0ea25f882fc8929b23d1cb1ed8425123bb883ce05214fcc0424fa115b1 web/plugin-kit/src/shut-in/worker.ts
+// b5b4611fdf7e3095bf0a07146af6034d042845dd1a0b75349fba5646aa5b0bee web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// ebf3a914eb7be5da002aa13ccab6e683775f271f69f1541d1ac1ee7451bf39e7 the rest of this file
+// 94e0588f2acf5a9d2d2d30fce8ec53284424efbae9a59bdb396b83ae8bcf6696 the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
@@ -1919,6 +1919,8 @@
 		"too many": "a plugin has at most 200 files, and there is no room for another. Remove what is no longer needed",
 		"not there": "there is no file of this name",
 		"there already": "there is a file of the new name already, and it stays as it is",
+		"other capitals": "there is a file already whose name differs from this one only in capital letters, which Windows and a Mac take for the same. Nothing has changed",
+		"at the end": "it was given up: LeafPeek ends, and the plugin has saved as much as LeafPeek takes in 10 seconds. Nothing has changed",
 		"failed": "LeafPeek could not do it. Nothing has changed"
 	};
 	/** Bytes of one file, and files of one plugin. */
@@ -4809,11 +4811,18 @@
 	// src/shut-in/files.ts
 	/** Milliseconds more than the guard counts over: two workers can be a little apart in what they take for the same moment. */
 	var MORE = 200;
+	/** Bytes that are kept back until the plugin is told goodbye: one more file as large as any, or 15 small ones. What a plugin saves at its end would otherwise wait for longer than it has. */
+	var KEPT_BACK = 1e6;
+	/** Milliseconds after the goodbye until which waiting for room makes sense. The plugin has 2 seconds in all. */
+	var AT_ITS_END = 1500;
 	var FilesOfLeafPeek = class {
 		#way;
 		/** What went over lately, each from the moment of its answer on. The guard saw it before that, so what fits here fits there. */
 		#lately = [];
 		#answer;
+		/** Until when there is time, once the plugin was told goodbye. */
+		#ends = 1e400;
+		#wake = () => void 0;
 		constructor(way) {
 			this.#way = way;
 		}
@@ -4821,9 +4830,17 @@
 		answered(answer) {
 			this.#answer?.(answer);
 		}
+		/** The plugin was told goodbye. */
+		ends() {
+			this.#ends = this.#way.now() + AT_ITS_END;
+			this.#wake();
+		}
 		folder = async (wanted) => {
 			const bytes = "bytes" in wanted ? wanted.bytes.buffer : void 0, cost = costOf(bytes?.byteLength ?? 0);
-			await this.#hasRoomFor(cost);
+			if (!await this.#hasRoomFor(cost)) {
+				this.#way.log(`leafpeek.files.${wanted.does} was given up, and nothing has changed: LeafPeek ends, and the plugin has saved as much as LeafPeek takes in 10 seconds`);
+				return { refused: "at the end" };
+			}
 			const { file, bytes: read } = await new Promise((settle) => {
 				this.#answer = settle;
 				this.#way.send(messageOf(wanted), bytes);
@@ -4839,14 +4856,19 @@
 				files
 			};
 		};
-		/** A plugin that hands over too much in a while is ended. So that nobody is ended for saving often, the kit waits. */
+		/** A plugin that hands over too much in a while is ended. So that nobody is ended for saving often, the kit waits. False when the plugin ends before there is room. */
 		async #hasRoomFor(cost) {
 			const { now, after, room } = this.#way;
 			for (;;) {
 				this.#lately = this.#lately.filter(({ at }) => at > now() - 1e4 - MORE);
-				const [first] = this.#lately;
-				if (!first || this.#lately.reduce((sum, one) => sum + one.cost, cost) <= 3 * room) return;
-				await new Promise((over) => after(over, first.at + 1e4 + MORE - now() + 1));
+				const [first] = this.#lately, most = 3 * room - (this.#ends === 1e400 ? KEPT_BACK : 0);
+				if (!first || this.#lately.reduce((sum, one) => sum + one.cost, cost) <= most) return true;
+				const next = first.at + 1e4 + MORE + 1;
+				if (next > this.#ends) return false;
+				await new Promise((over) => {
+					this.#wake = over;
+					after(over, next - now());
+				});
 			}
 		}
 	};
@@ -4999,6 +5021,7 @@
 				return;
 			}
 			if (message.type === "refused") return void browsers.error(message.why);
+			if (message.type === "goodbye") files.ends();
 			const answer = running.receive(message);
 			if (answer instanceof Promise) answer.then(() => send({ type: "bye" }));
 			else if (answer) draw(answer);
@@ -5036,7 +5059,8 @@
 				},
 				now,
 				after: (does, milliseconds) => void setTimeout.call(scope, does, milliseconds),
-				room: its.room
+				room: its.room,
+				log: log.write
 			});
 			const address = URL.createObjectURL(new Blob([its.file, `\n//# sourceURL=${its.name}.js`], { type: "text/javascript" }));
 			load(address).then((file) => {

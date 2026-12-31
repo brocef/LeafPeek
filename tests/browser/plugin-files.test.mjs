@@ -80,13 +80,31 @@ for (const guarded of [true, false]) {
   });
 }
 
+/** Has saved as often as it may when it is ended, and saves once more. */
+const OFTEN = `export default async ({ data, end, files }) => { const last = await files.read("last.txt"); let wrote = 0;
+  void (async () => { for (; wrote < 210; wrote += 1) await files.write("a.txt", "x"); })(); data(() => ({ wrote, last })); end(() => files.write("last.txt", "saved")); };`;
+/** The first time it writes two files of equal size. The next time both have the time at which they were put back, and it gives one the name of the other. */
+const SWAPS = `export default async ({ data, files }) => { const old = await files.read("old.txt"), now = await files.read("now.txt");
+  if (old === null) { await files.write("old.txt", "AAAA"); await files.write("now.txt", "BBBB"); } else if (now !== null) { await files.remove("old.txt"); await files.move("now.txt", "old.txt"); } data(() => ({ old, now })); };`;
+/** Its end never comes. */
+const NEVER_ENDS = 'export default ({ draw, end }) => { draw(() => [{ type: "notice", text: "here" }]); end(() => new Promise(() => {})); };';
+
 /** Keeps how often it was clicked, and at its end what it knew last. */
 const KEEPS = `export default async ({ data, draw, end, files }) => { let count = Number(await files.read("count.txt") ?? 0); const last = await files.read("last.txt");
   draw(() => [{ type: "row", pieces: [{ button: "Go", id: "go", action: () => { count += 1; return files.write("count.txt", String(count)); } }] }]); data(() => ({ count, last }));
   end(() => files.write("last.txt", "at " + count)); };`;
 
 test("only the reader that has a player's data runs plugins, and the next one finds what they saved last, also at their end", { skip: noBrowser() || noLibrary() || noReader() }, async (t) => {
-  const its = { ...reader().files, ...scripts("shut-in-worker.js", "breaks.mjs"), ...filesOf("lib/"), "keeps.js": plugin("keeps", KEEPS), "plugins.json": '{"ours": ["keeps.js"], "files": []}' };
+  const its = { ...reader().files, ...scripts("shut-in-worker.js", "breaks.mjs"), ...filesOf("lib/"), "keeps.js": plugin("keeps", KEEPS), "often.js": plugin("often", OFTEN), "swaps.js": plugin("swaps", SWAPS), "plugins.json": '{"ours": ["keeps.js", "often.js", "swaps.js"], "files": []}' };
   const seen = await played(t, { "index.html": pageWith("/plugin-files.js", '<body><script src="/tells.js"></script>'), ...scripts("plugin-files.js"), ...filesOf("lib/"), ...Object.fromEntries(Object.entries(its).map(([name, data]) => [`reader/1-0/${name}`, data])) }, folderFor(t));
-  assert.deepEqual(seen, { first: { count: 0, last: null }, clicked: 3, beside: ["waiting", 1, 0], second: { count: 3, last: "at 3" }, finished: null, third: { count: 4, last: "at 4" }, frames: 0 });
+  assert.deepEqual(seen, { first: { count: 0, last: null }, clicked: 3, beside: ["waiting", 3, 0], second: { count: 3, last: "at 3" }, finished: null, third: { count: 4, last: "at 4" }, frames: 0,
+    often: [null, "saved"], swaps: [{ old: null, now: null }, { old: "AAAA", now: "BBBB" }, { old: "BBBB", now: null }] });
+});
+
+test("a plugin that never ends does not put off what everybody else has to save, and its log says that it was ended", { skip: noBrowser() || noLibrary() || noReader() }, async (t) => {
+  const its = { ...reader().files, ...scripts("shut-in-worker.js", "breaks.mjs"), ...filesOf("lib/"), "keeps.js": plugin("keeps", KEEPS), "never.js": plugin("never", NEVER_ENDS), "plugins.json": '{"ours": ["keeps.js", "never.js"], "files": []}' };
+  const { saved, took, log } = await played(t, { "index.html": pageWith("/plugin-slow-end.js", '<body><script src="/tells.js"></script>'), ...scripts("plugin-slow-end.js"), ...filesOf("lib/"), ...Object.fromEntries(Object.entries(its).map(([name, data]) => [`reader/1-0/${name}`, data])) }, folderFor(t));
+  t.diagnostic(`saved after ${saved.toFixed(0)} ms, ended after ${took.toFixed(0)}`);
+  assert.ok(took > 1900 && saved < took - 1000, `saved after ${saved} ms, ended after ${took}`);
+  assert.deepEqual(log.map((line) => /the plugin (.*?) \(its log/.exec(line)[1]), ["never was ended forcibly: it did not end within 2 seconds"]);
 });

@@ -749,7 +749,11 @@ impl Run for Shut {
 
     /// At once, since nothing can wait here. What may wait for its end asks `aside`.
     fn end(&self, _until: f64) -> bool {
-        let forced = locked(&self.state).forced;
+        // One that was told goodbye and is still there had its time: the page's worker waited for it
+        let forced = {
+            let state = locked(&self.state);
+            state.forced || state.over.is_none() && state.ends_at.is_some()
+        };
         self.finish("was ended");
         forced
     }

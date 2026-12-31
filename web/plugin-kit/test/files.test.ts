@@ -30,10 +30,10 @@ const never = (): never => { throw new Error("it waits"); };
 
 /** Plays LeafPeek at the other end, which has the files, with what the guard and the reader let through. */
 function page(folder: Folder, clock = { now: 0 }, after: (does: () => void, milliseconds: number) => void = never) {
-  const sees = [new Allowed(GUARD_COUNTS_OVER, () => clock.now), new Allowed(READER_COUNTS_OVER, () => clock.now)], sent: unknown[] = [];
+  const sees = [new Allowed(GUARD_COUNTS_OVER, () => clock.now), new Allowed(READER_COUNTS_OVER, () => clock.now)], sent: unknown[] = [], log: string[] = [];
   const passes = (data: unknown): void => { for (const one of sees) expect(one.refuses(data, 0)).toBeNull(); sent.push(data); };
   const plugins: FilesOfLeafPeek = new FilesOfLeafPeek({
-    now: () => clock.now, after, room: ROOM,
+    now: () => clock.now, after, room: ROOM, log: (line) => log.push(line),
     send(message, bytes) {
       passes(JSON.stringify(message));
       if (bytes) passes(bytes);
@@ -45,7 +45,7 @@ function page(folder: Folder, clock = { now: 0 }, after: (does: () => void, mill
       });
     },
   });
-  return { folder: plugins.folder, sent };
+  return { folder: plugins.folder, sent, log, plugins };
 }
 
 const PLACES: [string, () => Folder][] = [["in a test", () => inMemory(new Map())], ["on a disk", () => onDisk(disk, onADisk(), never)], ["in a page", () => page(inMemory(new Map())).folder]];
@@ -186,6 +186,14 @@ describe("on a disk", () => {
     expect(await files.read("a.txt")).toBe("x");
   });
 
+  test("a file of a person's whose name differs only in capital letters is not written over", async () => {
+    const folder = onADisk(), { files } = filesIn(onDisk(disk, folder, never));
+    await files.write("a.txt", "x");
+    fs.writeFileSync(join(folder, "Notes.txt"), "a person's");
+    for (const does of [() => files.write("notes.txt", "x"), () => files.append("notes.txt", "x"), () => files.move("a.txt", "notes.txt")]) await expect(does()).rejects.toThrow("differs from this one only in capital letters");
+    expect([await files.read("notes.txt"), all(folder), fs.readFileSync(join(folder, "Notes.txt"), "utf8")]).toEqual([null, ["Notes.txt", "a.txt"], "a person's"]);
+  });
+
   test("folders and files with other names, which a person put there, are none of the plugin's", async () => {
     const folder = onADisk(), { files } = filesIn(onDisk(disk, folder, never));
     await files.write("a.txt", "x");
@@ -213,8 +221,33 @@ describe("in a page", () => {
     for (let number = 0; number < 200; number += 1) await few.write(`${number}.txt`, "x".repeat(1000));
   });
 
+  test("a plugin that has saved as often as it may still has room at its end, and is told of what no longer fits", async () => {
+    const clock = { now: 0 }, waits: number[] = [], { folder, log, plugins } = page(inMemory(new Map()), clock, (_, milliseconds) => void waits.push(milliseconds)), { files } = filesIn(folder);
+    for (let number = 0; number < 213; number += 1) await files.write("0.txt", "x");
+    clock.now = 100;
+    const late = files.write("late.txt", "x"); // it waits, and nobody's clock goes on
+    await vi.waitFor(() => expect(waits).toEqual([10_101]));
+    plugins.ends();
+    await late;
+    const lasts = await Promise.allSettled(Array.from({ length: 20 }, (_, number) => files.write(`${number}.txt`, "last")));
+    const [well, wrong] = ["fulfilled", "rejected"].map((how) => lasts.filter(({ status }) => status === how));
+    expect([well!.length, wrong!.length, log.length, waits.length]).toEqual([14, 6, 6, 1]); // 228 in all
+    expect((wrong![0] as PromiseRejectedResult).reason.message).toMatch(/^leafpeek\.files\.write: it was given up: LeafPeek ends/);
+    expect(log[0]).toMatch(/^leafpeek\.files\.write was given up, and nothing has changed/);
+  });
+
+  test("at its end a plugin waits for room that comes in time", async () => {
+    const clock = { now: 0 }, { folder, plugins, log } = page(inMemory(new Map()), clock, (does, milliseconds) => { clock.now += milliseconds; does(); }), { files } = filesIn(folder);
+    for (let number = 0; number < 213; number += 1) await files.write("0.txt", "x");
+    clock.now = 9000;
+    plugins.ends();
+    await files.write("a.txt", "x".repeat(1_000_000));
+    await files.write("b.txt", "x".repeat(1_000_000)); // 1.2 seconds later
+    expect([log, clock.now]).toEqual([[], 10_201]);
+  });
+
   test("an answer that nobody waits for does nothing", () => {
-    const files = new FilesOfLeafPeek({ send: never, now: () => 0, after: never, room: ROOM });
+    const files = new FilesOfLeafPeek({ send: never, now: () => 0, after: never, room: ROOM, log: never });
     files.answered({ file: "{}" });
   });
 });

@@ -322,8 +322,8 @@ Each gives a promise.
 - **Save when something has changed,** and not at each drawing.
 - **The functions are done one after the other,** in the order in which you called them, and each with what you gave it at that moment. You need not wait for one before you call the next.
 - **Give the promise back,** as `return save()` above, or `await` it. An error then stands in the plugin's log.
-- **LeafPeek takes about 200 of these in 10 seconds,** and 15 MB. Beyond that the kit waits by itself before it goes on.
-- **At its end** a plugin has 2 seconds, and the kit waits for files that are still being written. When a tab closes, the browser may stop everything at once.
+- **LeafPeek takes about 200 of these in 10 seconds,** and 15 MB. Beyond that the kit waits by itself before it goes on. So do not write hundreds of files in the `async` function with which your plugin starts: it has 10 seconds in all.
+- **At its end** a plugin has 2 seconds, and the kit waits for files that are still being written. It keeps room for about 1 MB until then. What is given up because the time is over, or because more was written than fits, stands in the plugin's log. When a tab closes, the browser may stop everything at once.
 - **What a file holds can be old or broken:** a later version of your plugin reads what an earlier one wrote. Put a file that you cannot read aside with `move`, and do not write over it.
 
 A page or a player can still lose them: when the player deletes LeafPeek's data in the browser, the files go too.
@@ -522,7 +522,7 @@ Put the file into `~/LeafPeekData/plugins`, beside the folders of other plugins.
 - **After a change of the code** turn the plugin off and on, on its page under Settings: each start reads the file anew.
 - **After a change of the manifest** start LeafPeek again. Until then the old one holds, and the plugin's log says so.
 - **What is wrong with a manifest** stands in LeafPeek's log, `logs/core.log`, such as `the manifest: it needs a "version" of three numbers`. The plugin is then left out.
-- **Its files** lie in `~/LeafPeekData/plugin-data/<name>`, as they are, and you can look into them. They have the same limits there.
+- **Its files** lie in `~/LeafPeekData/plugin-data/<name>`, as they are, and you can look into them. They have the same limits there. A file that you put there yourself is not written over: a name that differs from it only in capital letters is refused.
 - **An error while the plugin starts** stands in its panel and in its log.
 - **`console.log`** writes into the plugin's log, `logs/plugins/<name>.log`, and never between the messages.
 - **An error in a timer** or in a promise is told in the log, and the plugin goes on.

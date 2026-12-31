@@ -257,6 +257,13 @@ pub extern "C" fn page_take(length: usize, size: usize, at: usize) -> usize {
     answered(with_the_room(|room| FILES.with(|files| file_back(files, room, length, size, at))).map(|()| Vec::new()))
 }
 
+/// For a test alone: changes a file as LeafPeek does while it runs (`tried` in page.rs). In the room stands the file's path, `length` bytes long, and then the new bytes or the new name.
+#[cfg(feature = "tried")]
+#[unsafe(no_mangle)]
+pub extern "C" fn page_tried(how: u32, length: usize) -> usize {
+    answered(with_the_room(|room| FILES.with(|files| crate::page::tried(files, how, room, length))).map(|()| Vec::new()))
+}
+
 /// Gives back what came of a file that is not finished. Whoever sends one calls this when it ends before the last piece.
 #[unsafe(no_mangle)]
 pub extern "C" fn page_let_go() {

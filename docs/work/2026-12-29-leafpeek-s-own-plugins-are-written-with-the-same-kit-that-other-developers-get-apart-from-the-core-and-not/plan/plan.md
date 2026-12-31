@@ -319,6 +319,7 @@ Measured before the change-over, so that nothing has to be taken back when a lim
 - **The same table in both languages:** `tests/room.json` holds made-up folders and what may be kept. `rust/host/tests/room.rs` and `web/library/test/reader/keeping.test.ts` both use it.
 - **Tests in a real browser:** `tests/browser/room.test.mjs`: the folders of criterion 17, but for "not let in", which 7a brings.
 - **Meets:** criterion 17 in part.
+- **To heed** (from the review of 5a, 31 December 2026): each plugin may keep 200 files so far, so ten plugins together reach the 2,000 files at which nothing at all is saved any more. The order of who gives up room first has to count files as well as bytes, and has to be there before a player can load plugins.
 
 ### 5c. One LeafPeek for each data folder, also on a disk without locks
 

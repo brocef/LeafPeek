@@ -195,10 +195,11 @@ A plugin has up to 5 MB of its own ([docs/plugins.md](plugins.md#files)). They l
 
 - **Whose file it is** goes by the channel, as with a drawing. A name can hold no folder, so there is no way to another's.
 - **A plugin that breaks one of the first three** is ended, since the kit never does. One that asks for a wrong name or too much is told so, and goes on.
-- **The kit waits by itself** before the third is reached. So a plugin that saves very often gets slower, and is not ended.
+- **The kit waits by itself** before the third is reached. So a plugin that saves very often gets slower, and is not ended for it. Only one whose own `async` function needs more than 10 seconds because of this is ended as hanging, as with any other start that takes too long.
+- **1 MB of the 15 is kept back until the plugin is told goodbye,** so that there is room for what it saves at its end. What does not fit then either is given up at once, and the plugin's log says so.
 - **Whole or not at all:** LeafPeek touches the file only once all its bytes are there, in one step. A worker that ends meanwhile leaves the old one.
-- **What is added to a file** changes only its last parts of 4,096 bytes, so only those are saved in the player's browser.
-- **When LeafPeek ends** the plugins are told first, and have 2 seconds to save. A tab that is closed may give them less.
+- **What is added to a file** of more than 65,536 bytes changes only its last parts of 4,096 bytes, so only those are saved in the player's browser. A smaller file is saved whole.
+- **When LeafPeek ends** the plugins are told first, and have 2 seconds to save. What there was to save before that is saved meanwhile, so one that is slow to end puts off nobody else's. One that has not ended by then is ended, and its log says so. A tab that is closed may give them less.
 
 These limits are the same for every plugin so far.
 

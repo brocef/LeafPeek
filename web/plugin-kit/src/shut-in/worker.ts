@@ -67,6 +67,7 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
     }
     // For whoever writes the plugin and has the browser's own tools open. The plugin's log says it too
     if (message.type === "refused") return void browsers.error(message.why);
+    if (message.type === "goodbye") files!.ends();
     const answer = running.receive(message);
     if (answer instanceof Promise) void answer.then(() => send({ type: "bye" }));
     else if (answer) draw(answer);
@@ -105,7 +106,7 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
         post(JSON.stringify(message));
         if (bytes) post(bytes, [bytes]);
       },
-      now, after: (does, milliseconds) => void setTimeout.call(scope, does, milliseconds), room: its.room,
+      now, after: (does, milliseconds) => void setTimeout.call(scope, does, milliseconds), room: its.room, log: log.write,
     });
     // The browser names the file so in the trace of an error, and not by an address that says nothing
     const address = URL.createObjectURL(new Blob([its.file, `\n//# sourceURL=${its.name}.js`], { type: "text/javascript" }));

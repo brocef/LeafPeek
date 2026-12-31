@@ -40,6 +40,16 @@ export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => v
     return names.filter((name) => !wrongName(name)).sort().map((name) => ({ name, about: fs.lstatSync(at(name)) })).filter(({ about }) => about.isFile()).map(({ name, about: { size } }) => ({ name, size }));
   }
 
+  /** Whether something lies there, of a person's perhaps, that Windows and a Mac take for a file of this name. It would be written over. */
+  function hasOtherCapitals(name: string): boolean {
+    try {
+      return fs.readdirSync(folder).some((other) => other !== name && other.toLowerCase() === name);
+    } catch (error) {
+      if (codeOf(error) === "ENOENT") return false;
+      throw error;
+    }
+  }
+
   async function patiently(does: () => void): Promise<void> {
     for (let tried = 1; ; tried += 1) {
       try {
@@ -78,6 +88,8 @@ export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => v
     try {
       const there = list(), refused = refusal(wanted, there);
       if (refused) return { refused };
+      const makes = wanted.does === "move" ? wanted.to : wanted.does === "write" || wanted.does === "append" ? wanted.name : null;
+      if (makes !== null && hasOtherCapitals(makes)) return { refused: "other capitals" };
       const read = (name: string): Uint8Array | null => (there.some((one) => one.name === name) ? new Uint8Array(fs.readFileSync(at(name))) : null);
       switch (wanted.does) {
         case "list": return { files: there };

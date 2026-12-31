@@ -13,8 +13,8 @@
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
-// 9e5884bc1f49c7905774185f6c1f73c3a81adec8320cebb1d48801df8c6fb794 web/plugin-kit/src/files-on-disk.ts
-// 7410a92b62ec9cc2db91b60ac75cb9f3002a1daa3248aa5b4f17f4dbc050e972 web/plugin-kit/src/files.ts
+// 57eaf734a0c2d7169242db714429c38853d0dfb2cda01ccf81e2112245874529 web/plugin-kit/src/files-on-disk.ts
+// dbddbb5d8603f6415c38d574376522414d152b4b8a6b4ff1e62a29d5cf601a66 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
 // bd12549e3047343fd95860a7f34a56325c7806f22a9697ba099f7c2eb7b99143 web/plugin-kit/src/helpers/covered.ts
@@ -46,7 +46,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// be8cbcc3d8a8767f1651729cfc3ddf5e2d6e356b043ee3dc5bd3aeae8c5b7c86 the rest of this file
+// 9deb16e79d4fa5d6dccaf93198c6646ff7601c196cd299a7d8e7febc89eb7f06 the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -287,6 +287,8 @@ var WHY = {
 	"too many": "a plugin has at most 200 files, and there is no room for another. Remove what is no longer needed",
 	"not there": "there is no file of this name",
 	"there already": "there is a file of the new name already, and it stays as it is",
+	"other capitals": "there is a file already whose name differs from this one only in capital letters, which Windows and a Mac take for the same. Nothing has changed",
+	"at the end": "it was given up: LeafPeek ends, and the plugin has saved as much as LeafPeek takes in 10 seconds. Nothing has changed",
 	"failed": "LeafPeek could not do it. Nothing has changed"
 };
 /** Bytes of one file, and files of one plugin. */
@@ -428,6 +430,15 @@ function onDisk({ fs, path }, folder, after) {
 			size
 		}));
 	}
+	/** Whether something lies there, of a person's perhaps, that Windows and a Mac take for a file of this name. It would be written over. */
+	function hasOtherCapitals(name) {
+		try {
+			return fs.readdirSync(folder).some((other) => other !== name && other.toLowerCase() === name);
+		} catch (error) {
+			if (codeOf(error) === "ENOENT") return false;
+			throw error;
+		}
+	}
 	async function patiently(does) {
 		for (let tried = 1;; tried += 1) {
 			try {
@@ -463,6 +474,8 @@ function onDisk({ fs, path }, folder, after) {
 		try {
 			const there = list(), refused = refusal(wanted, there);
 			if (refused) return { refused };
+			const makes = wanted.does === "move" ? wanted.to : wanted.does === "write" || wanted.does === "append" ? wanted.name : null;
+			if (makes !== null && hasOtherCapitals(makes)) return { refused: "other capitals" };
 			const read = (name) => there.some((one) => one.name === name) ? new Uint8Array(fs.readFileSync(at(name))) : null;
 			switch (wanted.does) {
 				case "list": return { files: there };

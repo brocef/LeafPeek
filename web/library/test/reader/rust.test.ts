@@ -136,10 +136,10 @@ test.each([["it says where", "a/b.rs:1:2", "LeafPeek broke at a/b.rs:1:2."], ["i
   running.forgetRoom(); // nothing is asked of it for that either
   expect([count, stack.value, freed, forgotten]).toEqual([1, TOP, 1, 0]); // and what was held back for its files is there for them
   answers = () => '{"version": 3, "files": [{"path": "a", "size": 1, "changed": 2.0, "version": 3}]}';
-  expect(running.state()).toEqual({ version: 3, files: [{ path: "a", size: 1, changed: 2, version: 3 }] });
+  expect(running.walk()).toEqual({ version: 3, files: [{ path: "a", size: 1, changed: 2, version: 3 }] });
 });
 
-const ASKS: [string, (running: Running) => unknown][] = [["state", (running) => running.state()], ["changed", (running) => running.changed("a", 1)], ["piece", (running) => running.piece("a", 0)], ["take", (running) => running.take("a", 1, 0, new Uint8Array(1))], ["clear", (running) => running.clear()]];
+const ASKS: [string, (running: Running) => unknown][] = [["walk", (running) => running.walk()], ["changed", (running) => running.changed("a", 1)], ["piece", (running) => running.piece("a", 0)], ["take", (running) => running.take("a", 1, 0, new Uint8Array(1))], ["clear", (running) => running.clear()]];
 test.each(ASKS)(
   "a break in %s is one of the program, and its files can be asked for once more", (_, asks) => {
     const running = made();
@@ -147,7 +147,7 @@ test.each(ASKS)(
     expect(() => asks(running)).toThrow(Broke);
     answers = () => "{}";
     expect(() => running.call("step")).toThrow("LeafPeek broke (unreachable).");
-    expect(running.state()).toEqual({});
+    expect(running.walk()).toEqual({});
     expect(freed).toBe(1);
   });
 
@@ -164,8 +164,8 @@ test("a file that is not there is no break", () => {
 test("a file goes in and out in pieces, with its path before each", () => {
   const { folder } = programOf(null as unknown as WebAssembly.Module), whole = Uint8Array.from({ length: 5 }, (_, n) => 250 + n);
   answers = () => whole.subarray(asked.at(-1)![1] as number, (asked.at(-1)![1] as number) + 2);
-  const read = folder.read("a/é"), piece = folder.piece("a/é", 4);
-  expect([asked, room]).toEqual([[["piece", 0], ["piece", 2], ["piece", 4], ["piece", 5], ["piece", 4]], "a/é"]);
+  const read = folder.read("a/é", 2, 1), last = folder.read("a/é", 4, 1);
+  expect([asked, room]).toEqual([[["piece", 2], ["piece", 4]], "a/é"]);
   asked = [];
   answers = () => '{"all": false, "parts": [3]}';
   expect(folder.changed("a", 7)).toEqual({ all: false, parts: [3] });
@@ -175,23 +175,16 @@ test("a file goes in and out in pieces, with its path before each", () => {
   folder.letGo();
   folder.clear();
   expect(letGo).toBe(1);
-  expect([read, piece]).toEqual([whole, whole.subarray(4)]); // copies: other things have stood there since
-});
-
-test("a large file is cut into pieces of less than 1 MB, and an empty one has one", () => {
-  buffer = new ArrayBuffer(1_100_000);
-  const { folder } = programOf(null as unknown as WebAssembly.Module);
-  for (const size of [0, 983_040, 983_041]) folder.write("a", new Uint8Array(size));
-  expect(asked).toEqual([["take", 1, 0, 0], ["take", 1, 983_040, 0], ["take", 1, 983_041, 0], ["take", 1, 983_041, 983_040]]);
+  expect([read, last, read.buffer.byteLength]).toEqual([whole.subarray(2, 3), whole.subarray(4), 1]); // copies: other things have stood there since
 });
 
 test.each([-1, 0.5, NaN, Infinity, 2 ** 32])("the program is not asked with %s as a size or a place", (wrong) => {
   const { folder } = programOf(null as unknown as WebAssembly.Module), bytes = new Uint8Array(1);
-  for (const asks of [() => folder.piece("a", wrong), () => folder.take("a", wrong, 0, bytes), () => folder.take("a", 1, wrong, bytes)]) expect(asks).toThrow(RangeError);
+  for (const asks of [() => folder.read("a", wrong, 1), () => folder.take("a", wrong, 0, bytes), () => folder.take("a", 1, wrong, bytes)]) expect(asks).toThrow(RangeError);
   if (wrong !== 2 ** 32) expect(() => folder.changed("a", wrong)).toThrow(RangeError); // the folder's numbers may be higher
   expect(asked).toEqual([]);
   answers = () => "goes on"; // and that was no break
-  expect(folder.piece("a", 2 ** 32 - 1).length).toBe(7);
+  expect(folder.read("a", 2 ** 32 - 1, 7).length).toBe(7);
 });
 
 test("another program gets the files piece by piece, also an empty one, and has another number", () => {

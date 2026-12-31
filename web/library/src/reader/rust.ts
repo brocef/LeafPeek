@@ -1,7 +1,7 @@
 // LeafPeek in Rust, for the reader's worker: loads leafpeek.wasm from the folder that the worker lies in. What each function of the program does is in
 // rust/web/src/page_exports.rs.
 import { Broke } from "./broke.js";
-import type { Folder, Found } from "./keeping.js";
+import type { Folder } from "./keeping.js";
 import type { Loading } from "./messages.js";
 import { LONGEST } from "./plugins/allowed.js";
 import type { Called, Program } from "./work.js";
@@ -36,44 +36,8 @@ interface Offered {
 
 const CONSOLE = ["log", "warn", "error"] as const;
 
-/** LeafPeek's folder with the numbers of its changes. Each change has a higher one than those before it. */
-export interface Files {
-  /** The number of the last change. What is saved with these files has every change up to it. */
-  version: number;
-  /** Each with the number of its own last change. */
-  files: (Found & { version: number })[];
-}
-
-/** What has changed of a file since a number of the folder. */
-export interface Changed {
-  /** The file is new at its path since then, and `parts` names each part that it has. */
-  all: boolean;
-  /** Counted from 0. Each has 4,096 bytes but the last. */
-  parts: number[];
-}
-
-/** The most that goes into the program at once: its room for it stays as large. It is 15 of the program's own pieces of 64 KB, and so below 1 MB together with the path. */
-const AT_ONCE = 15 * 65_536;
-
 /** Bytes of a file that a plugin writes. LeafPeek refuses more, so they are not even copied. */
 const LARGEST = 1_000_000;
-
-/** The files in pieces, beside the whole ones that `Keeping` still asks for. */
-export interface InPieces extends Folder {
-  /** Which program has the files now. The numbers of the changes begin again with each. */
-  readonly program: number;
-  state(): Files;
-  /** For a number that this program has not reached, every part. */
-  changed(path: string, since: number): Changed;
-  /** A copy of what the file holds from `at` to the end of its piece of 64 KB; nothing at its end. */
-  piece(path: string, at: number): Uint8Array;
-  /** Takes in a file of this size in order, at most 1 MB at once. It takes its place with its last piece, and an old one stays until then. An empty file has one piece without bytes. */
-  take(path: string, size: number, at: number, bytes: Uint8Array): void;
-  /** Gives back what came of a file that will not be finished. */
-  letGo(): void;
-  /** Empties the folder. */
-  clear(): void;
-}
 
 /** Throws unless each is a whole number from 0 to `most`. The program would silently make another number of it: WebAssembly cuts a size or a place to 32 bits. */
 function whole(most: number, ...numbers: number[]): void {
@@ -164,11 +128,11 @@ export class Running {
   }
 
   /** LeafPeek's files. They can also be had after the program broke. */
-  state(): Files {
+  walk(): ReturnType<Folder["walk"]> {
     return JSON.parse(decoded(this.answer(this.unlessItBreaks(() => this.offered.page_files()))));
   }
 
-  changed(path: string, since: number): Changed {
+  changed(path: string, since: number): ReturnType<Folder["changed"]> {
     whole(Number.MAX_SAFE_INTEGER, since);
     return JSON.parse(decoded(this.answer(this.given([utf8(path)], () => this.offered.page_changed(since)))));
   }
@@ -290,42 +254,15 @@ export async function rust(loading: (part: Loading) => void, plugins: readonly s
   return programOf(await WebAssembly.compileStreaming(answer), plugins, ours);
 }
 
-/** A whole file, for as long as `Keeping` asks for whole ones: its pieces joined, and cut. */
-function readWhole(running: Running, path: string): Uint8Array {
-  const pieces: Uint8Array[] = [];
-  let size = 0;
-  running.eachPiece(path, (at, bytes) => {
-    pieces.push(bytes.slice());
-    size = at + bytes.length;
-  });
-  const whole = new Uint8Array(size);
-  let at = 0;
-  for (const piece of pieces) {
-    whole.set(piece, at);
-    at += piece.length;
-  }
-  return whole;
-}
-function writeWhole(running: Running, path: string, bytes: Uint8Array): void {
-  let at = 0;
-  do {
-    running.take(path, bytes.length, at, bytes.subarray(at, at + AT_ONCE));
-    at += AT_ONCE;
-  } while (at < bytes.length);
-}
-
-export function programOf(module: WebAssembly.Module, plugins: readonly string[] = [], ours: readonly number[] = []): Program & { folder: InPieces } {
+export function programOf(module: WebAssembly.Module, plugins: readonly string[] = [], ours: readonly number[] = []): Program {
   let running = new Running(module), program = 1;
   return {
     format: running.format,
     folder: {
       get program() { return program; },
-      walk: () => running.state().files,
-      read: (path) => readWhole(running, path),
-      write: (path, bytes) => writeWhole(running, path, bytes),
-      state: () => running.state(),
+      walk: () => running.walk(),
       changed: (path, since) => running.changed(path, since),
-      piece: (path, at) => running.piece(path, at).slice(),
+      read: (path, at, length) => running.piece(path, at).slice(0, length),
       take: (path, size, at, bytes) => running.take(path, size, at, bytes),
       letGo: () => running.letGo(),
       clear: () => running.clear(),
@@ -334,7 +271,7 @@ export function programOf(module: WebAssembly.Module, plugins: readonly string[]
     make: (checking, anew = false) => made(running, checking, plugins, ours, anew),
     anew() {
       const next = new Running(module);
-      for (const { path, size } of running.state().files) running.eachPiece(path, (at, bytes) => next.take(path, size, at, bytes)); // no file stands here whole
+      for (const { path, size } of running.walk().files) running.eachPiece(path, (at, bytes) => next.take(path, size, at, bytes)); // no file stands here whole
       running = next; // only once it has all of them
       program += 1;
     },

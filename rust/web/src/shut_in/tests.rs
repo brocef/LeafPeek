@@ -1184,3 +1184,13 @@ fn one_that_goes_on_asking_for_its_files_and_does_nothing_else_hangs_all_the_sam
         assert_eq!(ended, [1]);
     }
 }
+
+#[test]
+fn of_those_that_were_told_goodbye_only_one_that_did_not_end_counts_as_ended_forcibly() {
+    let played = running(&["ends", "stays"]);
+    played.call(vec!["goodbye".into()]);
+    assert_eq!(ends(&played.says(1, BYE)), [1]);
+    played.call(vec!["close".into()]);
+    let forced = |of: &str| played.log(of).contains("ended forcibly; it did not end within 2 seconds");
+    assert_eq!([forced("plugins/ends"), forced("plugins/stays")], [false, true]);
+}

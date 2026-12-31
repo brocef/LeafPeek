@@ -236,3 +236,34 @@ test("a plugin's files go to LeafPeek and back, and at the end the plugins save 
   const one = await ends(false);
   expect([of(one.did, 1).slice(-1), of(one.did, 2).filter(([, , text]) => text === "bye"), one.did.at(-1)]).toEqual([[["heard", 1, "bye"]], [], ["close"]]);
 });
+
+test("a LeafPeek that breaks while its plugins save is not waited for", async () => {
+  vi.resetModules();
+  vi.stubGlobal("location", { href: "https://example.org/reader/1/worker.js" });
+  vi.stubGlobal("fetch", async () => new Response("text"));
+  vi.stubGlobal("self", { close: () => undefined });
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const told: FromReader[] = [], close = vi.fn();
+  let come: () => void = () => undefined, says: (data: string) => void = () => undefined;
+  vi.stubGlobal("postMessage", (message: FromReader) => { told.push(message); come(); });
+  const until = (type: FromReader["type"]) => new Promise<void>((settle) => { come = () => { if (told.some((one) => one.type === type)) settle(); }; come(); });
+  const { work } = await import("../../src/reader/work.js"), { Broke: Breaks } = await import("../../src/reader/broke.js");
+  const step = (plugins: object[]) => JSON.stringify({ view: null, refused: null, error: null, per_second: 2, plugins });
+  let steps = 0;
+  const make = () => ({
+    step: () => step((steps += 1) === 1 ? [{ start: 1, file: 0, name: "one", manifest: { events: [], reads: [] }, tables: [], room: 5 }] : []), guard_answered: () => undefined, plugin_gone: () => "",
+    goodbye: () => { queueMicrotask(() => says("its last word")); return step([]); }, heard: (_: number, text: string) => { if (text === "its last word") throw new Breaks("a.rs:1:2", ""); return ""; }, close,
+  }) as unknown as Called;
+  work(async () => ({ format: 1, folder: {}, make, plugins: ["file"] }) as unknown as Program);
+  const say = (data: unknown) => (globalThis as unknown as { onmessage(event: { data: unknown }): void }).onmessage({ data });
+  say({ type: "load", checking: false });
+  await until("start_plugin");
+  const port = told.flatMap((one) => (one.type === "start_plugin" ? [one.port] : []))[0]!;
+  says = (text) => port.postMessage(text);
+  says('{"type":"ready"}');
+  const timer = setTimeout;
+  vi.stubGlobal("setTimeout", (does: () => void, milliseconds: number, ...more: unknown[]) => (milliseconds === 2000 ? 0 : timer(does, milliseconds, ...more))); // the 2 seconds never end here
+  say({ type: "finish" });
+  await until("finished");
+  expect(close).not.toHaveBeenCalled();
+});

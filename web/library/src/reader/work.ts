@@ -224,6 +224,7 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
     try {
       does(); // no page is shown a view any more, and what the plugins save still counts
       if (open.size === 0) ending.over();
+      else keeping?.look();
     } catch (error) {
       ending.fails(error);
     }
@@ -296,8 +297,10 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
       let late: ReturnType<typeof setTimeout> | undefined;
       return new Promise<void>((settle, fail) => {
         ending = { over: settle, fails: fail };
-        late = setTimeout(settle, PATIENCE);
         comes(() => reader.goodbye());
+        late = setTimeout(settle, PATIENCE);
+        // What there is to save by now does not wait for a plugin that is slow to end: the browser may end this worker meanwhile
+        keeping?.soon();
       }).finally(() => clearTimeout(late));
     },
     close: () => reader.close(),

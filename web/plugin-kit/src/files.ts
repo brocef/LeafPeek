@@ -21,6 +21,8 @@ const WHY = {
   "too many": "a plugin has at most 200 files, and there is no room for another. Remove what is no longer needed",
   "not there": "there is no file of this name",
   "there already": "there is a file of the new name already, and it stays as it is",
+  "other capitals": "there is a file already whose name differs from this one only in capital letters, which Windows and a Mac take for the same. Nothing has changed",
+  "at the end": "it was given up: LeafPeek ends, and the plugin has saved as much as LeafPeek takes in 10 seconds. Nothing has changed",
   "failed": "LeafPeek could not do it. Nothing has changed",
 } as const;
 export type Refused = keyof typeof WHY;

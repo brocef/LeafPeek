@@ -300,6 +300,18 @@ describe("the plugin's worker", () => {
     await vi.waitFor(() => expect(sent.at(-1)).toEqual({ type: "bye" }));
   });
 
+  test("has the room that was kept back for its end only once it is told goodbye", async () => {
+    type Kit = import("../src/index.js").LeafPeek;
+    let count = 0;
+    const { sent, says } = await made(({ files, end }: Kit) => { void (async () => { for (; count < 213; count += 1) await files.write("a.txt", ""); })(); end(() => files.write("last.txt", "")); });
+    const answers = () => says({ file: "{}" }), files = () => sent.filter(({ type }) => type === "file");
+    for (let number = 1; number <= 213; number += 1) { while (files().length < number) await new Promise((over) => setImmediate(over)); answers(); }
+    says(JSON.stringify({ type: "goodbye" })); // a wait would be an error here
+    await vi.waitFor(() => expect(files().at(-1)).toMatchObject({ name: "last.txt" }));
+    answers();
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual({ type: "bye" }));
+  });
+
   test.each([["an object without anything", Object.create(null)], ["an error whose trace fails", Object.defineProperty(new Error("x"), "stack", { get() { throw new Error("no trace"); } })]])("says that a plugin could not start that throws %s", async (_, thrown) => {
     const { sent } = await made(() => { throw thrown; });
     expect(sent).toEqual([{ type: "failed", why: "something that cannot be made into text", log: [] }]);

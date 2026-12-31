@@ -3,10 +3,10 @@
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// e4591535a190bb741731cce6e736efca6049227b5b843d1e279f447ceed26ce4 web/library/src/reader/keeping.ts
+// 53ed6c95fe9a507ce2d538d8e960101a24525140ffd3a4c4f0c2d887c54d14ea web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
-// 831227457800b51df20bf9ca10311583928f225aac3b2497391933f66819f10e web/library/src/reader/pair.ts
+// 9262a9b01899e9669343cee5fc9fd9c62b76dcf6b9d2ae0775aea16bdcecfc1b web/library/src/reader/pair.ts
 // 2cafa3883b5f6123603e1439be2e73dab9e7d04d131740b6169c2cac75bcb342 web/library/src/reader/pixels.ts
 // 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
 // 37abf4e7579d74ba64fc01ba983b282f3aaa915ec61dfd64ab547b419a58977f web/library/src/reader/plugins/between-steps.ts
@@ -16,14 +16,14 @@
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // d6fa10191831482e62da6ff37e3337db6b70d94e0ca8940b0e497dd79d0723cc web/library/src/reader/plugins/watch.ts
 // 64c3910501b8a461fe7baf227aff302d8b03de48fe17c033ea852f3788833071 web/library/src/reader/reading.ts
-// f7dfb914b0322aec6f23b91843c50f037f34aaceae641a35a0e9aecf72691290 web/library/src/reader/rust.ts
+// 2147b0c0807ee2c437a49cddb3d4124f45d4e03d7db0ef88fd3fc8f8c4774ee6 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
-// 27e6a4b82be7c70db16e44b91b9e75d447ad11849bd16b0e44e2da29b3a61699 web/library/src/reader/work.ts
+// 22219b3c0dfcaff636478659b23908492335ad69dcecf75031060bacd25a0b6e web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// 571ac6499b4692a6e0013a10b027dfd5a8889b502387e8de2632ecdcb9c20175 the rest of this file
+// 800769d02692c7e8996915e22b46a0dc3d0ec45bd40a116587126f7d91ae5fc4 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -153,8 +153,6 @@ var CONSOLE = [
 	"warn",
 	"error"
 ];
-/** The most that goes into the program at once: its room for it stays as large. It is 15 of the program's own pieces of 64 KB, and so below 1 MB together with the path. */
-var AT_ONCE$1 = 983040;
 /** Bytes of a file that a plugin writes. LeafPeek refuses more, so they are not even copied. */
 var LARGEST = 1e6;
 /** Throws unless each is a whole number from 0 to `most`. The program would silently make another number of it: WebAssembly cuts a size or a place to 32 bits. */
@@ -232,7 +230,7 @@ var Running = class {
 		return new Uint8ClampedArray(this.answer(this.unlessItBreaks(() => this.offered.page_last_picture())));
 	}
 	/** LeafPeek's files. They can also be had after the program broke. */
-	state() {
+	walk() {
 		return JSON.parse(decoded(this.answer(this.unlessItBreaks(() => this.offered.page_files()))));
 	}
 	changed(path, since) {
@@ -342,29 +340,6 @@ async function rust(loading, plugins = [], ours = []) {
 	if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
 	return programOf(await WebAssembly.compileStreaming(answer), plugins, ours);
 }
-/** A whole file, for as long as `Keeping` asks for whole ones: its pieces joined, and cut. */
-function readWhole(running, path) {
-	const pieces = [];
-	let size = 0;
-	running.eachPiece(path, (at, bytes) => {
-		pieces.push(bytes.slice());
-		size = at + bytes.length;
-	});
-	const whole = new Uint8Array(size);
-	let at = 0;
-	for (const piece of pieces) {
-		whole.set(piece, at);
-		at += piece.length;
-	}
-	return whole;
-}
-function writeWhole(running, path, bytes) {
-	let at = 0;
-	do {
-		running.take(path, bytes.length, at, bytes.subarray(at, at + AT_ONCE$1));
-		at += AT_ONCE$1;
-	} while (at < bytes.length);
-}
 function programOf(module, plugins = [], ours = []) {
 	let running = new Running(module), program = 1;
 	return {
@@ -373,12 +348,9 @@ function programOf(module, plugins = [], ours = []) {
 			get program() {
 				return program;
 			},
-			walk: () => running.state().files,
-			read: (path) => readWhole(running, path),
-			write: (path, bytes) => writeWhole(running, path, bytes),
-			state: () => running.state(),
+			walk: () => running.walk(),
 			changed: (path, since) => running.changed(path, since),
-			piece: (path, at) => running.piece(path, at).slice(),
+			read: (path, at, length) => running.piece(path, at).slice(0, length),
 			take: (path, size, at, bytes) => running.take(path, size, at, bytes),
 			letGo: () => running.letGo(),
 			clear: () => running.clear()
@@ -387,7 +359,7 @@ function programOf(module, plugins = [], ours = []) {
 		make: (checking, anew = false) => made(running, checking, plugins, ours, anew),
 		anew() {
 			const next = new Running(module);
-			for (const { path, size } of running.state().files) running.eachPiece(path, (at, bytes) => next.take(path, size, at, bytes));
+			for (const { path, size } of running.walk().files) running.eachPiece(path, (at, bytes) => next.take(path, size, at, bytes));
 			running = next;
 			program += 1;
 		}
@@ -630,15 +602,6 @@ function copiesOf(part) {
 var partsIn = (size) => Math.ceil(size / PART);
 /** How many bytes one of them has. */
 var lengthOf = (number, size) => Math.min(PART, size - number * PART);
-/** A whole file for a save. */
-function cut(bytes) {
-	const parts = Array.from({ length: partsIn(bytes.length) }, (_, number) => [number, bytes.slice(number * PART, (number + 1) * PART)]);
-	return {
-		size: bytes.length,
-		parts: new Map(parts),
-		all: true
-	};
-}
 /** The bytes of a file, or null when it is not there whole with this size. */
 async function wholeOf(store, path, size) {
 	let bytes = null;
@@ -846,8 +809,10 @@ var Keeping = class {
 	date;
 	store = null;
 	told = OPENING;
-	/** What the store holds, as the folder's files were then. Null for one of which only the path is known, so that it is written anew or taken away. */
+	/** What the store holds: of each file the number that the folder had when the state of its last confirmed save was taken. Null for one of which only the path is known, so that it is written anew or taken away. */
 	saved = /* @__PURE__ */ new Map();
+	/** The program whose numbers these are. Those of another one say nothing. */
+	program = null;
 	/** The save, or the search for a store that was lost, that is under way. */
 	saving = null;
 	began = 0;
@@ -872,7 +837,8 @@ var Keeping = class {
 		this.clock = clock;
 		this.date = date;
 	}
-	/** Puts what was kept into the folder. Until it is settled nothing may use the folder. It waits for the player's answer when it must not decide by itself, and never fails. */
+	/** Puts what was kept into the folder. Until it is settled nothing may use the folder. It waits for the player's answer when it must not decide by itself, and never fails.
+	* A file that is not whole never comes into the folder. The whole ones are there before the player has answered; when nothing is to be kept, the folder is empty afterwards. */
 	async load() {
 		let list, paths;
 		try {
@@ -888,38 +854,64 @@ var Keeping = class {
 			return this.stop(notLoaded(error));
 		}
 		const listed = list?.files ?? /* @__PURE__ */ new Map(), whole = /* @__PURE__ */ new Map();
+		const stop = (why) => {
+			try {
+				this.folder.clear();
+			} catch {}
+			this.stop(why);
+		};
 		const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
 		try {
 			for (const [path, size] of listed) {
-				const bytes = await wholeOf(this.store, path, size).catch(unlessSilent);
-				if (bytes) whole.set(path, bytes);
-				else lost.push(path);
+				if (await this.loaded(path, size)) {
+					whole.set(path, size);
+					continue;
+				}
+				lost.push(path);
+				this.folder.letGo();
 			}
 		} catch (error) {
-			return this.stop(notLoaded(error));
+			return stop(this.store.lost() === "deleted" ? TAKEN_AWAY : notLoaded(error));
 		}
 		if (lost.length > 0 && this.store.lost() !== "deleted") {
 			if (await this.ask({
 				state: "damaged",
 				lost,
 				files: all
-			}) === "keep nothing") return this.stop("you chose so");
+			}) === "keep nothing") return stop("you chose so");
 		}
-		if (this.store.lost() === "deleted") return this.stop(TAKEN_AWAY);
+		if (this.store.lost() === "deleted") return stop(TAKEN_AWAY);
 		try {
-			for (const [path, bytes] of whole) this.folder.write(path, bytes);
-			this.saved = new Map([...paths, ...listed.keys()].map((path) => [path, null]));
-			const now = this.date();
-			for (const file of this.kept()) if (whole.has(file.path)) this.saved.set(file.path, surely(file, now));
+			const { version } = this.folder.walk();
+			this.saved = new Map([...paths, ...listed.keys()].map((path) => [path, whole.has(path) ? version : null]));
+			this.program = this.folder.program;
 		} catch (error) {
-			return this.stop(notLoaded(error));
+			return stop(notLoaded(error));
 		}
 		this.say({
 			state: "on",
 			lost: [],
 			empty: list === null && paths.length === 0,
 			savedAt: list?.savedAt ?? null,
-			...sum([...whole.values()].map(({ length }) => length))
+			...sum([...whole.values()])
+		});
+	}
+	/** Puts one file into the folder, and says whether it was there whole. One that cannot be read counts as not whole. But this fails when the folder does not take it, and when the browser has ended the
+	* connection: no file is damaged for that. The error can come before `lost()` tells of the end, so the list is asked for once more. */
+	async loaded(path, size) {
+		let refused = null;
+		return await this.store.read(path, size, (at, bytes) => {
+			try {
+				this.folder.take(path, size, at, bytes);
+			} catch (why) {
+				refused = { why };
+				throw why;
+			}
+		}).catch(async (error) => {
+			if (refused) throw refused.why;
+			unlessSilent(error);
+			await this.store.list();
+			return false;
 		});
 	}
 	/** The player's answer, in the states `newer` and `damaged`. */
@@ -986,9 +978,10 @@ var Keeping = class {
 		].includes(this.told.state);
 	}
 	save() {
-		const began = this.began = this.clock(), now = this.date();
+		const began = this.began = this.clock(), date = this.date(), now = date === this.told.savedAt ? date + 1 : date;
 		try {
-			const found = this.kept(), size = sum(found.map((file) => file.size));
+			const { program } = this.folder, { version, files } = this.folder.walk(), one = this.store.asOneValue();
+			const found = files.filter(({ path }) => !path.startsWith(LEFT_OUT$2)), size = sum(found.map((file) => file.size));
 			if (size.bytes > MOST_KEPT.bytes || size.files > MOST_KEPT.files) {
 				this.due = began + EVERY$1;
 				return this.say({
@@ -997,22 +990,26 @@ var Keeping = class {
 					...size
 				});
 			}
-			const changed = found.filter((file) => !same(file, this.saved.get(file.path)));
+			const changed = /* @__PURE__ */ new Map();
+			for (const file of found) {
+				const since = (program === this.program ? this.saved.get(file.path) : null) ?? null;
+				if (since === null || file.version > since) changed.set(file.path, this.partsOf(file, one.has(file.path) ? null : since));
+			}
 			const there = new Set(found.map(({ path }) => path)), gone = [...this.saved.keys()].filter((path) => !there.has(path));
-			if (changed.length === 0 && gone.length === 0 && !this.store.behind()) return this.say({
+			if (changed.size === 0 && gone.length === 0 && !this.store.behind()) return this.say({
 				state: "on",
 				why: null,
 				...size
 			});
-			const copies = new Map(changed.map(({ path }) => [path, cut(this.folder.read(path))]));
 			const list = {
 				format: this.format,
 				savedAt: now,
-				files: new Map(found.map((file) => [file.path, copies.get(file.path)?.size ?? file.size]))
+				files: new Map(found.map(({ path, size }) => [path, size]))
 			};
 			this.tried.add(now);
-			this.saving = this.store.save(copies, gone, list).then(() => {
-				this.saved = new Map(found.map((file) => [file.path, surely(file, now)]));
+			this.saving = this.store.save(changed, gone, list).then(() => {
+				this.saved = new Map(found.map(({ path }) => [path, version]));
+				this.program = program;
 				this.tried.clear();
 				const ended = this.clock();
 				this.due = Math.max(began + EVERY$1, Math.min(began + TIMES * (ended - began), ended + LONGEST$1));
@@ -1028,6 +1025,16 @@ var Keeping = class {
 			if (error instanceof Broke) throw error;
 			this.failed(error);
 		}
+	}
+	/** What a save gets of a file that has changed since this number, with copies of the bytes. Null: all of it, whatever has changed. */
+	partsOf({ path, size }, since) {
+		const some = since === null || size <= 65536 ? null : this.folder.changed(path, since), all = some?.all ?? true;
+		const numbers = all ? Array.from({ length: partsIn(size) }, (_, number) => number) : some.parts;
+		return {
+			size,
+			parts: new Map(numbers.map((number) => [number, this.folder.read(path, number * PART, lengthOf(number, size))])),
+			all
+		};
 	}
 	/** The state before stays in the store, whole. */
 	failed(error) {
@@ -1074,9 +1081,6 @@ var Keeping = class {
 		});
 		return true;
 	}
-	kept() {
-		return this.folder.walk().filter(({ path }) => !path.startsWith(LEFT_OUT$2));
-	}
 	ask(told) {
 		const answered = new Promise((answer) => this.answer = answer);
 		this.say(told);
@@ -1106,9 +1110,6 @@ var sum = (sizes) => ({
 	files: sizes.length,
 	bytes: sizes.reduce((all, one) => all + one, 0)
 });
-var same = (file, before) => !!before && file.size === before.size && file.changed === before.changed;
-/** One that changed in the very millisecond of the look can change once more within it, and nobody would see that. So it counts as unknown. */
-var surely = (file, now) => file.changed === now ? null : file;
 // ../library/src/reader/lines.ts
 var HOWS = [
 	"log",
@@ -1360,6 +1361,7 @@ function laidOver(path, old, size, parts) {
 		all: true
 	};
 }
+/** Fails when the browser has ended the connection: nobody knows then whether the copy is whole, and an older one must not stand in for it. */
 async function lookAt(store) {
 	const list = await store?.list() ?? null, paths = await store?.paths() ?? [];
 	if (list === null) return {
@@ -1371,7 +1373,11 @@ async function lookAt(store) {
 	};
 	const files = list.files;
 	let whole = files instanceof Map && files.size === paths.length;
-	for (const path of whole ? paths : []) whole &&= list.files.has(path) && await store.read(path, list.files.get(path), () => void 0).catch(unlessSilent) === true;
+	for (const path of whole ? paths : []) whole &&= list.files.has(path) && await store.read(path, list.files.get(path), () => void 0).catch(async (error) => {
+		unlessSilent(error);
+		await store.list();
+		return false;
+	});
 	return {
 		count: list.count ?? 0,
 		uncounted: list.count === void 0,
@@ -2976,6 +2982,7 @@ function coreOf(reader, texts = []) {
 		try {
 			does();
 			if (open.size === 0) ending.over();
+			else keeping?.look();
 		} catch (error) {
 			ending.fails(error);
 		}
@@ -3055,8 +3062,9 @@ function coreOf(reader, texts = []) {
 					over: settle,
 					fails: fail
 				};
-				late = setTimeout(settle, PATIENCE);
 				comes(() => reader.goodbye());
+				late = setTimeout(settle, PATIENCE);
+				keeping?.soon();
 			}).finally(() => clearTimeout(late));
 		},
 		close: () => reader.close()
