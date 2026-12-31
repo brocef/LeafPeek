@@ -31,7 +31,7 @@ const HANG = `{
       const [path, content] = ["settings/plugins/debugger.yaml", "started: true\\n"].map((text) => new TextEncoder().encode(text));
       const room = exports.page_room(path.length + content.length) >>> 0; // first: the memory can grow by it, and its buffer is another one then
       new Uint8Array(exports.memory.buffer, room).set([...path, ...content]);
-      exports.page_put_back(path.length);
+      exports.page_take(path.length, content.length, 0);
       const looked = (call) => (...given) => {
         const length = call(...given), view = JSON.parse(new TextDecoder().decode(new Uint8Array(exports.memory.buffer, exports.page_answer() >>> 0, length)) || "null")?.view;
         while (view && JSON.parse(view).plugins.some(({ name, on }) => name === "debugger" && on));

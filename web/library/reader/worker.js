@@ -16,14 +16,14 @@
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // d6fa10191831482e62da6ff37e3337db6b70d94e0ca8940b0e497dd79d0723cc web/library/src/reader/plugins/watch.ts
 // 42ef7b7e066e5207c90258e201a1e3aba148af28823e8b44dd2e32ad2eb5b34e web/library/src/reader/reading.ts
-// 4dbe6ed593c49455d422e16b0a548d99ec8f2e1b3790de7c8186aa01277dc462 web/library/src/reader/rust.ts
+// cf389a8333ef2834fd5162a39ca36f9cddf12c68364ccbdb0cb50c98d90d58ec web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // 729ca76a9e6e1286112d67b7b25257b2aaf45826129adc8ec99ead14e5c75a9b web/library/src/reader/store.ts
 // 4505124c7c68ac2ef559d7a0a49976888598dface96cd6f535b6544a94cae378 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// b360b0593baccc54545dc338e15d37ddc33db699197ced094882c377c984a791 the rest of this file
+// 3459babfae61ad1dc9374c3389d1e65325f2aa0e2b6646d8c904ebc9b888f3be the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -99,6 +99,13 @@ var CONSOLE = [
 	"warn",
 	"error"
 ];
+/** The most that goes into the program at once: its room for it stays as large. It is 15 of the program's own pieces of 64 KB, and so below 1 MB together with the path. */
+var AT_ONCE = 983040;
+/** Throws unless each is a whole number from 0 to `most`. The program would silently make another number of it: WebAssembly cuts a size or a place to 32 bits. */
+function whole(most, ...numbers) {
+	for (const number of numbers) if (!Number.isSafeInteger(number) || number < 0 || number > most) throw new RangeError(`${number} is no whole number from 0 to ${most}`);
+}
+var MOST = 2 ** 32 - 1;
 /** One program that runs, with a memory of its own. */
 var Running = class {
 	offered;
@@ -124,7 +131,7 @@ var Running = class {
 	}
 	/** Calls a method of `BrowserReader`. */
 	call(name, ...given) {
-		return this.asked(new TextEncoder().encode(JSON.stringify([name, ...given])), () => this.offered.page_call());
+		return this.asked(utf8(JSON.stringify([name, ...given])), () => this.offered.page_call());
 	}
 	/** What a plugin that runs shut in said. A text can have as many letters as LeafPeek reads bytes, and three times as many bytes. What is more is not even made: LeafPeek refuses a text that is longer. */
 	heard(channel, text) {
@@ -149,10 +156,10 @@ var Running = class {
 	}
 	/** Text goes into the other room, so the picture stays where it is. */
 	asItIs(how) {
-		return this.asked(new TextEncoder().encode(how), () => this.offered.page_picture_as_it_is());
+		return this.asked(utf8(how), () => this.offered.page_picture_as_it_is());
 	}
 	offTheLast(how) {
-		return this.asked(new TextEncoder().encode(how), () => this.offered.page_off_the_last());
+		return this.asked(utf8(how), () => this.offered.page_off_the_last());
 	}
 	/** A program that broke keeps it: nothing may be asked of that one. */
 	forgetRoom() {
@@ -164,17 +171,37 @@ var Running = class {
 		return new Uint8ClampedArray(this.answer(this.unlessItBreaks(() => this.offered.page_last_picture())));
 	}
 	/** LeafPeek's files. They can also be had after the program broke. */
-	walk() {
+	state() {
 		return JSON.parse(decoded(this.answer(this.unlessItBreaks(() => this.offered.page_files()))));
 	}
-	readFile(path) {
-		return this.answer(this.given(new TextEncoder().encode(path), () => this.offered.page_file())).slice();
+	changed(path, since) {
+		whole(Number.MAX_SAFE_INTEGER, since);
+		return JSON.parse(decoded(this.answer(this.given([utf8(path)], () => this.offered.page_changed(since)))));
 	}
-	writeFile(path, bytes) {
-		const name = new TextEncoder().encode(path), both = new Uint8Array(name.length + bytes.length);
-		both.set(name);
-		both.set(bytes, name.length);
-		this.answer(this.given(both, () => this.offered.page_put_back(name.length)));
+	/** Where it stands in the program. It holds until the next call. */
+	piece(path, at) {
+		whole(MOST, at);
+		return this.answer(this.given([utf8(path)], () => this.offered.page_piece(at)));
+	}
+	take(path, size, at, bytes) {
+		whole(MOST, size, at);
+		const name = utf8(path);
+		this.answer(this.given([name, bytes], () => this.offered.page_take(name.length, size, at)));
+	}
+	letGo() {
+		this.unlessItBreaks(() => (this.offered.page_let_go(), 0));
+	}
+	clear() {
+		this.answer(this.unlessItBreaks(() => this.offered.page_clear()));
+	}
+	/** Each piece of a file in its turn, and one without bytes for an empty file. What `take` gets of them holds until the next call. */
+	eachPiece(path, take) {
+		for (let at = 0;;) {
+			const bytes = this.piece(path, at), length = bytes.length;
+			if (length > 0 || at === 0) take(at, bytes);
+			if (length === 0) return;
+			at += length;
+		}
 	}
 	/** The memory can grow with each call, and its buffer is another one then. So it is asked for anew each time. */
 	at(address, bytes) {
@@ -184,10 +211,14 @@ var Running = class {
 		return decoded(this.at(address, bytes));
 	}
 	/** Puts something into the program's room and makes a call. */
-	given(bytes, call) {
+	given(parts, call) {
 		return this.unlessItBreaks(() => {
-			const room = this.offered.page_room(bytes.length);
-			this.at(room, bytes.length).set(bytes);
+			const bytes = parts.reduce((all, { length }) => all + length, 0), room = this.at(this.offered.page_room(bytes), bytes);
+			let at = 0;
+			for (const part of parts) {
+				room.set(part, at);
+				at += part.length;
+			}
 			return call();
 		});
 	}
@@ -200,7 +231,7 @@ var Running = class {
 	/** Asks the reader. After a fault the reason stays the first one, and nothing is asked. */
 	asked(given, call) {
 		if (this.broken) throw this.broken;
-		return decoded(this.answer(given ? this.given(given, call) : this.unlessItBreaks(call)));
+		return decoded(this.answer(given ? this.given([given], call) : this.unlessItBreaks(call)));
 	}
 	/** Every call that can break goes through this, also those for the files. */
 	unlessItBreaks(call) {
@@ -216,6 +247,7 @@ var Running = class {
 		}
 	}
 };
+var utf8 = (text) => new TextEncoder().encode(text);
 var decoded = (bytes) => new TextDecoder().decode(bytes);
 /** The four things that SQLite, which is written in C, asks of its surroundings: the names and the numbers are those of Rust's package `sqlite-wasm-rs`. The answer goes to an address in the
 * program's memory. rust/web/reader.js, which is only for the comparisons, has the same four. */
@@ -249,21 +281,54 @@ async function rust(loading, plugins = [], ours = []) {
 	if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
 	return programOf(await WebAssembly.compileStreaming(answer), plugins, ours);
 }
+/** A whole file, for as long as `Keeping` asks for whole ones: its pieces joined, and cut. */
+function readWhole(running, path) {
+	const pieces = [];
+	let size = 0;
+	running.eachPiece(path, (at, bytes) => {
+		pieces.push(bytes.slice());
+		size = at + bytes.length;
+	});
+	const whole = new Uint8Array(size);
+	let at = 0;
+	for (const piece of pieces) {
+		whole.set(piece, at);
+		at += piece.length;
+	}
+	return whole;
+}
+function writeWhole(running, path, bytes) {
+	let at = 0;
+	do {
+		running.take(path, bytes.length, at, bytes.subarray(at, at + AT_ONCE));
+		at += AT_ONCE;
+	} while (at < bytes.length);
+}
 function programOf(module, plugins = [], ours = []) {
-	let running = new Running(module);
+	let running = new Running(module), program = 1;
 	return {
 		format: running.format,
 		folder: {
-			walk: () => running.walk(),
-			read: (path) => running.readFile(path),
-			write: (path, bytes) => running.writeFile(path, bytes)
+			get program() {
+				return program;
+			},
+			walk: () => running.state().files,
+			read: (path) => readWhole(running, path),
+			write: (path, bytes) => writeWhole(running, path, bytes),
+			state: () => running.state(),
+			changed: (path, since) => running.changed(path, since),
+			piece: (path, at) => running.piece(path, at).slice(),
+			take: (path, size, at, bytes) => running.take(path, size, at, bytes),
+			letGo: () => running.letGo(),
+			clear: () => running.clear()
 		},
 		plugins,
 		make: (checking, anew = false) => made(running, checking, plugins, ours, anew),
 		anew() {
 			const next = new Running(module);
-			for (const { path } of running.walk()) next.writeFile(path, running.readFile(path));
+			for (const { path, size } of running.state().files) running.eachPiece(path, (at, bytes) => next.take(path, size, at, bytes));
 			running = next;
+			program += 1;
 		}
 	};
 }

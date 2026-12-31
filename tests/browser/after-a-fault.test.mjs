@@ -152,3 +152,8 @@ test("in Node its files can be read wherever the browser gives it no more memory
   }
   assert.deepEqual([...new Set(told.full.filter(({ fault }) => fault).map(({ step }) => step))].sort(), [...steps].sort());
 });
+
+test("in Node, when it breaks between two pieces of a file, the old file is whole in it and in the next program", { skip: inNode }, async (t) => {
+  const told = await inItsOwnNode(folderFor(t), "between-pieces.mjs", {}), whole = (is) => ({ files: [["plugin-data/a_plugin/large.bin", 1_500_000]], is });
+  assert.deepEqual(told, { fault: "Broke", broken: whole("old"), after: whole("old"), goesOn: "Error", again: whole("new") });
+});
