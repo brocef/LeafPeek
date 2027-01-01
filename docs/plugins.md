@@ -746,6 +746,7 @@ Give both every state, also those without a shop: so they know when it was close
 **`RememberedShop`** is **for showing only.** A covered row can have been sold meanwhile. What you save, count or compare must come from `state.values.player_shop`.
 
 - **`rows`** are the places of the list, from the top. Each has its `entry` (the row, or `null`), `remembered`, `readAt`, `coveredSince`, `left` (its page was turned away since) and `byBar` (the scroll bar said which page it is on).
+  They belong to the helper: read them, and change nothing in them.
 - **`page` and `pages`** say which page is in sight and how many there are. A page is `"top"`, `"bottom"`, or the bar's `scroll_position` between them.
 - **`underMouse`** is the place whose description is open, where that is certain.
 - **`isItem`** says whether an item has a name. With it, a row that was sold is forgotten as soon as the description over its place names another item. `movedFrom` is then the first place that is no longer as it was. Without it, `new RememberedShop()`, such a row

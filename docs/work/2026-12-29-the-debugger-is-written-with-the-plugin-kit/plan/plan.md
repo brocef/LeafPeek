@@ -42,7 +42,8 @@ This is a change for every author, so it stands by itself.
 - **What is written:** the four parts of section 1. Events, inputs and actions stay between the states, where they stood. The runs of parts 2 and 3 are messages in this file; those of part 3 have the names of their tests.
 - **`rust/dev/src/testing.rs`:** the new book in `BOOKS` with `debugger-book`, which plays it with the Rust version and compares, until step 6.
 - **`rust/dev/src/main.rs`:** the words in its help.
-- **Proof:** the numbers of criterion 4. With `laid_over` switched off in the Rust version the comparison fails in each run of part 2; so it does with `LASTS` at 0 and at 10.
+- **Proof:** the numbers of criterion 4. With `laid_over` switched off in the Rust version the comparison fails in the runs of part 2 for the health and the EXP; so it does with `LASTS` at 0, and with 10 in those after the second. The runs for the three lists do not, and cannot (spec, section 1): they fail when what was not read is drawn as read, which is planted too.
+- **The made-up pictures** of `pictures_between.rs` are in `rust/debugger/tests/made/mod.rs`, which the book's maker uses too.
 
 ### 3. The Debugger in TypeScript
 
@@ -81,6 +82,7 @@ Before anything changes over, since a limit that fails means that the Rust versi
 
 - **`tests/browser/measure/gate.mjs`, `gate-parts.mjs`:** take the plugin's name as a word, with Party Quester as before when none is given. For the Debugger the recorded evenings are played with it turned on.
 - **One more measurement:** two states of the book, in the plugin's worker, 200 times each after 30 to warm up, 5 a second: line 813 with 480 unread parts, and line 821 with one long line. Alone, and with all of LeafPeek's other plugins on. So did the spec with a plugin that was thrown away (section 3), and its numbers are the ones to compare with.
+- **What a copy costs:** `RememberedShop.copy()` goes through all pages that are remembered, for every picture between two looks. Measured once in Node and in the browser with a full shop whose pages were all seen, and the number written here.
 - **Three runs on each system** with nothing else running. The numbers of criterion 11, with the computer, the browser and the date, go into this item's implement notes.
 - **For the reader's own work** the Rust version is measured in the same run, as the one to compare with.
 - **If a limit fails:** first the plugin is made faster. If it still fails, this step stops, and the numbers go to the owner.

@@ -6,6 +6,7 @@ mod book;
 mod capture_times;
 mod cases;
 mod commands_book;
+mod debugger_book;
 mod development;
 mod elements;
 mod engine;
@@ -203,6 +204,9 @@ fn run(all: Vec<String>) -> Result<bool, String> {
     if command == "write-played" {
         return played::write(&words.collect::<Vec<_>>());
     }
+    if command == "debugger-book" {
+        return debugger_book::run(&words.collect::<Vec<_>>());
+    }
     if command == "plugin" {
         return plugin_program::run(&words.next().unwrap_or_default()).map(|()| true);
     }
@@ -262,7 +266,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),
         _ => Err(format!(
-            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{HELP}",
+            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{HELP}",
             testing::HELP,
             look_files::HELP,
             elements::HELP,
@@ -270,7 +274,8 @@ fn run(all: Vec<String>) -> Result<bool, String> {
             kit_helpers::HELP,
             kit_states::HELP,
             faults::HELP,
-            played::HELP
+            played::HELP,
+            debugger_book::HELP
         )),
     }
 }
