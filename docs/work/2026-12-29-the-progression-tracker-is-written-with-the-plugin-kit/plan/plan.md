@@ -251,3 +251,10 @@ What turned out otherwise than planned, by step.
 - **On the disk** whatever is no regular file is refused, a link too, and the folder is looked at once for each thing that a plugin asks for. Reading waits for a file that another program holds, 2 seconds at most, as writing does.
 - **A file is opened without following a link.** Windows has no such way, and the comment in `files-on-disk.ts` says what is left there.
 - **The player of books** tells JSON from a text of the same letters, looks at the end of the last line, holds laid lines to the letter, compares the numbers in the book's first line, and hands the words that it leaves out to the test.
+
+**Step 3**
+
+- **A seventh file, `bag/places.ts`,** has what a place holds and the numbers by which looks are judged. In Rust both stand in `mod.rs`. In TypeScript `index.ts` takes from the other files, and they would have to take from it in turn.
+- **All 375 entries `tracker_bag` agree,** each answer whole and each fraction by its bits.
+- **A comparison that the plan does not name, once, on 31 December 2026:** 6,000 tabs made by chance, with a scrolled tab, covered places, shortened names, things thrown down and pauses, were handed to this rule and to the one in Rust. All 509,178 steps were answered alike. It does not take the place of the evenings by chance in step 4b, which go through the whole plugin. The files are not committed.
+- **The nine faults that only these entries notice are noticed.** Of 26 more, 24 were noticed at first. One changed nothing, and the line is simpler now. For the other there is a test now: a gain that is seen in a part of the tab and in the joined tab is one gain.
