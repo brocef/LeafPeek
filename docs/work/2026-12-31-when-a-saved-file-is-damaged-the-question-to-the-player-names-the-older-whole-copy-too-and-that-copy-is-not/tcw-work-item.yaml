@@ -1,5 +1,5 @@
 tcw-version: 4.5.0
 title: When a saved file is damaged, the question to the player names the older whole
   copy too, and that copy is not lost by going on
-stage: implement
+stage: review
 priority: medium
