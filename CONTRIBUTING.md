@@ -140,7 +140,7 @@ look of the web app, or the page of `leafpeek browser-share`.
 
 ### Measuring the gate
 
-`tests/browser/measure/gate.mjs` measures whether LeafPeek's own plugins in TypeScript are fast and small enough. It compares LeafPeek with Party Quester and without it. Until 31 December 2026 it compared with Party Quester in Rust, so numbers from before are a little lower. The limits stand in the plugin kit's spec
+`tests/browser/measure/gate.mjs` measures whether LeafPeek's own plugins in TypeScript are fast and small enough. It compares LeafPeek with a plugin and without it: with Party Quester, or with the one that `--plugin` names. Until 31 December 2026 it compared with Party Quester in Rust, so numbers from before are a little lower. The limits stand in the plugin kit's spec
 ([section 11](docs/work/2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not/spec/spec.md)). No test runs it: somebody starts it by hand, on a computer that does nothing else.
 
 ```sh
@@ -148,6 +148,7 @@ npm ci && npm run build                                  # once
 node tests/browser/measure/gate.mjs --trial              # about three minutes: does it work here? Its numbers decide nothing
 caffeinate -i node tests/browser/measure/gate.mjs        # the measurement, some 35 minutes. It says first how long
 node tests/browser/measure/gate.mjs --memory             # the memory alone, some 16 minutes. It needs no quiet computer
+node tests/browser/measure/gate.mjs --plugin debugger    # another plugin, by the name of its file in plugins/built/
 ```
 
 - **On Windows** leave out `caffeinate -i`, and see that the computer does not go to sleep. Rust, Clang and Node are needed as for the tests in a browser.
@@ -214,8 +215,9 @@ LeafPeek was written in Python up to version 0.3. The files in `rust/books/` hol
   Python answered.
 - **When a whole part changes so much** that most of its cases are on such a list, write what still matters as tests and delete that book, in a commit of its own.
 
-**Two books are not Python's:** `tracker-played.jsonl.gz` and `market-played.jsonl.gz` hold what the Progression Tracker and the Market Analyzer of the Rust version answer, message by message as the host
+**Three books are not Python's.** Two of them: `tracker-played.jsonl.gz` and `market-played.jsonl.gz` hold what the Progression Tracker and the Market Analyzer of the Rust version answer, message by message as the host
 sends them, with the files and the database rows that change. They are for a version of these plugins in another language, which must answer the same. `rust/dev/src/played/mod.rs` describes their form.
+The third, `debugger-pictures.jsonl.gz`, holds what the Debugger of the Rust version draws from pictures between two looks. `cargo dev debugger-book write` writes it anew; `rust/dev/src/debugger_book.rs` says what is in it.
 
 - `cargo dev test` plays them again. When a plugin is to answer otherwise, look at each difference (`cargo dev played rust/books/tracker-played.jsonl.gz --show`), then write the book anew with
   `cargo dev write-played tracker` or `market`, and commit it with the change.

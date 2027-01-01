@@ -67,7 +67,7 @@ function stepped({ view, waits }) {
   if (now && !waits && (view !== null || now.whole === null)) now.whole = clock();
   if (now && !waits && view !== null) now.views += 1;
   if (now && firstView === null && view !== null) { // a view from before the first picture shows nothing that was read
-    const drawn = new Map(parse(view).plugins.map(({ name, data }) => [name, data]));
+    const drawn = new Map(parse(view).plugins.map(({ name, data, panel, shapes }) => [name, Boolean(data) || panel?.length > 0 || shapes?.length > 0]));
     if (run.names.every((name) => drawn.get(name))) firstView = performance.timeOrigin + clock();
   }
   if (now && !waits) finished?.();

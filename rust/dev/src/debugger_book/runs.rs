@@ -188,6 +188,7 @@ fn of_the_tests() -> Vec<Run> {
     found.push(run.run);
 
     found.extend(a_look_and_what_is_shown_after_it());
+    found.extend(a_row_is_sold_under_the_mouse());
 
     let shop =
         |stock: &str, buy_back: &str| empty().with("shop", &format!(r#"{{"stock": [{stock}], "own": [], "own_tab": null, "buy_back": {buy_back}, "mesos": null, "covered": []}}"#));
@@ -216,6 +217,34 @@ fn of_the_tests() -> Vec<Run> {
     found.push(told("nothing_is_drawn_before_the_first_look", &[(&empty().hp(5, ""), false)]));
     found.extend(of_pace());
     found
+}
+
+/// The mouse covers the second row of a shop and those below it, and the description that is open there names an item. Where it is another known one than the row's, the row was sold and
+/// those below moved up, so nothing of them is drawn any more.
+fn a_row_is_sold_under_the_mouse() -> Vec<Run> {
+    let shop = |rows: &[&str]| Picture::default().with("player_shop", &player_shop(rows, 0));
+    let read = shop(&["Red Potion", "Blue Potion", "White Potion", "Orange Potion"]);
+    let under = |item: &str| {
+        // So that the mouse is over the second row: `helpers::hovered_points`
+        let described = description(item, 10).replace("[10, 0,", "[10, 252,");
+        let numbers = format!(
+            r#"[{{"stats": null, "enhancements": null, "type": null, "name": "{item}", "improved": 0, "gender": null, "place": [10, 252, 60, 14], "at_edge": false, "mouse": null}}]"#
+        );
+        let mut covered = shop(&["Red Potion", "?", "?", "?"])
+            .unread_row(2)
+            .unread_row(3)
+            .unread_row(4)
+            .with("descriptions", &described)
+            .moved("descriptions", 600)
+            .with("equipment_numbers", &numbers);
+        covered.areas.remove("equipment_numbers"); // it has none of its own
+        covered
+    };
+    let of = |(what, item): (&str, &str)| {
+        let covered = under(item);
+        told(&format!("a covered row, and the description names {what}"), &[(&read, true), (&covered, false), (&covered, true), (&covered, false), (&covered, true), (&read, true)])
+    };
+    [("another item", "White Potion"), ("the row's item", "Blue Potion"), ("what no item is called", "Whxte Potion")].map(of).into()
 }
 
 fn a_look_and_what_is_shown_after_it() -> [Run; 2] {

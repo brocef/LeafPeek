@@ -144,7 +144,7 @@ The checksums take 100 and 100.0 for the same number, as tried above, so only th
 
 **The pace:** a browser asks 5 times a second. The guard leaves room for 26 drawings a second beside a full log, and for 2.4 million letters of them (`allowed.ts:30` to `:33`). The heaviest state needs 400,000.
 
-**Memory:** the Debugger asks for no table, so it is near an empty plugin (34.7 MB in the parent's measurement). It uses it only while it is on.
+**Memory:** the Debugger asks for the item table, as Party Quester does: a row of a player's shop that the mouse covers is forgotten when the description names another item there, and a name that no item has can be misread. (Until 31 December 2026 this said that it asks for no table. That was wrong, and the two books did not show it; the second one has runs for it now.) So its memory is measured with the table. It uses it only while it is on.
 
 ### 4. What changes over, and what goes
 

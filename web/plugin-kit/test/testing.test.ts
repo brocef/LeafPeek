@@ -67,6 +67,14 @@ test("a book that cannot be played is refused, and not passed", () => {
   for (const text of ["", '{"book": "x", "format": 2}']) expect(() => playBook(counts, text)).toThrow("no answer book of format 1");
 });
 
+test("a book that says how long it is is refused when a part of it is missing", () => {
+  const [, ...lines] = book(LINES).split("\n").filter((line) => line !== "");
+  const played = (head: object, its: string[]) => playBook(counts, [JSON.stringify({ book: "x", format: 1, ...head }), ...its].join("\n"), { sha256 });
+  expect(played({ runs: 2, messages: 10 }, lines).different).toEqual([]);
+  expect(() => played({ runs: 2, messages: 10 }, lines.slice(0, -1))).toThrow("the first line tells of 10 messages, and there are 9: a part is missing");
+  expect(() => played({ runs: 2, messages: 7 }, lines.slice(0, 7))).toThrow("the first line tells of 2 runs, and there are 1: a part is missing");
+});
+
 test("an answer's checksum is that of the books", () => {
   const known = JSON.parse(readFileSync(new URL("answers/checksum.json", import.meta.url), "utf8"));
   expect(sha256(textForChecksum(known.answer)).slice(0, 16)).toBe(known.sha256);

@@ -296,6 +296,7 @@ fn of_leafpeek_s_own_plugins_the_debugger_alone_asks_for_every_picture() {
             asks.push(one.file_name().into_string().unwrap());
         }
     }
-    assert!(seen >= 4, "{seen}");
-    assert_eq!(asks, ["debugger"]);
+    assert!(seen >= 5, "{seen}");
+    // This one, and the one in TypeScript that takes its place (plugins/debugger)
+    assert_eq!(asks, ["debugger", "debugger"]);
 }

@@ -78,7 +78,11 @@ fn in_rust(name: &str) -> Result<Option<Vec<std::ffi::OsString>>, String> {
 /// The plugins that come with LeafPeek, in the order of their names: those with a folder, and those that are a built file.
 pub fn own_manifests(log: &Log) -> Vec<Manifest> {
     let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut all = find(&Disk, &[top.join("leafpeek/plugins"), top.join("plugins/built")], Path::new("python"), log);
+    let of = |folder: &str| find(&Disk, &[top.join(folder)], Path::new("python"), log);
+    let mut all = of("leafpeek/plugins");
+    // The Debugger is there twice until the pages take the built one. Until then it is the one in the program
+    let built: Vec<Manifest> = of("plugins/built").into_iter().filter(|built| all.iter().all(|one| one.name != built.name)).collect();
+    all.extend(built);
     all.iter_mut().for_each(|one| one.own = true);
     all.sort_by(|one, other| one.name.cmp(&other.name));
     all

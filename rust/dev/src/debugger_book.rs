@@ -4,7 +4,8 @@
 //! **Four parts.** The runs of the older book, each state first as a picture between and then as a look. Runs in which a look lacks what the picture before it had.
 //! The runs of `rust/debugger/tests/pictures_between.rs`, and of the two tests in `rust/dev/tests/pace.rs` that look at the Debugger. And the scene of `hidden.jsonl.gz`.
 //!
-//! **Its form** is that of the older book, but each answer is whole, and in the forms that a plugin sends today: as the core hands it on.
+//! **Its form** is that of the older book, but each answer is whole, and in the forms that a plugin sends today: as the core hands it on. Only `explains` is the
+//! plugin's own, since the core keeps less of it.
 
 use std::path::Path;
 
@@ -39,7 +40,18 @@ struct Run {
 /// The Debugger's answer as the core hands it on, or null where it says nothing.
 fn answer(send: &mut Send, message: &Json) -> Result<Json, String> {
     let Some(drawn) = send(&as_told(&unpacked(message)))?.pop() else { return Ok(Json::Null) };
-    let Json::Object(drawing) = Drawing::of(&drawn, &groups()?)?.to_json() else { return Err("the drawing is no object".to_owned()) };
+    let Json::Object(mut drawing) = Drawing::of(&drawn, &groups()?)?.to_json() else { return Err("the drawing is no object".to_owned()) };
+    // The core names these also where the plugin says nothing of them, and the plugin kit does not
+    for name in ["web_panel", "overview"] {
+        if drawing.get(name).is_some_and(Json::is_null) {
+            drawing.remove(name);
+        }
+    }
+    // Of what a row explains the core hands on the row alone
+    drawing.remove("explains");
+    if let Some(explains) = drawn.get("explains") {
+        drawing.set("explains", explains.clone());
+    }
     let mut told = Object::new().with("type", "draw");
     told.update(drawing);
     told.set("data", Json::Null);
@@ -76,7 +88,10 @@ fn older(top: &Path) -> Result<Vec<(String, Json)>, String> {
 
 /// The book: a state as what changed since the last one, and an answer likewise.
 fn book(runs: &[Run]) -> Result<String, String> {
-    let mut lines = vec![Json::from(Object::new().with("book", BOOK).with("format", 1)).written()];
+    let messages: usize = runs.iter().map(|run| run.messages.len()).sum();
+    // With the counts, so that a book of which the end is missing is not taken for a whole one
+    let head = Object::new().with("book", BOOK).with("format", 1).with("runs", runs.len() as i64).with("messages", messages as i64);
+    let mut lines = vec![Json::from(head).written()];
     let (mut state, mut last) = (Json::Null, Json::Null);
     for run in runs {
         let mut send = begun()?;
@@ -107,6 +122,7 @@ fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     }
     let (mut run, mut send) = (String::new(), begun()?);
     let (mut state, mut last) = (Json::Null, Json::Null);
+    let mut there = [("runs", 0), ("messages", 0)];
     let (mut equal, mut looks, mut between, mut different) = (0, 0, 0, Vec::<String>::new());
     for (number, line) in (2..).zip(lines) {
         let line = Json::parse(line).map_err(|why| format!("line {number}: {why}"))?;
@@ -115,7 +131,9 @@ fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         };
         if name != run {
             (run, send) = (name.to_owned(), begun()?);
+            there[0].1 += 1;
         }
+        there[1].1 += 1;
         let message = changed(&state, given)?;
         if is_state(&message) {
             state = message.clone();
@@ -144,7 +162,14 @@ fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             different.push(run.clone());
         }
         if first {
-            break;
+            println!("{BOOK}: {run} differs");
+            return Ok(false);
+        }
+    }
+    for (name, there) in there {
+        let told = head.get(name).and_then(Json::whole).ok_or_else(|| format!("the first line does not say how many {name} there are"))?;
+        if told != there {
+            return Err(format!("the first line tells of {told} {name}, and there are {there}: a part is missing"));
         }
     }
     println!("{BOOK}: {equal} answers equal, {} runs differ; {looks} looks and {between} pictures between", different.len());
