@@ -7,7 +7,7 @@ import { defineConfig } from "vitest/config";
 
 const withSupabase = { globalSetup: "test/supabase.ts", testTimeout: 30_000, hookTimeout: 30_000 };
 /** Next.js allows one `next dev` in a folder at a time, so these run one after the other (`--no-file-parallelism`). */
-const STARTS_DEV = ["test/browser/dev.test.ts", "test/browser/results.test.ts"];
+const STARTS_DEV = ["test/browser/dev.test.ts", "test/browser/results.test.ts", "test/browser/development.test.ts"];
 const withReader = ["test/build-reader.ts", "test/supabase.ts"];
 
 export default defineConfig({

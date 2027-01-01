@@ -49,3 +49,6 @@ export const BY_NAME = {
   LEAFPEEK_NAME_SIGN_IN: "yes",
   LEAFPEEK_DEVELOPMENT_RUN: `9/${"0123456789abcdef".repeat(4)}`,
 };
+
+/** What cargo needs to find what was built before: the programs of these tests get no other variable of this computer. */
+export const OF_CARGO = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(CARGO_|RUSTUP_|USERPROFILE$|LOCALAPPDATA$|APPDATA$|TEMP$|TMP$)/i.test(name)));

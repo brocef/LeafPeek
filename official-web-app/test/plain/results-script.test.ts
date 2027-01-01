@@ -26,7 +26,7 @@ const tool = (program: string) => script("tool.mjs", `console.log(${JSON.stringi
 const SAYS = 'console.log(JSON.stringify({ task_files: process.argv[1], data: process.argv[2] ?? "the usual one" })); process.stdin.resume();';
 
 it("the program says where it saves, and the server gets that, with another secret at each start", () => {
-  const one = openResults(undefined, tool(SAYS)), two = openResults(join(home, "data"), tool(SAYS)), tasks = join(home, "program.cjs");
+  const one = openResults(undefined, undefined, tool(SAYS)), two = openResults(join(home, "data"), undefined, tool(SAYS)), tasks = join(home, "program.cjs");
   expect(one).toEqual({ secret: expect.stringMatching(/^[0-9a-f]{64}$/), keeper: [process.execPath, tasks, "the usual one"], data: "the usual one" });
   expect(two).toMatchObject({ keeper: [process.execPath, tasks, join(home, "data")], data: join(home, "data") });
   expect(one.secret).not.toBe(two.secret);
@@ -35,14 +35,20 @@ it("the program says where it saves, and the server gets that, with another secr
   expect([said, existsSync(join(home, "data"))]).toEqual(["", false]);
 });
 
+it("another folder of task files can be named", () => {
+  const own = script("own.cjs", SAYS); // here this is a program, as the folder of the tool is
+  expect(openResults(join(home, "data"), own, tool("process.exit(1);"))).toMatchObject({ keeper: [process.execPath, own, join(home, "data")] });
+  expect(told).toContain(`The tasks: ${own}. Reports`);
+});
+
 it.each([["is not built", () => script("tool.mjs", "process.exit(1);"), "could not be built"], ["does not start", () => tool("process.exit(1);"), "does not start"]])("when it %s, the app starts all the same, and the panel can say why nothing is saved", (_, its, why) => {
-  expect(openResults(undefined, its())).toMatchObject({ keeper: expect.stringContaining(why), data: "" });
+  expect(openResults(undefined, undefined, its())).toMatchObject({ keeper: expect.stringContaining(why), data: "" });
   expect(said).toContain("The app starts, but no report and no capture can be saved.");
 });
 
 it("a program that says its folders and does not end is ended, and the app starts all the same", () => {
   const begun = Date.now();
-  expect(openResults(undefined, tool("console.log(JSON.stringify({ task_files: 'a', data: 'b' })); setInterval(() => {}, 1000);"), 1_000)).toMatchObject({ keeper: expect.stringContaining("does not start"), data: "" });
+  expect(openResults(undefined, undefined, tool("console.log(JSON.stringify({ task_files: 'a', data: 'b' })); setInterval(() => {}, 1000);"), 1_000)).toMatchObject({ keeper: expect.stringContaining("does not start"), data: "" });
   expect(Date.now() - begun).toBeGreaterThanOrEqual(1_000);
 });
 

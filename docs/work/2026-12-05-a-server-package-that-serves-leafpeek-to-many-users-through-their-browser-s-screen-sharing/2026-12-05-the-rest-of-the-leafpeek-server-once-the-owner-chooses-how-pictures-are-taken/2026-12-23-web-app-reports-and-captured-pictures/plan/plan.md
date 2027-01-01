@@ -175,6 +175,14 @@ At this step the tests are seen to fail on copies with a word written in, and th
 - `tests/browser/measure/report.mjs`: criterion 13, run on the Windows computer with the game closed. Its numbers go into the item.
 - If a number does not hold, the step goes back to trial 3's other way.
 
+**As it was built** (2026-12-31):
+
+- **The late answer is held on its way back,** between the site and the page, and not in the keeper: the real keeper has saved the picture by then, as it would have in a slow moment. The second capture's answer is held too, until the first has been counted. Else a late answer that is dropped would not be noticed, since the next one brings the count of both. A keeper that a test holds up is in step 7's tests.
+- **The saved picture is compared with the made-up game,** and each colour may be 6 away, as in step 6's test: a canvas and the browser's stream change colours a little. That the file holds what was handed in, byte for byte, is tested in the keeper's own tests.
+- **LeafPeek keeps no log in the browser.** It goes to the browser's console, so that is searched, beside what the browser keeps.
+- **A start can name the folder of the task files,** as a fourth argument of `scripts/dev.ts`, so that the test has a task of its own.
+- **The numbers of criterion 13,** three runs on the Windows computer with the game closed, Edge without a window: a step without reports takes 17.5 to 17.6 ms in the middle. The step that takes the picture takes at most 25.5 ms, the longest step of all while reports were saved 26.4 ms, and handing the picture to the browser, in a later step, at most 8.9 ms. The longest step and the longest handing over of a run together are at most 17.4 ms longer than a step without (limit 50 ms). 4.00 pictures a second were read with reports and without. So trial 3's other way is not needed.
+
 ## Documentation Sync
 
 One block, in the change that brings step 7, but `docs/recordings.md`, which goes with steps 2 and 3.

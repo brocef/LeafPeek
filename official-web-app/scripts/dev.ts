@@ -3,7 +3,8 @@
 // holds the settings files and the reader's files. In this folder it makes the reader's files first (reader.ts); in another one it takes those that are there.
 //
 // It is development mode: LeafPeek has the Development plugin, whose reports and captures are saved on this computer (results.ts). With `--plain` it is not, and LeafPeek is as players get it. With another folder for
-// the settings, development mode needs a third argument, the folder in which LeafPeek keeps its data. So no test can write into the developer's own.
+// the settings, development mode needs a third argument, the folder in which LeafPeek keeps its data. So no test can write into the developer's own. A fourth
+// one is the folder of the task files, which are else the clone's.
 //
 // Settings come from the environment, else from .env.development.local, else from .env.development (settings.ts).
 import { spawn, spawnSync } from "node:child_process";
@@ -22,7 +23,7 @@ import { openResults } from "./results.ts";
 import { makeLocalFiles, readFiles, refuseOldFiles } from "./settings.ts";
 
 const here = fileURLToPath(new URL("../", import.meta.url));
-const { values: { plain }, positionals: [port = "3000", folder = here, data] } = parseArgs({ allowPositionals: true, options: { plain: { type: "boolean", default: false } } });
+const { values: { plain }, positionals: [port = "3000", folder = here, data, tasks] } = parseArgs({ allowPositionals: true, options: { plain: { type: "boolean", default: false } } });
 const develops = !plain && (folder === here || data !== undefined);
 
 await orStop(() => {
@@ -62,7 +63,7 @@ await orStop(async () => {
 if (folder === here) makeReader(reader, develops);
 process.env.LEAFPEEK_READER_VERSION = latestIn(reader, develops) ?? "";
 delete process.env[RUN]; // only this run can say it
-if (develops) process.env[RUN] = JSON.stringify(openResults(data === undefined ? undefined : resolve(data)));
+if (develops) process.env[RUN] = JSON.stringify(openResults(data === undefined ? undefined : resolve(data), tasks === undefined ? undefined : resolve(tasks)));
 else process.stdout.write(`Without development mode${plain ? "" : ": with another folder for the settings it needs one for LeafPeek's data too, as the third argument"}.\n`);
 
 const next = createRequire(import.meta.url).resolve("next/dist/bin/next");

@@ -19,8 +19,8 @@ export type Dev = { program: Program; port: string; home: string };
 
 /** Starts it, and waits until it is there. It reads no settings file of this computer, but those given here.
  * @param files the names of settings files, or of the reader's files in `reader/`, and what each holds
- * @param more further arguments: the folder for LeafPeek's data, which turns development mode on, or `--plain` */
-export async function startDev(settings: Record<string, string>, files: Record<string, string> = {}, ...more: string[]): Promise<Dev> {
+ * @param more further arguments: the folder for LeafPeek's data, which turns development mode on, and then that of the task files; or `--plain` */
+export async function startDev(settings: Record<string, string>, files: Record<string, string | Buffer> = {}, ...more: string[]): Promise<Dev> {
   const port = await freePort();
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
   for (const [name, text] of Object.entries(files)) {
