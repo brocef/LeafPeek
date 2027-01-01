@@ -10,7 +10,7 @@ mod report;
 pub mod results;
 pub mod tasks;
 
-pub use joined::OfEngine;
+pub use joined::{Asked, OfEngine};
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;

@@ -75,7 +75,11 @@ fn page() -> Page {
     // of what was read from the game, such as a name, and what JavaScript gets reaches the page's log
     types::broke::hear(|place| broke(place.as_ptr(), place.len()));
     let around = Surroundings { steady: Arc::new(|| now() / 1000.0), date: Arc::new(date), ahead: Arc::new(ahead), console: Arc::new(told) };
-    Page::new(FILES.with(Arc::clone), around)
+    let files = FILES.with(Arc::clone);
+    #[cfg(feature = "development")]
+    return Page::for_development(files, around);
+    #[cfg(not(feature = "development"))]
+    Page::new(files, around)
 }
 
 thread_local! {
@@ -220,6 +224,13 @@ pub extern "C" fn page_off_the_last() -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn page_last_picture() -> usize {
     answered(PAGE.with(|page| page.borrow().last_picture()))
+}
+
+/// The next request of the Development plugin (`Page::handed_out`), and nothing when none waits.
+#[cfg(feature = "development")]
+#[unsafe(no_mangle)]
+pub extern "C" fn page_handed_out() -> usize {
+    answered(PAGE.with(|page| Ok(page.borrow().handed_out())))
 }
 
 /// The number of what LeafPeek keeps in a browser (`KEPT_FORMAT`).

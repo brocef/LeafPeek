@@ -113,6 +113,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
         version: VERSION.to_owned(),
         system: "a book".to_owned(),
         checking: given.get("checking") == Some(&Json::Bool(true)),
+        development: None,
     })?;
     let mut outcome = Vec::new();
     for step in given.get("steps").and_then(Json::list).ok_or("no steps")? {

@@ -21,14 +21,14 @@
 // 8f598794921c96cd41768e0d090d2ef355bc147ce9401f21cfcca07958878adb web/library/src/reader/plugins/watch.ts
 // ff5ff457b4208ffc6de9e3ef88d36975dc29abfeb77668e88b1f782748d619b6 web/library/src/reader/reading.ts
 // aa97edd0eb3379d6a27d465fe80d6353574ecb006b0bad1142913d59f847c923 web/library/src/reader/room.ts
-// 17b273be407b14a364e6d987997723fdda5018cb7eacb2d8926c3161c09b8a5d web/library/src/reader/rust.ts
+// 743c139d8dfa9d78d564d1707297f062b4e4d49edce3b77c6789624e9560a12c web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
-// cfdc216f59edd179ab626345df9bc1cc49fb055fdf4459f4b2a817871c2b7a51 web/library/src/reader/work.ts
+// 27751d2bdef46164a1e2213c01de26867cc494ba26bcc09813a0496431650698 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
-// d9ba267b01389b993ce2a3642aee6a2f6975858d93784873f05bbf91985a6c28 web/local-app/reader/worker.config.ts
-// b3b18337cf8bf252101f4a034cec2876bb001488cb85e18957ba8b6adbda857d the rest of this file
+// 4ddce95ca1c7e2b869667852748a0a61d38029360704f835d8638c1c3218cc0f web/local-app/reader/worker.config.ts
+// 76b54eea3beeca1738e42a7ad86e286babeecae5ed2f158301f8f14651f33100 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -243,6 +243,13 @@ var Running = class {
 		if (this.broken) throw this.broken;
 		return new Uint8ClampedArray(this.answer(this.unlessItBreaks(() => this.offered.page_last_picture())));
 	}
+	/** What the program has for its worker beside the view, or null. */
+	handedOut() {
+		if (this.broken) throw this.broken;
+		if (!this.offered.page_handed_out) return null;
+		const bytes = this.answer(this.unlessItBreaks(() => this.offered.page_handed_out()));
+		return bytes.length > 0 ? bytes.slice().buffer : null;
+	}
 	/** LeafPeek's files. They can also be had after the program broke. */
 	walk() {
 		return JSON.parse(decoded(this.answer(this.unlessItBreaks(() => this.offered.page_files()))));
@@ -414,6 +421,8 @@ function made(running, checking, plugins, ours, anew) {
 		hand: (plugin, data) => running.call("hand", plugin, data) === "true",
 		may_be_handed: (plugin) => running.call("may_be_handed", plugin) === "true",
 		view: () => running.call("view"),
+		handed_out: () => running.handedOut(),
+		handed_in: (text) => running.call("handed_in", text),
 		heard: (channel, text) => running.heard(channel, text),
 		file_heard: (channel, text, bytes) => running.fileHeard(channel, text, bytes),
 		file(path, size) {
@@ -689,7 +698,7 @@ var timer = (milliseconds, call) => {
 	return () => clearTimeout(id);
 };
 /** What was asked, or `Silent` after the time limit. `late` gets an answer that comes after that. */
-function answered$1(asked, after, limit = PATIENCE$1, late = () => void 0) {
+function answered$2(asked, after, limit = PATIENCE$1, late = () => void 0) {
 	return new Promise((done, fail) => {
 		let over = false;
 		const stop = after(limit, () => {
@@ -1375,7 +1384,7 @@ var Pair = class {
 	* @param into gets the first copy's files while they are looked at, since that copy is taken nearly always */
 	async both(ask, starts = false, into) {
 		const get = async (copy, how = ask) => {
-			const store = await answered$1(how(copy), this.after, PATIENCE$1, (late) => late?.close());
+			const store = await answered$2(how(copy), this.after, PATIENCE$1, (late) => late?.close());
 			return store && this.patient(store);
 		};
 		/** Surely nothing lies there, as in a browser that refuses buckets. */
@@ -1415,11 +1424,11 @@ var Pair = class {
 		}
 		if (starts && one.count === NOTHING && two.count !== NOTHING && await this.wasDeleted(first.copy)) {
 			for (const { store } of ones) store?.close();
-			await answered$1(second.copy.remove(), this.after);
-			await answered$1(first.copy.remove(), this.after);
+			await answered$2(second.copy.remove(), this.after);
+			await answered$2(first.copy.remove(), this.after);
 			return this.both(ask);
 		}
-		if (starts && one.count === NOTHING && two.count === NOTHING) await answered$1(first.copy.forget(), this.after).catch(() => void 0);
+		if (starts && one.count === NOTHING && two.count === NOTHING) await answered$2(first.copy.forget(), this.after).catch(() => void 0);
 		if (!first.store && !second.store) return null;
 		const byTime = one.count >= 0 && two.count >= 0 && one.uncounted !== two.uncounted;
 		let taken = !first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first;
@@ -1436,7 +1445,7 @@ var Pair = class {
 	* The page is asked only now, after the first copy was found empty: it can have been deleted while this page loaded its reader, and the mark goes after it. */
 	async wasDeleted(first) {
 		try {
-			return await answered$1(first.remembers(), this.after) && await answered$1(this.marked(), this.after, FOR_THE_PAGE) === false;
+			return await answered$2(first.remembers(), this.after) && await answered$2(this.marked(), this.after, FOR_THE_PAGE) === false;
 		} catch {
 			return false;
 		}
@@ -1447,7 +1456,7 @@ var Pair = class {
 		const within = async (ask) => {
 			if (silent) throw silent;
 			try {
-				return await answered$1(ask(), this.after);
+				return await answered$2(ask(), this.after);
 			} catch (error) {
 				if (error instanceof Silent) silent = error;
 				throw error;
@@ -1519,7 +1528,7 @@ var Pair = class {
 					await (one.behind ? whole(one.store, changed, next) : one.store.save(changed, gone, next));
 					if (one.copy === this.copies[0] && !this.remembered) {
 						this.remembered = true;
-						await answered$1(one.copy.remember(), this.after).catch(() => void 0);
+						await answered$2(one.copy.remember(), this.after).catch(() => void 0);
 					}
 					done.push(one);
 				} catch (error) {
@@ -1538,7 +1547,7 @@ var Pair = class {
 				if (!how.includes("deleted")) return how.includes("closed") ? "closed" : null;
 				if (!deleting) {
 					for (const { store } of there) store.close();
-					deleting = answered$1(ones.reduceRight((before, { copy }) => before.then(() => copy.remove()), Promise.resolve()), this.after).catch((error) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
+					deleting = answered$2(ones.reduceRight((before, { copy }) => before.then(() => copy.remove()), Promise.resolve()), this.after).catch((error) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
 				}
 				return "deleted";
 			},
@@ -2645,7 +2654,7 @@ var Loading = class {
 			const reader = this.reader;
 			let answer;
 			try {
-				answer = answered(reader, ask);
+				answer = answered$1(reader, ask);
 			} catch (error) {
 				tell({ why: error.message });
 				if (error instanceof Broke) throw error;
@@ -2659,7 +2668,7 @@ var Loading = class {
 		})) tell({ why: NOT_THERE });
 	}
 };
-function answered(reader, ask) {
+function answered$1(reader, ask) {
 	if (ask.does === "list") return JSON.parse(reader.plugins_from_files());
 	if (ask.does === "look") return JSON.parse(reader.plugin_file(ask.file));
 	if (ask.does === "load") reader.plugin_file(ask.file, JSON.stringify({
@@ -3241,6 +3250,9 @@ var loading = (part) => tell({
 	part
 });
 var program;
+var more;
+/** Hands an answer to the LeafPeek that runs now, which may be another one than the one that asked. */
+var answered = () => void 0;
 var take;
 var asked = new Promise((settle) => take = settle);
 var reading = new Reading(tell, () => keeping?.look());
@@ -3374,6 +3386,7 @@ function coreOf(reader, texts = []) {
 	const steps = (text) => {
 		const { plugins: list, ...step } = JSON.parse(text);
 		list?.forEach(does);
+		if (more) for (let out = reader.handed_out(); out; out = reader.handed_out()) more(out, (text) => answered(text));
 		return step;
 	};
 	/** A step begins. Before it come the drawings that waited for it; the view is the step's. */
@@ -3443,6 +3456,7 @@ function coreOf(reader, texts = []) {
 			}, room));
 		}
 	}
+	if (more) answered = (text) => comes(() => reader.handed_in(text));
 	const its = pixels = new Pixels(reader);
 	let size = null;
 	const core = {
@@ -3494,9 +3508,9 @@ function coreOf(reader, texts = []) {
 	});
 	return core;
 }
-/** Begins to listen to the page. `gets` loads LeafPeek once the page asks for it. */
-function work(gets) {
-	program = gets;
+/** Begins to listen to the page. `gets` loads LeafPeek once the page asks for it. `takes` is only for a program that hands something out: it is given here, in the worker's own code, and no message can bring it. */
+function work(gets, takes) {
+	[program, more] = [gets, takes];
 	page.onmessage = ({ data }) => {
 		if (data.type === "load") load(data.checking, data.keep, data.waits).then(([core, recovery]) => reading.start(core, recovery, data.checking)).catch((error) => reading.fail(error));
 		else if (data.type === "share") reading.follow(data.pictures, data.browser, data.surface);

@@ -14,12 +14,16 @@ use crate::recorded::differences::{Difference, Rust};
 
 const STOPPING: &str = "A display sends something once the host has begun to stop: it is refused";
 
+const TASKS: &str = "A plugin in the program that collects is told of the tasks' folder, as one in a program of its own always was: the page in the browser runs all plugins so";
+
 /// Where Rust answers otherwise than Python on purpose. The reasons quote the epic's `spec/wanted-differences.md`.
 pub const WANTED: &[Difference] = &[
     ("evening: after the stop", "2|answers|0", Rust::Is(r#""ValueError: LeafPeek is shutting down.""#), STOPPING),
     ("evening: after the stop", "2|answers|1", Rust::Is(r#""ValueError: LeafPeek is shutting down.""#), STOPPING),
     ("evening: development", "0|heard|0|1", Rust::And("development", "true"), DEVELOPMENT),
+    ("evening: development", "0|heard|2|1", Rust::And("tasks_folder", r#""/data/tasks""#), TASKS),
     ("evening: development", "0|heard|2|1", Rust::And("development", "true"), DEVELOPMENT),
+    ("evening: development", "3|heard|1|1", Rust::And("tasks_folder", r#""/data/tasks""#), TASKS),
     ("evening: development", "3|heard|1|1", Rust::And("development", "true"), DEVELOPMENT),
     ("evening: development", "0|view|plugins|0|title", Rust::Is(r#""Echo (echo)""#), TITLES),
     ("evening: development", "0|view|plugins|1|title", Rust::Is(r#""Echo (collects)""#), TITLES),

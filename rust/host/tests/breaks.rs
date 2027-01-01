@@ -64,6 +64,7 @@ impl Page {
             version: "0".to_owned(),
             system: "a test".to_owned(),
             checking: false,
+            development: None,
         })?;
         Ok(Self { files, reader })
     }

@@ -32,6 +32,8 @@ interface Offered {
   page_let_go(): void;
   page_clear(): number;
   page_free_spare(): void;
+  /** Only in a program that has something to hand out beside the view. The players' has nothing. */
+  page_handed_out?(): number;
   /** Where its stack stands. */
   __stack_pointer: WebAssembly.Global<"i32">;
 }
@@ -136,6 +138,14 @@ export class Running {
   lastPicture(): Uint8ClampedArray<ArrayBuffer> {
     if (this.broken) throw this.broken;
     return new Uint8ClampedArray(this.answer(this.unlessItBreaks(() => this.offered.page_last_picture())));
+  }
+
+  /** What the program has for its worker beside the view, or null. */
+  handedOut(): ArrayBuffer | null {
+    if (this.broken) throw this.broken;
+    if (!this.offered.page_handed_out) return null;
+    const bytes = this.answer(this.unlessItBreaks(() => this.offered.page_handed_out!()));
+    return bytes.length > 0 ? bytes.slice().buffer as ArrayBuffer : null;
   }
 
   /** LeafPeek's files. They can also be had after the program broke. */
@@ -321,6 +331,8 @@ function made(running: Running, checking: boolean, plugins: readonly string[], o
     hand: (plugin, data) => running.call("hand", plugin, data) === "true",
     may_be_handed: (plugin) => running.call("may_be_handed", plugin) === "true",
     view: () => running.call("view"),
+    handed_out: () => running.handedOut(),
+    handed_in: (text) => running.call("handed_in", text),
     heard: (channel, text) => running.heard(channel, text),
     file_heard: (channel, text, bytes) => running.fileHeard(channel, text, bytes),
     file(path, size) {

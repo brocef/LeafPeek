@@ -9,6 +9,8 @@ use std::sync::Arc;
 use files::{Files, Memory};
 use host::driven::Outside;
 use host::given::{CoreLog, Line, Log};
+#[cfg(feature = "development")]
+use host::in_browser::ForDevelopment;
 use host::in_browser::{BrowserReader, Within, put_back, what_may_be_shown};
 use host::joining::Console;
 use host::plugins::room::Room;
@@ -17,6 +19,8 @@ use picture::video::{Form, Matrix, Plane, Spread, Video, differences};
 use telling::logs::Moment;
 use types::{Json, Object};
 
+#[cfg(feature = "development")]
+use crate::development::{self, Collects};
 use crate::plugins;
 use crate::shut_in::{Gone, ShutIn, Then};
 
@@ -53,6 +57,10 @@ pub struct Page {
     /// Whether plugins from files get other players' names. Always `NAMES_OF_OTHERS`, but in tests.
     pub names: NamesOfOthers,
     shut_in: Option<Arc<ShutIn>>,
+    #[cfg(feature = "development")]
+    develops: bool,
+    #[cfg(feature = "development")]
+    pub(crate) collects: Option<Arc<Collects>>,
 }
 
 fn text(given: &[Json], at: usize) -> Result<&str, String> {
@@ -62,7 +70,38 @@ fn text(given: &[Json], at: usize) -> Result<&str, String> {
 impl Page {
     pub fn new(files: Arc<Memory>, around: Surroundings) -> Self {
         let room = Arc::new(Room::new(files.clone(), Path::new(FOLDER)));
-        Self { files, room, around, reader: None, names: NAMES_OF_OTHERS, shut_in: None }
+        Self {
+            files,
+            room,
+            around,
+            reader: None,
+            names: NAMES_OF_OTHERS,
+            shut_in: None,
+            #[cfg(feature = "development")]
+            develops: false,
+            #[cfg(feature = "development")]
+            collects: None,
+        }
+    }
+
+    /// One with the Development plugin.
+    #[cfg(feature = "development")]
+    pub fn for_development(files: Arc<Memory>, around: Surroundings) -> Self {
+        Self { develops: true, ..Self::new(files, around) }
+    }
+
+    /// The next request of the Development plugin, as `Collects::fetched` gives it. Empty when none waits.
+    #[cfg(feature = "development")]
+    pub fn handed_out(&self) -> Vec<u8> {
+        self.collects.as_ref().and_then(|collects| collects.fetched()).unwrap_or_default()
+    }
+
+    /// What came of one. The answer is a step's.
+    #[cfg(feature = "development")]
+    fn handed_in(&self, text: &str) -> Result<String, String> {
+        let reader = self.started()?;
+        self.collects.as_ref().ok_or("nothing was handed out")?.answered(text)?;
+        reader.handle()
     }
 
     fn started(&self) -> Result<&BrowserReader, String> {
@@ -92,7 +131,24 @@ impl Page {
             seconds: Arc::new(move || date() / 1000.0),
             web_page: true,
         };
-        let found = plugins::with_files(plugins, ours, &log)?;
+        #[cfg_attr(not(feature = "development"), expect(unused_mut, reason = "only the Development plugin is added"))]
+        let mut found = plugins::with_files(plugins, ours, &log)?;
+        #[cfg(not(feature = "development"))]
+        let development = None;
+        #[cfg(feature = "development")]
+        let development = if self.develops {
+            let (folder, its) = development::plugin(&log)?;
+            // One of LeafPeek's own like the others: a file that the player loads can stand in for it, and may then not collect
+            found.all.retain(|one| one.name != its.name);
+            found.all.push(its.clone());
+            found.own.push(its);
+            let written = now.clone();
+            let collects = Arc::new(Collects::new(Arc::new(move || written().iso()), env!("CARGO_PKG_VERSION")));
+            self.collects = Some(collects.clone());
+            Some(ForDevelopment { collector: collects.clone(), plugins: folder, reads: Box::new(move |reader| collects.read_from(reader)) })
+        } else {
+            None
+        };
         let loaded = Arc::new(Loaded::new(self.files.clone(), Path::new(FOLDER), self.room.clone(), self.names, found.own));
         self.shut_in = Some(Arc::new(ShutIn::new(found.numbers, loaded.clone(), self.files.clone(), self.room.clone(), steady.clone())));
         self.reader = Some(BrowserReader::new(Within {
@@ -110,6 +166,7 @@ impl Page {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             system: system.to_owned(),
             checking,
+            development,
         })?);
         if let Some(reader) = self.reader.as_ref().filter(|_| anew) {
             reader.rest_plugins();
@@ -131,6 +188,8 @@ impl Page {
             }
             "shared_from" => {
                 self.started()?.shared_from(text(given, 0)?, given.get(1).and_then(Json::text));
+                #[cfg(feature = "development")]
+                self.collects.iter().for_each(|collects| collects.shared());
                 nothing()
             }
             "again" => self.started()?.again(),
@@ -142,6 +201,8 @@ impl Page {
                 nothing()
             }
             "showable" => Ok(self.started()?.showable()),
+            #[cfg(feature = "development")]
+            "handed_in" => self.handed_in(text(given, 0)?),
             "send" => Ok(self.started()?.send(text(given, 0)?)),
             "hand" => Ok(self.started()?.hand(text(given, 0)?, text(given, 1)?).to_string()),
             "may_be_handed" => Ok(self.started()?.may_be_handed(text(given, 0)?).to_string()),

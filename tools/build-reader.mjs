@@ -2,6 +2,7 @@
 //
 //     node tools/build-reader.mjs                  into build/reader/<version>/
 //     node tools/build-reader.mjs --to FOLDER      into FOLDER/<version>/
+//     node tools/build-reader.mjs --development    LeafPeek for development, with the Development plugin: its version says so, and it is never given out
 //
 // Every player's browser loads leafpeek.wasm, which cargo builds here, worker.js, and those of tools/plugin-files.mjs: LeafPeek's own plugins that have a file, and what shuts them in. Beside them lie packages.json and licences.txt.
 // docs/browser-reader.md says what is in them and how to give them out. What the program is made of is asked of cargo, and each package must stand in rust/approved.toml. Nothing is fetched but what cargo itself has to fetch once.
@@ -11,11 +12,11 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { KIND, heldBy } from "./development-words.mjs";
+import { HANDS_OUT, KIND, heldBy } from "./development-words.mjs";
 import { pluginFiles } from "./plugin-files.mjs";
 import { Stop, TREE, askedWith, check, crates, partsOf, telling, userName, withoutFolders, written } from "./program-parts.mjs";
 
-const WORKER = "web/library/reader/worker.js"; // built and committed (`npm run build:reader`)
+const WORKER = "web/library/reader/worker.js", DEVELOPS = "web/library/reader-development/worker.js"; // built and committed (`npm run build:reader`)
 const PROGRAM = "leafpeek-web", TARGET = "wasm32-unknown-unknown", FEATURE = "page";
 export const FILE = "leafpeek.wasm";
 const VERSION = "[0-9A-Za-z][0-9A-Za-z._-]*-[0-9a-f]{12}";
@@ -92,18 +93,30 @@ export function forPlayers(files) {
   return files;
 }
 
-/** The version, and every file of it by name. Nothing is written but what cargo writes.
+/** The version, and every file of it by name, for players. Nothing is written but what cargo writes.
  * @param more features that only a test asks for (`tried` in rust/web/Cargo.toml). They are never in what is given out
  * @param build what gives the program. Only a test hands in another */
 export function make(tree = TREE, more = [], build = built) {
+  const files = filesOf(tree, more, build, WORKER);
+  return { version: versionOf(tree, forPlayers(files)), files };
+}
+
+/** The same with the Development plugin and the worker that sends its requests to the local site. */
+export function makeForDevelopment(tree = TREE, build = built) {
+  const files = filesOf(tree, [KIND], build, DEVELOPS);
+  if (!files[FILE].includes(HANDS_OUT)) throw new Stop(`${FILE} was built without LeafPeek for development: it has no ${HANDS_OUT}.`);
+  return { version: versionOf(tree, files, KIND), files };
+}
+
+function filesOf(tree, more, build, worker) {
   const forPlugins = pluginFiles(tree), tables = Object.keys(forPlugins).filter((name) => name.startsWith("table-"));
-  const files = { [FILE]: build(tree, more), "worker.js": Buffer.from(at(tree, WORKER).replaceAll("\r\n", "\n")), ...forPlugins };
+  const files = { [FILE]: build(tree, more), "worker.js": Buffer.from(at(tree, worker).replaceAll("\r\n", "\n")), ...forPlugins };
   const parts = partsOf(tree, crates(tree, [PROGRAM, "--features", FEATURE], TARGET));
   /** The packages of cargo's are in the program alone. */
   const others = (name) => (name === "LeafPeek" ? ["worker.js", ...Object.keys(forPlugins)] : / data of |^Names and pictures from the game$/.test(name) ? tables : []);
   files["packages.json"] = json(parts.map(([part]) => ({ ...part, in: [FILE, ...others(part.name)] })));
   files["licences.txt"] = written(HEAD, parts);
-  return { version: versionOf(tree, forPlayers(files)), files };
+  return files;
 }
 
 /** Whether this is what the build says on a computer without clang, which builds SQLite for the reader. The tests that need the reader are skipped then, and for no other fault of the build. */
@@ -159,11 +172,11 @@ export function put(files, version, folder) {
 }
 
 function main() {
-  const { values } = parseArgs({ options: { to: { type: "string", default: join(TREE, "build", "reader") } } });
-  const { version, files } = make();
+  const { values } = parseArgs({ options: { development: { type: "boolean", default: false }, to: { type: "string", default: join(TREE, "build", "reader") } } });
+  const { version, files } = values.development ? makeForDevelopment() : make();
   const target = put(files, version, resolve(values.to));
   const sizes = Object.values(files).map((data) => data.length);
-  process.stdout.write(`${target}: ${sizes.length} files, ${(sizes.reduce((sum, size) => sum + size, 0) / 1e6).toFixed(1)} MB. How to give them out: docs/browser-reader.md.\n`);
+  process.stdout.write(`${target}: ${sizes.length} files, ${(sizes.reduce((sum, size) => sum + size, 0) / 1e6).toFixed(1)} MB. ${values.development ? "For development alone: never give them out" : "How to give them out: docs/browser-reader.md"}.\n`);
 }
 
 if (import.meta.main) {
