@@ -42,6 +42,12 @@ async function lays(files, part = PART) {
   await store.save(all, [], { format: 1, savedAt: Date.now() - 60_000, files: new Map([...all].map(([path, { length }]) => [path, length])) });
   store.close();
 }
+/** What a file is told by: its text, or of a large one its size and its checksum. */
+async function toldBy(content) {
+  if (content.length <= 100_000) return content;
+  const sum = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content));
+  return [content.length, [...new Uint8Array(sum)].map((byte) => byte.toString(16).padStart(2, "0")).join("")];
+}
 const bytes = (of) => (typeof of === "number" ? new Uint8Array(of).fill(97).fill(10, of - 1) : new TextEncoder().encode(of));
 
 const VISITS = {
@@ -80,7 +86,7 @@ const VISITS = {
       // The names tell whether it is done. What the files hold is the test's to say
       const names = Object.keys(after).sort().join(), files = await saved(seen, (files) => Object.keys(files).sort().join() === names, part);
       const finished = await seen.reader.finish(), last = await kept(part);
-      return { shows: text(panel).includes("Resume"), finished, same: JSON.stringify(files) === JSON.stringify(last), files: Object.fromEntries(Object.entries(last).map(([name, its]) => [name, its.length > 100_000 ? [its.length, its.at(-1), new Set(its).size] : its])) };
+      return { shows: text(panel).includes("Resume"), finished, same: JSON.stringify(files) === JSON.stringify(last), files: Object.fromEntries(await Promise.all(Object.entries(last).map(async ([name, its]) => [name, await toldBy(its)]))) };
     })));
   },
 
@@ -102,6 +108,29 @@ const VISITS = {
     await seen.until((view) => plugin(view).started_again === 1 && !plugin(view).problem); // until it is heard again it is said to have stopped
     const { data: again } = await seen.button("Resume");
     await tell("/told", { mesos: data.mesos, kept: JSON.parse(files["current.json"]), again, finished: await seen.reader.finish() });
+  },
+
+  /** LeafPeek's own program breaks while a session runs, and is made anew with its plugins. */
+  async breaks() {
+    const seen = new Seen(undefined, KEPT), channel = new BroadcastChannel("breaks");
+    await show("/before.png");
+    void seen.reader.read(share());
+    await seen.button("Start session");
+    await seen.reads();
+    await seen.click("Start session");
+    await seen.button("Pause");
+    await seen.reads();
+    await show("/after.png");
+    const { mesos } = (await seen.until((view) => plugin(view).data?.mesos > 0 && plugin(view))).data;
+    const files = await saved(seen, (files) => files["current.json"] && JSON.parse(files["current.json"]).mesos === mesos);
+    channel.postMessage({ inside: "page_picture", at: 1, how: "panic" });
+    await seen.until((_, { restarted }) => restarted);
+    const { data: again } = await seen.button("Resume");
+    await seen.click("Resume");
+    await seen.button("Pause");
+    await seen.click("End");
+    const list = await saved(seen, (files) => !("current.json" in files));
+    await tell("/told", { mesos, kept: JSON.parse(files["current.json"]), again, list, finished: await seen.reader.finish() });
   },
 
   /** A page that was open before an update: its version's files go, it is turned off and on again, and cannot be loaded. */

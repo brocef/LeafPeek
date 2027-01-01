@@ -48,7 +48,7 @@ If you never show the inventory, everything is as before: `20 × Horny Mushroom 
 - `sessions.jsonl` has the finished ones, one on each line. Once it would grow beyond 1 MB it is renamed to `sessions-1.jsonl`, the next time to `sessions-2.jsonl`, and a new `sessions.jsonl` begins. So the highest number is the newest of the older lists.
 - When something cannot be saved, the card says so and why.
 
-In `leafpeek run` the Tracker needs [Node 24](plugins.md#with-the-kit), and is off without it.
+In `leafpeek run` and `leafpeek host-process` the Tracker needs [Node 24](plugins.md#with-the-kit), and is off without it.
 
 ## Market Analyzer
 

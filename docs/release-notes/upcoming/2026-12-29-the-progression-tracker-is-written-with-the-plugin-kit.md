@@ -1,14 +1,16 @@
 ## Progression Tracker
 
 - The Progression Tracker is now shut in like a plugin from somebody else, apart from the rest of LeafPeek. It looks and counts as before, and your settings and sessions stay, also one that is not finished.
-- If the browser ends the part in which plugins run, the Tracker starts again by itself. The session is then paused, with up to its last 10 seconds missing, and `Resume` goes on with it.
+- If the browser ends the part in which plugins run, the Tracker starts again by itself. The session is then paused, and `Resume` goes on with it. Up to its last 10 seconds are missing, or more when the card said before that it could not be saved.
 - When the list of finished sessions reaches 1 MB, the Tracker goes on in a new one and keeps the old one beside it (docs/bundled-plugins.md, "Progression Tracker").
 - When a session was saved and only its copy could not be removed, the card says just that. Until now it said that the session could not be saved.
 
 ## For developers
 
-- In `leafpeek run` the Progression Tracker needs Node 24. Without it the Tracker is off and its page says so.
+- In `leafpeek run` and `leafpeek host-process` the Progression Tracker needs Node 24. Without it the Tracker is off and its page says so.
 - If you have LeafPeek's reader on a page of your own, give out its new file `own-progression_tracker.js` too.
+
+- If your program clicks a plugin's button, wait until the plugin has drawn it: a click that comes before is lost (docs/displays.md, "A display can send").
 
 ## For plugin authors
 

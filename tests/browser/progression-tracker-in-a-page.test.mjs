@@ -2,6 +2,7 @@
 // that end in the middle, and what is counted while plugins are turned on and off. What it says to each message is held by its answer book (plugins/test/books.test.ts), each moment of saving by
 // plugins/test/progression-tracker-files.test.ts, and that it is a stranger's equal by built-as-a-strangers.test.mjs.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -48,8 +49,8 @@ test("what version 0.4.0 kept is there: the session goes on and ends, and the se
 test("whatever was left of a session is there once", { skip: skip || noVersion04() }, async (t) => {
   const { cases } = JSON.parse(readFileSync(join(TREE, "tests/kept-sessions.json"), "utf8"));
   const told = await played(t, { ...filesFor("cases", { cases }), ...version04() }, folderFor(t), LIMIT);
-  // A large file is told by its size, its last byte, and how many different ones it has
-  const large = (after) => Object.fromEntries(Object.entries(after).map(([name, is]) => [name, typeof is === "number" ? [is, "\n", 2] : is]));
+  // A large file is told by its size and its checksum
+  const sum = (size) => createHash("sha256").update(`${"a".repeat(size - 1)}\n`).digest("hex"), large = (after) => Object.fromEntries(Object.entries(after).map(([name, is]) => [name, typeof is === "number" ? [is, sum(is)] : is]));
   assert.deepEqual(told.map((one, at) => [cases[at].what, one]), cases.map(({ what, after }) => [what, { shows: false, finished: null, same: true, files: large(after) }]));
 });
 
@@ -64,6 +65,15 @@ test("a session that runs as the page goes away, or as the plugin is ended, come
 
   const { again: { status: now, ...again }, ...ended } = await played(t, filesFor("runs", { ends: "plugin" }), folderFor(t), LIMIT);
   assert.deepEqual([ended.mesos, ended.finished, now, same(again)], [1380, null, "paused", same(ended.kept)]);
+});
+
+test("a session that runs as LeafPeek's own program breaks comes back paused, goes on, and is in the list once", { skip }, async (t) => {
+  const files = { ...filesFor("breaks", { file: "breaking-worker.js" }), ...under(scripts("breaking-worker.js", "breaks.mjs")) };
+  const { mesos, kept, again: { status, ...again }, list, finished } = await played(t, files, folderFor(t), LIMIT);
+  const same = ({ seconds, ended, ...session }) => session;
+  assert.deepEqual([mesos, status, same(again), finished], [1380, "paused", same(kept), null]);
+  const [line, ...none] = list["sessions.jsonl"].split("\n");
+  assert.deepEqual([Object.keys(list), same(JSON.parse(line)), none], [["sessions.jsonl"], same(kept), [""]]);
 });
 
 test("in a page from before an update it cannot be started again and says so, and its session is there once the page is loaded anew", { skip }, async (t) => {

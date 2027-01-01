@@ -22,6 +22,27 @@
       }
     },
     {
+      "what": "a session that version 0.4.0 wrote at End, and whose line it added later with what was told meanwhile, is not there twice",
+      "before": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 515, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 3, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}\n",
+        "current.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}"
+      },
+      "after": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 515, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 3, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}\n",
+        "current-in-the-list.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}"
+      }
+    },
+    {
+      "what": "a line without its line end is found too",
+      "before": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}",
+        "current.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}"
+      },
+      "after": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}"
+      }
+    },
+    {
       "what": "a session whose end could not be saved, but which is in the list, is set aside",
       "before": {
         "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 125, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}\n",
@@ -43,6 +64,30 @@
         "current-damaged.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"ex"
       },
       "says": "the kept session could not be read; it is kept as current-damaged.json"
+    },
+    {
+      "what": "a damaged session is set aside beside an earlier one",
+      "before": {
+        "current-damaged.json": "{",
+        "current.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"ex"
+      },
+      "after": {
+        "current-damaged.json": "{",
+        "current-damaged-2.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"ex"
+      },
+      "says": "the kept session could not be read; it is kept as current-damaged-2.json"
+    },
+    {
+      "what": "half of a save that was cut off is not taken for a session",
+      "before": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n",
+        "current.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}",
+        "current.json.new": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"ex"
+      },
+      "after": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n{\"started\":\"2026-12-10T11:00:00+00:00\",\"seconds\":120,\"exp\":500,\"exp_lost\":20,\"mesos\":1380,\"items\":[{\"name\":\"Leaf\",\"game_id\":4000011,\"count\":2,\"tab\":\"etc\",\"used\":0,\"by_messages\":2}],\"ended\":\"2026-12-10T11:02:30+00:00\"}\n",
+        "current.json.new": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"ex"
+      }
     },
     {
       "what": "a list whose last line was cut off gets the next line below it",

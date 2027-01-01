@@ -24,7 +24,7 @@ settings:
 // 722e72cffea70a7b053f1b3f7829cf0d5f547566dec532b7f92bf69e2d01eb0e plugins/progression_tracker/kept.ts
 // f83e2f7b33b0dc50477f5cb86fef33d56ebda86f0e17798d9611cf7362c3d615 plugins/progression_tracker/looks.ts
 // 09bb1dbf0c5580bd93c485c674f8d7e21a1af880200f856ef3e620a445bd01c3 plugins/progression_tracker/panel.ts
-// b917212412407dd17b3b6ac6ba98a5793bbe2d65abeda01393d13b898b174a45 plugins/progression_tracker/saving.ts
+// d9e07f677b8ee161cbc60b3284f254dc6428b27fdffd1a269b3dd92b8d2378dc plugins/progression_tracker/saving.ts
 // ee5c4d9b4a98e66496debc64e821405ad48ce936ed27c717051cd78dc1c04f6f plugins/progression_tracker/session.ts
 // cf860535ad8ce685d26d0cc287969b7f9840cea7452fb34a35a30bdf99cc80af plugins/progression_tracker/texts.ts
 // 4e2a9cf5b982bf46579b26c319299235f479de6d21f32c1b3d6f7132dd3f8827 plugins/progression_tracker/things.ts
@@ -32,7 +32,7 @@ settings:
 // 252ac58da1ff136840d2e96c2336553ec497cdb3950c0ecec3f638197c769c57 plugins/scripts/build.mjs
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // 3cfb288a1205312c317bd56db87718e3855cd707b1c4712cb903fca496f66e55 plugins/tsconfig.json
-// a2e773173090db9639aee381b995a15d5a3dc9f9d9b5ac9e30e6d3e936a09786 the rest of this file
+// 1746fd6c8ec8d066e17c3f3591bb2186d0aa270bd0dd132a4ae8295f56c53f29 the rest of this file
 // progression_tracker/bag/places.ts
 /** Seconds: what goes at once, as with one shot, may be as much as in this time. */
 var A_SHOT = .5;
@@ -1486,7 +1486,7 @@ var Saving = class {
 	/** The save of current.json that has not begun, with the newest text for it. So only one waits, however long a file gives no answer. */
 	#waiting = null;
 	#owes = false;
-	/** What is to be done with a current.json whose session is in the list. One that was only taken for the same by its length is never removed. */
+	/** What is to be done with a current.json whose session is in the list. One whose values are not those of its line is never removed. */
 	#copy = null;
 	/** An ended session that was found in current.json at the start, as it lies there, until it is put away. Nothing changes it any more. */
 	#found = null;
@@ -1619,7 +1619,9 @@ var Saving = class {
 		return this.#inTurn(async () => {
 			try {
 				if (!this.#found) await this.#writeTheEnd(ended);
-				if (!this.#found || !await this.#isThere(this.#found, ended)) await this.#add(ended);
+				const there = this.#found && await this.#isThere(this.#found, ended);
+				if (there) this.#copy = there;
+				else await this.#add(ended);
 			} catch (error) {
 				this.#says(notSaved(error));
 				return false;
@@ -1638,10 +1640,19 @@ var Saving = class {
 			this.#copy = null;
 		} catch {}
 	}
-	/** Whether a session from the start is in a list already: as it lies in current.json, or as this version writes it, which can have more in it. */
-	#isThere(found, ended) {
+	/**
+	* What is to be done with the copy of a session from the start when a list has it already, or null. A line is its own as it lies in current.json, or as this version writes it, which can have more in it.
+	*
+	* One with the same beginning and the same end but other values is its own too: version 0.4.0 wrote current.json at the click on End and added the line up to a minute later, with what was told and seen meanwhile.
+	*/
+	async #isThere(found, ended) {
 		const its = [found, ended].map(inOrder);
-		return this.#isInALList((line) => line.started === found.started && its.includes(inOrder(line)));
+		let isNewer = false;
+		return await this.#isInALList((line) => {
+			if (line.started !== found.started) return false;
+			if (line.ended === found.ended) isNewer = true;
+			return its.includes(inOrder(line));
+		}) ? "remove" : isNewer ? "move" : null;
 	}
 	/** Adds the line. A list that would become too large for it gets the next number first, and a new one begins. */
 	async #add(ended) {
