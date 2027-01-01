@@ -1,4 +1,4 @@
-// The card on the web pages' Overview. After rust/tracker/src/card.rs.
+// The card on the web pages' Overview. After rust/tracker/src/card.rs (there until commit 04d1a1ab4).
 import type { DrawnPart, LeafPeek } from "@leafpeek/plugin-kit";
 import { type Panel, type Piece, SAVING, allItems, buttons, waiting } from "./panel.js";
 import { duration, grouped, groupedWhole, inMinutes } from "./texts.js";

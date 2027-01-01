@@ -1,5 +1,5 @@
-// LeafPeek's own plugins answer what they did before they were written in TypeScript: every message of their answer books. Party Quester by its sources as they are now and by the file that is built from them, the Progression Tracker by its
-// sources alone, as long as no player has it.
+// LeafPeek's own plugins answer what they did before they were written in TypeScript: every message of their answer books, by their sources as they are now and by the file that is built from them. Here are Party Quester and the
+// Progression Tracker; the Debugger is in debugger-book.test.ts.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { type PlayedBook, playBook, playBookInTurn, tableTexts } from "@leafpeek/plugin-kit/testing";
@@ -83,14 +83,17 @@ test.each(OTHERWISE)("line $line is still another answer than the book's: $reaso
 
 test("no more than three are named", () => expect(OTHERWISE.map(({ line }) => line)).toEqual([1754, 1763, 2333]));
 
-describe("the Progression Tracker's book", () => {
+describe.each([
+  ["its sources", (text: string) => playBookInTurn(tracker, text, { manifest: read("plugins/progression_tracker/plugin.yaml"), tables, sha256 })],
+  ["the built file", (text: string) => playBookInTurn(new URL("../built/progression_tracker.js", import.meta.url), text, { tables, sha256 })],
+])("the Progression Tracker's book, by %s", (_, playedBook) => {
   /**
    * The only answers and files that are not the book's. All have to do with a file whose answer comes later, but for three in which a session was in the list already. None says what the Tracker answers in full: that is made of the
    * book's own lines, so that only what the reason names may differ.
    */
   const TRACKER_OTHERWISE = JSON.parse(read("plugins/test/tracker-otherwise.json")) as Otherwise[];
   const RUNS = [...new Set(TRACKER_OTHERWISE.map(({ run }) => run))];
-  const played = (lines: readonly Line[]) => playBookInTurn(tracker, bookOf(lines), { manifest: read("plugins/progression_tracker/plugin.yaml"), tables, sha256 });
+  const played = (lines: readonly Line[]) => playedBook(bookOf(lines));
   const entryOf = (line: number): Otherwise => TRACKER_OTHERWISE.find((one) => one.line === line)!;
   /** The lines of a run, with what is otherwise in the place of the book's. */
   function mended(run: string, without?: number): Line[] {

@@ -111,6 +111,8 @@ test("of LeafPeek's own plugins the Debugger alone asks for every picture", () =
   expect(files.filter((file) => /^\s*every_picture/m.test(readFileSync(file, "utf8"))).map(({ pathname }) => pathname.split("/").at(-2))).toEqual(["debugger"]);
 });
 
+test("a text is cut between two letters, never within one", () => expect([cut("🍁".repeat(30), 24), cut("🍁".repeat(24), 24)]).toEqual([`${"🍁".repeat(23)}…`, "🍁".repeat(24)]));
+
 test("numbers, ages and empty values are written as they always were", () => {
   expect([0, 999, 1000, -1_234_567].map(grouped)).toEqual(["0", "999", "1,000", "-1,234,567"]);
   expect([5, -5].map(signed)).toEqual(["+5", "-5"]);
@@ -169,6 +171,17 @@ test("lines with more letters than there are left are left out", () => {
   expect(rows.length).toBeLessThan(200);
   expect(left).toBeLessThan(200);
   expect(within(lines, 1_000_000)[0]).toHaveLength(200);
+});
+
+/** Each line counts twice, since it can stand on the game and in the panel. */
+test("the lines of all readers together have at most 9,000 letters, and the last one says how many parts are left out", () => {
+  const parts = ["one", "two", "three"].flatMap((reader) => Array.from({ length: 60 }, (_, n) => unread(`step_${n}`, { reader: `somebody.${reader}` })));
+  const tables = tableTexts(["items"], (file) => readFileSync(new URL(`../../leafpeek/tables/${file}`, import.meta.url), "utf8"));
+  const { last } = play(theDebugger, [state({}, { time: 1, unread: parts })], { tables });
+  const texts = (last?.panel ?? []).flatMap((row) => ("pieces" in row ? [row.pieces.map((piece) => ("text" in piece ? piece.text : "")).join("")] : []));
+  const lines = texts.filter((text) => text.includes("step_")), letters = 2 * lines.reduce((sum, text) => sum + lettersIn(text), 0);
+  expect([letters <= 9000, letters > 8500]).toEqual([true, true]);
+  expect(texts.join("\n")).toMatch(/\d+ more parts do not read: too many to show/);
 });
 
 /** LeafPeek's own sentences name every code of its readers (leafpeek/reasons.yaml). Each needs words here too, since the general ones do not say why. */

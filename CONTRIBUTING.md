@@ -252,7 +252,8 @@ folder you are in, so in a Git worktree nothing else is needed. A `leafpeek-dev`
 
 ### Web tests
 
-After changing anything under `web/`, also run the web tests at the repository's root:
+After changing anything under `web/` or `plugins/`, also run the web tests at the repository's root. Run them too after changing what a reader says of a part that does not read (its reasons in `rust/reader/`, and
+`leafpeek/reasons.yaml`): only there is it noticed that the Debugger has no words for a new one.
 
 ```sh
 npm test

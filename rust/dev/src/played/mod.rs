@@ -46,7 +46,7 @@ use crate::{gzip, side_by_side};
 use playing::{Became, Beside, Of, Playing};
 
 const FORMAT: i64 = 1;
-pub const HELP: &str = "leafpeek-dev write-played 
+pub const HELP: &str = "leafpeek-dev write-played
     Plays the made-up evenings of the Market Analyzer, and writes their book in rust/books anew. Only for when it is to answer otherwise.
 leafpeek-dev write-played --tries <first> <last> <file.jsonl.gz>
     Writes a book of the runs that these numbers make by chance, to find one that notices a planted fault. Its number then goes into `KEPT` (dev/src/played/).";
@@ -208,6 +208,9 @@ fn opened(text: &str) -> Result<(Of, Vec<Line>), String> {
     let mut lines = text.lines();
     let head = Json::parse(lines.next().unwrap_or_default())?;
     let book = head.get("book").and_then(Json::text).unwrap_or_default();
+    if book == "plugin tracker" {
+        return Err("the Progression Tracker's book is played by `npm test` (plugins/test/books.test.ts), since the Tracker is written in TypeScript".to_owned());
+    }
     let of = Of::ALL.into_iter().find(|of| of.book() == book && head.get("format").and_then(Json::whole) == Some(FORMAT));
     let of = of.ok_or(format!("this is no book of played evenings of format {FORMAT}"))?;
     let lines = (2..).zip(lines).map(|(number, line)| Ok((number, Json::parse(line).map_err(|why| format!("line {number}: {why}"))?)));

@@ -122,7 +122,7 @@ fn cut_pointer_hand() -> Vec<Argument> {
 
 fn readme_pictures() -> Vec<Argument> {
     vec![
-        Argument { choices: super::readme::names(), ..Argument::place("pictures", Count::Any, "which ones (default: every one that the README shows)") },
+        Argument { choices: super::readme::names(), ..Argument::place("pictures", Count::Any, "which ones (default: those of the README that can still be made whole)") },
         Argument { metavar: Some("FOLDER"), ..Argument::option("--to", "to", Kind::Path, "where to write them, to look at them first (default: docs/screenshots)") },
         copy(),
     ]

@@ -129,11 +129,19 @@ fn the_folder_holds_the_pictures_of_the_readme_alone_and_none_is_too_large() {
         there.push(name);
     }
     there.sort();
-    let mut ours: Vec<&str> = IN_README.into_iter().chain(STAY).collect();
+    let mut ours: Vec<&str> = MADE.into_iter().chain(STAY).collect();
     ours.sort_unstable();
     assert_eq!(there, shown);
     assert_eq!(there, ours);
-    assert!(IN_README.iter().all(|name| names().contains(name)));
+    assert!(MADE.iter().all(|name| names().contains(name)));
+}
+
+#[test]
+fn a_picture_that_shows_plugins_which_cannot_be_started_is_not_written_over() {
+    assert_eq!(may_be_replaced(&MADE), Ok(()));
+    for name in STAY {
+        assert!(may_be_replaced(&[MADE[0], name]).unwrap_err().starts_with(&format!("{name} shows plugins")));
+    }
 }
 
 #[test]

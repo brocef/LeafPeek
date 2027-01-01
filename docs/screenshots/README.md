@@ -16,7 +16,8 @@ They show LeafPeek's own web page and overlay. `cargo dev readme-pictures` makes
 | `market-analyzer.png` | The Market Analyzer's page, with an open shop |
 | `item-history.png` | One item in the Market Analyzer's page: its prices of the last 7 days, and who lists it now |
 
-`overlay-tracker.png`, `overlay-settings.png` and `overview.png` are from before 1 January 2027 and stay as they are. They show the Progression Tracker, which the command cannot start any more: it is a file for a browser or for Node.
+Only `overlay-equipment.png` and `item-history.png` are still made anew. The other six are from before 1 January 2027 and stay as they are: they show the Progression Tracker, the Debugger or Party Quester too, which the command
+cannot start any more, since they are files for a browser or for Node. It refuses to write over them. With `--to FOLDER` it makes the ones that it knows without those plugins, to look at.
 
 ## Names
 
@@ -36,13 +37,13 @@ The owner allowed the real game in these pictures on 2026-12-26, for the README 
 After a page or the overlay has changed, in the folder `rust/`:
 
 ```sh
-cargo dev readme-pictures            # all but the three that stay
-cargo dev readme-pictures overlay    # only this one
+cargo dev readme-pictures                 # the two that can still be made whole
+cargo dev readme-pictures item-history    # only this one
 ```
 
 - **It needs** Rust and Node ([CONTRIBUTING.md](../../CONTRIBUTING.md#setting-up)) and a Chromium, Chrome or Edge, which it runs without a window. The overlay's pictures need a Mac and the owner's recordings; the command names the one that is missing.
 - **Look at each picture** before you commit it. `--to FOLDER` writes them somewhere else first.
-- **To show another picture in the README,** add it to `SCENES`, or a page to `PAGES`, and its name to `IN_README` (`rust/dev/src/making/readme/`).
+- **To show another picture in the README,** add it to `SCENES`, or a page to `PAGES`, and its name to `MADE` (`rust/dev/src/making/readme/`).
 - **The README links to them by their full address on GitHub,** so that they show elsewhere too. A new picture therefore shows there only once it is in `main`.
 - **A picture of the web page has at most 300 KB,** and one of the game 900 KB, since the game's drawing takes far more room. The command stops when one has more: give it a smaller size in `PAGES`, or a smaller `part` in `SCENES`.
 - **Each picture in the README** has an `alt` text that says what it shows. Change it when the picture shows something else.

@@ -354,7 +354,7 @@ It is for review only until the owner has decided on the memory (below). What is
 **The deletion, on 1 January 2027**
 
 - **The Tracker in Rust went in a commit of its own** on the branch `old-plugins-go`, after the Debugger's. A comment of that day names each test that went and what looks for the same now.
-- **Three pictures of the README are not made anew** (`STAY` in `rust/dev/src/making/readme/mod.rs`): the command could start the Tracker only in Rust.
+- **Six pictures of the README are not made anew** (`STAY` in `rust/dev/src/making/readme/mod.rs`): they show the Tracker, the Debugger or Party Quester, which the command could start only in Rust.
 - **A report from an older version** may still name a place in the package `tracker` (`EARLIER_PACKAGES` in `official-web-app/shared/feedback.ts`).
 
 ## What is left
