@@ -619,6 +619,7 @@ test("two caps are worth 600 mesos", () => {
 | Is the player there? | [`Presence`](#whether-the-player-is-there) |
 | Which row of a shop is this, also on its second page? | [`ShopSlots`, `slotOf`](#the-rows-of-a-players-shop) |
 | What stands in the rows that the mouse covers? | [`RememberedShop`](#the-rows-of-a-players-shop) |
+| How do I show a picture between two looks, and remember nothing of it? | [`copy()`](#a-copy-for-a-picture-between-two-looks) |
 | The same for another list, such as the inventory? | [`covered`](#any-other-list-under-the-mouse) |
 | Where in the window is a row, and where is the mouse? | [`shopWindow`, `hoveredPoints`](#places-in-the-shops-window) |
 | Is this a new look at the game, or the last one again? | [`lookedAt`](#whether-a-look-is-new) |
@@ -756,6 +757,27 @@ Give both every state, also those without a shop: so they know when it was close
 - **`spot(at)`** is what to keep of a row. `slotOf(spot, slots.pages)` gives its `number` and whether it is `certain`, also later, when more pages were seen.
 - **`number`** grows when the list is another one: what you kept by page is then of the old one.
 - **`length`** says how many of the rows in sight belong to the list. The others are empty places below it.
+
+### A copy for a picture between two looks
+
+A plugin with [`every_picture`](#every-picture) may remember nothing by a state whose `look` is `false`: a row can be misread in it. So give the looks to your own `RememberedShop` and `ShopSlots`, and each picture between to a copy, which you throw away:
+
+```js
+export default (leafpeek) => {
+  const { RememberedShop } = leafpeek.helpers;
+  const shop = new RememberedShop();
+
+  leafpeek.draw((state) => {
+    const now = state.look === false ? shop.copy() : shop;
+    now.follow(state);
+    return now.rows.map(({ entry }) => ({ type: "row", pieces: [{ text: entry?.name ?? "not known" }] }));
+  });
+};
+```
+
+The manifest needs `reads: [player_shop, descriptions]` and `every_picture: true`.
+
+**`copy()`**, which both have, gives another one that knows the same. What either is given from then on changes nothing in the other.
 
 ### Any other list under the mouse
 

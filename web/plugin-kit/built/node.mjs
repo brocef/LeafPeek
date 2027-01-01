@@ -23,8 +23,8 @@
 // bb1875817082be3360c3dc2fa90b89b9eab1dfe3a67f9e9b2c5cec46ee3b9867 web/plugin-kit/src/helpers/names.ts
 // 9029405fe4685c487615863ce664456a15285b09ccd1479a1c9b7c3c6617f6ad web/plugin-kit/src/helpers/presence.ts
 // 498efb1db0a1e67cd9bfa08e463afc3b0d11ab4077de15935ebaf159636b2810 web/plugin-kit/src/helpers/rates.ts
-// 377656d643a7e9ee9ba560f80c7057886020a1256c0d5be863c046342be1ecd8 web/plugin-kit/src/helpers/remembered-shop.ts
-// 6105a291798b00d10623e8fc0020d9c0251fbb0308562a7d39875767c38a1cf1 web/plugin-kit/src/helpers/shop-slots.ts
+// 320b2a4d8a403307ad64ab6f724dfd114d229c5a67a4b8e10e2acb5017a1ee30 web/plugin-kit/src/helpers/remembered-shop.ts
+// f8ed983b5d78cd4a4043fd53240b4aea214adbd23628a81c9d288054d266550d web/plugin-kit/src/helpers/shop-slots.ts
 // 23cf05e7680ad10c48b322ee7cfc7c565c3cc9eff7c2619872399e105956cc39 web/plugin-kit/src/helpers/shop-window.ts
 // ced021819264aa6b8440a86834bd48baed23c3d0b3ff790880e33756324677b0 web/plugin-kit/src/helpers/stretches.ts
 // b1f059675fcb0837a2da86989f30bc728173189605734e37e96d4ac7b86978f1 web/plugin-kit/src/helpers/whereabouts.ts
@@ -46,7 +46,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// b6b6ee549b5c959a9147ac1fc8fe2ff7a3b096a926cbbf46e25066fc1249f677 the rest of this file
+// ce1d8c1e79bd76bf5ddcb86830cf607c07fee2ca3a9d867c40abcfc4ea245810 the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -3312,7 +3312,7 @@ var differ = (one, other) => one !== null && other !== null && one !== other;
 * The true place of each row in the player's shop that is open: 7 to 12 on its second page, not 1 to 6 again. The scroll bar turns whole pages and does not say how many there are, so
 * a number can be only likely until more of the shop was seen. Give it every state, also those without a shop.
 */
-var ShopSlots = class {
+var ShopSlots = class ShopSlots {
 	#number = 0;
 	#pages = null;
 	#page = null;
@@ -3347,6 +3347,22 @@ var ShopSlots = class {
 	/** How many of that picture's rows can be rows of the list. The others are empty places below its end. */
 	get length() {
 		return this.#length;
+	}
+	/** Another one that knows the same. What either is given from then on changes nothing in the other. For a plugin with `every_picture`: give a copy the picture between two looks, and throw it away. */
+	copy() {
+		const other = new ShopSlots();
+		other.#number = this.#number;
+		other.#pages = this.#pages;
+		other.#page = this.#page;
+		other.#read = this.#read;
+		other.#length = this.#length;
+		other.#seen = this.#seen;
+		other.#seller = this.#seller;
+		other.#title = this.#title;
+		other.#rows = new Map(this.#rows);
+		other.#counts = new Map(this.#counts);
+		other.#between = new Set(this.#between);
+		return other;
 	}
 	/** Begins anew. */
 	forget() {
@@ -3467,7 +3483,7 @@ var GONE = 2;
 var TRUSTED = 60;
 var { rows: ROWS, firstRow: FIRST_ROW, pitch: PITCH } = SHOP_WINDOW;
 /** What is known of one page of the list. */
-var Sheet = class {
+var Sheet = class Sheet {
 	name;
 	/** Certain to stand there while the page is not left. */
 	rows = /* @__PURE__ */ new Map();
@@ -3478,6 +3494,14 @@ var Sheet = class {
 	/** `name`: null until the bar reads together with one of its rows. */
 	constructor(name) {
 		this.name = name;
+	}
+	/** Another one with the same rows. Each row is made anew, since `cover` and `leave` change it in place; what it holds, its batch too, is never changed and stays the same object. */
+	copy() {
+		const [other, anew] = [new Sheet(this.name), (rows) => new Map([...rows].map(([place, kept]) => [place, { ...kept }]))];
+		other.rows = anew(this.rows);
+		other.waiting = anew(this.waiting);
+		other.length = this.length;
+		return other;
 	}
 	/** What is known of this place: the certain row before the one that waits. */
 	at(place) {
@@ -3579,382 +3603,6 @@ function isNamed({ entry }, name) {
 	const stem = stemOf(entry.name);
 	return entry.name === name || stem !== null && name.startsWith(stem);
 }
-/**
-* The rows of the player's shop that is open, with those that were read before and that the mouse or a description covers now. **For showing only:** what you store, count or compare
-* must come from `player_shop` itself, since a covered row can have changed. In doubt nothing old is shown. Give it every state, also those without a shop.
-*/
-var RememberedShop = class {
-	#isItem;
-	#rows = [];
-	#page = null;
-	#underMouse = null;
-	#movedFrom = null;
-	/** Says when the bar shows another list; it is given only what is certain. */
-	#slots = new ShopSlots();
-	/** When the shop last taken in was read. */
-	#looked = null;
-	/** When the shop was last in sight, and that picture's time. */
-	#last = null;
-	#shown = null;
-	/** The first state without it: its time, and its picture's. */
-	#gone = null;
-	#seller = null;
-	#title = null;
-	#told = NOTHING_TOLD;
-	#pointed = null;
-	/** The pages known, by their names. One without a name is here only after `movedFrom` left it alone. */
-	#pages = /* @__PURE__ */ new Map();
-	/** The last one whose name is not known. */
-	#loose = null;
-	/** The page last certain. */
-	#now = null;
-	/** Whether nothing says that it was left since. */
-	#stayed = false;
-	/**
-	* `isItem`: whether an item has this name. With it a row is forgotten as soon as a description opens over its place that names another item: the row was sold, and the list moved up.
-	* Without it such a row stays until its place is read again.
-	*/
-	constructor(given = {}) {
-		options(given, ["isItem"], "new RememberedShop", "{ isItem: (name) => … }");
-		const { isItem = () => false } = given;
-		if (typeof isItem !== "function") throw new TypeError("the isItem of a RememberedShop has to be a function: { isItem: (name) => leafpeek.items.allNamed(name).length > 0 }");
-		this.#isItem = isItem;
-	}
-	/** The places of the list as they can be shown now, from the top. */
-	get rows() {
-		return this.#rows;
-	}
-	/** Which page is in sight; null while not known. */
-	get page() {
-		return this.#page;
-	}
-	/** How many pages the shop has; null while not known. */
-	get pages() {
-		return this.#slots.pages;
-	}
-	/** The place in `rows` whose description is open, where that is certain. Else null. */
-	get underMouse() {
-		return this.#underMouse;
-	}
-	/** The first place whose remembered row the description took away in the last picture, or null: what else you remember of the list is old from there on too. */
-	get movedFrom() {
-		return this.#movedFrom;
-	}
-	/** Forgets the shop. */
-	forget() {
-		this.#beginAnew();
-		this.#seller = null;
-		this.#title = null;
-		this.#page = null;
-		this.#rows = [];
-		this.#underMouse = null;
-		this.#movedFrom = null;
-		this.#told = NOTHING_TOLD;
-		this.#pointed = null;
-	}
-	#beginAnew() {
-		this.#pages.clear();
-		this.#loose = null;
-		this.#now = null;
-		this.#stayed = false;
-		this.#slots.forget();
-	}
-	/** The pages known, with the one without a name. */
-	#every() {
-		return [...this.#pages.values(), ...this.#loose ? [this.#loose] : []];
-	}
-	/** Takes in a state. */
-	follow(state) {
-		const { time: now } = aState(state, "RememberedShop.follow");
-		const picture = state.picture_time ?? null;
-		const [shop, looked] = [shopInSight(HELPER, state), lookedAtFor(HELPER, state, "player_shop")];
-		if (shop && looked !== null) {
-			if (this.#last !== null && now - this.#last > GONE) {
-				this.#stayed = false;
-				this.#pointed = null;
-			}
-			const isNew = this.#looked !== looked;
-			if (isNew || picture !== null) {
-				if (isNew || this.#last === null) {
-					if (this.#gone) {
-						if (this.#gone.first === null && this.#last !== null && now - this.#last >= GONE) this.forget();
-						this.#stayed = false;
-					}
-					this.#looked = looked;
-					this.#take(shop, looked, state);
-				}
-				this.#last = now;
-				this.#shown = picture;
-				this.#gone = null;
-				return;
-			}
-		}
-		if (this.#last === null) return;
-		this.#pointed = null;
-		if (!this.#gone || picture !== null && (this.#gone.first === null || this.#gone.first === this.#shown)) {
-			this.#cover(NOTHING_READ, now, null);
-			this.#gone = {
-				since: this.#gone?.since ?? now,
-				first: picture
-			};
-		}
-		const { since, first } = this.#gone;
-		if (picture !== null && picture === this.#shown ? now - since >= GONE : now - this.#last >= GONE && (picture === null || picture !== first)) {
-			this.forget();
-			this.#last = null;
-			this.#gone = null;
-		}
-	}
-	/** Notes since when each row is not read. `page` is the one that `read` is of. */
-	#cover(read, now, page) {
-		for (const sheet of this.#every()) sheet.cover(sheet === page ? read : NOTHING_READ, now);
-	}
-	#take(shop, looked, state) {
-		const rows = shop.rows.slice(0, ROWS);
-		const read = readRows(rows);
-		const now = {
-			rows,
-			read,
-			seller: shop.seller || null,
-			title: shop.title || null,
-			bar: shownPage(shop),
-			looked
-		};
-		const learns = this.#sameShop(now);
-		const hovered = this.#hovered(state, looked);
-		let page = null;
-		/** Of which page the rows can be shown, and which of those that wait; null there for its certain rows. */
-		let showing = null;
-		if (learns) {
-			page = now.bar === null ? this.#byRows(now) : this.#byBar(now.bar, shop, now);
-			if (!page && read.size === 0 && now.bar === null && now.seller !== null && this.#isUnderMouse(hovered)) page = this.#now;
-			if (page && (now.seller !== null || page.agrees(read))) showing = {
-				sheet: page,
-				waiting: null
-			};
-		} else if (now.title !== null && now.title === this.#title) {
-			page = now.bar === null ? this.#only(read, ROWS) : this.#pages.get(now.bar) ?? null;
-			if (page && (!page.agrees(read) || page.differs(read, rows.length))) page = null;
-			if (page) {
-				page.leave();
-				showing = {
-					sheet: page,
-					waiting: page.spokenFor(read, looked, false)
-				};
-			}
-		}
-		this.#hear(hovered, learns ? showing?.sheet ?? null : null, now, shop);
-		const from = this.#movedFrom;
-		if (from !== null && page) {
-			for (const kept of [page.rows, page.waiting]) for (const place of kept.keys()) if (place >= from && !read.has(place)) kept.delete(place);
-			this.#pages = /* @__PURE__ */ new Map([[page.name, page]]);
-			this.#loose = null;
-		}
-		if (now.seller === null) this.#stayed = false;
-		this.#cover(read, state.time, learns ? page : null);
-		this.#page = showing ? showing.sheet.name : now.bar ?? this.#likely(read, rows.length);
-		this.#rows = rows.slice(0, showing?.sheet.length ?? rows.length).map((entry, place) => ANSWERS.row.alone((() => {
-			if (entry) return {
-				entry,
-				readAt: looked,
-				coveredSince: null,
-				left: false,
-				byBar: now.bar !== null,
-				remembered: false
-			};
-			const kept = !showing ? void 0 : !showing.waiting ? showing.sheet.rows.get(place) : showing.waiting.has(place) ? showing.sheet.waiting.get(place) : void 0;
-			if (!kept) return {
-				entry: null,
-				readAt: null,
-				coveredSince: null,
-				left: false,
-				byBar: false,
-				remembered: false
-			};
-			return {
-				entry: kept.entry,
-				readAt: kept.readAt,
-				coveredSince: kept.since,
-				left: kept.left,
-				byBar: kept.byBar,
-				remembered: kept.since !== null
-			};
-		})()));
-	}
-	/** Whether the picture is certainly of the shop remembered, or of the first one. Another one makes it forget. */
-	#sameShop({ seller, title, read }) {
-		if (differ(this.#seller, seller) || differ(this.#title, title)) this.forget();
-		else if (this.#seller !== null && seller === null) return false;
-		else if (this.#seller === null && this.#title !== null) {
-			if (seller === null && title === null) return false;
-			if (seller !== null && (title === null || !this.#every().some((sheet) => sheet.agrees(read)))) this.forget();
-		}
-		this.#seller = seller ?? this.#seller;
-		this.#title = title ?? this.#title;
-		return this.#seller !== null || this.#title !== null;
-	}
-	#byBar(bar, shop, now) {
-		const { rows, read } = now;
-		const fits = (sheet) => sheet.agrees(read) && !sheet.differs(read, rows.length);
-		const given = {
-			...shop,
-			rows: Array.from({ length: ROWS }, (_, place) => rows[place] ?? null),
-			seller: null,
-			title: null
-		};
-		const { number } = this.#slots;
-		let page = this.#pages.get(bar) ?? null;
-		let before = this.#now;
-		const loose = this.#loose;
-		this.#slots.take(given);
-		if (this.#slots.number !== number || page?.differs(read, rows.length)) {
-			this.#beginAnew();
-			this.#slots.take(given);
-			page = null;
-		}
-		this.#loose = null;
-		if (loose && fits(loose)) {
-			const into = page;
-			if (!into) {
-				loose.name = bar;
-				page = loose;
-			} else if (loose.all().some(([place, { kind }]) => (into.at(place)?.kind ?? kind) !== kind)) page = null;
-			else {
-				if (!(before === loose && this.#stayed)) loose.leave();
-				into.leave();
-				into.waiting = new Map([...[...into.waiting].filter(([place]) => !loose.at(place)), ...loose.waiting]);
-				into.rows = loose.rows;
-				into.length = Math.min(into.length, loose.length);
-				before = into;
-				this.#stayed = true;
-			}
-		}
-		if (!page) page = new Sheet(bar);
-		else if (!(before === page && this.#stayed)) page.leave();
-		this.#pages.set(bar, page);
-		return this.#stay(page, now);
-	}
-	#stay(page, now) {
-		page.take(now, this.#seller !== null);
-		this.#now = page;
-		this.#stayed = true;
-		return page;
-	}
-	#fitting(read, places) {
-		return this.#every().filter((sheet) => sheet.agrees(read) && !sheet.differs(read, places));
-	}
-	/** The only page that these rows fit, where one of them has no other like it on it. */
-	#only(read, places) {
-		const [first, ...others] = this.#fitting(read, places);
-		return first && others.length === 0 && first.clear(read) ? first : null;
-	}
-	#byRows(now) {
-		const { read, rows } = now;
-		if (read.size === 0) return null;
-		let page = this.#only(read, rows.length);
-		if (page) {
-			if (this.#loose !== page) this.#loose = null;
-		} else if (this.#fitting(read, rows.length).length > 0) {
-			this.#stayed = false;
-			return null;
-		} else {
-			page = new Sheet(null);
-			this.#loose = page;
-		}
-		if (!(this.#now === page && this.#stayed)) page.leave();
-		return this.#stay(page, now);
-	}
-	/** In doubt, for the numbers of the rows that are read now: the last page while each of them was read there before, as `ShopSlots` has it. */
-	#likely(read, places) {
-		const sheet = this.#now;
-		return sheet && read.size > 0 && sheet.agree(read, false).size === read.size && !sheet.differs(read, places) ? sheet.name : null;
-	}
-	/** Works out `underMouse` and `movedFrom`. `sheet` is the page in sight, null where that is not certain. */
-	#hear({ item, places }, sheet, now, shop) {
-		const before = this.#told;
-		const page = sheet?.name ?? null;
-		const certain = item !== null && page !== null;
-		let [over, times] = [page, 0];
-		if (item !== before.item) {
-			if (certain) times = page === before.page ? 2 : 1;
-		} else {
-			over = before.over ?? page;
-			if (certain && page === over) times = before.times + 1;
-		}
-		this.#told = {
-			page,
-			item,
-			over,
-			times
-		};
-		[this.#underMouse, this.#movedFrom] = sheet && item !== null && times >= 2 && this.#under(sheet, item, places, now, shop) || [null, null];
-	}
-	/**
-	* The name of the item under the mouse in this picture, and the places of the list that the mouse can be on. It is asked once for each picture: at the picture's edge it tells no
-	* place before the picture before had the same.
-	*/
-	#hovered(state, looked) {
-		const before = this.#pointed;
-		this.#pointed = null;
-		const [found, readAt] = [valueFor(HELPER, state, "equipment_numbers"), lookedAtFor(HELPER, state, "equipment_numbers")];
-		const { descriptions: from, player_shop: window } = state.areas;
-		const one = found?.value?.[0];
-		if (!found?.visible || !one?.name || readAt === null || readAt < looked || !from || !window) return {
-			item: null,
-			places: /* @__PURE__ */ new Set()
-		};
-		const item = one.name;
-		const atEdge = one.at_edge === void 0 || one.at_edge === true;
-		if (!one.mouse && (atEdge || !one.place)) return {
-			item,
-			places: /* @__PURE__ */ new Set()
-		};
-		const points = one.mouse ? [one.mouse] : one.place ? hoveredPoints(one.place) : [];
-		const { x, y, width, height } = FIRST_ROW;
-		const places = new Set(points.flatMap(([right, below]) => {
-			const across = (from.x + right * from.scale - window.x) / window.scale;
-			const down = (from.y + below * from.scale - window.y) / window.scale;
-			const row = Math.floor((down - y) / PITCH);
-			return row >= 0 && row < ROWS && x <= across && across < x + width && (down - y) % PITCH < height ? [row] : [];
-		}));
-		const twice = before !== null && before.item === item && before.places.size === places.size && [...places].every((place) => before.places.has(place)) && before.readAt < readAt;
-		this.#pointed = {
-			item,
-			places,
-			readAt
-		};
-		return {
-			item,
-			places: atEdge && !twice ? /* @__PURE__ */ new Set() : places
-		};
-	}
-	/** Whether the item under the mouse is the row remembered there on the last page, which has it once, and on no other page has it there. */
-	#isUnderMouse({ item, places }) {
-		const now = this.#now;
-		if (item === null || !now || !this.#stayed) return false;
-		const has = (kept) => kept !== void 0 && isNamed(kept, item);
-		const here = this.#every().flatMap((sheet) => [...places].filter((place) => has(sheet.at(place))).map((place) => ({
-			sheet,
-			place
-		})));
-		return now.all().filter(([, kept]) => has(kept)).length === 1 && here.length === 1 && here[0].sheet === now && now.rows.has(here[0].place);
-	}
-	/** The place under the mouse, and the first place whose row is gone, for an item that was named over this page often enough. null where that is not certain. */
-	#under(sheet, item, places, { read }, shop) {
-		const [place] = places;
-		if (places.size !== 1 || place >= shop.rows.length) return null;
-		for (let above = 0; above < place - 1; above += 1) if (!read.has(above) && shop.covered?.[above] !== false) return null;
-		const there = sheet.at(place);
-		if (read.has(place)) return there && isNamed(there, item) ? [place, null] : null;
-		if (!there || !this.#isAnother(there.entry.name, item)) return [place, null];
-		return [place, place > 0 && !read.has(place - 1) ? place - 1 : place];
-	}
-	/** Whether a row is surely not of the item that a description names. A name that no item has can be misread, and one that only begins as the other does can be read in part. */
-	#isAnother(row, item) {
-		const shown = stemOf(row) ?? row;
-		return this.#isItem(item) && !item.startsWith(shown) && !shown.startsWith(item);
-	}
-};
 // src/helpers/whereabouts.ts
 /**
 * What an event `whereabouts_changed` says, in words such as "world Windia, channel 3". `now` is the event's `data`. `worldBefore` is the world that was known before it: one that
@@ -3976,7 +3624,406 @@ var HELPERS = Object.freeze({
 	Presence,
 	ShopSlots,
 	slotOf,
-	RememberedShop,
+	RememberedShop: class RememberedShop {
+		#isItem;
+		#rows = [];
+		#page = null;
+		#underMouse = null;
+		#movedFrom = null;
+		/** Says when the bar shows another list; it is given only what is certain. */
+		#slots = new ShopSlots();
+		/** When the shop last taken in was read. */
+		#looked = null;
+		/** When the shop was last in sight, and that picture's time. */
+		#last = null;
+		#shown = null;
+		/** The first state without it: its time, and its picture's. */
+		#gone = null;
+		#seller = null;
+		#title = null;
+		#told = NOTHING_TOLD;
+		#pointed = null;
+		/** The pages known, by their names. One without a name is here only after `movedFrom` left it alone. */
+		#pages = /* @__PURE__ */ new Map();
+		/** The last one whose name is not known. */
+		#loose = null;
+		/** The page last certain. */
+		#now = null;
+		/** Whether nothing says that it was left since. */
+		#stayed = false;
+		/**
+		* `isItem`: whether an item has this name. With it a row is forgotten as soon as a description opens over its place that names another item: the row was sold, and the list moved up.
+		* Without it such a row stays until its place is read again.
+		*/
+		constructor(given = {}) {
+			options(given, ["isItem"], "new RememberedShop", "{ isItem: (name) => … }");
+			const { isItem = () => false } = given;
+			if (typeof isItem !== "function") throw new TypeError("the isItem of a RememberedShop has to be a function: { isItem: (name) => leafpeek.items.allNamed(name).length > 0 }");
+			this.#isItem = isItem;
+		}
+		/** The places of the list as they can be shown now, from the top. */
+		get rows() {
+			return this.#rows;
+		}
+		/** Which page is in sight; null while not known. */
+		get page() {
+			return this.#page;
+		}
+		/** How many pages the shop has; null while not known. */
+		get pages() {
+			return this.#slots.pages;
+		}
+		/** The place in `rows` whose description is open, where that is certain. Else null. */
+		get underMouse() {
+			return this.#underMouse;
+		}
+		/** The first place whose remembered row the description took away in the last picture, or null: what else you remember of the list is old from there on too. */
+		get movedFrom() {
+			return this.#movedFrom;
+		}
+		/** Another one that knows the same. What either is given from then on changes nothing in the other. For a plugin with `every_picture`: give a copy the picture between two looks, and throw it away. */
+		copy() {
+			const other = new RememberedShop({ isItem: this.#isItem });
+			const sheets = /* @__PURE__ */ new Map();
+			const copied = (sheet) => {
+				const made = sheets.get(sheet) ?? sheet.copy();
+				sheets.set(sheet, made);
+				return made;
+			};
+			other.#pages = new Map([...this.#pages].map(([name, sheet]) => [name, copied(sheet)]));
+			other.#loose = this.#loose && copied(this.#loose);
+			other.#now = this.#now && copied(this.#now);
+			other.#stayed = this.#stayed;
+			other.#slots = this.#slots.copy();
+			other.#rows = this.#rows;
+			other.#page = this.#page;
+			other.#underMouse = this.#underMouse;
+			other.#movedFrom = this.#movedFrom;
+			other.#looked = this.#looked;
+			other.#last = this.#last;
+			other.#shown = this.#shown;
+			other.#gone = this.#gone;
+			other.#seller = this.#seller;
+			other.#title = this.#title;
+			other.#told = this.#told;
+			other.#pointed = this.#pointed;
+			return other;
+		}
+		/** Forgets the shop. */
+		forget() {
+			this.#beginAnew();
+			this.#seller = null;
+			this.#title = null;
+			this.#page = null;
+			this.#rows = [];
+			this.#underMouse = null;
+			this.#movedFrom = null;
+			this.#told = NOTHING_TOLD;
+			this.#pointed = null;
+		}
+		#beginAnew() {
+			this.#pages.clear();
+			this.#loose = null;
+			this.#now = null;
+			this.#stayed = false;
+			this.#slots.forget();
+		}
+		/** The pages known, with the one without a name. */
+		#every() {
+			return [...this.#pages.values(), ...this.#loose ? [this.#loose] : []];
+		}
+		/** Takes in a state. */
+		follow(state) {
+			const { time: now } = aState(state, "RememberedShop.follow");
+			const picture = state.picture_time ?? null;
+			const [shop, looked] = [shopInSight(HELPER, state), lookedAtFor(HELPER, state, "player_shop")];
+			if (shop && looked !== null) {
+				if (this.#last !== null && now - this.#last > GONE) {
+					this.#stayed = false;
+					this.#pointed = null;
+				}
+				const isNew = this.#looked !== looked;
+				if (isNew || picture !== null) {
+					if (isNew || this.#last === null) {
+						if (this.#gone) {
+							if (this.#gone.first === null && this.#last !== null && now - this.#last >= GONE) this.forget();
+							this.#stayed = false;
+						}
+						this.#looked = looked;
+						this.#take(shop, looked, state);
+					}
+					this.#last = now;
+					this.#shown = picture;
+					this.#gone = null;
+					return;
+				}
+			}
+			if (this.#last === null) return;
+			this.#pointed = null;
+			if (!this.#gone || picture !== null && (this.#gone.first === null || this.#gone.first === this.#shown)) {
+				this.#cover(NOTHING_READ, now, null);
+				this.#gone = {
+					since: this.#gone?.since ?? now,
+					first: picture
+				};
+			}
+			const { since, first } = this.#gone;
+			if (picture !== null && picture === this.#shown ? now - since >= GONE : now - this.#last >= GONE && (picture === null || picture !== first)) {
+				this.forget();
+				this.#last = null;
+				this.#gone = null;
+			}
+		}
+		/** Notes since when each row is not read. `page` is the one that `read` is of. */
+		#cover(read, now, page) {
+			for (const sheet of this.#every()) sheet.cover(sheet === page ? read : NOTHING_READ, now);
+		}
+		#take(shop, looked, state) {
+			const rows = shop.rows.slice(0, ROWS);
+			const read = readRows(rows);
+			const now = {
+				rows,
+				read,
+				seller: shop.seller || null,
+				title: shop.title || null,
+				bar: shownPage(shop),
+				looked
+			};
+			const learns = this.#sameShop(now);
+			const hovered = this.#hovered(state, looked);
+			let page = null;
+			/** Of which page the rows can be shown, and which of those that wait; null there for its certain rows. */
+			let showing = null;
+			if (learns) {
+				page = now.bar === null ? this.#byRows(now) : this.#byBar(now.bar, shop, now);
+				if (!page && read.size === 0 && now.bar === null && now.seller !== null && this.#isUnderMouse(hovered)) page = this.#now;
+				if (page && (now.seller !== null || page.agrees(read))) showing = {
+					sheet: page,
+					waiting: null
+				};
+			} else if (now.title !== null && now.title === this.#title) {
+				page = now.bar === null ? this.#only(read, ROWS) : this.#pages.get(now.bar) ?? null;
+				if (page && (!page.agrees(read) || page.differs(read, rows.length))) page = null;
+				if (page) {
+					page.leave();
+					showing = {
+						sheet: page,
+						waiting: page.spokenFor(read, looked, false)
+					};
+				}
+			}
+			this.#hear(hovered, learns ? showing?.sheet ?? null : null, now, shop);
+			const from = this.#movedFrom;
+			if (from !== null && page) {
+				for (const kept of [page.rows, page.waiting]) for (const place of kept.keys()) if (place >= from && !read.has(place)) kept.delete(place);
+				this.#pages = /* @__PURE__ */ new Map([[page.name, page]]);
+				this.#loose = null;
+			}
+			if (now.seller === null) this.#stayed = false;
+			this.#cover(read, state.time, learns ? page : null);
+			this.#page = showing ? showing.sheet.name : now.bar ?? this.#likely(read, rows.length);
+			this.#rows = rows.slice(0, showing?.sheet.length ?? rows.length).map((entry, place) => ANSWERS.row.alone((() => {
+				if (entry) return {
+					entry,
+					readAt: looked,
+					coveredSince: null,
+					left: false,
+					byBar: now.bar !== null,
+					remembered: false
+				};
+				const kept = !showing ? void 0 : !showing.waiting ? showing.sheet.rows.get(place) : showing.waiting.has(place) ? showing.sheet.waiting.get(place) : void 0;
+				if (!kept) return {
+					entry: null,
+					readAt: null,
+					coveredSince: null,
+					left: false,
+					byBar: false,
+					remembered: false
+				};
+				return {
+					entry: kept.entry,
+					readAt: kept.readAt,
+					coveredSince: kept.since,
+					left: kept.left,
+					byBar: kept.byBar,
+					remembered: kept.since !== null
+				};
+			})()));
+		}
+		/** Whether the picture is certainly of the shop remembered, or of the first one. Another one makes it forget. */
+		#sameShop({ seller, title, read }) {
+			if (differ(this.#seller, seller) || differ(this.#title, title)) this.forget();
+			else if (this.#seller !== null && seller === null) return false;
+			else if (this.#seller === null && this.#title !== null) {
+				if (seller === null && title === null) return false;
+				if (seller !== null && (title === null || !this.#every().some((sheet) => sheet.agrees(read)))) this.forget();
+			}
+			this.#seller = seller ?? this.#seller;
+			this.#title = title ?? this.#title;
+			return this.#seller !== null || this.#title !== null;
+		}
+		#byBar(bar, shop, now) {
+			const { rows, read } = now;
+			const fits = (sheet) => sheet.agrees(read) && !sheet.differs(read, rows.length);
+			const given = {
+				...shop,
+				rows: Array.from({ length: ROWS }, (_, place) => rows[place] ?? null),
+				seller: null,
+				title: null
+			};
+			const { number } = this.#slots;
+			let page = this.#pages.get(bar) ?? null;
+			let before = this.#now;
+			const loose = this.#loose;
+			this.#slots.take(given);
+			if (this.#slots.number !== number || page?.differs(read, rows.length)) {
+				this.#beginAnew();
+				this.#slots.take(given);
+				page = null;
+			}
+			this.#loose = null;
+			if (loose && fits(loose)) {
+				const into = page;
+				if (!into) {
+					loose.name = bar;
+					page = loose;
+				} else if (loose.all().some(([place, { kind }]) => (into.at(place)?.kind ?? kind) !== kind)) page = null;
+				else {
+					if (!(before === loose && this.#stayed)) loose.leave();
+					into.leave();
+					into.waiting = new Map([...[...into.waiting].filter(([place]) => !loose.at(place)), ...loose.waiting]);
+					into.rows = loose.rows;
+					into.length = Math.min(into.length, loose.length);
+					before = into;
+					this.#stayed = true;
+				}
+			}
+			if (!page) page = new Sheet(bar);
+			else if (!(before === page && this.#stayed)) page.leave();
+			this.#pages.set(bar, page);
+			return this.#stay(page, now);
+		}
+		#stay(page, now) {
+			page.take(now, this.#seller !== null);
+			this.#now = page;
+			this.#stayed = true;
+			return page;
+		}
+		#fitting(read, places) {
+			return this.#every().filter((sheet) => sheet.agrees(read) && !sheet.differs(read, places));
+		}
+		/** The only page that these rows fit, where one of them has no other like it on it. */
+		#only(read, places) {
+			const [first, ...others] = this.#fitting(read, places);
+			return first && others.length === 0 && first.clear(read) ? first : null;
+		}
+		#byRows(now) {
+			const { read, rows } = now;
+			if (read.size === 0) return null;
+			let page = this.#only(read, rows.length);
+			if (page) {
+				if (this.#loose !== page) this.#loose = null;
+			} else if (this.#fitting(read, rows.length).length > 0) {
+				this.#stayed = false;
+				return null;
+			} else {
+				page = new Sheet(null);
+				this.#loose = page;
+			}
+			if (!(this.#now === page && this.#stayed)) page.leave();
+			return this.#stay(page, now);
+		}
+		/** In doubt, for the numbers of the rows that are read now: the last page while each of them was read there before, as `ShopSlots` has it. */
+		#likely(read, places) {
+			const sheet = this.#now;
+			return sheet && read.size > 0 && sheet.agree(read, false).size === read.size && !sheet.differs(read, places) ? sheet.name : null;
+		}
+		/** Works out `underMouse` and `movedFrom`. `sheet` is the page in sight, null where that is not certain. */
+		#hear({ item, places }, sheet, now, shop) {
+			const before = this.#told;
+			const page = sheet?.name ?? null;
+			const certain = item !== null && page !== null;
+			let [over, times] = [page, 0];
+			if (item !== before.item) {
+				if (certain) times = page === before.page ? 2 : 1;
+			} else {
+				over = before.over ?? page;
+				if (certain && page === over) times = before.times + 1;
+			}
+			this.#told = {
+				page,
+				item,
+				over,
+				times
+			};
+			[this.#underMouse, this.#movedFrom] = sheet && item !== null && times >= 2 && this.#under(sheet, item, places, now, shop) || [null, null];
+		}
+		/**
+		* The name of the item under the mouse in this picture, and the places of the list that the mouse can be on. It is asked once for each picture: at the picture's edge it tells no
+		* place before the picture before had the same.
+		*/
+		#hovered(state, looked) {
+			const before = this.#pointed;
+			this.#pointed = null;
+			const [found, readAt] = [valueFor(HELPER, state, "equipment_numbers"), lookedAtFor(HELPER, state, "equipment_numbers")];
+			const { descriptions: from, player_shop: window } = state.areas;
+			const one = found?.value?.[0];
+			if (!found?.visible || !one?.name || readAt === null || readAt < looked || !from || !window) return {
+				item: null,
+				places: /* @__PURE__ */ new Set()
+			};
+			const item = one.name;
+			const atEdge = one.at_edge === void 0 || one.at_edge === true;
+			if (!one.mouse && (atEdge || !one.place)) return {
+				item,
+				places: /* @__PURE__ */ new Set()
+			};
+			const points = one.mouse ? [one.mouse] : one.place ? hoveredPoints(one.place) : [];
+			const { x, y, width, height } = FIRST_ROW;
+			const places = new Set(points.flatMap(([right, below]) => {
+				const across = (from.x + right * from.scale - window.x) / window.scale;
+				const down = (from.y + below * from.scale - window.y) / window.scale;
+				const row = Math.floor((down - y) / PITCH);
+				return row >= 0 && row < ROWS && x <= across && across < x + width && (down - y) % PITCH < height ? [row] : [];
+			}));
+			const twice = before !== null && before.item === item && before.places.size === places.size && [...places].every((place) => before.places.has(place)) && before.readAt < readAt;
+			this.#pointed = {
+				item,
+				places,
+				readAt
+			};
+			return {
+				item,
+				places: atEdge && !twice ? /* @__PURE__ */ new Set() : places
+			};
+		}
+		/** Whether the item under the mouse is the row remembered there on the last page, which has it once, and on no other page has it there. */
+		#isUnderMouse({ item, places }) {
+			const now = this.#now;
+			if (item === null || !now || !this.#stayed) return false;
+			const has = (kept) => kept !== void 0 && isNamed(kept, item);
+			const here = this.#every().flatMap((sheet) => [...places].filter((place) => has(sheet.at(place))).map((place) => ({
+				sheet,
+				place
+			})));
+			return now.all().filter(([, kept]) => has(kept)).length === 1 && here.length === 1 && here[0].sheet === now && now.rows.has(here[0].place);
+		}
+		/** The place under the mouse, and the first place whose row is gone, for an item that was named over this page often enough. null where that is not certain. */
+		#under(sheet, item, places, { read }, shop) {
+			const [place] = places;
+			if (places.size !== 1 || place >= shop.rows.length) return null;
+			for (let above = 0; above < place - 1; above += 1) if (!read.has(above) && shop.covered?.[above] !== false) return null;
+			const there = sheet.at(place);
+			if (read.has(place)) return there && isNamed(there, item) ? [place, null] : null;
+			if (!there || !this.#isAnother(there.entry.name, item)) return [place, null];
+			return [place, place > 0 && !read.has(place - 1) ? place - 1 : place];
+		}
+		/** Whether a row is surely not of the item that a description names. A name that no item has can be misread, and one that only begins as the other does can be read in part. */
+		#isAnother(row, item) {
+			const shown = stemOf(row) ?? row;
+			return this.#isItem(item) && !item.startsWith(shown) && !shown.startsWith(item);
+		}
+	},
 	covered,
 	shopWindow: SHOP_WINDOW,
 	hoveredPoints,

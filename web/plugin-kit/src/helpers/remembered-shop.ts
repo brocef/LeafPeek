@@ -70,6 +70,15 @@ class Sheet {
   /** `name`: null until the bar reads together with one of its rows. */
   constructor(public name: ShopPage | null) {}
 
+  /** Another one with the same rows. Each row is made anew, since `cover` and `leave` change it in place; what it holds, its batch too, is never changed and stays the same object. */
+  copy(): Sheet {
+    const [other, anew] = [new Sheet(this.name), (rows: Map<number, Kept>) => new Map([...rows].map(([place, kept]) => [place, { ...kept }]))];
+    other.rows = anew(this.rows);
+    other.waiting = anew(this.waiting);
+    other.length = this.length;
+    return other;
+  }
+
   /** What is known of this place: the certain row before the one that waits. */
   at(place: number): Kept | undefined {
     return this.rows.get(place) ?? this.waiting.get(place);
@@ -189,7 +198,7 @@ export class RememberedShop {
   #underMouse: number | null = null;
   #movedFrom: number | null = null;
   /** Says when the bar shows another list; it is given only what is certain. */
-  readonly #slots = new ShopSlots();
+  #slots = new ShopSlots();
   /** When the shop last taken in was read. */
   #looked: number | null = null;
   /** When the shop was last in sight, and that picture's time. */
@@ -231,6 +240,37 @@ export class RememberedShop {
   get underMouse(): number | null { return this.#underMouse; }
   /** The first place whose remembered row the description took away in the last picture, or null: what else you remember of the list is old from there on too. */
   get movedFrom(): number | null { return this.#movedFrom; }
+
+  /** Another one that knows the same. What either is given from then on changes nothing in the other. For a plugin with `every_picture`: give a copy the picture between two looks, and throw it away. */
+  copy(): RememberedShop {
+    const other = new RememberedShop({ isItem: this.#isItem });
+    // The same page can be one of `#pages`, `#loose` and `#now`, and is then one in the copy too
+    const sheets = new Map<Sheet, Sheet>();
+    const copied = (sheet: Sheet): Sheet => {
+      const made = sheets.get(sheet) ?? sheet.copy();
+      sheets.set(sheet, made);
+      return made;
+    };
+    other.#pages = new Map([...this.#pages].map(([name, sheet]) => [name, copied(sheet)]));
+    other.#loose = this.#loose && copied(this.#loose);
+    other.#now = this.#now && copied(this.#now);
+    other.#stayed = this.#stayed;
+    other.#slots = this.#slots.copy();
+    // All of these are put in the place of the one before, and never changed themselves
+    other.#rows = this.#rows;
+    other.#page = this.#page;
+    other.#underMouse = this.#underMouse;
+    other.#movedFrom = this.#movedFrom;
+    other.#looked = this.#looked;
+    other.#last = this.#last;
+    other.#shown = this.#shown;
+    other.#gone = this.#gone;
+    other.#seller = this.#seller;
+    other.#title = this.#title;
+    other.#told = this.#told;
+    other.#pointed = this.#pointed;
+    return other;
+  }
 
   /** Forgets the shop. */
   forget(): void {
