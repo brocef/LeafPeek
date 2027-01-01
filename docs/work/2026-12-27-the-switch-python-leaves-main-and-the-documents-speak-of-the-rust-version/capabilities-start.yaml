@@ -1,0 +1,11 @@
+schema: 1
+revisions:
+  leafpeek.capabilities/apps/displays: 7ec79d66d67e1e13
+  leafpeek.capabilities/apps/drive-host: 47f98677e07da183
+  leafpeek.capabilities/host/isolation: 8eb5664436b8c919
+  leafpeek.capabilities/host/process: dfcda6cea9ddc060
+  leafpeek.capabilities/tools/browser-reader-files: 9b912107c6e40477
+  leafpeek.capabilities/tools/check-rules: 61a0c1141003a5a6
+  leafpeek.capabilities/tools/writes-stay-in-own-tree: f130aef074746d86
+  leafpeek.taxonomy/embedding-application: 09b2d713c15e5468
+  leafpeek.taxonomy/engine-embedding: f812bd7f79b063a6

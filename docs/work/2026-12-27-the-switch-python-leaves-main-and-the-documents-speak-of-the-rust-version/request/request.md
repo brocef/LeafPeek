@@ -13,3 +13,12 @@ When the owner has tried the Rust version, the Python program leaves `main` in o
 ## Origin
 
 The epic, step 5 of its order of work.
+
+## Added 31 December 2026
+
+Written after the work, to complete the request's form. It asks for nothing new.
+
+- **Product changes:** none for a player. Whoever has a clone with version 0.3 loses that version from the folder by `git pull`, and gets it back from the tag `v0.3.0`. Whoever used LeafPeek as a Python package, or wrote a plugin with its kit for Python, stays on 0.3.
+- **Out of scope:** the folder `leafpeek/`, which stays for its data, and the Python scripts in `docs/work/`, which stay as records.
+- **Constraints** (taken from the spec, not from the one who asked): nothing that only Python could answer may be lost without being written down.
+- **References:** the epic (this item's parent), for the order of the work. Nobody noted at the time whether others were asked for.
