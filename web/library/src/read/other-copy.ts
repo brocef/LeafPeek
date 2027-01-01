@@ -63,7 +63,7 @@ export function otherCopyWords({ lost, other }: { lost: readonly string[]; other
     : `It says ${its}, and the newest one ${last}. The computer's clock may have been changed, so its age is not known.`;
   const some = missing.length > 0 ? ` It has only ${numberText(lost.length - missing.length)} of these ${numberText(lost.length)} files. Not in it: ${together(missing)}.` : "";
   return {
-    about: [content, `There is an older copy, and nothing in it is damaged. ${age}${some}`, choose],
+    about: [content, `There is an older copy, and LeafPeek can read every file in it. ${age}${some}`, choose],
     tryAgain,
     useOlder: `Everything is as it was then: settings, records, and which plugins you had loaded and turned on. What is newer is lost, and what you have deleted since then is back.${some && " The files that it does not have stay lost."}`,
     goOn: `${gone} since the older copy is overwritten too. Everything else stays as it is in the newest one.`,

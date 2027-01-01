@@ -1128,7 +1128,7 @@ describe("what is kept in this browser", () => {
     it("with an older whole copy: what is known of it, and beside each button what it does, Try again first", async () => {
       const html = await drawn({ other: { savedAt: THEN, newest: NEWEST, has: [DATABASE] } });
       const texts = ["LeafPeek cannot read 1 of the 1,200 files that it keeps here: plugin-data/market_analyzer/scans.sqlite3.", "It holds the Market Analyzer's records.",
-        "There is an older copy, and nothing in it is damaged. It is from ", ", 2 hours older than the newest one (", "Nothing changes until you choose.", "Try again"];
+        "There is an older copy, and LeafPeek can read every file in it. It is from ", ", 2 hours older than the newest one (", "Nothing changes until you choose.", "Try again"];
       expect(texts.map((text) => html.indexOf(text))).toEqual(texts.map((text) => html.indexOf(text)).sort((one, two) => one - two));
       for (const text of texts) expect(html).toContain(text);
       expect(choices(html)).toEqual([TRY, ["Use the older copy", expect.stringMatching(/^Everything is as it was then: .+ is back\.$/)], ["Go on without them", expect.stringMatching(/since the older copy is overwritten too/)]]);

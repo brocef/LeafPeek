@@ -1142,7 +1142,7 @@ describe("what LeafPeek keeps in this browser", () => {
     await setDays(page, "14");
 
     // The newest copy is damaged and the other one is older: the player is told of it, and chooses.
-    const older = /^There is an older copy, and nothing in it is damaged\. It is from \d{4}-\d\d-\d\d \d\d:\d\d, 2 hours older than the newest one \(\d{4}-\d\d-\d\d \d\d:\d\d\)\.$/;
+    const older = /^There is an older copy, and LeafPeek can read every file in it\. It is from \d{4}-\d\d-\d\d \d\d:\d\d, 2 hours older than the newest one \(\d{4}-\d\d-\d\d \d\d:\d\d\)\.$/;
     const asks = async () => {
       for (const sentence of [lost, "It holds the Market Analyzer's settings.", older, "Nothing changes until you choose.", "LeafPeek looks at both copies once more. Nothing is lost by it.", /^Everything is as it was then: settings, records, /,
         /^What was in the files that cannot be read is lost for good, since the older copy is overwritten too\. /]) await says(page, sentence);

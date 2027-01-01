@@ -15,7 +15,7 @@ describe("the texts", () => {
   it("of an older whole copy", () => {
     expect(otherCopyWords({ lost: [DATABASE], other: older() }, "UTC")).toEqual({
       about: ["It holds the Market Analyzer's records.",
-        "There is an older copy, and nothing in it is damaged. It is from 2026-12-31 14:05, 2 hours older than the newest one (2026-12-31 16:20).", "Nothing changes until you choose."],
+        "There is an older copy, and LeafPeek can read every file in it. It is from 2026-12-31 14:05, 2 hours older than the newest one (2026-12-31 16:20).", "Nothing changes until you choose."],
       tryAgain: TRY_AGAIN, useOlder: USE_OLDER, goOn: GO_ON,
     });
   });
@@ -65,7 +65,7 @@ describe("how old the older copy is", () => {
     });
 
   it.each([["later", Date.UTC(2027, 0, 3, 14, 5), "2027-01-03 14:05"], ["the same", NEWEST, "2026-12-31 16:20"]])("is not known when its time is %s: the clock was changed", (_, savedAt, time) => {
-    expect(about({ savedAt })).toBe(`There is an older copy, and nothing in it is damaged. It says ${time}, and the newest one 2026-12-31 16:20. The computer's clock may have been changed, so its age is not known.`);
+    expect(about({ savedAt })).toBe(`There is an older copy, and LeafPeek can read every file in it. It says ${time}, and the newest one 2026-12-31 16:20. The computer's clock may have been changed, so its age is not known.`);
   });
 
   it("is told in the time zone that is given", () => {

@@ -571,7 +571,7 @@ const reader = new BrowserReader(address, { keep: "<part>" });  // without `keep
 
 | `other` | What it means |
 |---|---|
-| `{ savedAt, newest, has }` | There is an older copy, and nothing in it is damaged. The two times are when it and the newest one were saved, in milliseconds since 1970. `savedAt` can be the later one, if the computer's clock was set back. `has` names those of the `lost` files that it has |
+| `{ savedAt, newest, has }` | There is an older copy, and the reader can read every file in it: each is there with its size. The two times are when it and the newest one were saved, in milliseconds since 1970. `savedAt` can be the later one, if the computer's clock was set back. `has` names those of the `lost` files that it has |
 | `"did not open"` | The browser did not open the second copy, or gave no answer. It may hold all of them. A new reader looks again |
 | `null` | Nothing is known that could help |
 

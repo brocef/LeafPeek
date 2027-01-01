@@ -116,7 +116,7 @@ The first sentence is today's. Each button has its consequence beside it. **An o
 >
 > It holds the Market Analyzer's records.
 >
-> There is an older copy, and nothing in it is damaged. It is from 2026-12-31 14:05, 2 hours older than the newest one (2026-12-31 16:20).
+> There is an older copy, and LeafPeek can read every file in it. It is from 2026-12-31 14:05, 2 hours older than the newest one (2026-12-31 16:20).
 >
 > Nothing changes until you choose.
 >
@@ -135,6 +135,7 @@ The first sentence is today's. Each button has its consequence beside it. **An o
 
 How the words are made:
 
+- **"LeafPeek can read every file in it",** and not that nothing in it is damaged: only sizes are compared (Non-goals).
 - **What is lost** comes from the path: "LeafPeek's settings", "the Market Analyzer's settings" or "… records", "pictures of items", else "something else of LeafPeek's". Each is named once, and five at most.
 - **A plugin's title is not known yet,** since LeafPeek starts only after the answer. For LeafPeek's own plugins it is made from the folder's name, which gives their real titles (`web/library/src/read/held-back.ts:4`). Of a plugin from a file the name itself is shown, in marks: `something of the plugin "kill_counter"`.
 - **The age** is in whole minutes, hours or days, rounded down, or "less than a minute". If the older copy does not have the earlier time, the text is: "It says 2027-01-03 14:05, and the newest one 2026-12-31 16:20. The computer's clock may have been changed, so its age is not known."

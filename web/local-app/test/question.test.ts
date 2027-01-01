@@ -43,7 +43,7 @@ describe("with an older whole copy", () => {
   it("says what is known of it, and beside each button what it does, Try again first", () => {
     expect(page.textContent).toContain("This browser cannot read 1 file that LeafPeek had kept.");
     expect(page.textContent).toContain("It holds the Market Analyzer's records.");
-    expect(page.textContent).toMatch(/There is an older copy, and nothing in it is damaged\. It is from .+, 2 hours older than the newest one/);
+    expect(page.textContent).toMatch(/There is an older copy, and LeafPeek can read every file in it\. It is from .+, 2 hours older than the newest one/);
     expect(page.textContent).toContain("Nothing changes until you choose.");
     expect(offered()).toEqual([expect.stringMatching(/^Try again LeafPeek looks at both copies once more/), expect.stringMatching(/^Use the older copy Everything is as it was then/),
       expect.stringMatching(/^Go on without these files What was in the files .+ since the older copy is overwritten too/), "Go on and keep nothing Both copies stay as they are, and nothing new is kept."]);
