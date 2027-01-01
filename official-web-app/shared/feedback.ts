@@ -38,7 +38,9 @@ export const FONT_SETS = ["auto", "crossover", "windows"] as const;
 export const PARTS = ["__init__", "__main__", "builtin", "cli", "desktop", "devtools", "engine", "extend", "frames", "held", "helpers", "host", "look", "overlay", "own_tree", "platform", "plugin", "plugins", "tables", "tools",
   "ui_parts"] as const;
 /** The packages in the folder `rust/`, with which a place in LeafPeek begins since then. Each has its code in `src/`. */
-export const PACKAGES = ["around", "debugger", "dev", "development", "engine", "files", "frames", "helpers", "host", "keeper", "leafpeek", "link", "look", "mac", "mac-dev", "market", "overlay", "overlay-program", "picture", "plugin", "python", "reader", "screen", "server", "system", "telling", "tracker", "types", "web", "windows", "windows-dev", "yaml"] as const;
+export const PACKAGES = ["around", "dev", "development", "engine", "files", "frames", "helpers", "host", "keeper", "leafpeek", "link", "look", "mac", "mac-dev", "market", "overlay", "overlay-program", "picture", "plugin", "python", "reader", "screen", "server", "system", "telling", "tracker", "types", "web", "windows", "windows-dev", "yaml"] as const;
+/** The packages that are no longer there. A report from an older version, such as 0.4.0, can name a place in them. */
+export const EARLIER_PACKAGES = ["debugger"] as const;
 
 const VALUES = ["level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max"] as const;
 const LEVELS = ["WARNING", "ERROR", "CRITICAL"] as const;
@@ -90,7 +92,7 @@ const fits = (pattern: RegExp, value: unknown) => (typeof value === "string" && 
 /** The name of a setting, a plugin, an area or a part of the log. */
 const NAME = /^[a-z][a-z0-9_.]{0,39}$/;
 const VERSION = /^[A-Za-z0-9._-]{1,40}$/;
-/** Only the first folder, a package of `PACKAGES`, may have a hyphen in its name. */
+/** Only the first folder, a package of `PACKAGES` or `EARLIER_PACKAGES`, may have a hyphen in its name. */
 const PLACE = /^(?=.{1,89}$)([a-z0-9_-]+\/)?[a-z0-9_/]+\.(py|rs):\d{1,7}$/;
 /** Control characters, those that change the direction of writing or have no width, line ends, and half a letter, which Postgres refuses. */
 const ODD = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
@@ -99,7 +101,7 @@ const isPart = (name: string) => (PARTS as readonly string[]).includes(name);
 /** Whether a place that has the form of one lies in LeafPeek: in the code of one of its packages, or, up to version 0.3, in one of its folders or files. */
 function isOfLeafPeek(place: string): boolean {
   const [first, second, ...rest] = place.replace(/\.(py|rs):\d+$/, "").split("/");
-  return /\.rs:\d+$/.test(place) ? (PACKAGES as readonly string[]).includes(first!) && second === "src" && rest.length > 0 : isPart(first!);
+  return /\.rs:\d+$/.test(place) ? ([...PACKAGES, ...EARLIER_PACKAGES] as readonly string[]).includes(first!) && second === "src" && rest.length > 0 : isPart(first!);
 }
 
 /** What `make` gives for each entry with a good name, without those it gives nothing for, at most so many. An object without a prototype, so that no name means something else. */

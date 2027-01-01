@@ -135,7 +135,7 @@ leafpeek-dev check-drawing [--drawn] [group]...
 leafpeek-dev check-view
     Checks each line of the input as the overlay checks a view. It writes a line for each: {}, or why the view or a drawing in it is refused.
 leafpeek-dev plugin <name>
-    A plugin as a program of its own, as any host starts it: debugger, market_analyzer or progression_tracker.
+    A plugin as a program of its own, as any host starts it: market_analyzer or progression_tracker.
 leafpeek-dev host-process <folder> [the words of `leafpeek host-process`]
     One player's host with those plugins, which the book host-process starts.
 leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]

@@ -1120,7 +1120,7 @@ So far the item descriptions, the rows of a player's shop and the status bar (on
 - **A row that something covers, and a map's name that is not in LeafPeek's list, are said on the page only.** The item details cover rows whenever the player opens them. The name may be of a map that the
   list lacks, or have a letter misread, as with Ellinia on Windows: so the sentence says "as read", and never that LeafPeek does not know the map.
 
-**The Debugger shows every one of them** (2026-12-24, `rust/debugger/src/unread.rs`), in each picture as it is:
+**The Debugger shows every one of them** (2026-12-24, `plugins/debugger/unread.ts`), in each picture as it is:
 
 - **An outline at its place and a line beside it,** in the drawing group of its reader: the part, the reason and how far the reading came in plain words, then the reader's own words in brackets, as in
   `a. line 3 (Weapon Def.) of 5 found: label read, value not [stat value_unread]`. An agent finds the code by them.
@@ -1129,7 +1129,7 @@ So far the item descriptions, the rows of a player's shop and the status bar (on
 - **No line lies over the item details, over another text of the Debugger (such as HP, or a row's number) or beyond the picture.** The lines of the details stand right of them, else left, else below or above. Those of a shop's rows are placed after them: left of its window, else right.
   Letters join a line to its part where the two are not level.
 - **Without room a line is shortened before it changes sides:** first the reader's own words go, then its age, then what did read. A line of item details that must be cut has the names of its stats left out first, since its reason stands at its end. Only when no line with its reason fits on either side does the short word stand alone, as in `3. covered`. Where not even that fits, a row has its number alone, and another part its letter; and where these would lie over something too, the outline stands alone. The panel has the whole line. A place that was past the list's end, and of which nothing reads now, says so in each shorter form, down to `3. no item?`.
-  The same holds at every text size. A plugin cannot measure a text, so the Debugger counts each letter's width (`LETTERS` in `rust/debugger/src/geometry.rs`): never less than is drawn on the Mac, and at most about a seventh more.
+  The same holds at every text size. A plugin cannot measure a text, so the Debugger counts each letter's width (`WIDTHS` in `plugins/debugger/geometry.ts`): never less than is drawn on the Mac, and at most about a seventh more.
 - **A row that is remembered** stays violet, and its line says how old it is. It adds `page perhaps left since` where the helper says `left` (8.4).
 - **Only in `descriptions` does the fact `box` say which item a part is of.** For any other reader it is a fact like the others. No fact breaks the drawing: a place farther than 20,000 pixels from 0, and what would make the drawing too large for the host,
   is left out, and the panel says how many. It also says of how many places perhaps no outline can be seen, being outside the picture as far as is known, or of size 0.

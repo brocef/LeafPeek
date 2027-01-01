@@ -159,7 +159,7 @@ fn manifests(folder: &Path, log: &Log) -> Vec<Manifest> {
     }
     let ours = [repository().join("leafpeek/plugins"), repository().join("leafpeek/devtools")];
     let mut all = find(&Disk, &ours, Path::new("python"), log);
-    all.retain(|one| !["debugger", "progression_tracker"].contains(&one.name.as_str())); // their folders are still there, and they are no part of the program
+    all.retain(|one| one.name != "progression_tracker"); // its folder is still there, and it is no part of the program
     all.iter_mut().for_each(|one| one.own = true);
     all.extend(find(&Disk, &[folder.join("more")], Path::new("python"), log));
     for one in &all {
