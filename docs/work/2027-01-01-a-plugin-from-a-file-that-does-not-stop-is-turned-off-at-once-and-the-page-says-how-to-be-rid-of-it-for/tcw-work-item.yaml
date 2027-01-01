@@ -1,0 +1,5 @@
+tcw-version: 4.5.0
+title: A plugin from a file that does not stop is turned off at once, and the page
+  says how to be rid of it for certain
+stage: request
+priority: medium
