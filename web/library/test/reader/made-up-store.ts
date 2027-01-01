@@ -52,7 +52,8 @@ export class MadeUpStore implements Store {
     if (this.waits) await new Promise<void>((done) => (this.settle = done));
     if (this.refuses) throw this.refuses;
     checked(changed, gone, list, this.asOneValue(), sizesIn(this.held));
-    for (const [path, { size, parts }] of changed) {
+    for (const [path, { size, parts, all }] of changed) {
+      if (all) this.unreadable.delete(path); // what is written anew lies elsewhere
       const now = new Map([...this.parts.get(path) ?? [], ...parts].filter(([number]) => number < partsIn(size)));
       if (size > IN_ONE) {
         this.files.delete(path);
@@ -65,6 +66,7 @@ export class MadeUpStore implements Store {
     for (const path of gone) for (const form of [this.files, this.parts]) form.delete(path);
     this.held = list;
   });
+  unread = () => new Set<string>();
   isBehind = false;
   behind = () => this.isBehind;
   cleared: () => Promise<void> = async () => undefined;

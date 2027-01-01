@@ -20,7 +20,7 @@ Each step leaves a tree whose tests pass. Nothing under `web/library/src/share/`
 - `web/library/src/reader/store.ts`: `Store` gets `unread(): ReadonlySet<string>`, the files that the good copy could not give. The store of one database gives none.
 - `web/library/src/reader/pair.ts`
   - `whole` tries every file, notes each that cannot be read, and fails only then. When a read fails with an error, it first lets a silence through (`unlessSilent`) and asks for the list, so that an ended connection notes nothing.
-  - After a good save, each file that was given whole, or is gone, is noted no more. `patient` hands `unread` on.
+  - After a good save, each file that was given whole is noted no more. (Corrected while building: one that is gone needs nothing, since a file that comes back is given whole anyway.) `patient` hands `unread` on.
 - `web/library/src/reader/keeping.ts`, `save`: a noted file counts as one of which no number is known, so it goes with all its parts. Files that are held back are passed over before that, as today.
 - `web/library/test/reader/made-up-store.ts`: `unread` gives none.
 - **Tests:** `web/library/test/reader/pair.test.ts`, criterion 1, also with a file of which a part has changed meanwhile.

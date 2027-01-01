@@ -281,7 +281,7 @@ export class Keeping {
     const began = this.began = this.clock(), date = this.date(), now = date === this.told.savedAt ? date + 1 : date;
     try {
       // All of this is taken in one go. LeafPeek goes on while the browser writes, and what changes then is not in this save.
-      const { program } = this.folder, { version, files } = this.folder.walk(), one = this.store!.asOneValue();
+      const { program } = this.folder, { version, files } = this.folder.walk(), one = this.store!.asOneValue(), unread = this.store!.unread();
       const found = files.filter(({ path }) => isKept(path)), planned = plan(new Map(found.map(({ path, size }) => [path, size])), this.kept), { held, heldBack } = planned;
       this.tellHeld(planned);
       const size = ownOf(planned.files);
@@ -292,7 +292,7 @@ export class Keeping {
       const changed = new Map<string, Changed>();
       for (const file of found) {
         if (held.has(file.path)) continue;
-        const since = (program === this.program ? this.saved.get(file.path) : null) ?? null;
+        const since = (program === this.program && !unread.has(file.path) ? this.saved.get(file.path) : null) ?? null;
         if (since === null || file.version > since) changed.set(file.path, this.partsOf(file, one.has(file.path) ? null : since));
       }
       const gone = [...this.saved.keys()].filter((path) => !planned.files.has(path));

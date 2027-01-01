@@ -530,6 +530,121 @@ describe("a copy that is behind while something is held back", () => {
   });
 });
 
+describe("a file that the good copy cannot give while the other one is behind", () => {
+  const DATABASE = "plugin-data/market_analyzer/scans.sqlite3", SETTING = "settings/a.yaml", LARGE = new Uint8Array(IN_ONE + 5000).fill(1), PARTS = 18;
+  let folder: MadeUpFolder, keeping: Keeping, told: Told[];
+  const ended = async () => { for (let turn = 0; turn < 5; turn++) await new Promise((settle) => setImmediate(settle)); }; // more files are read than `settled` waits for
+  const step = async (later = 5000) => { now += later; keeping.look(); await ended(); };
+  const holdsAll = () => {
+    for (const { there } of [first, second]) {
+      expect([...there!.held!.files].sort()).toEqual([...folder.files].map(([path, { data }]) => [path, data.length]).sort());
+      for (const [path, { data }] of folder.files) expect([path, there!.bytesOf(path)]).toEqual([path, data]);
+    }
+    expect(first.there!.held).toEqual(second.there!.held);
+  };
+  /** How many parts of the database the last save of the first copy had, and whether it was given as whole. */
+  const given = () => { const file = first.there!.save.mock.lastCall![0].get(DATABASE); return file && [file.parts.size, file.all]; };
+  beforeEach(async () => {
+    [told, folder] = [[], new MadeUpFolder(() => now)];
+    keeping = new Keeping(new Pair([first, second], { clock: () => now, after, warn, format: 2 }), folder, 2, (one) => told.push(one), () => now, () => 1000 + now);
+    await keeping.load();
+    folder.write(DATABASE, LARGE);
+    for (const path of [SETTING, "b", "loaded/one/data/a"]) folder.put(path, "one");
+    await step();
+    second.there!.refuses = new Error("not now");
+    folder.put("b", "two");
+    await step();
+    second.there!.refuses = null;
+    told.length = 0;
+  });
+
+  it("comes out of LeafPeek's folder with the next save, and then the other copy is made whole", async () => {
+    first.there!.parts.get(DATABASE)!.delete(3);
+    first.there!.unreadable.add(SETTING);
+    await step(60_000); // the first try finds both
+    expect([second.there!.bytesOf("b"), first.there!.parts.get(DATABASE)!.size]).toEqual([bytes("one"), PARTS - 1]);
+    await step();
+    expect([first.there!.bytesOf(DATABASE), [...first.there!.save.mock.lastCall![0].keys()].sort(), given()]).toEqual([LARGE, [DATABASE, SETTING], [PARTS, true]]);
+    await step(60_000);
+    holdsAll();
+    expect(told.every(({ state }) => state === "on")).toBe(true);
+    // From here on a save has only what changed again
+    const next = LARGE.slice().fill(2, 5000, 5001);
+    folder.write(DATABASE, next);
+    await step();
+    expect([given(), [...first.there!.save.mock.lastCall![0].keys()]]).toEqual([[1, false], [DATABASE]]);
+    holdsAll();
+    const saves = first.there!.save.mock.calls.length;
+    await step(60_000);
+    expect(first.there!.save.mock.calls.length).toBe(saves);
+  });
+
+  it("comes with all its parts also when one of them changes in the very save that finds it", async () => {
+    first.there!.parts.get(DATABASE)!.delete(3);
+    folder.write(DATABASE, LARGE.slice().fill(2, 5000, 5001));
+    await step(60_000);
+    expect(given()).toEqual([1, false]);
+    await step();
+    expect(given()).toEqual([PARTS, true]);
+    await step(60_000);
+    holdsAll();
+  });
+
+  it("is still to come when the save that had it was refused", async () => {
+    first.there!.parts.get(DATABASE)!.delete(3);
+    await step(60_000);
+    first.there!.refuses = new Error("no room");
+    await step();
+    first.there!.refuses = null;
+    await step(10_000);
+    expect(given()).toEqual([PARTS, true]);
+    await step(60_000);
+    holdsAll();
+  });
+
+  it("keeps nothing back once LeafPeek has deleted it, and is saved as any other when it comes back", async () => {
+    first.there!.parts.get(DATABASE)!.delete(3);
+    await step(60_000);
+    folder.files.delete(DATABASE);
+    await step();
+    await step(60_000);
+    holdsAll();
+    folder.write(DATABASE, LARGE);
+    await step();
+    folder.write(DATABASE, LARGE.slice().fill(2, 5000, 5001));
+    await step();
+    expect(given()).toEqual([1, false]);
+    holdsAll();
+  });
+
+  it("is never taken out of the folder while it is held back, since what is kept of it can be older", async () => {
+    const A = "loaded/one/data/a", kept = () => [first, second].map(({ there }) => there!.bytesOf(A));
+    first.there!.unreadable.add(A);
+    for (let n = 0; n < 200; n++) folder.put(`loaded/one/data/${n}`, "x"); // all plugins from files have 200 files together
+    folder.put(A, "new");
+    folder.put("b", "three");
+    for (const later of [60_000, 5000, 60_000, 5000]) await step(later);
+    expect(told.at(-1)).toMatchObject({ state: "on", heldBack: [{ what: "from files", plugin: "one" }] });
+    expect([kept(), second.there!.bytesOf("b"), first.there!.bytesOf("b")]).toEqual([[bytes("one"), bytes("one")], bytes("one"), bytes("three")]);
+    for (let n = 0; n < 10; n++) folder.files.delete(`loaded/one/data/${n}`);
+    await step(60_000);
+    holdsAll();
+  });
+
+  it.each([["has ended the connection", () => {
+    const there = first.there!;
+    there.read = async () => { there.gone = "closed"; throw new DOMException("The database connection is closing.", "InvalidStateError"); };
+  }], ["is silent", () => void (first.there!.read = never)]])("is not one that is damaged when the browser %s", async (_, end) => {
+    const store = await pair.open(), files = { ...listOf({ b: "TWO" }), files: new Map([...first.there!.held!.files, ["b", 3]]) };
+    end();
+    const saving = store.save(map({ b: "TWO" }), [], files);
+    await settled();
+    await tooLate();
+    await saving;
+    expect([[...store.unread()], second.there!.bytesOf("b")]).toEqual([[], bytes("one")]);
+  });
+});
+
 describe("copies of different formats, as after the first save of a new version", () => {
   const LARGE = new Uint8Array(IN_ONE + 1).fill(7);
   let told: Told[], folder: MadeUpFolder;

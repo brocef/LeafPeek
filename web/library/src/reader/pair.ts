@@ -172,6 +172,7 @@ export class Pair {
       asOneValue: () => store.asOneValue(),
       save: (changed, gone, list) => store.save(changed, gone, list),
       lost: () => store.lost(),
+      unread: () => store.unread(),
       behind: () => store.behind(),
       cleared: () => store.cleared(),
       close: () => store.close(),
@@ -182,21 +183,32 @@ export class Pair {
     const there = ones.filter((one): one is One & { store: Store } => one.store !== null);
     const newest = () => there.find((one) => !one.behind)!.store; // one of them always is
     const late = () => there.filter((one) => one.behind && this.clock() >= (this.due.get(one.copy) ?? 0));
+    /** What `newest` could not give, until a save has brought all of it. One that was deleted may stay here: if it comes back, it is new, and is given whole anyway. */
+    const unread = new Set<string>();
     let deleting: Promise<void> | null = null;
 
-    /** Everything, for a copy of which it does not matter what it holds. It can lack a change that the other copy has, so what changed since then is not enough. */
+    /** Everything, for a copy of which it does not matter what it holds. It can lack a change that the other copy has, so what changed since then is not enough.
+     * It fails when a file cannot be read, but only after it has tried all of them: then one save can bring all that are missing. */
     async function whole(into: Store, changed: ReadonlyMap<string, Changed>, list: List): Promise<void> {
       const files = new Map<string, Changed>(), from = newest(), before = (await from.list())?.files;
+      let why: Error | null = null;
       for (const [path, size] of list.files) {
         const waits = changed.get(path), old = before?.get(path);
         if (waits?.all) {
           files.set(path, waits);
           continue;
         }
-        const bytes = old === undefined ? null : await wholeOf(from, path, old); // with the size of its own save, since the new one can have another
-        if (!bytes || !waits && old !== size) throw new Error(`${path} could not be read`);
-        files.set(path, laidOver(path, bytes, size, waits?.parts ?? new Map()));
+        // With the size of its own save, since the new one can have another
+        const bytes = old === undefined ? null : await wholeOf(from, path, old).catch(async (error: unknown) => {
+          unlessSilent(error);
+          await from.list(); // fails when the browser has ended the connection: no file is damaged for that
+          return null;
+        });
+        if (!bytes) unread.add(path);
+        if (!bytes || !waits && old !== size) why ??= new Error(`${path} could not be read`);
+        else if (!why) files.set(path, laidOver(path, bytes, size, waits?.parts ?? new Map()));
       }
+      if (why) throw why;
       await into.save(files, (await into.paths()).filter((path) => !list.files.has(path)), list);
     }
 
@@ -206,6 +218,7 @@ export class Pair {
       read: (path, size, take) => newest().read(path, size, take),
       // One that is behind gets every file whole anyway. If it counted, the good one would get whole files too, for as long as the other refuses.
       asOneValue: () => new Set(there.filter(({ behind }) => !behind).flatMap(({ store }) => [...store.asOneValue()])),
+      unread: () => unread,
       behind: () => late().length > 0,
       save: async (changed, gone, list) => {
         const next = { ...list, count: ++count }, failed: One[] = [], done: One[] = [];
@@ -225,6 +238,7 @@ export class Pair {
         }
         // Only now, and not once the first has it: a kill during the second write can damage the first one too, whose files the browser may still be tidying.
         if (done.length === 0) throw why;
+        for (const [path, { all }] of changed) if (all) unread.delete(path);
         for (const one of done) one.behind = false;
         for (const one of failed) {
           one.behind = true;

@@ -50,6 +50,8 @@ export interface Store {
   /** Why nothing can be read or saved through this one any more, or null. `deleted`: somebody deletes the database. `closed`: the browser ended the connection, because it deleted the data, or
    * because one write of its own failed. Then the data are still there, and `findStore` tells the two apart. */
   lost(): "deleted" | "closed" | null;
+  /** Files that the good copy could not give for the one that is behind. A save needs all parts of these, also of one that has not changed: that mends the good copy, and then the other one can be made whole. */
+  unread(): ReadonlySet<string>;
   /** One of its copies lacks something, and a save would bring it there now, also one without a change. */
   behind(): boolean;
   /** Settled when nothing is being deleted any more. After `lost()` has said `deleted` that can take a moment, since the other copy goes too, and a worker that ends would cut it off. */
@@ -392,6 +394,7 @@ async function storeOf(database: IDBDatabase): Promise<Store> {
       }
     }),
     lost: () => lost,
+    unread: () => new Set(),
     behind: () => false,
     cleared: async () => undefined,
     close: () => database.close(),

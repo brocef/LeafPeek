@@ -3,10 +3,10 @@
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// 7ac4e81a19feaa745e310ded35f412bcaf4c5196dd8eb035cf3717b80a9b16f8 web/library/src/reader/keeping.ts
+// 2ee62714927484454b16d1c475e8f63b9c77633def67738e9fa6a20a4fd08826 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
-// b5877f4a4d68dd2eedbcaf757d000aaac392c3e6badc069c18a782d80ffbe86e web/library/src/reader/pair.ts
+// d710fe362d0f2e7eee2d5773a9eddaaf3587e0afd04f52b2054889f3c294b495 web/library/src/reader/pair.ts
 // 2cafa3883b5f6123603e1439be2e73dab9e7d04d131740b6169c2cac75bcb342 web/library/src/reader/pixels.ts
 // 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
 // 37abf4e7579d74ba64fc01ba983b282f3aaa915ec61dfd64ab547b419a58977f web/library/src/reader/plugins/between-steps.ts
@@ -23,12 +23,12 @@
 // aa97edd0eb3379d6a27d465fe80d6353574ecb006b0bad1142913d59f847c923 web/library/src/reader/room.ts
 // 743c139d8dfa9d78d564d1707297f062b4e4d49edce3b77c6789624e9560a12c web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
-// b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
+// 373b193da10f93ae0c6b2cd7720ad34a7374389990bbcad33eaf20135df4a067 web/library/src/reader/store.ts
 // 27751d2bdef46164a1e2213c01de26867cc494ba26bcc09813a0496431650698 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // 4ddce95ca1c7e2b869667852748a0a61d38029360704f835d8638c1c3218cc0f web/local-app/reader/worker.config.ts
-// b38fb4f05860d10a493ab5e92396a36cdcf26890c045f2485745fbe11f14398a the rest of this file
+// c92849828d319998730b9c075537b547eb0a41d90a154d149b2ad1f125497c40 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -935,6 +935,7 @@ async function storeOf(database) {
 			}
 		}),
 		lost: () => lost,
+		unread: () => /* @__PURE__ */ new Set(),
 		behind: () => false,
 		cleared: async () => void 0,
 		close: () => database.close()
@@ -1178,7 +1179,7 @@ var Keeping = class {
 	save() {
 		const began = this.began = this.clock(), date = this.date(), now = date === this.told.savedAt ? date + 1 : date;
 		try {
-			const { program } = this.folder, { version, files } = this.folder.walk(), one = this.store.asOneValue();
+			const { program } = this.folder, { version, files } = this.folder.walk(), one = this.store.asOneValue(), unread = this.store.unread();
 			const found = files.filter(({ path }) => isKept(path)), planned = plan(new Map(found.map(({ path, size }) => [path, size])), this.kept), { held, heldBack } = planned;
 			this.tellHeld(planned);
 			const size = ownOf(planned.files);
@@ -1194,7 +1195,7 @@ var Keeping = class {
 			const changed = /* @__PURE__ */ new Map();
 			for (const file of found) {
 				if (held.has(file.path)) continue;
-				const since = (program === this.program ? this.saved.get(file.path) : null) ?? null;
+				const since = (program === this.program && !unread.has(file.path) ? this.saved.get(file.path) : null) ?? null;
 				if (since === null || file.version > since) changed.set(file.path, this.partsOf(file, one.has(file.path) ? null : since));
 			}
 			const gone = [...this.saved.keys()].filter((path) => !planned.files.has(path));
@@ -1487,6 +1488,7 @@ var Pair = class {
 			asOneValue: () => store.asOneValue(),
 			save: (changed, gone, list) => store.save(changed, gone, list),
 			lost: () => store.lost(),
+			unread: () => store.unread(),
 			behind: () => store.behind(),
 			cleared: () => store.cleared(),
 			close: () => store.close()
@@ -1496,20 +1498,30 @@ var Pair = class {
 		const there = ones.filter((one) => one.store !== null);
 		const newest = () => there.find((one) => !one.behind).store;
 		const late = () => there.filter((one) => one.behind && this.clock() >= (this.due.get(one.copy) ?? 0));
+		/** What `newest` could not give, until a save has brought all of it. One that was deleted may stay here: if it comes back, it is new, and is given whole anyway. */
+		const unread = /* @__PURE__ */ new Set();
 		let deleting = null;
-		/** Everything, for a copy of which it does not matter what it holds. It can lack a change that the other copy has, so what changed since then is not enough. */
+		/** Everything, for a copy of which it does not matter what it holds. It can lack a change that the other copy has, so what changed since then is not enough.
+		* It fails when a file cannot be read, but only after it has tried all of them: then one save can bring all that are missing. */
 		async function whole(into, changed, list) {
 			const files = /* @__PURE__ */ new Map(), from = newest(), before = (await from.list())?.files;
+			let why = null;
 			for (const [path, size] of list.files) {
 				const waits = changed.get(path), old = before?.get(path);
 				if (waits?.all) {
 					files.set(path, waits);
 					continue;
 				}
-				const bytes = old === void 0 ? null : await wholeOf(from, path, old);
-				if (!bytes || !waits && old !== size) throw new Error(`${path} could not be read`);
-				files.set(path, laidOver(path, bytes, size, waits?.parts ?? /* @__PURE__ */ new Map()));
+				const bytes = old === void 0 ? null : await wholeOf(from, path, old).catch(async (error) => {
+					unlessSilent(error);
+					await from.list();
+					return null;
+				});
+				if (!bytes) unread.add(path);
+				if (!bytes || !waits && old !== size) why ??= /* @__PURE__ */ new Error(`${path} could not be read`);
+				else if (!why) files.set(path, laidOver(path, bytes, size, waits?.parts ?? /* @__PURE__ */ new Map()));
 			}
+			if (why) throw why;
 			await into.save(files, (await into.paths()).filter((path) => !list.files.has(path)), list);
 		}
 		return {
@@ -1517,6 +1529,7 @@ var Pair = class {
 			paths: () => newest().paths(),
 			read: (path, size, take) => newest().read(path, size, take),
 			asOneValue: () => new Set(there.filter(({ behind }) => !behind).flatMap(({ store }) => [...store.asOneValue()])),
+			unread: () => unread,
 			behind: () => late().length > 0,
 			save: async (changed, gone, list) => {
 				const next = {
@@ -1535,6 +1548,7 @@ var Pair = class {
 					if (failed.push(one) === 1) why = error;
 				}
 				if (done.length === 0) throw why;
+				for (const [path, { all }] of changed) if (all) unread.delete(path);
 				for (const one of done) one.behind = false;
 				for (const one of failed) {
 					one.behind = true;
