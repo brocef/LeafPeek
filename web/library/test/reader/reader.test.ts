@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RESTARTED, RESTARTS } from "../../src/reader/broke.js";
 import { OPENING } from "../../src/reader/keeping.js";
-import type { FromReader, ToReader } from "../../src/reader/messages.js";
+import type { FromReader, Keeping, ToReader } from "../../src/reader/messages.js";
 import { BrowserReader, type ReaderOptions } from "../../src/reader/reader.js";
 
 const LOOK = { width: 2732, height: 1592, took: 120, perSecond: 2, again: false, slow: null, problem: null };
@@ -361,6 +361,27 @@ describe("BrowserReader", () => {
       tell({ type: "restarted" });
       reader.end();
       expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("that looks goes on saying what the player must act on, when only the sentence after a fault goes", () => {
+    vi.useFakeTimers();
+    try {
+      const { reader, tell } = started({ keep: "a-part", looking: true });
+      const notices = [{ text: "The records could not be read. They are set aside.", tone: "warning" }, { text: "another", tone: "error" }];
+      const keeping: Keeping = { ...OPENING, state: "failing", why: "no room", heldBack: [{ what: "databases", plugin: "market_analyzer" }] };
+      tell({ type: "ready" }, { type: "restarted" }, { type: "view", view: JSON.stringify({ notices }) }, { type: "keeping", ...keeping });
+      vi.advanceTimersByTime(RESTARTS.within - 1);
+      tell({ type: "restarted" }); // a second fault begins the time anew
+      vi.advanceTimersByTime(RESTARTS.within - 1);
+      const now = () => [reader.current().restarted, (reader.connection.current().view as { notices: unknown }).notices, reader.current().keeping];
+      expect(now()).toEqual([true, [{ text: RESTARTED, tone: "warning" }, ...notices], keeping]);
+      vi.advanceTimersByTime(1);
+      expect(now()).toEqual([false, notices, keeping]);
+      vi.advanceTimersByTime(RESTARTS.within * 3);
+      expect(now()).toEqual([false, notices, keeping]);
     } finally {
       vi.useRealTimers();
     }

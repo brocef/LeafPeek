@@ -192,7 +192,7 @@
   "web/library/test/reader/pixels.test.ts": "340ecd1173ef9b3fd9872f11a6dd4b129ec7fe004bd90b21e5f9690f25f1da14",
   "web/library/test/reader/plugin-files.test.ts": "afe90f91d877d4e0415c13f4addcef15418d822a3432c02874e5d0cd0aa46052",
   "web/library/test/reader/plugins.test.ts": "2b4d8d0d40bb376a1f4bd68ae6c44f7d853d485d9ff9e38fcb68d7ea1174878b",
-  "web/library/test/reader/reader.test.ts": "4f7044ec182c8706e107f83828ce2ade38f595ec029db96c9cce7f5627b0d079",
+  "web/library/test/reader/reader.test.ts": "0c3e0c96d8b589d4145380df96818aea32db25b4e9ab644bb774f95b2edd73c6",
   "web/library/test/reader/reading.test.ts": "04109d8cf047f2671f4c751488ebde4b706d8b7155382ec0462bc7b8c9fb9155",
   "web/library/test/reader/room.test.ts": "8013fc2dd3e07274c56801dfc4e51bd2b6d9dba6876c262f4c54e97e3100e524",
   "web/library/test/reader/rust.test.ts": "8d8143eab6a895469fe00bc0bd2ebb4dbe9e50cd7f5afccec8166b12b5dbe415",
