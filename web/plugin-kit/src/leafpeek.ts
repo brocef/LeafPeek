@@ -2,6 +2,7 @@ import type { Clock } from "./clock.js";
 import type { Drawn, DrawnPart, ListOf, Room } from "./drawn.js";
 import type { Limits } from "./elements.js";
 import type { EquipmentTable } from "./equipment.js";
+import type { PluginDatabases } from "./own-database.js";
 import type { PluginFiles } from "./own-files.js";
 import type { Formats } from "./format.js";
 import type { Helpers } from "./helpers/index.js";
@@ -40,7 +41,9 @@ export interface LeafPeek {
   clicked(does: (id: string) => void): void;
   /** The plugin's own few files, which are still there the next time. */
   readonly files: PluginFiles;
-  /** Called when the plugin ends. A promise that it gives is waited for, and so are files that are still being written, 2 seconds at most. It is a last chance and no promise: when the tab closes, the browser may stop everything at once. So save as you go. */
+  /** A database of the plugin's own, for many records. The manifest has to say `database: true`. */
+  readonly database: PluginDatabases;
+  /** Called when the plugin ends. A promise that it gives is waited for, and so are files that are still being written and changes of a database, 2 seconds at most. It is a last chance and no promise: when the tab closes, the browser may stop everything at once. So save as you go. */
   end(does: () => void | Promise<void>): void;
 
   /** Whether the plugin runs in a web page or, for development, in a program on the computer. */
@@ -73,6 +76,6 @@ export interface LeafPeek {
 /**
  * What a plugin's file gives as its `default`. It is called once, when the plugin starts.
  *
- * It may be `async`, such as to read its files first. LeafPeek waits for it, 10 seconds at most, and meanwhile tells the plugin of no event and asks it for no drawing. What happened meanwhile comes afterwards.
+ * It may be `async`, such as to read its files first. LeafPeek waits for it, 10 seconds at most (60 with `database: true`), and meanwhile tells the plugin of no event and asks it for no drawing. What happened meanwhile comes afterwards.
  */
 export type Plugin = (leafpeek: LeafPeek) => void | Promise<void>;

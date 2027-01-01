@@ -21,6 +21,7 @@ mod json_book;
 mod keeping_out;
 mod kit_answers;
 mod kit_helpers;
+mod kit_reader;
 mod kit_states;
 mod look_files;
 mod mac;
@@ -207,6 +208,9 @@ fn run(all: Vec<String>) -> Result<bool, String> {
     if command == "kit-helpers" {
         return kit_helpers::run(&words.collect::<Vec<_>>(), std::io::stdin().lock(), std::io::stdout().lock());
     }
+    if command == "kit-reader" {
+        return kit_reader::run(std::io::stdin().lock(), std::io::stdout().lock());
+    }
     if command == "check-drawing" {
         return plugins::check_drawings(&words.collect::<Vec<_>>(), std::io::stdin().lock(), std::io::stdout().lock());
     }
@@ -259,12 +263,13 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),
         _ => Err(format!(
-            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{HELP}",
+            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{HELP}",
             testing::HELP,
             look_files::HELP,
             elements::HELP,
             kit_answers::HELP,
             kit_helpers::HELP,
+            kit_reader::HELP,
             kit_states::HELP,
             faults::HELP,
             played::HELP

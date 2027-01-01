@@ -68,6 +68,8 @@ fn kind_of(error: ffi::Error) -> Kind {
 impl From<Error> for Trouble {
     fn from(error: Error) -> Self {
         match error {
+            // Each statement of a plugin's stands within a transaction of the kit's, of which its author knows nothing
+            Error::SqliteFailure(_, Some(text)) if text.starts_with("cannot VACUUM") => Self::refused("`vacuum` is not allowed. The room of deleted rows is used again without it"),
             // rusqlite's own words for these would hold the whole statement
             Error::SqlInputError { error, msg, .. } => Self { kind: kind_of(error), text: msg.into() },
             Error::SqliteFailure(error, text) => Self { kind: kind_of(error), text: text.map_or(Cow::Borrowed("SQLite could not do this."), Cow::Owned) },

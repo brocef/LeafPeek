@@ -1,14 +1,14 @@
 // SQLite for the plugin kit's database as the program that plugins get (tools/build-store.mjs). What its statements do is tested in rust/kit-store/tests/. Here stands what only WebAssembly has: its size, what it asks for, and its memory.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { before, test } from "node:test";
 import { brotliCompressSync } from "node:zlib";
-import { lacksClang } from "../../tools/build-reader.mjs";
-import { makeStore } from "../../tools/build-store.mjs";
+import { STORE, lacking, makeStore, notForTests, putStore } from "../../tools/build-store.mjs";
+import { TREE } from "../../tools/program-parts.mjs";
 import { madeDatabase } from "../made-database.mjs";
 import { PART, putIn, startStore } from "../plugin-store.mjs";
 
@@ -26,14 +26,31 @@ before(() => {
     wasm = makeStore();
     module = new WebAssembly.Module(wasm);
   } catch (error) {
-    if (lacksClang(error.message)) why = "there is no clang on this computer, which builds SQLite";
-    else if (/offline mode|offline was specified/.test(error.message)) why = "cargo has not fetched every package on this computer: cargo fetch, in rust/";
-    else throw error;
+    why = lacking(error.message);
+    if (why === null) throw error;
   }
 }, { timeout: 900_000 });
 
 const withStore = (name, does) => test(name, (t) => (why ? t.skip(why) : does(t)));
 const kind = (wanted) => (error) => error.kind === wanted;
+
+test("the tests take no program that is older than what it is made from", (t) => {
+  const tree = mkdtempSync(join(tmpdir(), "leafpeek-store-"));
+  t.after(() => rmSync(tree, { recursive: true, force: true }));
+  for (const name of ["rust/kit-store", "rust/Cargo.toml", "rust/Cargo.lock", "rust/rust-toolchain.toml", "rust/.cargo/config.toml", "tools/build-store.mjs", "tools/build-reader.mjs", "tools/program-parts.mjs", "tools/wasm-archive.mjs"]) cpSync(join(TREE, name), join(tree, name), { recursive: true });
+  mkdirSync(dirname(join(tree, STORE)), { recursive: true });
+  assert.match(notForTests(tree), /^SQLite's program is not there/);
+  putStore(new Uint8Array(8), tree);
+  assert.equal(notForTests(tree), null);
+  const later = new Date(Date.now() + 60_000);
+  for (const name of ["rust/kit-store/src/store.rs", "rust/kit-store/sqlite-asks.txt", "rust/Cargo.lock"]) {
+    utimesSync(join(tree, name), later, later);
+    assert.equal(notForTests(tree), `SQLite's program is older than ${name}, so it would show nothing: npm run build:store`);
+    utimesSync(join(tree, name), new Date(0), new Date(0));
+  }
+  utimesSync(join(tree, "rust/kit-store/tests/statements.rs"), later, later); // no part of the program
+  assert.equal(notForTests(tree), null);
+});
 
 withStore("the program is small, and asks for SQLite's four functions alone", () => {
   const packed = brotliCompressSync(wasm).length;

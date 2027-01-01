@@ -2,10 +2,12 @@
 import { type Drawer, type Use, type Uses, collected, joined, partsOf, plain } from "./actions.js";
 import { Clocks } from "./clocks.js";
 import type { ComputersClock } from "./computers-clock.js";
+import type { DatabasePlace } from "./database-place.js";
+import { DatabasesOfPlugin } from "./database.js";
 import { Errors, errorRow } from "./errors.js";
 import { type EventKind, type Events, noKind } from "./events.js";
 import { eventFor, own, ownWithin, stateFor } from "./fields.js";
-import { type Folder, filesIn } from "./files.js";
+import { type FilesInTurn, type Folder, filesIn } from "./files.js";
 import { equal } from "./helpers/common.js";
 import { HELPERS } from "./helpers/index.js";
 import { cut } from "./in-words.js";
@@ -33,6 +35,8 @@ export interface Around {
   tables?: TableTexts;
   /** Where the plugin's files lie. */
   files?: Folder;
+  /** Where its databases lie. Without it `leafpeek.database.open` says that there are none here yet. */
+  databases?: DatabasePlace;
   /** Takes one line for the plugin's log. */
   log(line: string): void;
 }
@@ -64,7 +68,8 @@ export class Running {
   #begun = false;
   /** Of a plugin whose function is async: kept once that is over. Whoever runs the plugin hands it no message before that. */
   readonly starting: Promise<void> | undefined;
-  readonly #files: ReturnType<typeof filesIn>;
+  readonly #files: FilesInTurn;
+  readonly #databases: DatabasesOfPlugin;
   #state: State | undefined;
   #uses: Uses = new Map();
   #over: Promise<null> | undefined;
@@ -73,7 +78,8 @@ export class Running {
   constructor(plugin: Plugin, hello: Hello, around: Around) {
     if (typeof plugin !== "function") throw new TypeError("the plugin's file gives no function as its default");
     this.#around = around;
-    this.#files = filesIn(around.files);
+    this.#files = filesIn(around.files, (name) => this.#databases.isOpen(name));
+    this.#databases = new DatabasesOfPlugin({ place: around.databases, files: this.#files, mayHave: around.manifest?.database !== false, now: () => around.clock.seconds() * 1000, log: around.log });
     this.#errors = new Errors(around.log, around.clock.seconds);
     this.#clocks = new Clocks(around.clock);
     this.#behindValues = this.#missingValues();
@@ -109,6 +115,7 @@ export class Running {
       },
       settings: this.#settings.settings,
       files: own("leafpeek.files", this.#files.files),
+      database: this.#databases.databases,
       where,
       clock: own("leafpeek.clock", {
         seconds: () => clock.seconds(),
@@ -199,6 +206,8 @@ export class Running {
     if (!waits) this.#errors.flush();
     await waits;
     await this.#files.done(); // also what the plugin itself did not wait for
+    await this.#databases.end();
+    await this.#files.done(); // what came while the database was closed
     this.#errors.flush();
     return null;
   }

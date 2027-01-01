@@ -18,7 +18,7 @@ fn kind<T: std::fmt::Debug>(said: common::Said<T>) -> u32 {
 /// Refused by the one that SQLite asks who may do what, and not for another reason that happens to have the same number.
 fn forbidden<T: std::fmt::Debug>(said: common::Said<T>) -> bool {
     let (kind, why) = said.unwrap_err();
-    kind == REFUSED && ["prohibited", "not authorized"].iter().any(|word| why.contains(word))
+    kind == REFUSED && why.contains("not allowed")
 }
 
 #[test]
@@ -159,8 +159,13 @@ fn a_change_says_how_many_rows_and_the_last_new_one() {
     kit.run("create table a(id integer primary key, b)").unwrap();
     assert_eq!(kit.change("insert into a(b) values (1), (2), (3)", &[]).unwrap(), (3, Some(3)));
     assert_eq!(kit.change("update a set b = 0 where id > 1", &[]).unwrap(), (2, Some(3)));
-    assert_eq!(kit.change("create table c(d)", &[]).unwrap(), (0, Some(3)), "not the two of the statement before");
-    assert_eq!(kit.change("create table if not exists c(d)", &[]).unwrap(), (0, Some(3)));
+    assert_eq!(kit.change("create table c(d)", &[]).unwrap(), (0, None), "not the two of the statement before");
+    assert_eq!(kit.change("create table if not exists c(d)", &[]).unwrap(), (0, None));
+    assert_eq!(kit.change("insert or ignore into a(id, b) values (1, 9)", &[]).unwrap(), (0, None), "not the number of another row");
+    assert_eq!(kit.change("insert into a(b) select b from a where 0", &[]).unwrap(), (0, None));
+    kit.run("create view v as select b from a; create trigger t instead of insert on v begin insert into a(b) values (new.b); end").unwrap();
+    assert_eq!(kit.change("insert into v values (8)", &[]).unwrap(), (0, None), "SQLite counts no row that a trigger adds");
+    assert_eq!(kit.one("select count(*) from a where b = 8"), json!(1));
     assert_eq!(kit.change("insert into a(id) values (9007199254740992)", &[]).unwrap(), (1, None), "a number that JavaScript does not have");
 }
 
@@ -228,6 +233,34 @@ fn what_sql_may_not_do_is_refused_and_changes_nothing() {
         assert!(!kit.size().1, "{sql} left a transaction open");
     }
     assert!(kit.whole() == before);
+}
+
+#[test]
+fn what_is_not_allowed_is_named() {
+    let mut kit = Kit::new();
+    kit.run("create table a(b)").unwrap();
+    for (sql, says) in [
+        ("begin", "`whole`"),
+        ("commit", "`whole`"),
+        ("rollback", "`whole`"),
+        ("savepoint mine", "`whole`"),
+        ("release mine", "`whole`"),
+        ("attach 'x' as x", "`attach`"),
+        ("detach main", "`attach`"),
+        ("vacuum", "`vacuum`"),
+        ("pragma foreign_keys = on", "only these pragmas: table_info, "),
+        ("pragma journal_mode", "only these pragmas: table_info, "),
+        ("create virtual table mine using fts5(b)", "virtual table"),
+        ("select * from sqlite_dbpage", "sqlite_dbpage"),
+    ] {
+        let run = kit.run(sql).unwrap_err();
+        assert!(run.0 == REFUSED && run.1.contains("not allowed") && run.1.contains(says), "run {sql}: {run:?}");
+        let change = kit.change(sql, &[]).unwrap_err();
+        assert!(change.0 == REFUSED && (change.1 == run.1 || change.1.contains("gives no rows")), "change {sql}: {change:?}");
+    }
+    // What was refused before is no reason for another error
+    assert!(kit.run("insert into nowhere values (1)").unwrap_err().1.contains("no such table"));
+    assert!(kit.ask("selct 1", &[]).unwrap_err().1.contains("syntax error"));
 }
 
 #[test]
@@ -336,6 +369,39 @@ fn several_statements_are_all_done_or_none() {
     kit.run("create table a(b unique)").unwrap();
     assert_eq!(kind(kit.run("insert into a values (1); insert or rollback into a values (1); insert into a values (2)")), REFUSED);
     assert_eq!(kit.one("select count(*) from a"), json!(0));
+}
+
+/// With `fail` SQLite keeps what a statement had done before its error. The kit would not hear of it, and so the reader neither.
+#[test]
+fn a_statement_that_fails_halfway_keeps_nothing() {
+    let make = "create table a(b unique); create table strict_one(b unique on conflict fail); insert into a values (3), (11); insert into strict_one values (3);
+        create table started(b); create trigger t before insert on started when new.b = 3 begin insert into a values (100); select raise(fail, 'no three'); end;
+        create table ends(b); create trigger u before insert on ends when new.b = 3 begin select raise(rollback, 'no three at all'); end";
+    let count = "select (select count(*) from a) || ' ' || (select count(*) from strict_one) || ' ' || (select count(*) from started) || ' ' || (select count(*) from ends)";
+    for (sql, ends_the_whole) in [
+        ("insert or fail into a values (1), (2), (3), (4)", false),
+        ("update or fail a set b = b + 8", false),
+        ("insert into strict_one values (1), (2), (3)", false),
+        ("insert into started values (1), (2), (3)", false),
+        ("insert into a values (1), (2), (3)", false),
+        ("insert or rollback into a values (1), (2), (3)", true),
+        ("insert into ends values (1), (2), (3)", true),
+    ] {
+        let mut kit = Kit::new();
+        kit.run(make).unwrap();
+        let before = kit.whole();
+        assert_eq!(kind(kit.change(sql, &[])), REFUSED, "{sql}");
+        assert!(!kit.size().1, "{sql} left a transaction open");
+        assert_eq!(kind(kit.run(sql)), REFUSED, "{sql}");
+        assert!(kit.whole() == before, "{sql} left something behind");
+        // Within a whole that catches the error, and goes on
+        kit.begin().unwrap();
+        kit.change("insert into a values (50)", &[]).unwrap();
+        assert_eq!(kind(kit.change(sql, &[])), REFUSED, "{sql}");
+        assert_eq!(kit.change("insert into a values (51)", &[]).is_err(), ends_the_whole, "{sql}");
+        assert_eq!(kit.commit().is_err(), ends_the_whole, "{sql}");
+        assert_eq!(kit.one(count), json!(if ends_the_whole { "2 1 0 0" } else { "4 1 0 0" }), "{sql}");
+    }
 }
 
 #[test]
