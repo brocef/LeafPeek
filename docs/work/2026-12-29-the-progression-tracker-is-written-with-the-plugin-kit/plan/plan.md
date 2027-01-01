@@ -1,0 +1,210 @@
+# Plan: the Progression Tracker is written with the plugin kit
+
+The [spec](../spec/spec.md) says what and why. "The book" is `rust/books/tracker-played.jsonl.gz`.
+
+## Order
+
+| Step | What | After | Merged by itself? |
+|---|---|---|---|
+| 1 | The kit's two gaps | – | yes |
+| 2 | The book can be played in TypeScript | – | yes |
+| 3 | The counting rule | – | yes |
+| 4 | The session, the card and the files | 1, 2, 3 | yes |
+| 5 | Is it fast and small enough? | 4 | yes |
+| 6 | The change-over | 5 | yes, as one commit |
+| 7 | The whole in a browser and under `leafpeek run` | 6 | together with 6 |
+
+- **Steps 1 to 3 touch different files,** so three agents can do them at the same time.
+- **Until step 6 no player and no tool sees the new plugin,** and every test passes after each step. Nothing of 1 to 5 has to be taken back if the item stops.
+- **Steps 6 and 7 go into `main` together.** 6 changes what the player has, and 7 shows that it is right.
+
+Each step: `npm ci` in its worktree first, the tests it names, one full run before the merge, and that run on Windows too. Heavy runs take turns with `lockf -k /tmp/mac-heavy-tests.lock`.
+
+## Steps
+
+### 1. The kit's two gaps
+
+- **Changed:**
+  - `web/plugin-kit/src/helpers/presence.ts`: `awayAfter` can be read and set. Setting looks at the number as the constructor does. It counts from the next `see`, and a silence that lasts already goes on.
+  - `web/plugin-kit/src/files.ts` and `own-files.ts`: an error of `leafpeek.files` has `reason`, one of the words of `Refused` or `"no text"`. Its type is exported from `web/plugin-kit/src/index.ts`. The sentences stay.
+  - `docs/plugins.md`, "Whether the player is there" and "Files"; `web/plugin-kit/built/` by `npm run build:kit` and `npm run build:app`.
+- **Tests:** `web/plugin-kit/test/helpers.test.ts`: a shorter and a longer time set in the middle of a silence, and numbers that are refused. The kit's tests of files: the reason of each word, in the memory, on the disk and shut in.
+- **On Windows:** `npm test`, for the files on the disk.
+
+### 2. The book can be played in TypeScript
+
+- **Changed:** `web/plugin-kit/src/book.ts` gets `playBookInTurn(plugin, text, around)`, and `src/testing.ts` exports it. `playBook` stays as it is, but for the sentence with which it refuses files: it names the new function. The code that both use is written once.
+- **What it does beyond `playBook`:**
+  - waits after each message until the plugin has done what it began;
+  - lays texts, `{"bytes"}`, `{"folder": true}` and null into the folder, and compares `files` by value;
+  - starts the plugin anew at each `hello`, on the folder as it is;
+  - makes a row without a type into the row that the core makes of it;
+  - leaves out the system's own words after `could not save the session: `, and those in brackets after `could not be opened`;
+  - refuses a line with `database`, which the Market Analyzer's item will need.
+- **Also changed:** `web/plugin-kit/src/files-in-memory.ts` can hold a folder in a file's place, which is refused with "failed".
+- **Tests:** `web/plugin-kit/test/testing.test.ts`, with small books written there: each kind of laid file, a file that changes and one that should have, a wrong log line, a plugin that is started twice. Each difference is found, with its line. `tests/node/plugin-kit-drawings.test.mjs`: a drawing with old rows, asked of LeafPeek's own check (`cargo dev check-drawing`), becomes what the function makes of it, for each of the nine colours.
+- **What it does not show yet:** that the real book can be played. Step 4 does.
+
+### 3. The counting rule
+
+- **New:** `plugins/progression_tracker/bag/` with `index.ts`, `told.ts`, `stretch.ts`, `look.ts`, `compare.ts` and `counts.ts`, after the files of the same names in `rust/tracker/src/bag/`. `plugins/test/progression-tracker-bag.test.ts`.
+- **Watch for:** names in the order of their code units, as Rust's maps have them and JavaScript's `Map` does not; what is counted is kept until something changes; no time is asked for here.
+- **Tests:** all 375 entries `tracker_bag` of `rust/books/tracker.jsonl`. Each answer is compared whole, with each fraction by its bits. The place of an item stands there as null, 0, "?" or [name, count]; `rust/web/src/proof/tracker.rs` shows how an entry is played. Then the property that the running sums are the sums, as in `bag/told.rs:141`, with made-up numbers from a fixed beginning.
+- **Planted faults:** the nine of `rust/books/faults-played.md` that only these entries notice are planted in the new code, and each is noticed.
+- **On Windows:** nothing of its own. `npm test` runs there before the merge.
+
+### 4. The session, the card and the files
+
+Two agents, one after the other, with a review of `saving.ts` by itself.
+
+**4a. All but the saving**
+
+- **New:** in `plugins/progression_tracker/`: `index.ts`, `tracker.ts`, `session.ts`, `things.ts`, `looks.ts`, `panel.ts`, `card.ts`, `texts.ts`, `kept.ts`, and a `saving.ts` that reads and writes as long as nothing goes wrong. The manifest as `plugin.waiting.yaml`. `plugins/test/progression-tracker.test.ts`, `plugins/test/tracker-otherwise.json`.
+- **Changed:** `plugins/test/books.test.ts` plays the book. `tests/node/plugins-use-the-kit.test.mjs` also takes a folder with a `plugin.waiting.yaml`. `plugins/tsconfig.json` only if it lacks the new files.
+- **Tests:**
+  - every run of the book but the two in which saving is refused;
+  - the tests of `session.rs:289`, `kept.rs:57`, `panel.rs:263`, `texts.rs:52` and `texts.rs:60` in TypeScript;
+  - the four of `rust/dev/tests/what_they_read.rs`, through the kit's `playInTurn` with the manifest: a state with the place `player_shop` and without the value. That the core hands on the place and not the value is held by the core's own test for `reads`, and the agent names that test in the new one.
+
+**4b. The saving**
+
+- **Changed:** `saving.ts` whole, as the spec's sections 5 and 6 say, and `tracker.ts` where Start and Clear wait.
+- **Tests,** in `plugins/test/progression-tracker-files.test.ts`:
+  - the 14 of `rust/tracker/tests/files.rs`. The two on rights run on a real folder, with the kit's files on the disk, and say that they looked at nothing where the user may read everything, as on Windows;
+  - the plugin ends after each single use of a file, at Start, at End, at the moving of the list and at a retry. The next start has the session once;
+  - Start and Clear at once after End, with an answer that is a yes, a refusal, or late by several drawings;
+  - the list with 999,900 bytes, with 1,300,000, with `sessions-1.jsonl` there already, and with all 5 MB used;
+  - the two runs of the book that were left out. Each answer that is otherwise is looked at and named in `tracker-otherwise.json`, and a test fails when one of them is not needed any more.
+- **Then, once: 3,000 evenings by chance.** `cargo dev write-played tracker --tries 1100000 1102999 <file>` in the scratch folder, played by the new plugin. Only numbers from 1,000,000 to 1,999,999 make a bag by chance, and the book has none of these. A difference is mended, and its evening written as a test. The numbers, the count of messages and the date go into the item. If an evening finds a fault in the Rust version, it goes to the lead and is not decided here.
+- **Planted faults:** at least 30 in the new code, spread over the files, half of them in `saving.ts`. Each is noticed or its reason is written down.
+- **On Windows:** `npm test`.
+
+### 5. Is it fast and small enough?
+
+- **Changed:** `tests/browser/measure/gate.mjs`, `gate-parts.mjs` and `gate-page.js` get `--plugin <name>`. They build the plugin into a folder of their own, from `plugin.waiting.yaml` or `plugin.yaml`, by a new option of `plugins/scripts/build.mjs`. Before the pictures the page presses "Start session" in each copy, and a run in which no session runs does not count. The plugin of the same name in Rust is off in all runs. Without the option all is as today. `CONTRIBUTING.md`, "Measuring the gate".
+- **Measured:** on the Mac, with the recordings that have an open inventory, `uptime` before and after, at a load below 12. On Windows `--trial` alone, to see that it works there.
+- **Done when** every limit of the spec's section 8 holds and the numbers stand in the item.
+- **If the memory is above 45 MB:** first look whether the table of items was read, which should not happen here. Then stop and go back to the spec.
+- **If a time is above its limit:** the numbers say whether the plugin, the kit or the reader took it. Only the plugin is mended here.
+
+### 6. The change-over
+
+One commit. Half of it would leave a player with two Trackers, or with none.
+
+**What players get:**
+
+- `plugins/progression_tracker/plugin.waiting.yaml` becomes `plugin.yaml`, and `plugins/built/progression_tracker.js` is built and added.
+- `web/library/src/reader/plugins/own.ts`: its name in `OWN`.
+- `rust/web/src/plugins.rs`: out of `MANIFESTS` and `made`. What only the Tracker needed of `Clocks` goes.
+- `rust/leafpeek/src/own_plugins.rs`: from `OWN` to `WITH_THE_KIT`, and out of `speak_as`. `KEEP_DATA` stays.
+- Built again: `web/library/reader/worker.js`, `web/library/reader-development/worker.js`, `leafpeek/host/web/app/`.
+
+**Gone:** `rust/tracker/`, `leafpeek/plugins/progression_tracker/`, `rust/web/src/proof/tracker.rs`, `rust/dev/src/played/tracker/`. The package leaves `rust/Cargo.toml`, `rust/Cargo.lock` and the `Cargo.toml` of `web`, `leafpeek` and `dev`.
+
+**Developers' programs:**
+
+| File | What |
+|---|---|
+| `rust/dev/src/played/mod.rs`, `playing.rs`, `tests.rs` | without the Tracker. The Market Analyzer's book stays |
+| `rust/dev/src/testing.rs` | `tracker-played.jsonl.gz` and the line `tracker.jsonl`, `functions` go to `IN_TYPESCRIPT`. `through-overlay` stays: it needs the book alone |
+| `rust/web/src/proof/mod.rs`, `tools/compare-reader.mjs` | without `tracker.jsonl` |
+| `rust/dev/src/plugin_program.rs`, `main.rs`, `process.rs` | out of the names and the help. `rust/web/src/plugins.rs`, `as_it_gets`, if nobody asks it for the Tracker any more |
+| `rust/dev/src/making/readme/shown.rs`, `scenes.rs`, `tests.rs` | the picture of the Tracker's card is not made any more, and the one that is there stays |
+| `rust/dev/src/replay_live.rs` | nothing but its comments: it starts the real `leafpeek run`, which starts Node |
+
+**Tests in Rust:**
+
+| File | What |
+|---|---|
+| `rust/dev/tests/what_they_read.rs` | goes, since step 4a has its four tests |
+| `rust/dev/src/on_and_off.rs` | the list of what each plugin names stays. Its two tests with the Tracker go to step 7 |
+| `rust/dev/tests/pace.rs:510,529`, `rust/web/src/page.rs:458`, `rust/web/src/shut_in/tests.rs:918,949` | the lists of names |
+| `rust/dev/tests/pictures_between.rs:220`, `pictures_between/made.rs:786`, `story.rs:92,237` | without the session's two numbers and the clicks. That each event is told once is still seen by the plugin that records them |
+| `rust/leafpeek/tests/run.rs:33,479,859,873,901`, `zones.rs`, `old_folder.rs`, `with_node.rs:158`, `names.rs:34` | give the run a Node, as `with_node.rs` does, or say that the Tracker is off without it. `zones.rs`: the third zone is asked of the log alone (spec, section 9, number 5) |
+
+**Tests in a browser and in Node:**
+
+| File | What |
+|---|---|
+| `tests/reader_page/kept.js`, `shop-breaks.js`, `try.js`, `room.js`, `load-plugin.js`, `broken.js` | wait until the Tracker draws after the click, where they took its answer for granted |
+| `tests/reader_page/full.mjs`, `tests/browser/after-a-fault.test.mjs` | in Node no plugin runs shut in. There the step "a click" becomes a file that a plugin shut in hands over, by the same function that its guard calls. It still changes one small file and nothing else |
+| `tests/browser/room.test.mjs:71` | the list that passes 1 MB: now `sessions-1.jsonl` has the old one to the last byte, and the new one has the session |
+| `tests/room.json`, `rust/host/src/plugins/room.rs` | a case with `sessions-1.jsonl`, in the same row as `sessions.jsonl`, and the comment there |
+| `tests/browser/reader.test.mjs:68`, `as-python.test.mjs`, `load-plugin.test.mjs`, `party-quester-in-a-page.test.mjs` | run again, and changed where they count frames or files |
+| `tests/browser/built-as-a-strangers.test.mjs` | the Tracker too: a start, clicks, a picture with the inventory, an end |
+| `official-web-app/test/browser/share.test.ts:127` | `own-progression_tracker.js` in `TO_READ`, and the tables and frames that are loaded for two plugins |
+
+- **The list is from a search for the names.** The agent searches again at the beginning, since the Debugger's item changes the same files, and writes down what is new.
+- **Done when** `grep -rn "leafpeek-tracker\|tracker::" rust` finds nothing, no line of a book differs from `main`, and everything of criterion 15 passes on the Mac and on Windows.
+
+### 7. The whole in a browser and under `leafpeek run`
+
+- **New:** `tests/browser/progression-tracker-in-a-page.test.mjs`, with its page `tests/reader_page/progression-tracker.js`:
+  - the folder of 0.4.0, laid by 0.4.0's own code (`tests/browser/version-04.mjs`): "Resume", the setting of 4 minutes, Resume, End, the list with the old line and the new one, and the same at the next visit;
+  - a page that is closed during a session, and one in which the plugin's worker is ended: the session comes back paused and lacks at most 10 seconds;
+  - another plugin that is turned on and off changes no number, and a message from while the Tracker was off is not counted. These are the two tests of `on_and_off.rs`, with the same pictures from `rust/books/pictures/`.
+- **Changed:** `rust/leafpeek/tests/old_folder.rs` also takes `tests/from_0_4_0/folder/`, beside the folder of 0.3.
+- **Planted faults:** each of the three tests on the kit (parent, section 9) fails once a line that breaks it is put into the Tracker. What was planted stands in the item.
+- **On Windows:** `npm run test:browser`, and `cargo dev test leafpeek` with Node on the `PATH`.
+- **Then** the documents below, and the review.
+
+## Criteria and steps
+
+| Criterion of the spec | Step |
+|---|---|
+| 1 | 2, 4a, 4b; the built file in 6 |
+| 2 | 3 |
+| 3 | 4b |
+| 4, 12, 13, 15 | 6 |
+| 5 | 3, 4a, 4b, 7 |
+| 6 | 4a (its first two tests), 6 and 7 |
+| 7 | 4a |
+| 8 | 7 |
+| 9, 10, 11 | 4b; 9 also in a real browser in 6 |
+| 14 | 5 |
+| 16 | each step: `package-lock.json` and `rust/approved.toml` have no new name |
+
+## Files that the Debugger's item changes too
+
+| Kind | Files |
+|---|---|
+| The lists of plugins | `web/library/src/reader/plugins/own.ts`, `rust/web/src/plugins.rs`, `rust/leafpeek/src/own_plugins.rs` |
+| Packages | `rust/Cargo.toml`, `rust/Cargo.lock`, the `Cargo.toml` of `web`, `leafpeek` and `dev` |
+| Developers' programs | in `rust/dev/src/`: `plugin_program.rs`, `on_and_off.rs`, `testing.rs`, `main.rs`, `process.rs`, `replay_live.rs`, `small_plugins.rs` |
+| Tests in Rust | `rust/web/src/page.rs`, `rust/web/src/shut_in/tests.rs`, `rust/dev/tests/pace.rs`, `rust/dev/tests/pictures_between/made.rs`, `rust/leafpeek/tests/run.rs`, `names.rs`, `with_node.rs` |
+| Tests in TypeScript | `plugins/test/books.test.ts`, `web/plugin-kit/src/book.ts`, `web/plugin-kit/test/testing.test.ts`, `tests/browser/built-as-a-strangers.test.mjs`, `party-quester-in-a-page.test.mjs`, `tests/browser/measure/gate.mjs`, `official-web-app/test/browser/share.test.ts` |
+| Built files | `web/plugin-kit/built/`, `web/library/reader/worker.js`, `web/library/reader-development/worker.js`, `leafpeek/host/web/app/` |
+| Documents | `docs/bundled-plugins.md`, `docs/plugins.md`, `docs/design.md`, `docs/browser-reader.md`, `CONTRIBUTING.md` |
+
+- **Steps 1 to 4 collide hardly,** and can run beside the Debugger's. In `book.ts` the Debugger needs old rows too, if it still sends them: step 2 should go into `main` first, and both use it.
+- **The two change-overs go one after the other,** and not side by side. The second merges `main`, builds the built files again instead of mending them by hand, and repeats its full runs.
+- **`plugin.waiting.yaml`** and `--plugin` of the gate are for both. Whoever comes first builds them.
+
+## Documentation Sync
+
+One block, with step 7. Evaluated were all entries of `tcw work docs`.
+
+| Document | What |
+|---|---|
+| `docs/plugins.md` [Public-Plugin-API] | in step 1: `awayAfter`, `reason`. Here: the table at the top says in which language the Tracker is |
+| `docs/bundled-plugins.md` [Bundled-Plugins] | the Tracker's files, that there can be several lists and which is the newest, and Node 24 for `leafpeek run` |
+| `docs/design.md` [Design-Decision] | the Tracker runs shut in, saving with answers that come later, the second list; a dated line in the review history |
+| `docs/browser-reader.md` [Public-Display-API] | the table of files: `own-progression_tracker.js` is new, and `leafpeek.wasm` is without the Tracker; the row of sessions, line 270 |
+| `docs/displays.md` [Public-Display-API] | who has the reader on a page of their own gives out the new file too |
+| `docs/compatibility.md` [Compatibility] | the three rows of the Tracker on each system: what the new tests show |
+| `docs/for-developers.md` [Building-On-LeafPeek] | the example that clicks "Start session" still runs |
+| `CONTRIBUTING.md` [Development-Workflow] | "LeafPeek's own plugins", "Measuring the gate", and "Answer books": the Tracker's book is closed, and `write-played` is for the Market Analyzer alone |
+| `rust/books/tests-tracker.md`, `faults-played.md` | a line at the top: where each Rust test named there is now |
+| `docs/release-notes/upcoming/2026-12-29-the-progression-tracker-is-written-with-the-plugin-kit.md` [User-Visible] | Node 24 for `leafpeek run`, the new file for who has the reader on their own page, and the two changes of the kit for authors |
+| `docs/capabilities/plugins/progression-tracker/`, `write-one/` | as `capabilities.yaml` declares |
+
+No change: `README.md` names the plugin and not its language; `docs/privacy.md`, since nothing else is read, kept or sent; `AGENTS.md`, `docs/recordings.md`, `docs/game-data.md`, `docs/items.md`; `docs/screenshots/`, since the card looks the same.
+
+## Verification
+
+What the tests cannot show:
+
+- **A real hunt.** The comment "QA plan" has the steps for a person.
+- **The look of the card.** The rows become the same parts in the core, which step 2 holds. One look at a picture of the page before and after step 6 is taken by the agent.
+- **Memory on other computers.** The gate measures on one Mac, and by a trial on one Windows PC.
+- **Node in an unusual time zone** (spec, section 9, number 5) is named and not mended.
