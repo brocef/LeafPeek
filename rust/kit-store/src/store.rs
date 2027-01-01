@@ -387,3 +387,21 @@ fn names(statement: &Statement<'_>, answer: &mut Answer) -> Answered<()> {
     }
     answer.add(b"],\"values\":[")
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    /// The second guard, behind the one that asks who wants to write: no statement writes a page by itself, not even one of the kit's.
+    #[test]
+    fn after_opening_nobody_writes_a_page_by_itself() {
+        let mut store = Store::new(Arc::new(|| 0));
+        store.begin(0, 1_000_000).unwrap();
+        store.open().unwrap();
+        store.run("create table a(b)").unwrap();
+        store.by_the_kit(|open| set(&open.db, "select data from sqlite_dbpage")).unwrap();
+        assert!(store.by_the_kit(|open| set(&open.db, "insert into sqlite_dbpage(pgno, data) values (2, zeroblob(4096))")).is_err());
+    }
+}
