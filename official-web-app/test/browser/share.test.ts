@@ -819,10 +819,11 @@ describe("looking up prices without the game", () => {
 
     await signOut(page);
     const after = await keptFiles(page);
-    const ofTheTracker = [...files04].filter(([path]) => path.startsWith("plugin-data/progression_tracker/"));
-    expect(ofTheTracker.length).toBeGreaterThan(0);
-    for (const [path, bytes] of ofTheTracker) expect(after.get(path)?.toString(), path).toBe(bytes.toString());
-    expect([recordsIn(after).visits!.length, recordsIn(after).listings!.length]).toEqual([recordsIn(files04).visits!.length, recordsIn(files04).listings!.length]);
+    const ofOthers = (files: Map<string, Buffer>) => Object.fromEntries([...files].filter(([path]) => path.startsWith("plugin-data/") && !path.startsWith("plugin-data/market_analyzer/")).map(([path, bytes]) => [path, bytes.toString("base64")]).sort());
+    expect(Object.keys(ofOthers(files04)).join()).toContain("plugin-data/progression_tracker/");
+    expect(ofOthers(after)).toEqual(ofOthers(files04)); // the same files, and each to the last byte
+    const [before, now] = [recordsIn(files04), recordsIn(after)];
+    expect([now.visits, now.listings]).toEqual([before.visits, before.listings]);
 
     // And with Start the session is there as it was left, and the shop in the picture comes to the records.
     await signIn(page);
@@ -831,6 +832,8 @@ describe("looking up prices without the game", () => {
     await expect.poll(() => pluginsRun(page), { timeout: LIMIT }).toEqual([true, true, true, true]); // the Debugger was on at version 0.4.0 too
     await goTo(page, "#/plugin/progression_tracker");
     await there(page, button(page, "Resume"));
+    await goTo(page, "#/plugin/market_analyzer");
+    await says(page, /^9 shop visits, /);
   }, 180_000);
 
   it("a second tab has no button to look, `Use it here` brings LeafPeek over, and the first says so and can look again later", async () => {
