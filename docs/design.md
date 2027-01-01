@@ -740,6 +740,8 @@ analyzer, which matches templates of the game's own artwork and lettering. Secti
 analyzers will plug in at the same point (**planned, not built**, milestones 1 and 5). Everything after the readings (group checks, acceptance, state, events,
 helpers) is the same whichever analyzer produced them.
 
+**The blocks in Python in sections 6 to 8,** and calls such as `Engine(helpers=[...])` there, show these interfaces as version 0.3 had them (at the tag `last-python`). In Rust they are `Panel` and `Reader` in `rust/reader/src/panels.rs`, `GroupCheck` and `ValueDefinition` in `rust/types/src/rules.rs`, and `Helper` in `rust/engine/src/helping.rs`.
+
 ### 6.1 Engine loop
 
 One background thread in each engine runs a loop:
@@ -1862,10 +1864,10 @@ event after it, so a short network drop loses nothing. If the events it missed a
 
 ## 8. Helper library
 
-`leafpeek.helpers` contains analyses that many programs need. Helpers are optional, and are turned on by the programs that
+`rust/helpers/` contains analyses that many programs need. Helpers are optional, and are turned on by the programs that
 want them. Anyone can write another helper the same way (section 1.1 names what the built-in ones use besides).
 
-**What exists now** (milestone 2 part 3, `leafpeek/helpers/`): the helpers below, turned on with `Engine(helpers=[...])` when the engine is made, inside the
+**What exists now** (milestone 2 part 3, `rust/helpers/`): the helpers below, turned on with `Engine(helpers=[...])` when the engine is made, inside the
 engine's process and without a time limit. No recording shows a death yet, so the death rules are tested only with made-up values.
 
 Helpers do **not** use ordinary subscriptions, which deliver later on another thread. They use the public helper
@@ -2437,7 +2439,7 @@ service. Extensions are only for teaching the engine to read or work out somethi
 
 ### 12.2 Embedding the engine
 
-**What exists now** (milestone 2 part 2, `leafpeek/engine/`): `Engine` with `LocalCapture` and `Replay`, `start()`, `stop()`, `on()`, `subscribe()` and
+**What existed in version 0.3** (milestone 2 part 2; the engine is now in `rust/engine/`): `Engine` with `LocalCapture` and `Replay`, `start()`, `stop()`, `on()`, `subscribe()` and
 `state.snapshot()`. An event's details are in `event.data`, for example `event.data["new"]["level"]`. `wait()` waits for the end of a recording.
 `PushInput` takes pictures as PNG or arrays.
 
@@ -2538,7 +2540,7 @@ the stint had just begun (its first values are `first`), and its totals say from
 
 ### 12.5 The host
 
-**What exists now** (`leafpeek run`, `leafpeek/host/`, `docs/plugins.md`): the host runs the engine and the plugins, and any number of displays show them (`docs/displays.md`); `leafpeek run` shows them on a web page on the player's computer, and adds an overlay only with `--overlay` (decided 2026-12-16: the owner asked for the overlay to be opt-in, and the page fits the web-first direction below). The host starts the plugins in its plugin folders. Each is a folder with a
+**What exists now** (`leafpeek run`, `rust/host/`, `docs/plugins.md`): the host runs the engine and the plugins, and any number of displays show them (`docs/displays.md`); `leafpeek run` shows them on a web page on the player's computer, and adds an overlay only with `--overlay` (decided 2026-12-16: the owner asked for the overlay to be opt-in, and the page fits the web-first direction below). The host starts the plugins in its plugin folders. Each is a folder with a
 `plugin.yaml`, and exchanges the plugin protocol's messages with the host as lines of JSON on its standard input and output, which needs no open port and no token. The WebSocket of 12.3, for plugins on other computers,
 installing, separate environments and frames for plugins come later.
 **A plugin can also be one file in JavaScript** (since 2026-12-30; docs/plugins.md, "With the kit"). A player loads it on a web page that offers it, where the browser shuts it in (docs/browser-reader.md, "Plugins from files"). Its manifest stands in the comment at its head. The core checks it more
@@ -3869,7 +3871,7 @@ under the mouse, also one that lets clicks through. So a drawing window over the
 
 **The shared look** (decided 2026-12-15, the overlay and web redesigns). LeafPeek's colours, tones, type, spacing and
 corners live in one file, `leafpeek/look/look.json`, so that the overlay and the web pages look like one product. The
-overlay reads it through `leafpeek.look`; the web pages through `look.css`, which `cargo dev look`
+overlay reads it through `rust/look/`; the web pages through `look.css`, which `cargo dev look`
 writes from it, with the plain mark `mark.svg`, `docs/look.md`'s tables, and the web library's copies of `look.css`,
 `look.json` and `mark.svg` in `web/library/look/`. Tests fail when anything written from it is
 out of date or when text falls below its contrast floor. Sizes are interface pixels; the host applies the interface
