@@ -42,7 +42,7 @@ Each step leaves a tree whose tests pass. Nothing under `web/library/src/share/`
   - `Answer` gets `"the older copy"`. `OPENING` and the states `on` and `off` have `other: null`.
   - The reading of the files in `load` becomes a function, since it can run twice.
   - `damaged` tells an older copy only if its list has one of the lost files.
-  - After `"the older copy"`: stop as today if the store was deleted. Else `take()`, empty the folder, and read again. If anything fails then, stop: with `TAKEN_AWAY` after a deletion, else with "the older copy could not be read" through `notLoaded`.
+  - After `"the older copy"`: `take()`, empty the folder, and read again. (Corrected while building: no look for a deletion right before it, since the one after the reading gives the same end.) If anything fails then, stop: with `TAKEN_AWAY` after a deletion, else with "the older copy could not be read" through `notLoaded`.
   - `goOn` ignores `"the older copy"` while none is offered, and the question stays open.
 - `web/library/src/reader/reader.ts`: the comment of `goOn`.
 - `web/library/test/reader/made-up-store.ts`: `other` gives null.

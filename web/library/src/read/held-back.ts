@@ -2,7 +2,7 @@
 import type { HeldBack } from "../reader/messages.js";
 
 /** "market_analyzer" as "Market Analyzer", for whoever has no view at hand. LeafPeek's own plugins have just these titles. */
-const titleFrom = (name: string): string => name.split("_").map((word) => word.slice(0, 1).toUpperCase() + word.slice(1)).join(" ");
+export const titleFrom = (name: string): string => name.split("_").map((word) => word.slice(0, 1).toUpperCase() + word.slice(1)).join(" ");
 
 /** One text for each thing that is held back (`heldBack` of a reader's `keeping`): what is full, and what the player can do. The last one also says that everything else is saved.
  * @param title a plugin's title by its name
