@@ -1,6 +1,9 @@
 //! Where `cargo dev test` lets the test programs and the comparisons run: with a home folder and a data folder of their own, and on a Mac within limits that macOS itself
 //! keeps. It takes the place of the guards in `tests/conftest.py`.
 //!
+//! **Each program has a temporary folder of its own,** new and empty. Many tests name their folder by the number of their program, which Windows gives to another program soon after: so what a stopped run
+//! had left could lie in a test's way. All of it lies in one folder for the run, which goes at its end. A test run by `cargo test` alone has the system's temporary folder, as any program.
+//!
 //! **What is refused on a Mac,** whichever way it is tried, and also to programs that a test starts: writing, renaming and deleting in the player's home folder and in
 //! LeafPeek's data folder, but for the temporary folder and cargo's own, and every connection to another computer.
 //!
@@ -16,6 +19,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use system::keep_out;
 
@@ -23,8 +27,10 @@ use system::keep_out;
 const SANDBOX: &str = "/usr/bin/sandbox-exec";
 
 pub struct KeepingOut {
-    /// The home folder of the tests, which goes with this.
+    /// The folder of the run, which goes with this: in it are the home folder of the tests and a temporary folder for each program.
+    all: PathBuf,
     home: PathBuf,
+    programs: AtomicU32,
     /// The player's folders.
     out_of: Vec<PathBuf>,
     /// macOS' limits as it reads them. None on another system.
@@ -44,15 +50,15 @@ impl KeepingOut {
     }
 
     fn untried() -> Result<Self, String> {
-        static NUMBER: AtomicU32 = AtomicU32::new(0);
-        let home = std::env::temp_dir().join(format!("leafpeek-tests-home-{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed)));
-        std::fs::create_dir_all(&home).map_err(|error| format!("{}: {error}", home.display()))?;
+        let all = new_folder(&std::env::temp_dir())?;
+        let home = all.join("home");
+        std::fs::create_dir(&home).map_err(|error| format!("{}: {error}", home.display()))?;
         let own_home = std::env::home_dir().ok_or("the home folder is not known")?;
         let of = |name: &'static str, folder: &str| (name, std::env::var_os(name).map_or_else(|| own_home.join(folder), PathBuf::from));
         let cargo = vec![of("CARGO_HOME", ".cargo"), of("RUSTUP_HOME", ".rustup")];
         let out_of = keep_out::players_folders();
         let limits = cfg!(target_os = "macos").then(|| limits(&out_of, &keep_out::free_folders()));
-        Ok(Self { home, out_of, limits, cargo })
+        Ok(Self { all, home, programs: AtomicU32::new(0), out_of, limits, cargo })
     }
 
     /// The command as it runs within the limits. `by_cargo`: cargo runs, and has to write in its own folder.
@@ -76,6 +82,9 @@ impl KeepingOut {
             limited.envs([("APPDATA", self.home.join("AppData/Roaming")), ("LOCALAPPDATA", self.home.join("AppData/Local"))]);
         }
         limited.envs(folders).env(keep_out::VARIABLE, std::env::join_paths(&self.out_of).unwrap_or_else(|_| OsString::from("/")));
+        let temporary = self.all.join(self.programs.fetch_add(1, Ordering::Relaxed).to_string());
+        let _ = std::fs::create_dir(&temporary); // where it cannot be made, the first test that writes there says so
+        limited.envs(["TMPDIR", "TMP", "TEMP"].map(|name| (name, &temporary)));
         if by_cargo {
             limited.envs(self.cargo.iter().map(|(name, folder)| (name, folder)));
         }
@@ -118,8 +127,34 @@ impl KeepingOut {
 
 impl Drop for KeepingOut {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.home); // the system clears what cannot be removed
+        if let Err(why) = removed(&self.all) {
+            eprintln!("The folder of this run stays, which fails no test. Is a program that a test started still running? {why}");
+        }
     }
+}
+
+/// A new folder in this one. One of its name can be there already, from a run that was stopped: then the next name is taken.
+fn new_folder(within: &Path) -> Result<PathBuf, String> {
+    static NUMBER: AtomicU32 = AtomicU32::new(0);
+    loop {
+        let folder = within.join(format!("leafpeek-tests-{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed)));
+        match std::fs::create_dir(&folder) {
+            Ok(()) => return Ok(folder),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(format!("{}: {error}", folder.display())),
+        }
+    }
+}
+
+/// Removes the folder. Windows refuses it for as long as a program has a file in it open, and one that was just ended can need a moment.
+fn removed(folder: &Path) -> Result<(), String> {
+    for _ in 0..20 {
+        if std::fs::remove_dir_all(folder).is_ok() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::fs::remove_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))
 }
 
 /// The limits in the words of `sandbox-exec`, of which the last that fits counts. Names of computers are asked for through mDNSResponder,
@@ -180,7 +215,15 @@ mod tests {
         let kept = KeepingOut::new().unwrap();
         let folder = std::env::temp_dir().canonicalize().unwrap().join(format!("leafpeek-kept-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let limited = KeepingOut { limits: Some(limits(std::slice::from_ref(&folder), &[])), home: folder.join("home"), out_of: Vec::new(), cargo: Vec::new() };
+        let all = new_folder(&std::env::temp_dir()).unwrap();
+        let limited = KeepingOut {
+            limits: Some(limits(std::slice::from_ref(&folder), &[])),
+            home: all.join("home"),
+            all,
+            programs: AtomicU32::new(0),
+            out_of: Vec::new(),
+            cargo: Vec::new(),
+        };
         let file = folder.join("a").display().to_string();
         assert!(!succeeds(&limited, &["/usr/bin/touch", &file]) && !succeeds(&limited, &["/bin/sh", "-c", &format!("echo a > '{file}'")]));
         assert!(succeeds(&kept, &["/usr/bin/touch", &file]) && !succeeds(&limited, &["/bin/rm", &file]) && succeeds(&kept, &["/bin/rm", &file]));
@@ -209,8 +252,55 @@ mod tests {
         std::fs::create_dir_all(home.join("LeafPeekData")).unwrap();
         std::fs::write(home.join("LeafPeekData/a"), b"").unwrap();
         assert_eq!(kept.written(), [Path::new("LeafPeekData").join("a")]);
+        let all = kept.all.clone();
         drop(kept);
-        assert!(!home.exists());
+        assert!(!home.exists() && !all.exists());
+    }
+
+    #[test]
+    fn each_program_has_a_new_empty_temporary_folder_of_its_own() {
+        let kept = KeepingOut::untried().unwrap();
+        let folders = || {
+            let command = kept.around(&Command::new("a"), false);
+            let given = |name: &str| command.get_envs().find(|(one, _)| *one == name).and_then(|(_, value)| value).map(PathBuf::from).unwrap();
+            ["TMPDIR", "TMP", "TEMP"].map(given)
+        };
+        let (one, other) = (folders(), folders());
+        for [folder, second, third] in [&one, &other] {
+            assert!(folder == second && folder == third && folder.starts_with(&kept.all) && !folder.starts_with(&kept.home));
+            assert_eq!(std::fs::read_dir(folder).unwrap().count(), 0);
+        }
+        assert_ne!(one, other);
+        std::fs::write(one[0].join("left.txt"), b"").unwrap();
+        assert_eq!(kept.written(), Vec::<PathBuf>::new()); // only the home folder is the player's outside
+        let all = kept.all.clone();
+        drop(kept);
+        assert!(!all.exists());
+    }
+
+    #[test]
+    fn a_folder_that_a_stopped_run_left_is_passed_over() {
+        let within = new_folder(&std::env::temp_dir()).unwrap();
+        let first = new_folder(&within).unwrap();
+        let number: u32 = first.file_name().unwrap().to_str().unwrap().rsplit('-').next().unwrap().parse().unwrap();
+        // Other tests take numbers too, so many names lie in the way
+        let left = (number + 1..number + 50).map(|number| within.join(format!("leafpeek-tests-{}-{number}", std::process::id())));
+        left.for_each(|folder| std::fs::create_dir_all(folder.join("plugin-data")).unwrap());
+        assert_eq!(std::fs::read_dir(new_folder(&within).unwrap()).unwrap().count(), 0);
+        removed(&within).unwrap();
+    }
+
+    /// So it is when a program that a test started is still there.
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_that_cannot_be_removed_is_told() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let folder = new_folder(&std::env::temp_dir()).unwrap();
+        let file = std::fs::OpenOptions::new().write(true).create_new(true).share_mode(0).open(folder.join("held.txt")).unwrap();
+        assert!(removed(&folder).unwrap_err().starts_with(&folder.display().to_string()));
+        drop(file);
+        removed(&folder).unwrap();
     }
 
     #[test]

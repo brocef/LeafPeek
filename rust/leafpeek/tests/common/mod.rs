@@ -109,12 +109,17 @@ pub fn turned_off(folder: &Path, plugin: &str) {
 pub struct Folder(pub PathBuf);
 
 impl Folder {
+    /// An empty one. Windows gives a program's number to another program later, so one of this name can still lie there from a test that was stopped: then the next name is taken.
     pub fn new() -> Self {
         static NUMBER: AtomicU32 = AtomicU32::new(0);
-        let name = format!("leafpeek-run-{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed));
-        let path = std::env::temp_dir().canonicalize().unwrap().join(name);
-        std::fs::create_dir_all(&path).unwrap();
-        Self(path)
+        let all = std::env::temp_dir().canonicalize().unwrap();
+        loop {
+            let path = all.join(format!("leafpeek-run-{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed)));
+            match std::fs::create_dir(&path) {
+                Ok(()) => return Self(path),
+                Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{}: {error}", path.display()),
+            }
+        }
     }
 }
 
