@@ -9,8 +9,7 @@
 //! Compared look by look: what each plugin was told (states and events) and sent, and the files with their contents. Compared at the end: all files with the
 //! recordings, the report and the logs. A line that says the same as the line before it counts once, since the host steps by the computer's own clock too.
 //!
-//! Not compared: the shapes of the Debugger, which may lay over a look what a picture between read less than a second ago, and the line of the settings
-//! with the pace. What a display is shown is held against its rules instead (`wrongly_shown`).
+//! Not compared: the line of the settings with the pace. What a display is shown is held against its rules instead (`wrongly_shown`).
 //!
 //! How long a value from between lasts is held here against the second since it was read. `engine/tests/glance.rs` shows that the second counts from the look
 //! before it. One rest is not looked at: while a look waits for a picture that does not come, for 1 second at most, nothing is let go. So a value whose time
@@ -34,13 +33,16 @@ mod common;
 mod made;
 #[path = "pictures_between/scenes.rs"]
 mod scenes;
+#[allow(dead_code)] // its manifest is a file in a folder here
+#[path = "../src/shows_everything.rs"]
+mod shows_everything;
 #[path = "pictures_between/story.rs"]
 mod story;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use made::{ALONE_5, AUTO, DEBUGGER, DEVELOPMENT, Left, NO_LIMIT, RECORDER, TWENTY, Told, run};
+use made::{ALONE_5, AUTO, DEVELOPMENT, Left, NO_LIMIT, RECORDER, TWENTY, Told, run};
 use types::{Json, Object};
 
 /// The parts of a display's view that may differ: the values, the pace, the settings with it, and the size that the test itself sends.
@@ -146,7 +148,7 @@ fn plainly(name: &str, value: &Json) -> String {
 /// What was shown, step by step: a display's view of the same moment with looks alone and with pictures between.
 fn wrongly_shown(alone: &Left, between: &Left) -> Vec<String> {
     let (mut found, mut parts, mut late_before) = (Vec::new(), BTreeSet::new(), false);
-    // What each picture between gave, as the Debugger was shown it
+    // What each picture between gave, as the plugin that shows everything was shown it
     let mut read: Vec<(f64, String, String)> = Vec::new();
     for (_, shown) in &between.showings {
         for (name, value) in shown.get("values").and_then(Json::object).unwrap().iter() {
@@ -208,7 +210,9 @@ fn uncounted(left: &Left) -> Vec<String> {
     }
     // The host steps by the computer's own clock too: at most each 0.1 seconds, and once more when it begins and ends. And it can step when it is woken before a look
     let most = left.asked + left.woken + (left.lasted / 0.1) as usize + 2;
-    found.extend(left.stepped.iter().filter(|(name, times)| *name != DEBUGGER && **times > most).map(|(name, times)| format!("{name} was stepped {times} times, not {most}")));
+    found.extend(
+        left.stepped.iter().filter(|(name, times)| *name != shows_everything::NAME && **times > most).map(|(name, times)| format!("{name} was stepped {times} times, not {most}")),
+    );
     found
 }
 

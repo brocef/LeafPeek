@@ -6,7 +6,6 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use debugger::Debugger;
 use engine::png_files;
 use files::{Disk, Memory};
 use host::given::{CoreLog, Line, Log};
@@ -18,6 +17,7 @@ use tracker::{Outside, Progression};
 use types::Json;
 
 use crate::plugins::locked;
+use crate::shows_everything::{self, ShowsEverything};
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
 type Found<T> = Result<T, Box<dyn std::error::Error>>;
@@ -59,7 +59,7 @@ fn the_plugins_of_leafpeek_name_what_they_use() {
     assert_eq!(uses("devtools"), [named("development", &[])]);
 }
 
-/// A page in whose worker the Tracker and the Debugger run, each picture half a second after the last.
+/// A page in whose worker the Tracker runs, and a plugin that reads everything, each picture half a second after the last.
 struct Page {
     reader: BrowserReader,
     now: Arc<Mutex<f64>>,
@@ -70,15 +70,16 @@ impl Page {
     fn new() -> Found<Self> {
         let now = Arc::new(Mutex::new(1000.0));
         let clock = now.clone();
+        let nobody: Log = Arc::new(Nobody);
         let reader = BrowserReader::new(Within {
             loaded: None,
             folder: PathBuf::from("/data"),
             files: Arc::new(Memory::new(|| 0.0)),
             room: None,
-            manifests: manifests("plugins").into_iter().filter(|one| ["debugger", "progression_tracker"].contains(&one.name.as_str())).collect(),
+            manifests: manifests("plugins").into_iter().filter(|one| one.name == "progression_tracker").chain([shows_everything::manifest(&nobody)?]).collect(),
             makes: Box::new(|manifest, around| {
                 Some(match manifest.name.as_str() {
-                    "debugger" => Box::new(Runner::new(Debugger::default(), around)),
+                    shows_everything::NAME => Box::new(Runner::new(ShowsEverything, around)),
                     _ => Box::new(Runner::new(Progression::new(Outside { date: Arc::new(String::new), web_page: true }), around)),
                 })
             }),
@@ -94,7 +95,7 @@ impl Page {
         })?;
         reader.shared_from("Google Chrome 159 on MacIntel", Some("window"));
         let mut page = Self { reader, now, view: Json::Null };
-        page.turn("debugger", false)?;
+        page.turn(shows_everything::NAME, false)?;
         page.turn("progression_tracker", true)?;
         Ok(page)
     }
@@ -157,7 +158,7 @@ fn the_tracker_shows_the_same_whatever_else_is_turned_on_and_off() -> Tried {
         for (number, story) in [0, 1, 2, 3, 4, 5, 6, 2, 1].into_iter().enumerate() {
             if turns.contains(&number) {
                 on = !on;
-                page.turn("debugger", on)?;
+                page.turn(shows_everything::NAME, on)?;
             }
             page.show(story)?;
             rows.push(page.rows());
@@ -166,7 +167,7 @@ fn the_tracker_shows_the_same_whatever_else_is_turned_on_and_off() -> Tried {
         assert_eq!(
             unread.into_iter().collect::<Vec<_>>(),
             if turns.is_empty() { vec![4] } else { vec![0, 4] },
-            "a player's shop, the dragged item and the windows \"To sell\" and \"Character Info\" are read only with the Debugger"
+            "a player's shop, the dragged item and the windows \"To sell\" and \"Character Info\" are read only with the plugin that reads everything"
         );
         assert!(page.mesos().is_some_and(|mesos| mesos >= 1380));
         found.push(rows);

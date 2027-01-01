@@ -49,6 +49,8 @@ mod rules;
 mod screens;
 mod server;
 mod showable;
+#[cfg(test)]
+mod shows_everything;
 mod side_by_side;
 mod small_plugins;
 #[cfg(test)]
