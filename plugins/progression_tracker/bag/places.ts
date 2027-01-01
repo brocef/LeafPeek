@@ -1,4 +1,7 @@
 // What a tab of the inventory holds, and the numbers by which its looks are judged.
+//
+// JavaScript tells whole numbers apart up to 2^53 and orders names by halves of letters, where Rust has 64 bits and whole letters. The game reaches neither: 2^53 things are more than a player can gain in a lifetime, and
+// its names have no letter beyond the basic plane (U+FFFF), before which both orders are the same.
 
 /** The places in sight at once. */
 export const SLOTS = 30;

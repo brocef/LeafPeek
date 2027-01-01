@@ -13,7 +13,7 @@
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
-// b15943ad7f7394c724a6664f6b5907a1a72497be8575cabfd6a48defc644c216 web/plugin-kit/src/files-on-disk.ts
+// f5b0ebf7d573b4383394f2a16f6fc2f3d20f4603e22298ff65f88c07ddc091af web/plugin-kit/src/files-on-disk.ts
 // 2dcfa479b5b268fc1e6147b8f9c6845895994fe2e32346f0ca107b34f38c8f64 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
@@ -38,7 +38,7 @@
 // 66209f531e9105edae7b4483ac74bf759e80a5b85c7a6f82053709e276ee3723 web/plugin-kit/src/manifest.ts
 // 93b762fbffc6238189f7f944f77a658f1a83079a1fde53cf6cd330eacc0779fc web/plugin-kit/src/maps.ts
 // feb825cb5f2190803243f9941aa66621562839495d25ce5d406038282a61e1e0 web/plugin-kit/src/missing.ts
-// 13fa8430c1486e5925f87054f7b98c6c00cc7b9fafca62fbd510d64847e8f0ab web/plugin-kit/src/node.ts
+// 6bf825a80fd37e47ecab1b9003908ecbc27f4e7957065f35dd723c4b0e1e92fa web/plugin-kit/src/node.ts
 // 52f0158d5fade7bd3c4863441152b14d6d889401703a2c5a96df95c032b04009 web/plugin-kit/src/panels.ts
 // e2cc42af4ad97a3ddfafc143f0ab843f0bdf2db288ac4c58f2d813dd84fa8680 web/plugin-kit/src/place.ts
 // ac1150ebc1fbf561eae28e7fcfec94d1f33e31471f7d0af3a900d0808f5993cb web/plugin-kit/src/room.ts
@@ -46,7 +46,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// 33279ee05e1575d08e93d2f4ff63d771c4140e49e53a57cb8253974269694b0e the rest of this file
+// ed568ae372bd2f5814f24fae7f1cc77990a2b7461a240aee7fd73a635fa846fd the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -406,25 +406,28 @@ function filesIn(folder) {
 // src/files-on-disk.ts
 /** What stands behind a file's name while it is written. No file of a plugin's can be called so. A "~" alone would be the copy that some editors leave beside a file. */
 var NEW = "~new";
-/** On Windows a virus scanner or an editor can hold a file for a moment. Nobody tells when it lets go, so it is tried again, in milliseconds. */
+/** A virus scanner or an editor can hold a file for a moment, on Windows above all. Nobody tells when it lets go, so it is tried again, in milliseconds. */
 var [TRIES, PAUSE] = [40, 50];
 var codeOf = (error) => String(error?.code ?? "");
-var HELD = [
+var HELD = ["EBUSY"];
+/** With these Windows says the same. Elsewhere they say that the computer's user may not do it, and no waiting helps there. */
+var HELD_ON_WINDOWS = [
+	...HELD,
 	"EPERM",
-	"EACCES",
-	"EBUSY"
+	"EACCES"
 ];
 /** The disk is full, or what the computer's user may have of it. */
 var FULL = ["ENOSPC", "EDQUOT"];
 /** What lies in a file's place. */
 var inTheWay = (about) => about.isDirectory() ? Object.assign(/* @__PURE__ */ new Error("a folder has this name"), { code: "EISDIR" }) : fileError("leafpeek.files: a link or something else that is no file has this name. Nothing has changed", "failed");
 /** @param after calls it so many milliseconds later */
-function onDisk({ fs, path }, folder, after) {
+function onDisk({ fs, path, windows }, folder, after) {
 	const at = (name) => path.join(folder, name);
-	/** What lies there under this name, and nothing that a link leads to. Null for nothing. */
-	function aboutOf(name) {
+	const held = windows ? HELD_ON_WINDOWS : HELD;
+	/** What lies there, and nothing that a link leads to. Null for nothing. */
+	function aboutOf(place) {
 		try {
-			return fs.lstatSync(at(name));
+			return fs.lstatSync(place);
 		} catch (error) {
 			if (codeOf(error) === "ENOENT") return null;
 			throw error;
@@ -436,14 +439,15 @@ function onDisk({ fs, path }, folder, after) {
 		try {
 			names = fs.readdirSync(folder);
 		} catch (error) {
-			if (codeOf(error) === "ENOENT") return {
+			if (codeOf(error) !== "ENOENT") throw error;
+			if (aboutOf(folder)?.isDirectory() === false) throw fileError("leafpeek.files: the plugin's folder is a link to nothing. Nothing has changed", "failed");
+			return {
 				names: [],
 				lies: []
 			};
-			throw error;
 		}
 		const lies = names.filter((name) => !wrongName(name)).sort().flatMap((name) => {
-			const about = aboutOf(name);
+			const about = aboutOf(at(name));
 			return about ? [{
 				name,
 				about
@@ -459,7 +463,7 @@ function onDisk({ fs, path }, folder, after) {
 			try {
 				return does();
 			} catch (error) {
-				if (tried === TRIES || !HELD.includes(codeOf(error))) throw error;
+				if (tried === TRIES || !held.includes(codeOf(error))) throw error;
 			}
 			await new Promise((over) => after(over, PAUSE));
 		}
@@ -469,7 +473,7 @@ function onDisk({ fs, path }, folder, after) {
 		try {
 			fs.renameSync(at(from), at(to));
 		} catch (error) {
-			const about = aboutOf(to);
+			const about = aboutOf(at(to));
 			throw about?.isDirectory() ? inTheWay(about) : error;
 		}
 	});
@@ -5101,7 +5105,8 @@ async function start(hello) {
 		const tables = tableTexts(given.tables, (file) => fs.readFileSync(path.join(given.tables_folder, file), "utf8"));
 		const files = hello.data_folder ? onDisk({
 			fs,
-			path
+			path,
+			windows: process.platform === "win32"
 		}, hello.data_folder, setTimeout) : void 0;
 		const its = new Running(loadedFrom(href, text, log), hello, {
 			where: "program",

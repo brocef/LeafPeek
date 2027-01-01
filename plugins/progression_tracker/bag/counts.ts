@@ -57,8 +57,8 @@ export const toldOf = (bag: Bag, name: string): number => [name, ...onlyFor(bag,
 function own(bag: Bag, name: string, could: readonly string[]): Counts {
   const [more, used] = bag.kept.get(name) ?? [0, 0], gained = (bag.messages.get(name) ?? 0) + more;
   if (could.length > 0) return [gained - stretches(bag).reduce((all, stretch) => all + untold(bag, stretch, name, could)[0], 0), used];
-  const lastTwo = stretches(bag).slice(-2).map((stretch) => correction(bag, stretch, name));
-  const [all, gone] = [longOver(bag, name), ...lastTwo].reduce(sum, [gained, used]);
+  const before = bag.over.at(-1), nothing: Counts = [0, 0];
+  const [all, gone] = [longOver(bag, name), before ? correction(bag, before, name) : nothing, correction(bag, bag.stretch, name)].reduce(sum, [gained, used]);
   return [all, Math.max(0, gone)];
 }
 

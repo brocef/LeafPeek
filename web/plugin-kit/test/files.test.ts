@@ -25,7 +25,7 @@ function onADisk(): string {
   folders.push(folder);
   return join(folder, "its own");
 }
-const disk = { fs, path } as unknown as Disk;
+const disk = { fs, path, windows: process.platform === "win32" } as unknown as Disk;
 const never = (): never => { throw new Error("it waits"); };
 
 /** Plays LeafPeek at the other end, which has the files, with what the guard and the reader let through. */
@@ -259,12 +259,40 @@ describe("on a disk", () => {
     const folder = onADisk();
     let held = 3;
     const renameSync = (from: string, to: string) => { if ((held -= 1) >= 0) throw Object.assign(new Error("held"), { code: "EPERM" }); fs.renameSync(from, to); }, waits = vi.fn((does: () => void) => does());
-    const { files } = filesIn(onDisk({ ...disk, fs: { ...fs, renameSync } } as unknown as Disk, folder, waits));
+    const { files } = filesIn(onDisk({ ...disk, windows: true, fs: { ...fs, renameSync } } as unknown as Disk, folder, waits));
     await files.write("a.txt", "x");
     expect([waits.mock.calls.length, all(folder)]).toEqual([3, ["a.txt"]]);
     held = 1000;
     await expect(files.write("a.txt", "y")).rejects.toThrow("(EPERM)");
     expect(await files.read("a.txt")).toBe("x");
+  });
+
+  test.each(["EPERM", "EACCES"])("what the computer's user may not do (%s) is refused at once, and waited for on Windows alone, which says the same of a file that is held", async (code) => {
+    const folder = onADisk();
+    await filesIn(onDisk(disk, folder, never)).files.write("a.txt", "old");
+    for (const windows of [false, true]) {
+      const waits = vi.fn((does: () => void) => does()), no = () => { throw Object.assign(new Error("no"), { code }); };
+      const { files } = filesIn(onDisk({ ...disk, windows, fs: { ...fs, openSync: no, renameSync: no } } as unknown as Disk, folder, waits));
+      for (const does of [() => files.read("a.txt"), () => files.write("a.txt", "x"), () => files.move("a.txt", "b.txt")]) {
+        waits.mockClear();
+        await expect(does()).rejects.toThrow(`the disk refuses it (${code})`);
+        expect(waits.mock.calls.length > 0).toBe(windows);
+      }
+    }
+    expect([all(folder), fs.readFileSync(join(folder, "a.txt"), "utf8")]).toEqual([["a.txt"], "old"]);
+  });
+
+  test.skipIf(!links)("a folder that is a link to nothing, such as to a disk that is not there, is refused and not taken for an empty one", async () => {
+    const folder = onADisk(), elsewhere = join(folder, "..", "elsewhere"), { files } = filesIn(onDisk(disk, folder, never));
+    fs.symlinkSync(elsewhere, folder);
+    for (const does of [() => files.read("a.txt"), () => files.list(), () => files.write("a.txt", "x"), () => files.remove("a.txt")]) {
+      await expect(does()).rejects.toThrow(/^leafpeek\.files: the plugin's folder is a link to nothing\. Nothing has changed$/);
+      expect(await reasonOf(does())).toBe("failed");
+    }
+    expect(fs.existsSync(elsewhere)).toBe(false);
+    fs.mkdirSync(elsewhere); // the disk is back
+    await files.write("a.txt", "x");
+    expect([await files.read("a.txt"), all(elsewhere)]).toEqual(["x", ["a.txt"]]);
   });
 
   test("a file of a person's whose name differs only in capital letters is not written over", async () => {
@@ -280,7 +308,7 @@ describe("on a disk", () => {
     const folder = onADisk();
     // As Windows says it of a folder in the way, and as this system does
     const renameSync = (from: string, to: string) => { if (fs.existsSync(to) && fs.lstatSync(to).isDirectory()) throw Object.assign(new Error("no"), { code: "EPERM" }); fs.renameSync(from, to); };
-    const { files } = filesIn(onDisk(disk, folder, never)), { files: onWindows } = filesIn(onDisk({ ...disk, fs: { ...fs, renameSync } } as unknown as Disk, folder, never));
+    const { files } = filesIn(onDisk(disk, folder, never)), { files: onWindows } = filesIn(onDisk({ ...disk, windows: true, fs: { ...fs, renameSync } } as unknown as Disk, folder, never));
     await files.write("a.txt", "x");
     fs.mkdirSync(join(folder, "b.txt"));
     fs.writeFileSync(join(folder, "Notes.txt"), "x");

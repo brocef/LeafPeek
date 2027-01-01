@@ -163,6 +163,22 @@ describe("a book with files", () => {
     expect(different).toEqual(why === undefined ? [] : [{ line: 3, run: "x", why }]);
   });
 
+  const KEPT = '{"a": 1, "b": [2]}';
+  test.each([
+    ["under another name, letter for letter", { "b.json": KEPT, "a.json": null }, KEPT, undefined],
+    ["under another name, written in another way", { "b.json": KEPT, "a.json": null }, '{"a":1,"b":[2]}', expect.stringMatching(/^files\/b\.json\/laid: /)],
+    ["under another name, where the book has another value there", { "b.json": '{"a": 2}', "a.json": null }, '{"a":2}', undefined],
+  ])("a laid .json that is set aside is compared %s", async (_, files, now, why) => {
+    const aside: Plugin = ({ files, on }) => on("died", async () => { await files.write("b.json", now); await files.remove("a.json"); });
+    const { different } = await playBookInTurn(aside, book([{ run: "x", given: HELLO, answer: null, laid: { "a.json": KEPT } }, { run: "x", given: DIED, answer: null, files }]));
+    expect(different).toEqual(why === undefined ? [] : [{ line: 3, run: "x", why }]);
+  });
+
+  test("a laid .json that the plugin writes anew in its own place counts by its value", async () => {
+    const { different } = await playBookInTurn(writes("a.json", '{"b":[2],"a":1}'), book([{ run: "x", given: HELLO, answer: null, laid: { "a.json": KEPT } }, { run: "x", given: DIED, answer: null }]));
+    expect(different).toEqual([]);
+  });
+
   /** Draws a notice in each place that a drawing has for one. */
   const says = (text: string): Plugin => ({ draw, overview, data }) => {
     const rows = () => [{ type: "row" as const, pieces: [{ text }], mono: true, mark: "none" as const, tone: "bad" as const }];

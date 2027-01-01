@@ -20,27 +20,31 @@ export interface Disk {
     writeFileSync(path: string, bytes: Uint8Array, how: { flag: "wx"; flush: true }): void;
   };
   path: { join(...parts: string[]): string };
+  windows: boolean;
 }
 
 /** What stands behind a file's name while it is written. No file of a plugin's can be called so. A "~" alone would be the copy that some editors leave beside a file. */
 const NEW = "~new";
-/** On Windows a virus scanner or an editor can hold a file for a moment. Nobody tells when it lets go, so it is tried again, in milliseconds. */
+/** A virus scanner or an editor can hold a file for a moment, on Windows above all. Nobody tells when it lets go, so it is tried again, in milliseconds. */
 const [TRIES, PAUSE] = [40, 50];
 const codeOf = (error: unknown): string => String((error as { code?: unknown } | null)?.code ?? "");
-const HELD = ["EPERM", "EACCES", "EBUSY"];
+const HELD = ["EBUSY"];
+/** With these Windows says the same. Elsewhere they say that the computer's user may not do it, and no waiting helps there. */
+const HELD_ON_WINDOWS = [...HELD, "EPERM", "EACCES"];
 /** The disk is full, or what the computer's user may have of it. */
 const FULL = ["ENOSPC", "EDQUOT"];
 /** What lies in a file's place. */
 const inTheWay = (about: About): Error => (about.isDirectory() ? Object.assign(new Error("a folder has this name"), { code: "EISDIR" }) : fileError("leafpeek.files: a link or something else that is no file has this name. Nothing has changed", "failed"));
 
 /** @param after calls it so many milliseconds later */
-export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => void, milliseconds: number) => void): Folder {
+export function onDisk({ fs, path, windows }: Disk, folder: string, after: (does: () => void, milliseconds: number) => void): Folder {
   const at = (name: string): string => path.join(folder, name);
+  const held = windows ? HELD_ON_WINDOWS : HELD;
 
-  /** What lies there under this name, and nothing that a link leads to. Null for nothing. */
-  function aboutOf(name: string): About | null {
+  /** What lies there, and nothing that a link leads to. Null for nothing. */
+  function aboutOf(place: string): About | null {
     try {
-      return fs.lstatSync(at(name));
+      return fs.lstatSync(place);
     } catch (error) {
       if (codeOf(error) === "ENOENT") return null;
       throw error;
@@ -53,11 +57,13 @@ export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => v
     try {
       names = fs.readdirSync(folder);
     } catch (error) {
-      if (codeOf(error) === "ENOENT") return { names: [], lies: [] }; // the first file makes it
-      throw error;
+      if (codeOf(error) !== "ENOENT") throw error;
+      // A link to nothing, as to a disk that is not there, would else look as if the plugin had kept nothing
+      if (aboutOf(folder)?.isDirectory() === false) throw fileError("leafpeek.files: the plugin's folder is a link to nothing. Nothing has changed", "failed");
+      return { names: [], lies: [] }; // the first file makes it
     }
     const lies = names.filter((name) => !wrongName(name)).sort().flatMap((name) => {
-      const about = aboutOf(name);
+      const about = aboutOf(at(name));
       return about ? [{ name, about }] : [];
     });
     return { names, lies };
@@ -68,7 +74,7 @@ export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => v
       try {
         return does();
       } catch (error) {
-        if (tried === TRIES || !HELD.includes(codeOf(error))) throw error;
+        if (tried === TRIES || !held.includes(codeOf(error))) throw error;
       }
       await new Promise<void>((over) => after(over, PAUSE));
     }
@@ -79,7 +85,7 @@ export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => v
     try {
       fs.renameSync(at(from), at(to));
     } catch (error) {
-      const about = aboutOf(to);
+      const about = aboutOf(at(to));
       throw about?.isDirectory() ? inTheWay(about) : error;
     }
   });
