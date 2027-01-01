@@ -72,8 +72,8 @@ test("a gain that is told late takes back that the player was away, and the whol
 
 test("who said \"Not now\" in one session is asked again in the next", async () => {
   const asks = (drawing: Draw | null | undefined): boolean => panelOf(drawing).includes(ASKS);
-  const { drawings } = await playInTurn(tracker, [state({}, { time: 10 }), click("Start session"), click("Not now"), click("End"), click("Start session")], given);
-  expect(drawings.map(asks)).toEqual([false, true, false, false, true]);
+  const { drawings } = await playInTurn(tracker, [state({}, { time: 10 }), click("Start session"), click("Not now"), click("End"), click("Start session"), state({}, { time: 11 })], given);
+  expect(drawings.map(asks)).toEqual([false, true, false, false, false, true]); // the second one begins once the first is put away
 });
 
 test("while the player is away the time does not run in which they are asked for the inventory", async () => {

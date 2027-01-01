@@ -44,7 +44,9 @@ describe("what rust/tracker/tests/files.rs says", () => {
     expect(disk.names).toEqual(["current-damaged.json"]);
     await player.plays(10);
     await player.clicks("Pause");
+    await player.after(1);
     expect([disk.current?.exp, disk.files.get("current-damaged.json")]).toEqual([10, damaged]);
+    expect(player.notice).toBe("the kept session could not be read; it is kept as current-damaged.json"); // it is not about saving, and stays
   });
 
   test("a session after an editor's mark is not written a second time", async () => {
@@ -376,6 +378,9 @@ describe("the file of the session that goes on", () => {
     await player.after(AGAIN);
     await player.after(1);
     expect([disk.current?.exp, player.notice]).toEqual([10, ""]);
+    const uses = player.uses.length;
+    for (let times = 0; times < 3; times += 1) await player.after(AGAIN);
+    expect(player.uses).toHaveLength(uses); // it is saved, and nothing changes it
   });
 
   test("and at the goodbye, also when the refusal comes only then", async () => {
@@ -475,6 +480,37 @@ describe("step 3 is refused", () => {
     await over;
     expect(removals()).toBe(before + 3);
     expect(await next(disk)).toEqual(inTheList(1, 2, 3));
+  });
+
+  test.each(["while it runs", "at its end"])("a later session that was written over such a copy %s, and not at the other, is removed from there as any other", async (written) => {
+    const disk = new Disk({ "current.json": JSON.stringify(session()), "sessions.jsonl": lineOf(session()) });
+    let runs = true;
+    const player = await Player.starts(disk, { answers: (use) => ((use === "move current.json" && runs) || (use === WRITE && runs !== (written === "while it runs")) ? "failed" : "done") });
+    await player.plays(10);
+    await player.after(AGAIN);
+    if (written === "while it runs") runs = false;
+    await player.clicks("End");
+    runs = false; // and else only the first of the two writes of its end is refused
+    await player.after(3);
+    expect([disk.exps, disk.names]).toEqual([[5, 10], ["sessions.jsonl"]]);
+  });
+
+  test("once a later session is in current.json, it is no copy any more, and is not removed before its line is there", async () => {
+    for (const isWrittenWhileItRuns of [true, false]) {
+      const disk = new Disk(), player = await ended(disk);
+      await player.clicks("Start session");
+      await player.lets(WRITE, READ, ADD);
+      await player.refuses(REMOVE);
+      await player.gains(20);
+      player.answers = (use) => (use === ADD || (use === WRITE && !isWrittenWhileItRuns) ? "failed" : "done");
+      await player.settle(isWrittenWhileItRuns ? "done" : "failed");
+      await player.after(1);
+      await player.clicks("End");
+      player.answers = (use) => (use === ADD ? "failed" : "done");
+      const uses = player.uses.length;
+      for (let times = 0; times < 4; times += 1) await player.after(AGAIN);
+      expect([player.uses.slice(uses).includes(REMOVE), disk.current?.exp, disk.exps], `written while it runs: ${isWrittenWhileItRuns}`).toEqual([false, 20, [10]]);
+    }
   });
 
   test("a copy that was taken for the same by its length is moved and never removed, also after a later session", async () => {
@@ -796,7 +832,7 @@ describe("the spec's table of what is lost or there twice", () => {
     await player.gains(7);
     await player.after(AGAIN);
     await player.after(1);
-    expect(player.notice).toBe(NOT_WRITTEN);
+    expect([player.notice, player.uses.filter((use) => use === REMOVE)]).toEqual([NOT_WRITTEN, [REMOVE]]); // none is begun once the new session runs
     await player.killed();
     expect(await next(disk)).toEqual(inTheList(10));
   });
@@ -875,7 +911,7 @@ describe("what the plugin finds at its start", () => {
   const bytes = (...parts: (string | number[])[]): Uint8Array => new Uint8Array(parts.flatMap((part) => (typeof part === "string" ? [...new TextEncoder().encode(part)] : part)));
   test.each([true, false])("a list with bytes that are no text keeps nothing from working (the session has an end: %s)", async (hasEnd) => {
     const named = { ...one, items: [{ ...(one.items as object[])[0], name: "Łeaf – 叶" }] }, { ended: _, ...going } = named, current = JSON.stringify(hasEnd ? named : going);
-    const before = bytes('{"x": "', [0xff], `"}\r\n`, lineOf(named)), inIt = bytes(JSON.stringify(named).replace("叶", ""), [0xe5, 0x8f], "\n");
+    const before = bytes('{"x": "', [0xff], '"}\r', lineOf(named), "\r\n"), inIt = bytes(JSON.stringify(named).replace("叶", ""), [0xe5, 0x8f], "\n");
     const found = new Disk({ "current.json": current, "sessions.jsonl": before });
     const player = await starts(found);
     expect([player.shown, found.files.get("sessions.jsonl"), found.names]).toEqual([null, before, hasEnd ? ["sessions.jsonl"] : MOVED]);
@@ -948,10 +984,18 @@ describe("the list of sessions at 1 MB", () => {
   });
 
   test("the bytes count, and not the letters", async () => {
-    const line = (name: string): string => JSON.stringify(session({ ended: "x", items: [{ name, count: 1, tab: "etc", used: 0, by_messages: 1 }] }));
+    const line = (name: string): string => JSON.stringify(session({ ended: "x", items: [{ name, game_id: null, count: 1, tab: "etc", used: 0, by_messages: 1 }] }));
     const disk = new Disk({ "current.json": line("叶Ł👍"), "sessions.jsonl": listOf(1_000_000 - line("").length - 9) }); // the name has 9 bytes, and the line's end one
     await starts(disk);
-    expect(disk.names).toEqual(["sessions-1.jsonl", "sessions.jsonl"]);
+    expect([disk.names, disk.text("sessions.jsonl")]).toEqual([["sessions-1.jsonl", "sessions.jsonl"], `${line("叶Ł👍")}\n`]);
+  });
+
+  test("a full list whose last line was cut off is moved as it is, and the new one begins with its session", async () => {
+    const full = listOf(999_900).slice(0, -1), disk = new Disk({ "sessions.jsonl": full }), player = await starts(disk, 100);
+    await player.plays(10);
+    await player.clicks("End");
+    await player.after(3);
+    expect([disk.text("sessions-1.jsonl") === full, disk.text("sessions.jsonl")![0]]).toEqual([true, "{"]);
   });
 
   test.each([

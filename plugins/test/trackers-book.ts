@@ -42,9 +42,9 @@ export function linesOf(packed: Uint8Array): { head: Record<string, unknown>; li
 }
 
 /** The lines of one run, each with its whole answer and not only with what has changed since the one before. So a test can put another answer in the place of one, and the lines after it stay as they are. */
-export function wholeRun(run: string): Line[] {
+export function wholeRun(run: string, lines: readonly Line[] = BOOK.lines): Line[] {
   let before: unknown = null;
-  return BOOK.lines.filter((line) => line.run === run).map((line) => {
+  return lines.filter((line) => line.run === run).map((line) => {
     const isChecksum = isFields(line.answer) && "sha256" in line.answer;
     return line.answer === null || isChecksum ? line : { ...line, answer: before = changed(before, line.answer) };
   });

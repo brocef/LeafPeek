@@ -237,9 +237,9 @@ export class Tracker {
     while (this.#putting) await this.#putting;
   }
 
-  /** Tries once more to get the copy of a session out of the way that is in the list already. */
+  /** Tries once more to get the copy of a session out of the way that is in the list already. Not once another has ended: that one is written over it. */
   #clean(): void {
-    if (!this.#saving.copyIsLeft) return;
+    if (!this.#saving.copyIsLeft || this.#writeAt !== null) return;
     this.#cleanAt = this.now + SAVE_EVERY;
     void this.#saving.clean();
   }

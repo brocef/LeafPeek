@@ -146,13 +146,11 @@ export class Saving {
   /** Writes the session that goes on, so that a crash does not lose it. It takes the place of one that still waits. */
   keep(session: KeptSession): void {
     if (!this.#keeps) return;
-    const waits = this.#newest !== null;
     this.#newest = JSON.stringify(session);
-    if (waits) return;
     void this.#inTurn(async () => {
       const text = this.#newest;
       this.#newest = null;
-      if (text === null) return; // the session has ended meanwhile, and is put away
+      if (text === null) return; // a write that waited before this one took it, or the session is put away by now
       try {
         await this.#files.write(CURRENT, text);
       } catch (error) {
@@ -180,8 +178,7 @@ export class Saving {
         this.#says(notSaved(error));
         return false;
       }
-      [this.#found, this.#owes] = [null, false];
-      this.#says("");
+      this.#found = null;
       if (this.#keeps) this.#copy ??= "remove";
       await this.#clean();
       return true;
@@ -222,8 +219,8 @@ export class Saving {
     return this.#inTurn(() => this.#clean());
   }
 
+  /** Also says that all went well when there is none. */
   async #clean(): Promise<void> {
-    if (this.#copy === null) return;
     try {
       if (this.#copy === "remove") await this.#files.remove(CURRENT);
       if (this.#copy === "move") await this.#setAside("current-in-the-list");
