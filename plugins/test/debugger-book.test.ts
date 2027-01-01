@@ -38,7 +38,8 @@ function withoutStrange(book: string): { text: string; runs: number; messages: n
     return { ...line, given: message };
   });
   const kept = whole.filter(({ run }) => !strange.has(run));
-  return { text: [head, ...kept.map((line) => JSON.stringify(line))].join("\n"), runs: strange.size, messages: whole.length - kept.length };
+  const { book: name, format } = JSON.parse(head) as { book: string; format: number };
+  return { text: [JSON.stringify({ book: name, format, runs: new Set(kept.map(({ run }) => run)).size, messages: kept.length }), ...kept.map((line) => JSON.stringify(line))].join("\n"), runs: strange.size, messages: whole.length - kept.length };
 }
 
 const BOOKS = [

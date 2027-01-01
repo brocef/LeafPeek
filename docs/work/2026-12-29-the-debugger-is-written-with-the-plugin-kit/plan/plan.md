@@ -37,7 +37,7 @@ This is a change for every author, so it stands by itself.
 ### 2. The book of pictures between
 
 - **`rust/dev/src/debugger_book.rs`** (new), two words of `leafpeek-dev`:
-  - `debugger-book write`: plays the Rust Debugger and writes `rust/books/debugger-pictures.jsonl.gz`, each answer whole, after the core's conversion. It is written the same each time: no date and no name in the packed file.
+  - `debugger-book write`: plays the Rust Debugger and writes `rust/books/debugger-pictures.jsonl.gz`, each answer whole, after the core's conversion. It is written the same each time: no date and no name in the packed file. Its first line says how many runs and messages it has, and both who play it refuse one that lacks a part.
   - `debugger-book show <line>`: the Rust version's answer to this line of the old book in the new forms, for whoever finds a difference where only a checksum stands.
 - **What is written:** the four parts of section 1. Events, inputs and actions stay between the states, where they stood. The runs of parts 2 and 3 are messages in this file; those of part 3 have the names of their tests.
 - **`rust/dev/src/testing.rs`:** the new book in `BOOKS` with `debugger-book`, which plays it with the Rust version and compares, until step 6.

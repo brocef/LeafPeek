@@ -103,11 +103,14 @@ interface Line {
  *
  * `turned`: changes each answer of the plugin before it is compared, for a book that is older than the forms in which the kit answers. Only LeafPeek's own tests use it.
  *
+ * A book whose first line says how many `runs` and `messages` it has is refused where it has others.
+ *
  * The clocks are the book's: `seconds` says the time of the last state, unless a line names another. Numbers are compared as numbers, so 1.0 is 1. Books that lay files into the plugin's folder cannot be played yet.
  */
 export function playBook(plugin: Plugin | PluginFile, text: string, { sha256, turned, ...given }: Omit<With, "where" | "date"> & { sha256?: (text: string) => string; turned?: (answer: Fields) => Fields } = {}): PlayedBook {
   const [first = "", ...lines] = text.split("\n").filter((line) => line !== "");
-  if ((JSON.parse(first || "null") as Fields | null)?.format !== 1) throw new Error("this is no answer book of format 1");
+  const head = JSON.parse(first || "null") as Fields | null;
+  if (head?.format !== 1) throw new Error("this is no answer book of format 1");
   const found: PlayedBook = { runs: 0, messages: 0, different: [] };
   let [run, stage]: [string | undefined, Stage | undefined] = [undefined, undefined];
   let [state, answer]: unknown[] = [null, null];
@@ -149,6 +152,9 @@ export function playBook(plugin: Plugin | PluginFile, text: string, { sha256, tu
       return sha256(textForChecksum(now)).startsWith(checksum) ? log : `answer: another checksum; now ${JSON.stringify(now)}`;
     })();
     if (why) found.different.push({ line: number, run, why });
+  }
+  for (const name of ["runs", "messages"] as const) {
+    if (name in head && head[name] !== found[name]) throw new Error(`the first line tells of ${String(head[name])} ${name}, and there are ${found[name]}: a part is missing`);
   }
   return found;
 }
