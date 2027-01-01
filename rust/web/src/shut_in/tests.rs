@@ -1013,10 +1013,9 @@ fn on_and_without_game(played: &Played) -> [Vec<String>; 2] {
         .map(|field| plugins.iter().filter(|one| one.get(field) == Some(&Json::Bool(true))).map(|one| one.get("name").and_then(Json::text).unwrap().to_owned()).collect())
 }
 
-/// What the Progression Tracker will be, once the one written in TypeScript comes with LeafPeek: a file that the page shuts in.
 #[test]
 fn while_leafpeek_looks_no_plugin_that_the_page_shuts_in_is_ever_started() {
-    let played = Played::looking(&[file("progression_tracker", ""), PARTY_QUESTER.to_owned(), file("other", "")], 2);
+    let played = Played::looking(&[TRACKER.to_owned(), PARTY_QUESTER.to_owned(), file("other", "")], 2);
     let mut told = vec![played.step()];
     for plugin in ["progression_tracker", "party_quester", "other"] {
         told.push(played.sends(&format!(r#"{{"type": "click", "plugin": "{plugin}", "id": "Resume"}}"#)));

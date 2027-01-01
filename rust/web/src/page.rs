@@ -417,6 +417,7 @@ pub fn clear(files: &Memory) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
     use std::sync::{Arc, Mutex, PoisonError};
 
@@ -631,11 +632,20 @@ mod tests {
     }
 
     /// LeafPeek with all its own plugins, while nothing is shared. Each step comes a second after the last, as in a page.
+    ///
+    /// No JavaScript runs here. The test plays each plugin that the page shuts in: it is ready at once, draws, writes each click into a file of its own, and ends when it is told goodbye.
     struct Evening {
         page: Page,
         time: Arc<Mutex<f64>>,
         view: Json,
+        /// The plugins that the page was told to start, by their channels.
+        started: BTreeMap<i64, String>,
+        /// The clicks that reached them: the plugin and the button.
+        clicked: Vec<(String, String)>,
     }
+
+    /// The file in which a played plugin keeps its clicks.
+    const CLICKED: &str = "clicked.txt";
 
     impl Evening {
         /// `how`: the call that ends the checking, `look` or `begin`.
@@ -648,10 +658,14 @@ mod tests {
                 ahead: Arc::new(|_| 0),
                 console: Arc::new(|_, _| ()),
             };
-            let mut new = Self { page: Page::new(files.clone(), around), time, view: Json::Null };
+            let mut new = Self { page: Page::new(files.clone(), around), time, view: Json::Null, started: BTreeMap::new(), clicked: Vec::new() };
             // Those that are in the program are there by themselves. The others the page shuts in, and hands over as files
-            let files = [include_str!("../../../plugins/built/debugger.js"), include_str!("../../../plugins/built/party_quester.js")];
-            new.call(vec!["start".into(), "a test".into(), true.into(), files.to_vec().into(), vec![0, 1].into()])?;
+            let files = [
+                include_str!("../../../plugins/built/debugger.js"),
+                include_str!("../../../plugins/built/party_quester.js"),
+                include_str!("../../../plugins/built/progression_tracker.js"),
+            ];
+            new.call(vec!["start".into(), "a test".into(), true.into(), files.to_vec().into(), vec![0, 1, 2].into()])?;
             new.told(vec![how.into()])?;
             (0..3).try_for_each(|_| new.step())?;
             Ok(new)
@@ -662,11 +676,48 @@ mod tests {
         }
 
         fn told(&mut self, given: Vec<Json>) -> Result<(), String> {
-            let told = Json::parse(&self.call(given)?)?;
+            let answer = self.call(given)?;
+            self.follows(&answer)
+        }
+
+        /// Takes what LeafPeek told the page: the view, and what is to be done for the plugins that it shuts in.
+        fn follows(&mut self, answer: &str) -> Result<(), String> {
+            if answer.is_empty() {
+                return Ok(());
+            }
+            let told = Json::parse(answer)?;
             if let Some(view) = told.get("view").and_then(Json::text) {
                 self.view = Json::parse(view)?;
             }
-            Ok(())
+            told.get("plugins").and_then(Json::list).unwrap_or_default().iter().try_for_each(|one| self.plays(one))
+        }
+
+        fn plays(&mut self, one: &Json) -> Result<(), String> {
+            if let Some(channel) = one.get("start").and_then(Json::whole) {
+                self.started.insert(channel, one.get("name").and_then(Json::text).unwrap_or_default().to_owned());
+                return self.says(channel, r#"{"type":"ready"}"#);
+            }
+            let (Some(channel), Some(text)) = (one.get("to").and_then(Json::whole), one.get("text").and_then(Json::text)) else { return Ok(()) };
+            let message = Json::parse(text)?;
+            match message.get("type").and_then(Json::text).unwrap_or_default() {
+                "goodbye" => return self.says(channel, r#"{"type":"bye"}"#),
+                "click" => self.keeps_the_click(channel, message.get("id").and_then(Json::text).unwrap_or_default())?,
+                "state" => (),
+                _ => return Ok(()),
+            }
+            self.says(channel, r#"{"type":"draw","shapes":[],"panel":[],"data":null}"#)
+        }
+
+        fn says(&mut self, channel: i64, text: &str) -> Result<(), String> {
+            let answer = self.page.heard(channel, text.as_bytes())?;
+            self.follows(&answer)
+        }
+
+        fn keeps_the_click(&mut self, channel: i64, id: &str) -> Result<(), String> {
+            self.clicked.push((self.started.get(&channel).cloned().unwrap_or_default(), id.to_owned()));
+            let wants = Json::from(Object::new().with("type", "file").with("does", "write").with("name", CLICKED).with("bytes", id.len() as i64)).written();
+            let answer = self.page.file_heard(channel, format!("{wants}{id}").as_bytes(), wants.len())?;
+            self.follows(&answer)
         }
 
         fn step(&mut self) -> Result<(), String> {
@@ -713,7 +764,10 @@ mod tests {
         }
     }
 
+    /// Those that do not run while LeafPeek looks.
     const HELD: [&str; 3] = ["debugger", "party_quester", "progression_tracker"];
+
+    const BUTTONS: [&str; 3] = ["Resume", "End", "Start session"];
 
     #[test]
     fn a_leafpeek_that_looks_runs_the_market_analyzer_alone() -> Result<(), String> {
@@ -744,41 +798,48 @@ mod tests {
         evening.closes()
     }
 
-    /// Whatever is clicked or changed while LeafPeek looks: what the others keep stays as it is, to the last byte.
+    /// Clicks in each of `HELD` and changes its settings, as a player could. The answers: `null`, or why it was refused.
+    fn clicks_and_changes(evening: &mut Evening) -> Result<Vec<String>, String> {
+        let mut answers = Vec::new();
+        for plugin in HELD {
+            BUTTONS.into_iter().try_for_each(|id| evening.clicks(plugin, id))?;
+            answers.extend([evening.turns(plugin, false)?, evening.turns(plugin, true)?, evening.sets(plugin, "started", false)?]);
+        }
+        answers.push(evening.sets("progression_tracker", "away_after_minutes", 7)?);
+        Ok(answers)
+    }
+
+    /// Whatever is clicked or changed while LeafPeek looks: what the others keep stays as it is, to the last byte. In a LeafPeek that begins the same clicks and changes reach each of them and change its files. So the
+    /// test would notice if they reached one while LeafPeek looks.
     #[test]
     fn nothing_that_the_other_plugins_keep_changes_while_leafpeek_looks() -> Result<(), String> {
-        let current = Path::new(FOLDER).join("plugin-data/progression_tracker/current.json");
-        for ended in [false, true] {
-            // The files of the others after an evening with these clicks or without them, and as they were before it.
-            let does = |how: &str, clicks: bool| -> Result<[Held; 2], String> {
-                let files = kept_by_0_4_0()?;
-                if ended {
-                    let text = String::from_utf8(files.read(&current).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
-                    let text = text.replacen('{', r#"{"ended": "2027-01-19T06:30:00+00:00", "#, 1);
-                    files.write(&current, text.as_bytes()).map_err(|error| error.to_string())?;
-                }
-                Evening::of(&files, "look")?.closes()?; // opened once by this version, which adds what the files lack
-                let before = of_the_others(&files)?;
-                assert!(before.len() >= 5, "{before:?}");
-                let mut evening = Evening::of(&files, how)?;
-                for (plugin, id) in HELD.into_iter().flat_map(|plugin| ["Resume", "End", "Start session"].map(|id| (plugin, id))) {
-                    if clicks { evening.clicks(plugin, id)? } else { evening.step()? } // as many seconds in both
-                }
-                if how == "look" {
-                    for plugin in HELD {
-                        let why = [evening.turns(plugin, false)?, evening.turns(plugin, true)?, evening.sets(plugin, "started", false)?];
-                        assert!(why.iter().all(|why| why.contains("does not run while no game is shared")), "{why:?}");
-                    }
-                    assert!(evening.sets("progression_tracker", "away_after_minutes", 7)?.contains("does not run while no game is shared"));
-                }
-                evening.closes()?;
-                Ok([of_the_others(&files)?, before])
-            };
-            let [after, before] = does("look", true)?;
-            assert_eq!(after, before);
-            let [with, without] = [does("begin", true)?, does("begin", false)?].map(|[after, _]| after);
-            assert_ne!(with, without, "the clicks do something in a LeafPeek that begins");
-        }
+        // What an evening did: the answers, which of the others were started, which clicks reached them, and which of their files are not as before
+        let does = |how: &str, clicks: bool| -> Result<_, String> {
+            let files = kept_by_0_4_0()?;
+            Evening::of(&files, "look")?.closes()?; // opened once by this version, which adds what the files lack
+            let before = of_the_others(&files)?;
+            assert!(before.len() >= 5, "{before:?}");
+            let mut evening = Evening::of(&files, how)?;
+            let answers = if clicks { clicks_and_changes(&mut evening)? } else { (0..20).try_for_each(|_| evening.step()).map(|()| Vec::new())? };
+            let started: BTreeSet<String> = evening.started.values().filter(|name| HELD.contains(&name.as_str())).cloned().collect();
+            let clicked = std::mem::take(&mut evening.clicked);
+            evening.closes()?;
+            let after = of_the_others(&files)?;
+            let one_sided = before.iter().filter(|file| !after.contains(file)).chain(after.iter().filter(|file| !before.contains(file)));
+            let changed: BTreeSet<String> = one_sided.map(|(path, _)| path.clone()).collect();
+            Ok((answers, started, clicked, changed))
+        };
+        let (answers, started, clicked, changed) = does("look", true)?;
+        assert!(answers.len() == 10 && answers.iter().all(|why| why.contains("does not run while no game is shared")), "{answers:?}");
+        assert_eq!((started, clicked, changed), (BTreeSet::new(), Vec::new(), BTreeSet::new()));
+
+        let all: BTreeSet<String> = HELD.map(str::to_owned).into();
+        let (answers, started, clicked, changed) = does("begin", true)?;
+        assert_eq!((answers, &started), (vec!["null".to_owned(); 10], &all));
+        assert_eq!(clicked, HELD.into_iter().flat_map(|plugin| BUTTONS.map(|id| (plugin.to_owned(), id.to_owned()))).collect::<Vec<_>>());
+        assert_eq!(changed, HELD.into_iter().flat_map(|plugin| [format!("plugin-data/{plugin}/{CLICKED}"), format!("settings/plugins/{plugin}.yaml")]).collect());
+        // They run there without a click too, and then nothing changes: it was the clicks and the changes of settings
+        assert_eq!(does("begin", false)?, (Vec::new(), all, Vec::new(), BTreeSet::new()));
         Ok(())
     }
 

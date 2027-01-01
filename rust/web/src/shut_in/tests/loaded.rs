@@ -3,7 +3,7 @@
 use super::*;
 
 const TOP: &str = "/leafpeek-data";
-/// LeafPeek's own plugin that is a file of the page, and the one in this program that keeps the most.
+/// One of LeafPeek's own plugins, which is a file of the page.
 const OWN: &str = "party_quester";
 /// What the player reads once LeafPeek has turned one from a file off whose work the browser may not have ended.
 pub(super) const MAY_GO_ON: &str = "If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough.";
@@ -24,10 +24,18 @@ fn played() -> Played {
 
 /// The same with these files, before anybody has said whether the browser keeps them apart.
 fn among(files: Arc<Memory>) -> Played {
-    let played = Played::among(files, NamesOfOthers::Hidden, &own(), 1, false);
+    with_own(files, &own())
+}
+
+/// The same, where these files are LeafPeek's own plugins.
+fn with_own(files: Arc<Memory>, own: &[String]) -> Played {
+    let played = Played::among(files, NamesOfOthers::Hidden, own, own.len() as i64, false);
     let step = played.step();
     for (name, channel) in starts(&step) {
-        assert_ne!(step.plugins.iter().find(|one| one.get("start") == Some(&Json::Whole(channel))).unwrap().get("kept").is_some(), name == OWN);
+        assert_ne!(
+            step.plugins.iter().find(|one| one.get("start") == Some(&Json::Whole(channel))).unwrap().get("kept").is_some(),
+            own.iter().any(|one| one.contains(&format!("\nname: {name}\n")))
+        );
         played.says(channel, READY);
         played.draws(channel, "drawn");
     }
@@ -1138,7 +1146,9 @@ fn the_page_is_told_how_long_a_plugin_takes_for_its_drawings_once_it_has_drawn_t
 #[test]
 fn while_leafpeek_looks_no_plugin_from_a_file_is_loaded_replaced_set_back_started_or_removed() {
     // One of its own name, one in the place of LeafPeek's own, and one that has given such a place back
-    let before = played();
+    let own = [own(), vec![file("progression_tracker", "")]].concat();
+    let before = with_own(Arc::new(Memory::new(|| 0.0)), &own);
+    assert_eq!(before.call(vec!["apart".into(), true.into()]), "");
     for name in ["other", OWN, "progression_tracker"] {
         before.loads(&file(name, ""), false);
     }
@@ -1150,7 +1160,7 @@ fn while_leafpeek_looks_no_plugin_from_a_file_is_loaded_replaced_set_back_starte
     let files: Vec<(String, String)> = ["third", "market_analyzer", "other", OWN].iter().map(|name| file(name, "on: false\n")).map(|content| (asked(&content), content)).collect();
     before.call(vec!["close".into()]);
 
-    let played = Played::made(copied(&before), NamesOfOthers::Hidden, &own(), 1, true, false);
+    let played = Played::made(copied(&before), NamesOfOthers::Hidden, &own, 2, true, false);
     let loaded = played.all("loaded/");
     played.told(&played.call(vec!["look".into()]));
     assert_eq!(played.call(vec!["apart".into(), true.into()]), "");
