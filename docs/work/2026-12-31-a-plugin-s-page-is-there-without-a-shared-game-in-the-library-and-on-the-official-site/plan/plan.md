@@ -6,14 +6,14 @@ No new package. Nothing under `web/library/src/share/` or `rust/link/`.
 
 ## Step 1: the program can look at what is kept
 
-**How:** a looking reader is made like one that checks, with every plugin held back. In the place of `begin`, `look` is called. It lets go only of the plugins that say `without_game` and come with LeafPeek. The mark by which all others are held stays (`Plugins::held`), so a plugin that is loaded from a file meanwhile is held too, and no plugin from a file is started (`may_strangers_start`).
+**How:** a looking reader is made like one that checks, with every plugin held back. In the place of `begin`, `look` is called. It lets go only of the plugins that say `without_game` and come with LeafPeek. `Plugins::held` says from then on whom it holds (`Held`), and is asked for each plugin that takes a place later. So a plugin that is loaded from a file meanwhile is held too, and no plugin from a file is started (`may_strangers_start`). Where LeafPeek's own Market Analyzer gets its place back from such a file, it runs.
 
 | File | Change |
 |---|---|
 | `leafpeek/plugins/market_analyzer/plugin.yaml` | `without_game: true`, with a comment that says what it means |
 | `rust/host/src/plugins/manifest.rs` | `Manifest::without_game()`: `own`, and the key is true. Read as `every_picture()` is |
-| `rust/host/src/plugins/running.rs` | `Plugins::look()` lets go of those plugins. `Running::shows_without_game()` says whether it was let go in this way |
-| `rust/host/src/core/sent.rs`, `rust/host/src/core/mod.rs` | The message `Look` beside `Begin`, and `Host::look()`. After either, both are refused: the host is not checking any more. After `look`, `Host::send` refuses `Turn` and `Setting` for a plugin without `without_game()`, with a reason, before anything is written (`Host::change`) |
+| `rust/host/src/plugins/running.rs` | `Plugins::look()` lets go of those plugins, and `Held` holds all others |
+| `rust/host/src/core/sent.rs`, `rust/host/src/core/mod.rs` | The message `Look` beside `Begin`, and `Host::look()`. After either, both are refused: the host is not checking any more. After `look`, `Host::send` refuses `Turn` and `Setting` for a plugin without `without_game()`, with a reason, before anything is written (`Host::change`). `Host::turn_on()` is for a file that the player loads meanwhile: that it is wanted is saved, and it starts the next time |
 | `rust/host/src/core/view.rs` | The plugin's entry gets `without_game: true`, only after `look` |
 | `rust/host/src/in_browser.rs` | `BrowserReader::look()`, as `begin()` |
 | `rust/web/src/page.rs` | The call `look` |
@@ -21,8 +21,9 @@ No new package. Nothing under `web/library/src/share/` or `rust/link/`.
 **Tests:**
 
 - `rust/host/src/plugins/running/tests.rs`: after `look` only the marked plugin of LeafPeek's own starts; one from a file does not, also in the place of LeafPeek's own; a click for a held plugin reaches nothing (1, 4).
-- `rust/host/src/plugins/package.rs`, its tests: a plugin from a file that says `without_game` is refused (4). `FIELDS` does not change.
+- `tests/plugin-manifests.json`, which the host and the plugin kit are both asked: a plugin from a file that says `without_game` is refused (4). `FIELDS` does not change.
 - `rust/web/src/page.rs`, its tests: with LeafPeek's real plugins and the files of `tests/from_0_4_0/folder`, the Market Analyzer draws and has the key. Each plugin that is held back gets its clicks, `turn` and a changed setting, and then comes `close`: all files of theirs stay the same to the last byte, also with a `current.json` that has `ended` (1, 2). A second opening changes no file (7). A reader that began has the key nowhere (5).
+- **What these cannot show:** outside a browser the Market Analyzer's records do not lie in memory, and it cannot open them there. So what it draws of them, and that a second opening leaves them alone, is asked of the compiled program in step 2 (`tests/browser/looking.test.mjs`).
 - `rust/web/src/shut_in/tests.rs`: a plugin of LeafPeek's own named `progression_tracker` that the page shuts in is never started after `look`. This is what the Tracker in TypeScript will be (3).
 
 **Done when** `cargo dev test` passes with the answer books unchanged (5), and the program builds for `wasm32-unknown-unknown`.

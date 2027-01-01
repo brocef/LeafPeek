@@ -82,6 +82,7 @@
     {"manifest":"name: a\ntitle: A\nversion: 1.0.0\nkit: 1\nreads: []\nevnets: []","why":"there is no field \"evnets\". Did you mean \"events\"?"},
     {"manifest":"name: a\ntitle: A\nversion: 1.0.0\nkit: 1\nreads: []\nsomething_else: 1","why":"there is no field of this name. There are name, title, short_title, version, kit, events, reads, tables, on, settings, groups, every_picture, database"},
     {"manifest":"name: a\ntitle: A\nversion: 1.0.0\nkit: 1\nreads: []\n5: 1","why":"there is no field of this name. There are name, title, short_title, version, kit, events, reads, tables, on, settings, groups, every_picture, database"},
+    {"manifest":"name: a\ntitle: A\nversion: 1.0.0\nkit: 1\nreads: []\nwithout_game: true","why":"there is no field of this name. There are name, title, short_title, version, kit, events, reads, tables, on, settings, groups, every_picture, database"},
     {"manifest":"name: a\ntitle: A\nversion: 1.0.0\nkit: 1\nreads: []\noff: 1","why":"there is no field of this name. There are name, title, short_title, version, kit, events, reads, tables, on, settings, groups, every_picture, database"},
     {"manifest":"name: a\ntitle: A\nversion: 1.0.0\nkit: 1\nreads: []\ncommand: [python, main.py]","why":"it has a \"command\", and LeafPeek starts a plugin with the kit itself"},
     {"manifest":"name: a\ntitle: A\nversion: 1.0.0\nkit: 1\nreads: []\ncommand:","why":"it has a \"command\", and LeafPeek starts a plugin with the kit itself"},

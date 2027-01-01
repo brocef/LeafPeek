@@ -48,8 +48,19 @@ impl Played {
         Self::among(Arc::new(Memory::new(|| 0.0)), NAMES_OF_OTHERS, plugins, ours, anew)
     }
 
+    /// The first `ours` of them come with LeafPeek, which only looks at what is kept.
+    fn looking(plugins: &[String], ours: i64) -> Self {
+        let played = Self::made(Arc::new(Memory::new(|| 0.0)), NAMES_OF_OTHERS, plugins, ours, true, false);
+        played.told(&played.call(vec!["look".into()]));
+        played
+    }
+
     /// The same with files that LeafPeek had kept before.
     fn among(files: Arc<Memory>, names: NamesOfOthers, plugins: &[String], ours: i64, anew: bool) -> Self {
+        Self::made(files, names, plugins, ours, false, anew)
+    }
+
+    fn made(files: Arc<Memory>, names: NamesOfOthers, plugins: &[String], ours: i64, checking: bool, anew: bool) -> Self {
         let (time, console) = (Arc::new(Mutex::new(100.0)), Arc::<Mutex<Vec<String>>>::default());
         let (clock, lines) = (time.clone(), console.clone());
         let around = Surroundings {
@@ -63,7 +74,7 @@ impl Played {
         let page = RefCell::new(page);
         let played = Self { page, files, time, console, view: RefCell::new(Json::Null), waits: RefCell::new(false) };
         let plugins: Vec<Json> = plugins.iter().map(|one| one.as_str().into()).collect();
-        played.call(vec!["start".into(), "a test".into(), false.into(), plugins.into(), (0..ours).map(Json::from).collect::<Json>(), anew.into()]);
+        played.call(vec!["start".into(), "a test".into(), checking.into(), plugins.into(), (0..ours).map(Json::from).collect::<Json>(), anew.into()]);
         played
     }
 
@@ -968,6 +979,46 @@ fn a_file_with_the_name_of_an_own_plugin_takes_its_place() {
             own("progression_tracker", "Progression Tracker")
         ]
     );
+}
+
+/// Which of them run, and which the page may draw without a game.
+fn on_and_without_game(played: &Played) -> [Vec<String>; 2] {
+    let view = played.view.borrow();
+    let plugins = view.get("plugins").and_then(Json::list).unwrap();
+    ["on", "without_game"]
+        .map(|field| plugins.iter().filter(|one| one.get(field) == Some(&Json::Bool(true))).map(|one| one.get("name").and_then(Json::text).unwrap().to_owned()).collect())
+}
+
+/// What the Progression Tracker will be, once the one written in TypeScript comes with LeafPeek: a file that the page shuts in.
+#[test]
+fn while_leafpeek_looks_no_plugin_that_the_page_shuts_in_is_ever_started() {
+    let played = Played::looking(&[file("progression_tracker", ""), PARTY_QUESTER.to_owned(), file("other", "")], 2);
+    let mut told = vec![played.step()];
+    for plugin in ["progression_tracker", "party_quester", "other"] {
+        told.push(played.sends(&format!(r#"{{"type": "click", "plugin": "{plugin}", "id": "Resume"}}"#)));
+        for on in [false, true] {
+            assert!(played.call(vec!["send".into(), format!(r#"{{"type": "turn", "plugin": "{plugin}", "on": {on}}}"#).into()]).contains("does not run while no game is shared"));
+        }
+    }
+    played.later(60.0);
+    told.extend([played.step(), played.step()]);
+    assert!(told.iter().all(|told| starts(told).is_empty()));
+    assert!(!played.waits());
+    assert_eq!(on_and_without_game(&played), [["market_analyzer"], ["market_analyzer"]]);
+}
+
+/// Looking then shows no plugin at all (docs/displays.md).
+#[test]
+fn a_file_in_the_place_of_the_market_analyzer_does_not_run_while_leafpeek_looks() {
+    let played = Played::looking(&[file("market_analyzer", "")], 0);
+    played.later(60.0);
+    assert!([played.step(), played.step()].iter().all(|told| starts(told).is_empty()));
+    assert_eq!(on_and_without_game(&played), [[""; 0]; 2]);
+    // Where this browser cannot keep files apart, LeafPeek's own has its place back, and is of use
+    assert_eq!(played.call(vec!["apart".into(), false.into()]), "");
+    played.step();
+    played.step();
+    assert_eq!(on_and_without_game(&played), [["market_analyzer"], ["market_analyzer"]]);
 }
 
 /// `web/library/test/reader/plugins.test.ts` asks the same of the reader's side.

@@ -1126,3 +1126,21 @@ fn the_page_is_told_how_long_a_plugin_takes_for_its_drawings_once_it_has_drawn_t
     }
     assert_eq!((played.entry("one").get("takes"), played.entry("debugger").get("takes")), (Some(&Json::Whole(30)), None));
 }
+
+/// The player has just said that they want it, so it is saved as started. That is not the refusal's business, which is about what is sent from a page.
+#[test]
+fn a_file_loaded_while_leafpeek_looks_is_taken_and_starts_the_next_time() {
+    let played = Played::looking(&[], 0);
+    assert_eq!(played.call(vec!["apart".into(), true.into()]), "");
+    let mut told = vec![played.loads(&file("other", "on: false\n"), false)];
+    played.later(60.0);
+    told.push(played.step());
+    assert!(told.iter().all(|told| starts(told).is_empty()));
+    assert_eq!((played.entry("other").get("on"), played.entry("other").get("started")), (Some(&Json::Bool(false)), Some(&Json::Bool(true))));
+    played.call(vec!["close".into()]);
+    let next = reloaded(&played);
+    assert_eq!(next.call(vec!["apart".into(), true.into()]), "");
+    next.later(60.0);
+    let started: Vec<String> = [next.step(), next.step()].iter().flat_map(starts).map(|(name, _)| name).collect();
+    assert_eq!(started, ["other"]);
+}

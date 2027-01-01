@@ -16,7 +16,7 @@ use reader::{plain_view, showable};
 use telling::logs::Moment;
 use types::{Json, Object};
 
-use crate::core::{Host, Options, Reads, Refused, Reporting, Wanted, locked};
+use crate::core::{Options, Reads, Refused, Reporting, Wanted, locked};
 use crate::driven::{Driven, Either, InProgram, Makes, Outside, Steps};
 use crate::given::{Clock, Level, Log, say};
 use crate::held::Shelf;
@@ -101,7 +101,7 @@ pub struct Within {
     pub version: String,
     /// The browser and the system, for the log's first line.
     pub system: String,
-    /// No plugin starts before `begin`.
+    /// No plugin starts before `begin`, or `look`.
     pub checking: bool,
     /// None for every player.
     pub development: Option<ForDevelopment>,
@@ -303,6 +303,12 @@ impl BrowserReader {
         self.handle()
     }
 
+    /// Ends the checking in another way, for a page in which no game is shared: only the plugins start whose pages are of use without one (`Host::look`). An error as from `begin`.
+    pub fn look(&self) -> Result<String, String> {
+        self.host.host().look()?;
+        self.handle()
+    }
+
     /// The step that reads the picture just handed over. The engine catches an error in it and logs it, and goes on with the next picture.
     fn read(&self) -> Result<String, String> {
         locked(&self.state).read_well = false;
@@ -475,7 +481,7 @@ impl BrowserReader {
         let (host, name) = (self.host.host(), look.manifest.name.clone());
         host.put(look.manifest, from);
         if look.before.is_none() {
-            turned_on(host, &name)?; // the player has just said that they want it, also when its file says "on: false". An update stays as they have it
+            host.turn_on(&name)?; // the player has just said that they want it, also when its file says "on: false". An update stays as they have it
         }
         Ok(())
     }
@@ -494,7 +500,7 @@ impl BrowserReader {
         let manifest = loaded.take_again(name, &agreed)?;
         if !host.plugin(name).is_some_and(|plugin| !plugin.manifest().own && plugin.on()) {
             host.put(manifest, None);
-            turned_on(host, name)?; // also when the player had turned it off
+            host.turn_on(name)?; // also when the player had turned it off
         }
         Ok(())
     }
@@ -558,11 +564,6 @@ impl BrowserReader {
         let path = self.folder.join(path);
         self.files.read(&path).map_err(|error| said(&error, &path))
     }
-}
-
-/// Turns a plugin on as the player's own switch does, so that it is kept.
-fn turned_on(host: &Host, name: &str) -> Result<(), String> {
-    host.send(&Object::new().with("type", "turn").with("plugin", name).with("on", true).into())
 }
 
 /// Puts a piece of a file into the folder (`Memory::take`), which then has the folders that the file lies in. The file is there with its last piece. This is no part of `BrowserReader`: what a

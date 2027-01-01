@@ -194,7 +194,7 @@ struct Told<'a> {
 
 struct State {
     on: bool,
-    /// Off, whatever its settings say, until `release`.
+    /// Off, whatever its settings say, until `release` (`Plugins::release`, `Plugins::look`).
     held: bool,
     problem: String,
     /// The end of `problem` that says when it starts again. It goes once it has.
@@ -1017,10 +1017,29 @@ pub struct Plugins {
     rests: Mutex<BTreeMap<String, f64>>,
     data_folder: PathBuf,
     given: Given,
-    held: Mutex<bool>,
+    held: Mutex<Held>,
     /// Since when plugins from files wait for LeafPeek's own to draw. None before the first step, and it is over once they need not wait any more.
     ours_first: Mutex<OursFirst>,
     closed: Mutex<bool>,
+}
+
+/// Which plugins stay off, whatever their settings say. It holds for each one that takes a place meanwhile too.
+#[derive(Clone, Copy, PartialEq)]
+enum Held {
+    Nobody,
+    All,
+    /// All but those that are of use without a game (`Manifest::without_game`).
+    WithAGame,
+}
+
+impl Held {
+    fn holds(self, manifest: &Manifest) -> bool {
+        match self {
+            Self::Nobody => false,
+            Self::All => true,
+            Self::WithAGame => !manifest.without_game(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1031,7 +1050,7 @@ enum OursFirst {
 }
 
 impl Plugins {
-    /// While `held`, no plugin runs, until `release`. `data_folder` holds a folder for each plugin.
+    /// While `held`, no plugin runs, until `release` or `look`. `data_folder` holds a folder for each plugin.
     pub fn new(manifests: Vec<Manifest>, data_folder: &Path, given: Given, held: bool) -> Self {
         let new = Self {
             all: Mutex::default(),
@@ -1040,7 +1059,7 @@ impl Plugins {
             rests: Mutex::default(),
             data_folder: data_folder.to_owned(),
             given,
-            held: Mutex::new(held),
+            held: Mutex::new(if held { Held::All } else { Held::Nobody }),
             ours_first: Mutex::new(OursFirst::NotBegun),
             closed: Mutex::new(false),
         };
@@ -1057,7 +1076,8 @@ impl Plugins {
         // plugin is and not by its name, and each run is tied to its place when it starts
         let loaded = self.given.loaded.as_ref().filter(|_| self.given.starts.shuts_in(&manifest) && !manifest.own);
         let folder = loaded.map_or_else(|| self.data_folder.join(&manifest.name), |loaded| loaded.data(&manifest.name));
-        Running::new(manifest, folder, self.given.clone(), *locked(&self.held))
+        let held = locked(&self.held).holds(&manifest);
+        Running::new(manifest, folder, self.given.clone(), held)
     }
 
     fn are(&self, all: Vec<Arc<Running>>) {
@@ -1167,14 +1187,23 @@ impl Plugins {
 
     /// Holds the plugins no longer. Every one is let go before a step starts the first program, which takes time, so none misses an event meanwhile.
     pub fn release(&self) {
-        *locked(&self.held) = false;
-        self.all().iter().for_each(|plugin| plugin.release());
+        self.hold(Held::Nobody);
+    }
+
+    /// Lets go only of those that are of use without a game. All others stay held, and no plugin from a file ever starts.
+    pub fn look(&self) {
+        self.hold(Held::WithAGame);
+    }
+
+    fn hold(&self, held: Held) {
+        *locked(&self.held) = held;
+        self.all().iter().filter(|plugin| !held.holds(&plugin.manifest)).for_each(|plugin| plugin.release());
     }
 
     /// Whether plugins from files may start: LeafPeek's own that are on have drawn, or had `OURS_FIRST` seconds for it. That counts from LeafPeek's start on, and once.
     fn may_strangers_start(&self, now: f64, all: &[Arc<Running>]) -> bool {
         let mut ours_first = locked(&self.ours_first);
-        if *locked(&self.held) {
+        if *locked(&self.held) != Held::Nobody {
             return false;
         }
         let since = match *ours_first {

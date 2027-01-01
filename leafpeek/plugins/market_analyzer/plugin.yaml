@@ -3,6 +3,7 @@ short_title: Market
 command: [leafpeek, plugin, market_analyzer]
 events: [whereabouts_changed]
 reads: [player_shop, descriptions, to_sell, dragged_item, character_info]
+without_game: true  # its page is of use without a shared game: a page then starts it alone, to show what is kept. Only for plugins that come with LeafPeek
 groups:  # what a display can hide; the plugin works out what stands beside a row in every combination of them
   deals: {description: "How far each price is from what the item sold for (\"-\": too few sold), and what a hovered scrolled item costs to make."}
   values: {description: "Each row's price and what the item sold for; in your shop also what others ask and an NPC shop pays, and at \"To sell\"."}
