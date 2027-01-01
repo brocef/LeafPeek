@@ -19,13 +19,15 @@ export interface PluginFile {
   every_picture: boolean;
   /** It gets the names of other players. */
   sees_names: boolean;
+  /** It keeps a database. */
+  database: boolean;
   /** Bytes that it may keep. */
   keeps: number;
   /** The one with this name that is loaded already, or null. */
   before: { title: string; version: string } | null;
   /** The title of an earlier plugin with this name, whose file is gone and whose data or settings are still there, or null. This one would get them. */
   left_by: string | null;
-  /** What it asks for beyond that one, or all that it asks for when there is none: `reads:shop`, `events:died`, `every_picture`, `names`; `title`, when it has another one than that; and `data`, with `left_by`. The player has to see each. */
+  /** What it asks for beyond that one, or all that it asks for when there is none: `reads:shop`, `events:died`, `every_picture`, `names`, `database`; `title`, when it has another one than that; and `data`, with `left_by`. The player has to see each. */
   new: string[];
   /** Whether what LeafPeek's own plugin has kept can be copied for it. */
   copy: boolean;

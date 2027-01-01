@@ -32,7 +32,7 @@ const does = {
   ask: ({ name, question }) => open.get(name).ask(question),
   end: ({ name }) => open.get(name).end(),
   endAll: () => channels.endAll(),
-  apart: async ({ name }) => postMessage({ type: "told", name, what: "apart", how: await keepsPluginsApart(channels) }),
+  apart: async ({ name }) => postMessage({ type: "told", name, what: "apart", how: { does: await keepsPluginsApart(channels), description: navigator.userAgent } }),
   /** The reader does nothing else for so long. */
   stand: ({ milliseconds }) => { const end = performance.now() + milliseconds; while (performance.now() < end); },
   /** The answer comes after all that was on its way before. */

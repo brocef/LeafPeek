@@ -28,13 +28,19 @@ describe("what a plugin asks for", () => {
     expect(inWords(["reads:mail", "events:constructor", "events:value_changed:toString", "camera"], false)).toEqual({
       sees: ["Something that this page has no words for: mail", "Something that this page has no words for: camera"],
       told: ["of something that this page has no words for: constructor", "of something that this page has no words for: value_changed:toString"],
+      keeps: [],
     });
   });
 
   it("says of a shop whether the names of its owner go along", () => {
     expect(inWords(["reads:player_shop"], false).sees[0]).toContain("without the seller's name");
     expect(inWords(["reads:player_shop", "names"], true).sees).toEqual(["Shops of other players: their items and prices", "The names of other players, for example in their shops"]);
-    expect(allOf({ reads: ["shop"], events: ["died"], every_picture: true, sees_names: true })).toEqual(["reads:shop", "events:died", "every_picture", "names"]);
+    expect(allOf({ reads: ["shop"], events: ["died"], every_picture: true, sees_names: true, database: true })).toEqual(["reads:shop", "events:died", "every_picture", "names", "database"]);
+    expect(allOf({ reads: [], events: [], every_picture: false, sees_names: false, database: false })).toEqual([]);
+  });
+
+  it("says that it keeps a database in a group of its own, and with whose room", () => {
+    expect(inWords(["database"], false)).toEqual({ sees: [], told: [], keeps: ["Records in a database, in the room that every plugin from a file has"] });
   });
 });
 

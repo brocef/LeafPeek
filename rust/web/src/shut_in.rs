@@ -13,7 +13,7 @@
 //! caught up. So one that hangs holds up the views of one step and not of all.
 //!
 //! **Whether a plugin hangs** is found by its guard, the small worker beside it, which the page's worker asks once a second. Each answer of the guard while the plugin itself
-//! owes one counts, and ten in a row are a hang. Whether the guard itself is silent is the page's worker's to find out. What follows from an end is decided in
+//! owes one counts, and ten in a row are a hang. A plugin that keeps a database has sixty until it is ready, since it opens that first. Whether the guard itself is silent is the page's worker's to find out. What follows from an end is decided in
 //! `blame.rs` of the host.
 //!
 //! **Its files** lie in LeafPeek's folder like any other (`own_files.rs`). It may ask for them before it is ready and while it ends.
@@ -31,7 +31,7 @@ use host::driven::Outside;
 use host::given::{Clock, PluginLog};
 use host::plugins::loaded::{NOT_AGREED, NOT_APART};
 use host::plugins::room::Room as AllRoom;
-use host::plugins::{End, GaveUp, Intake, LONGEST, Loaded, MOST_SHARE, Manifest, PATIENCE, Run, Start, Starts};
+use host::plugins::{End, GaveUp, Intake, LONGEST, Loaded, MOST_SHARE, Manifest, OPENS_WITHIN, PATIENCE, Run, Start, Starts};
 use host::settings::declarations;
 use types::protocol::send;
 use types::{Json, Object};
@@ -49,6 +49,7 @@ const MOST_SAID: i64 = 1_000;
 const MOST_SAID_BYTES: i64 = 600 * LONGEST_SAID as i64;
 
 /// So many answers of its guard in a row, one second apart, while the plugin itself leaves one out: it hangs. As long as a program may read nothing.
+/// One with a database has `OPENS_WITHIN` until it is ready.
 const HANGS_AFTER: u32 = 10;
 /// Seconds. When looking into a plugin's drawing took longer, no other one of it is looked into before the next step. Reading the heaviest text that is taken needs some 30 ms on a quick computer, and without this two
 /// could come right after each other: for the step's view, and for the one more.
@@ -351,6 +352,7 @@ impl Starts for ShutIn {
             channel,
             name: manifest.name.clone(),
             own: manifest.own,
+            keeps_a_database: manifest.keeps_a_database(),
             files: own_files,
             lacks: Mutex::new(None),
             gave_up: Mutex::new(None),
@@ -513,6 +515,7 @@ struct Shut {
     name: String,
     /// It comes with LeafPeek.
     own: bool,
+    keeps_a_database: bool,
     files: own_files::Folder,
     /// The last file for which there was no room, until there is.
     lacks: Mutex<Option<own_files::Lacks>>,
@@ -819,7 +822,12 @@ impl Run for Shut {
     /// One that has ended does not hang: how it ended says more, such as who can be to blame.
     fn stuck(&self) -> bool {
         let state = locked(&self.state);
-        state.over.is_none() && state.left_out >= HANGS_AFTER
+        let may = if self.keeps_a_database && !state.ready { OPENS_WITHIN } else { HANGS_AFTER };
+        state.over.is_none() && state.left_out >= may
+    }
+
+    fn not_in_time(&self) -> bool {
+        self.keeps_a_database && !locked(&self.state).ready
     }
 
     fn end_of_it(&self) -> End {

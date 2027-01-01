@@ -123,6 +123,9 @@ fn what_it_asks_for_beyond_the_one_before_it_is_told_in_a_word_each() {
         wanted.extend(sees.then_some("names"));
         assert_eq!(new(&file("mine", "Mine", "reads: [shop, player_shop]\nevents: [died, value_changed]\nevery_picture: true")), wanted);
         assert!(new(&file("mine", "Mine", "reads: all\nevents: [died]")).contains(&"reads:player_shop".to_owned()));
+        wanted.push("database");
+        assert_eq!(new(&file("mine", "Mine", "reads: [shop, player_shop]\nevents: [died, value_changed]\nevery_picture: true\ndatabase: true")), wanted);
+        assert_eq!(new(&file("mine", "Mine", "reads: [shop]\ndatabase: false")), [""; 0]);
         // A new one asks for all that it asks for
         assert_eq!(new(&file("other", "Other", "reads: [shop]")), ["reads:shop"]);
     }
@@ -318,6 +321,27 @@ fn whatever_a_kept_plugin_would_get_beyond_what_was_agreed_to_is_asked_for() {
     puts(&files, "loaded/mine/data/a.txt", 5);
     loaded.remove("mine", false).unwrap();
     assert_eq!(loaded.look(text.as_bytes()).unwrap().new, ["reads:shop", "events:died", "every_picture", "data"]);
+}
+
+/// An update can begin to ask, and so can a newer LeafPeek that gives the line a meaning.
+#[test]
+fn a_plugin_that_begins_to_keep_a_database_waits_for_the_player_s_word() {
+    let (loaded, files) = loaded_with(NamesOfOthers::Hidden);
+    take(&loaded, &file("mine", "Mine", "reads: [shop]"), false).unwrap();
+    let update = file("mine", "Mine", "reads: [shop]\ndatabase: true");
+    let look = loaded.look(update.as_bytes()).unwrap();
+    assert_eq!(look.new, ["database"]);
+    let before = all(&files);
+    assert!(loaded.take(update.as_bytes(), &look.checksum, &[], false).unwrap_err().contains("asks for more than you were told"));
+    assert_eq!(all(&files), before);
+    // Its file came without a word to the player
+    files.write(&Path::new(TOP).join("loaded/mine/plugin.js"), update.as_bytes()).unwrap();
+    assert_eq!(of_the_list(&loaded, "mine", "asks"), Json::List(vec!["database".into()]));
+    assert!(of_the_list(&loaded, "mine", "why").text().unwrap().contains("more than you have agreed to"));
+    assert!(loaded.take_again("mine", &["reads:shop"]).is_err());
+    let manifest = loaded.take_again("mine", &["database"]).unwrap();
+    assert!(loaded.not_agreed(&manifest).is_empty());
+    assert_eq!(loaded.look(update.as_bytes()).unwrap().new, [""; 0]);
 }
 
 #[test]

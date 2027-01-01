@@ -61,6 +61,13 @@ describe("the Overview", () => {
     expect(card("B").textContent).toContain("Nothing to show here.");
   });
 
+  it("says in the place of its empty panel that a plugin still starts, and nothing of the kind of one that waits for nothing", () => {
+    overview(new FakeConnection(view({ plugins: [pluginEntry("a", { title: "A", starting: true }), pluginEntry("b", { title: "B" })] })));
+    expect(card("A").textContent).toBe("AIt is still starting. With many records this can take up to a minute.");
+    expect([card("A").querySelector(".lp-banner"), card("A").querySelector(".lp-tone-bad")]).toEqual([null, null]);
+    expect(card("B").textContent).toBe("BNothing to show here.");
+  });
+
   it("says Off with a Run switch for a plugin that is off, which sends turn", () => {
     const connection = new FakeConnection(view({ plugins: [pluginEntry("debugger", { title: "Debugger", on: false, started: false })] }));
     overview(connection);

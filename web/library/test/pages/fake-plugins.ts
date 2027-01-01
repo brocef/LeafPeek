@@ -4,7 +4,7 @@ import type { Answered, FromFilesState, LookedAt, PluginList, PluginsFromFiles }
 import type { PluginFile, PluginKept, PluginOwn } from "../../src/reader/plugins/loading.js";
 
 export const fileOf = (more: Partial<PluginFile> = {}): PluginFile => ({
-  name: "mine", title: "Kill Counter", version: "1.2.0", checksum: "a", stands_in_for: null, reads: [], events: [], every_picture: false, sees_names: false, keeps: 5_000_000,
+  name: "mine", title: "Kill Counter", version: "1.2.0", checksum: "a", stands_in_for: null, reads: [], events: [], every_picture: false, sees_names: false, database: false, keeps: 5_000_000,
   before: null, left_by: null, new: [], copy: false, why_no_copy: null, ...more,
 });
 export const keptOf = (more: Partial<PluginKept> = {}): PluginKept => ({

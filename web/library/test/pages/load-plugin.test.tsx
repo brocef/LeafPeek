@@ -48,6 +48,18 @@ describe("before a plugin runs", () => {
     expect(main()).not.toContain("was loaded.");
   });
 
+  it("names the database of one that keeps one, and of no other", async () => {
+    for (const database of [true, false]) {
+      const { plugins, choose, press, unmount } = await shown();
+      await choose();
+      await plugins.looked({ database, new: database ? ["database"] : [] });
+      expect(screen.queryByRole("list", { name: "It keeps" })?.textContent ?? null).toBe(database ? "Records in a database, in the room that every plugin from a file has" : null);
+      await press("Load");
+      expect(plugins.asked[1]).toEqual(["load", "mine", database ? ["database"] : [], false]);
+      unmount();
+    }
+  });
+
   it("the honest words say each thing that it can do and cannot", () => {
     for (const said of ["does not know who wrote", "has not checked", "internet", "accounts", "files", "wrong numbers", "looks like LeafPeek", "slow your computer"]) expect(HONEST).toContain(said);
   });
@@ -136,6 +148,14 @@ describe("an update", () => {
     expect(within(question()).getByRole("list", { name: "New: it also gets to see" }).textContent).toBe("Your inventory: which items you have, and how many");
     expect(question().textContent).not.toContain("Shops of the game's own");
     expect(all).toContain("Shops of the game's own");
+  });
+
+  it("that begins to keep a database says so before it is loaded", async () => {
+    const { plugins, choose } = await shown();
+    await choose();
+    await plugins.looked({ before: before as never, database: true, new: ["database"] });
+    expect(within(question()).getByRole("list", { name: "New: it also keeps" }).textContent).toContain("Records in a database");
+    expect(question().textContent).not.toContain("nothing that you have not agreed to before");
   });
 
   it.each([["1.10.0", "which is older"], ["1.2.0", "has the same number"]])("says how %s stands to the file", async (version, words) => {
@@ -427,6 +447,13 @@ describe("the list", () => {
     folded.remove();
     expect(card(/Kill Counter/).textContent).toContain("could not start. It said: “Error: no prices”");
     expect(card(/Kill Counter/).textContent).not.toContain("blob:");
+  });
+
+  it("asks for the database that a kept one would now keep, before it starts", async () => {
+    const { plugins, press } = await shown({ plugins: [keptOf({ on: false, asks: ["database"], why: "It is off: it would get more than you have agreed to." })] });
+    expect(within(card(/Kill Counter/)).getByRole("list", { name: "New: it also keeps" }).textContent).toContain("Records in a database");
+    await press("Agree and start it");
+    expect(plugins.asked).toEqual([["start", "mine", ["database"]]]);
   });
 
   it("asks for what a kept one would now get, before it starts", async () => {

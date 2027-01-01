@@ -13,8 +13,8 @@
 // 11ce06f1981649f80fffdee673152ade3fa5e295c6868bf198aa624bb4439288 web/library/src/reader/plugins/channels.ts
 // 61a49ea294c404c7026f9fb810d7752c86e74097b38ff7f635d1f6b986f2ae95 web/library/src/reader/plugins/files.ts
 // 5d82438f1b9358393e50a3dd9a44f5a124535ec5ed9a323b0e28f75f1e7b6f4a web/library/src/reader/plugins/handed.ts
-// 4156449daa1b0b4500638ce73ccb06c2ae15904bc35ca6669369096247f7b838 web/library/src/reader/plugins/keeps-apart.ts
-// e8c6554f3da3c97b15e71f078c43de141114d2c4f9acd5903fd48934fd2ecb83 web/library/src/reader/plugins/loading.ts
+// 63be5d8e784d3497d77e0f442cf49c195e6de0133ab9728c3dbd707faf2425da web/library/src/reader/plugins/keeps-apart.ts
+// 88a92dcc2e285632667127d42881b30ca7400be197cbe0e2faa294478b541f9e web/library/src/reader/plugins/loading.ts
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
 // 1b26263826b18583a0cd5938a640898ba9d0dba3a1e669563e12381f4bc7b86b web/library/src/reader/plugins/own.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
@@ -28,7 +28,7 @@
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // 4ddce95ca1c7e2b869667852748a0a61d38029360704f835d8638c1c3218cc0f web/local-app/reader/worker.config.ts
-// 76b54eea3beeca1738e42a7ad86e286babeecae5ed2f158301f8f14651f33100 the rest of this file
+// b38fb4f05860d10a493ab5e92396a36cdcf26890c045f2485745fbe11f14398a the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -2582,9 +2582,16 @@ var TRIES = `onmessage = async ({ ports: [reader] }) => {
   ]);
   reader.postMessage({ answer: all.every(Boolean) ? 1 : 0 });
 };`;
+/** Whether a browser describes itself as WebKit, the engine of Safari and of every browser on an iPhone. Chrome and Edge keep WebKit's word in their descriptions too, beside their own.
+*
+* Elsewhere LeafPeek asks what a browser can do, and not for its name. Here it cannot: in WebKit an endless loop in WebAssembly goes on after its worker has ended, and no page sees that. So this stays a no, also once WebKit keeps
+* storage apart, until somebody has measured such loops in that WebKit (tests/browser/plugin-apart.test.mjs says what). */
+var isWebKit = (description) => description.includes("AppleWebKit/") && !description.includes("Chrome/");
 var LONGEST = 3e4;
-/** Tries it in a frame that is made for this and goes again. Without an answer it is a no, so ask anew when the player tries again. Keep the answer nowhere: the browser can be a newer one next time. */
-function keepsPluginsApart(channels, longest = LONGEST) {
+/** Tries it in a frame that is made for this and goes again. Without an answer it is a no, so ask anew when the player tries again. Keep the answer nowhere: the browser can be a newer one next time.
+* @param description the browser's own of itself */
+function keepsPluginsApart(channels, longest = LONGEST, description = navigator.userAgent) {
+	if (isWebKit(description)) return Promise.resolve(false);
 	return new Promise((settle) => {
 		const over = (does) => {
 			clearTimeout(late);

@@ -13,7 +13,7 @@ interface Cases {
   files: { file: string; manifest: string | null }[];
   refused: { manifest: string; why: string }[];
   unread: string[];
-  taken: { manifest: string; gives: Record<string, string[]> }[];
+  taken: { manifest: string; gives: Record<string, string[] | boolean> }[];
 }
 const cases: Cases = JSON.parse(readFileSync(new URL("../../../tests/plugin-manifests.json", import.meta.url), "utf8"));
 
@@ -50,7 +50,7 @@ test("YAML that LeafPeek cannot read is not read here either, and the error is o
 
 test("the same manifests are taken, and say the same", () => {
   for (const { manifest, gives } of cases.taken) {
-    const { events, reads, tables, groups, settings, localSettings: local } = declared(manifest);
-    expect({ events, reads: [...(reads === "all" ? PANELS : reads)].sort(), tables, groups, settings: [...settings.keys()], local }, manifest).toEqual(gives);
+    const { events, reads, tables, groups, settings, localSettings: local, database } = declared(manifest);
+    expect({ events, reads: [...(reads === "all" ? PANELS : reads)].sort(), tables, groups, settings: [...settings.keys()], local, database }, manifest).toEqual(gives);
   }
 });

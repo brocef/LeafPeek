@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 
 /// Seconds in which ends are counted.
 const PERIOD: f64 = 600.0;
-/// A program that ends this often in that time is turned off, and so is one of LeafPeek's own that its guard ended this often.
+/// A program that ends this often in that time is turned off, and so is one of LeafPeek's own that its guard ended this often, or that was not ready in time.
 pub const OFTEN: usize = 5;
 /// The same for a plugin from a file.
 const OFTEN_FROM_A_FILE: usize = 3;
@@ -47,6 +47,8 @@ pub enum End {
     Sent,
     /// An error while it started.
     DidNotStart,
+    /// It keeps a database, had longer to start for that (`OPENS_WITHIN`), and was not ready in that time.
+    NotInTime,
 }
 
 /// A plugin that has just ended, by its place in the list of all.
@@ -125,7 +127,7 @@ pub enum Why {
 pub fn judge(now: f64, all: &mut [Stands], ended: &[Ended]) -> Vec<(usize, Then)> {
     let of = |plugin: usize, whose: Whose| all.get(plugin).is_some_and(|its| its.whose == whose);
     // By its own fault: nobody else can have made it send something. And while its guard answers, the process that they share lives, and each plugin has a worker of its own in it. So no way is known by which another one makes it hang
-    let own_fault = |how: End| matches!(how, End::Sent | End::DidNotStart | End::Hangs);
+    let own_fault = |how: End| matches!(how, End::Sent | End::DidNotStart | End::Hangs | End::NotInTime);
     let can_be_a_file_s = |at: f64| all.iter().any(|its| its.whose == Whose::File && (its.runs || at - its.ran_until < AFTERWARDS));
     let excused: Vec<usize> = ended.iter().filter(|one| of(one.plugin, Whose::LeafPeek) && !own_fault(one.how) && can_be_a_file_s(one.at)).map(|one| one.plugin).collect();
     let how_of = |plugin: usize| ended.iter().find(|one| one.plugin == plugin);
@@ -150,7 +152,8 @@ pub fn judge(now: f64, all: &mut [Stands], ended: &[Ended]) -> Vec<(usize, Then)
                 counted(count, OFTEN, f64::from(1u32 << (count - 1).min(OFTEN)))
             }
             (Whose::LeafPeek, End::DidNotStart) => Then::Off(Why::DidNotStart),
-            (Whose::LeafPeek, End::Sent) => counted(its.past.count(now), OFTEN, its.past.pause(one.at)),
+            // A check of its records that always needs longer would else keep a processor core busy for ever
+            (Whose::LeafPeek, End::Sent | End::NotInTime) => counted(its.past.count(now), OFTEN, its.past.pause(one.at)),
             (Whose::LeafPeek, _) if excused.contains(&one.plugin) => Then::Again(0.0),
             (Whose::LeafPeek, _) => Then::Again(its.past.pause(one.at)),
         };

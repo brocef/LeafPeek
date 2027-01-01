@@ -5,10 +5,10 @@ use super::*;
 use host::plugins::GaveUp;
 
 const PART: usize = 4096;
-const DB: &str = "scans.sqlite3";
+pub const DB: &str = "scans.sqlite3";
 
 /// A database of so many pages as far as the reader looks into it: the first line, the size of a page and the number of pages. All else is `fill`.
-fn database(pages: usize, fill: u8) -> Vec<u8> {
+pub fn database(pages: usize, fill: u8) -> Vec<u8> {
     let mut bytes = vec![fill; pages * PART];
     bytes[..16].copy_from_slice(b"SQLite format 3\0");
     bytes[16..18].copy_from_slice(&(PART as u16).to_be_bytes());
@@ -42,7 +42,7 @@ fn piece(new: &[u8], numbers: &[usize]) -> Vec<u8> {
     number(&numbers.len()).into_iter().chain(numbers.iter().flat_map(number)).chain(parts).collect()
 }
 
-fn whole(of: &Json, name: &str) -> Option<i64> {
+pub fn whole(of: &Json, name: &str) -> Option<i64> {
     of.get(name).and_then(Json::whole)
 }
 
@@ -50,7 +50,7 @@ fn why(told: &Json) -> &str {
     told.get("refused").and_then(Json::text).unwrap_or_default()
 }
 
-fn path(of: &str, name: &str) -> std::path::PathBuf {
+pub fn path(of: &str, name: &str) -> std::path::PathBuf {
     Path::new("/leafpeek-data").join(of).join(name)
 }
 
@@ -66,12 +66,12 @@ impl Played {
     }
 
     /// The same where it has to be taken: the version afterwards.
-    fn changed(&self, channel: i64, number: i64, version: Option<i64>, new: &[u8], numbers: &[usize]) -> i64 {
+    pub fn changed(&self, channel: i64, number: i64, version: Option<i64>, new: &[u8], numbers: &[usize]) -> i64 {
         let told = self.changes(channel, number, version, new, numbers);
         whole(&told, "version").unwrap_or_else(|| panic!("{}", told.written()))
     }
 
-    fn stands(&self, channel: i64, name: &str, wants: Option<i64>) -> Json {
+    pub fn stands(&self, channel: i64, name: &str, wants: Option<i64>) -> Json {
         let mut asks = Object::new().with("type", "file").with("does", "stands").with("name", name);
         if let Some(wants) = wants {
             asks.set("wants", wants);
@@ -106,7 +106,7 @@ impl Played {
     }
 }
 
-fn all(pages: usize) -> Vec<usize> {
+pub fn all(pages: usize) -> Vec<usize> {
     (0..pages).collect()
 }
 

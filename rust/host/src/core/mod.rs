@@ -716,7 +716,10 @@ impl Host {
     /// One from a file that LeafPeek has turned off, for whatever reason, would leave the player without LeafPeek's own as well. So that one runs again.
     fn put_back_failed(&self) {
         for (name, why) in self.plugins.given_up() {
+            // Not every reason names the plugin, and on its own page none has to
+            let title = self.plugin(&name).map(|plugin| plugin.titles().0).unwrap_or_else(|| name.clone());
             if self.go_back(&name, &why) {
+                let why = if why.starts_with(&title) { why } else { format!("{title}: {why}") };
                 self.report(vec![format!("{}. LeafPeek's own runs again in its place.", why.trim_end_matches('.'))], Level::Warning);
             }
         }

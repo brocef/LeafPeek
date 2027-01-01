@@ -107,6 +107,16 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
   - `tests/browser/plugin-apart.test.mjs`: the same answer in the three browsers themselves. There it also shows that a worker gets the description that S2 assumes. If it does not, the step stops and the lead decides. The test says at that place what has to be measured before WebKit's no may go.
 - **On Windows:** the tests in a browser, with Chrome's engine.
 
+#### As it was built
+
+- **`End::NotInTime`** is an end of its own in `blame.rs`. It counts as `End::Sent` does, and is the plugin's own fault, so no plugin from a file is stopped for it.
+- **What the page says between two tries** is "… was not ready after 60 seconds. It starts again 5 seconds after that." The spec's sentence on the records comes once the plugin is off.
+- **The sentence that it is still starting is left out while the browser does not seem to start the frame,** which the page says then. The two would contradict each other.
+- **In WebKit the look at the storage is not made at all,** since its answer would change nothing. A worker gets the same description as its page in all three browsers.
+- **In the question to the player** the line under "It keeps" is "Records in a database, in the room that every plugin from a file has". "Keeps a database" under that title would say "keeps" twice.
+- **The notice that LeafPeek's own plugin runs again in the place of one from a file** now names the plugin where the reason does not. That also changes the one for a plugin that was stopped because others ended.
+- **The records of what was given up** (`Run::gave_up`) are still shown nowhere.
+
 ### 4. Endless loops, measured three times
 
 - **New:** `tests/browser/measure/loops.mjs`, run by hand, with a page and a policy of its own. So the product's policy is not touched.

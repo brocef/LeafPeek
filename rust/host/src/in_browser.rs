@@ -433,8 +433,8 @@ impl BrowserReader {
         Ok(())
     }
 
-    /// What a file holds, as JSON, for what the player is asked: `{"name", "title", "version", "checksum", "stands_in_for", "reads", "events", "every_picture", "keeps", "before", "left_by", "new", "copy", "why_no_copy"}`. Nothing
-    /// is changed. `stands_in_for`: the title of LeafPeek's own plugin whose place it takes, or null. `reads`: the panels. `keeps`: bytes. `sees_names`: whether it gets other players' names. `before`: title and
+    /// What a file holds, as JSON, for what the player is asked: `{"name", "title", "version", "checksum", "stands_in_for", "reads", "events", "every_picture", "sees_names", "database", "keeps", "before", "left_by", "new", "copy", "why_no_copy"}`. Nothing
+    /// is changed. `stands_in_for`: the title of LeafPeek's own plugin whose place it takes, or null. `reads`: the panels. `keeps`: bytes. `sees_names`: whether it gets other players' names. `database`: whether it keeps one. `before`: title and
     /// version of the one that is there, or null, and `new` then what this one asks for beyond that (`Look::new`). `left_by`: the title of an earlier plugin of this name, whose data are still there, or null. `copy`: whether what LeafPeek's own has kept can be copied for it. An error says why it is not taken.
     pub fn look_at_plugin(&self, content: &[u8]) -> Result<String, String> {
         let loaded = self.loaded_apart()?;
@@ -451,6 +451,7 @@ impl BrowserReader {
             .with("events", list(&mut manifest.events.iter()))
             .with("every_picture", manifest.every_picture())
             .with("sees_names", loaded.sees_names(manifest))
+            .with("database", manifest.keeps_a_database())
             .with("keeps", EACH.bytes as i64)
             .with("before", look.before.as_ref().map(|(title, version)| Object::new().with("title", title.as_str()).with("version", version.as_str())))
             .with("left_by", look.left_by.as_deref())

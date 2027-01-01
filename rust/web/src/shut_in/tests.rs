@@ -3,6 +3,7 @@
 
 mod databases;
 mod loaded;
+mod slow_start;
 
 use std::cell::RefCell;
 use std::path::Path;

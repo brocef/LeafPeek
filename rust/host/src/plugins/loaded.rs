@@ -86,7 +86,7 @@ pub struct Look {
     pub before: Option<(String, String)>,
     /// The title of an earlier plugin of this name whose file is gone and whose data or settings are still there: this one would get them.
     pub left_by: Option<String>,
-    /// What it asks for that the one before it did not, in a word each: `reads:shop`, `events:died`, `every_picture`, `names`, `title`, and `data` with `left_by`.
+    /// What it asks for that the one before it did not, in a word each: `reads:shop`, `events:died`, `every_picture`, `names`, `database`, `title`, and `data` with `left_by`.
     pub new: Vec<String>,
     /// The title of LeafPeek's own plugin whose place it takes.
     pub stands_in_for: Option<String>,
@@ -151,6 +151,9 @@ fn asks(manifest: &Manifest, sees_names: bool) -> Vec<String> {
     }
     if sees_names {
         all.push("names".to_owned());
+    }
+    if manifest.keeps_a_database() {
+        all.push("database".to_owned());
     }
     all
 }

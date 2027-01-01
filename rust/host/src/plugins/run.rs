@@ -67,6 +67,9 @@ pub trait Starts: Send + Sync {
     }
 }
 
+/// Seconds that a plugin with a database has until it is ready. It opens its records first, and has them checked.
+pub const OPENS_WITHIN: u32 = 60;
+
 /// Changes of a plugin's database that were never kept: there was no room for them, and the plugin went back to what was kept last.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GaveUp {
@@ -95,6 +98,10 @@ pub trait Run: Send + Sync {
     }
     /// Whether it has read nothing for too long.
     fn stuck(&self) -> bool;
+    /// Whether what it was too long for is its start, for which it had `OPENS_WITHIN`. Asked only of one that is `stuck`.
+    fn not_in_time(&self) -> bool {
+        false
+    }
     /// How it ended, once it does not run any more.
     fn end_of_it(&self) -> End {
         End::Itself

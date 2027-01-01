@@ -39,13 +39,14 @@ function List({ title, lines }: { title: string; lines: readonly string[] }) {
   );
 }
 
-/** What words of a manifest let a plugin see, and when it is told something. */
+/** What words of a manifest let a plugin see, when it is told something, and what it keeps. */
 export function Asks({ words, seesNames, isNew = false }: { words: readonly string[]; seesNames: boolean; isNew?: boolean }) {
-  const { sees, told } = inWords(words, seesNames);
+  const { sees, told, keeps } = inWords(words, seesNames);
   return (
     <>
       <List title={isNew ? "New: it also gets to see" : "It gets to see"} lines={isNew ? sees : [`${ALWAYS}.`, ...sees]} />
       <List title={isNew ? "New: it is also told when" : "It is told when"} lines={told} />
+      <List title={isNew ? "New: it also keeps" : "It keeps"} lines={keeps} />
     </>
   );
 }

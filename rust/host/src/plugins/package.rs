@@ -50,7 +50,7 @@ const EVENTS: [&str; 23] = [
     "item_not_in_table",
     "new_item",
 ];
-const FIELDS: [&str; 12] = ["name", "title", "short_title", "version", "kit", "events", "reads", "tables", "on", "settings", "groups", "every_picture"];
+const FIELDS: [&str; 13] = ["name", "title", "short_title", "version", "kit", "events", "reads", "tables", "on", "settings", "groups", "every_picture", "database"];
 const OF_A_SETTING: [&str; 6] = ["type", "default", "description", "minimum", "maximum", "local"];
 const OF_A_GROUP: [&str; 2] = ["description", "shown"];
 const TYPES: [&str; 4] = ["text", "integer", "number", "boolean"];
@@ -62,6 +62,8 @@ pub struct Package {
     pub version: String,
     /// The game's tables that the kit hands it.
     pub tables: Vec<String>,
+    /// It keeps a database, which it opens while it starts.
+    pub database: bool,
     /// The checksum of the manifest's text. The file is read anew at each start of the plugin, and the manifest only when LeafPeek starts.
     pub checksum: String,
 }
@@ -314,6 +316,7 @@ fn read(text: &str, path: &Path) -> Result<Manifest, String> {
     let given = |item: &&Item| !matches!(item, Item::Null); // of a plugin itself, a name without a value says nothing
     let on = looked.truth(on.filter(given), "on", true, "its ")?;
     looked.truth(field("every_picture").filter(given), "every_picture", false, "its ")?;
+    let database = looked.truth(field("database").filter(given), "database", false, "its ")?;
     let Some(reads) = field("reads") else {
         return Err("it needs \"reads\": a list of the panels that the plugin reads, if only as [], or all".to_owned());
     };
@@ -346,7 +349,7 @@ fn read(text: &str, path: &Path) -> Result<Manifest, String> {
     }
     let names = names.into_iter().collect();
     let (reads, settings) = (Some(told_from(&events, &names)), data.value(root, "settings"));
-    let package = Package { version, tables, checksum: python::sha256::of(text.as_bytes()) };
+    let package = Package { version, tables, database, checksum: python::sha256::of(text.as_bytes()) };
     Ok(Manifest {
         name,
         title,
@@ -433,7 +436,8 @@ mod tests {
                 .with("tables", list(found.package.iter().flat_map(|package| &package.tables).collect()))
                 .with("groups", list(found.groups.iter().map(|group| &group.name).collect()))
                 .with("settings", list(settings.iter().map(|setting| &setting.name).collect()))
-                .with("local", list(settings.iter().filter(|setting| setting.local).map(|setting| &setting.name).collect()));
+                .with("local", list(settings.iter().filter(|setting| setting.local).map(|setting| &setting.name).collect()))
+                .with("database", found.keeps_a_database());
             assert_eq!(Some(&Json::from(gives)), case.get("gives"), "{manifest}");
         }
     }

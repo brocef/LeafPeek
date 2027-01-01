@@ -144,6 +144,12 @@ fn five_ends_by_its_guard_in_ten_minutes_turn_one_of_ours_off_whatever_runs_besi
         let wanted = [0.0, 5.0, 15.0, 30.0].map(|pause| vec![(ANALYZER, Then::Again(pause))]);
         assert_eq!((&found[..4], &found[4]), (&wanted[..], &vec![(ANALYZER, Then::Off(Why::Often(5)))]));
     }
+    // The same for one that is never ready in time: 60 seconds each, and the pauses between them
+    for mut played in [Played::new(), Played::with_a_file()] {
+        let found: Vec<_> = [1060.0, 1120.0, 1185.0, 1260.0, 1350.0].map(|at| played.noticed(at, &[(ANALYZER, End::NotInTime, at)])).into();
+        let wanted = [Then::Again(0.0), Then::Again(5.0), Then::Again(15.0), Then::Again(30.0), Then::Off(Why::Often(5))];
+        assert_eq!(found, wanted.map(|then| vec![(ANALYZER, then)]));
+    }
     // Spread over more than ten minutes they do not
     let mut played = Played::new();
     assert!((0..20).all(|number| matches!(played.ends(ANALYZER, End::Sent, 1000.0 + 151.0 * f64::from(number))[0].1, Then::Again(_))));
@@ -155,7 +161,7 @@ fn five_ends_by_its_guard_in_ten_minutes_turn_one_of_ours_off_whatever_runs_besi
 
 #[test]
 fn a_plugin_from_a_file_waits_45_seconds_and_is_off_after_its_third_end_in_ten_minutes() {
-    for how in [End::Hangs, End::Sent, End::Itself] {
+    for how in [End::Hangs, End::Sent, End::Itself, End::NotInTime] {
         let mut played = Played::with_a_file();
         let mut ends = |at| played.ends(COUNTER, how, at)[0].1;
         assert_eq!([1000.0, 1100.0, 1599.0].map(&mut ends), [Then::Again(45.0), Then::Again(45.0), Then::Off(Why::Often(3))], "{how:?}");

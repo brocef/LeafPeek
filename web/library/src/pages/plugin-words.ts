@@ -66,19 +66,21 @@ const CHANGES: Readonly<Record<string, string>> = {
 };
 
 const EVERY_PICTURE = "LeafPeek has read a picture of the game. It gets what was read, and never the picture";
+const DATABASE = "Records in a database, in the room that every plugin from a file has";
 export const NAMES = "The names of other players, for example in their shops";
 
 const of = (words: Readonly<Record<string, string>>, name: string): string | undefined => (Object.hasOwn(words, name) ? words[name] : undefined);
 
-/** What it gets to see, and when it is told something. */
+/** What it gets to see, when it is told something, and what it keeps beyond the small files that every plugin may have. */
 export interface InWords {
   sees: string[];
   told: string[];
+  keeps: string[];
 }
 
 /** The words of a file's `new`, or of a kept one's `asks`, as sentences. `title` and `data` are not among them: each has a sentence of its own. A word that this page does not know is shown as it is, and never left out. */
 export function inWords(words: readonly string[], seesNames: boolean): InWords {
-  const sees: string[] = [], told: string[] = [];
+  const sees: string[] = [], told: string[] = [], keeps: string[] = [];
   for (const word of words) {
     const [kind, ...rest] = word.split(":"), name = rest.join(":");
     if (kind === "reads") {
@@ -87,14 +89,15 @@ export function inWords(words: readonly string[], seesNames: boolean): InWords {
       told.push(of(EVENTS, name) ?? (name.startsWith("value_changed:") ? of(CHANGES, name.slice("value_changed:".length)) : undefined) ?? `of something that this page has no words for: ${name}`);
     } else if (word === "every_picture") told.push(EVERY_PICTURE);
     else if (word === "names") sees.push(NAMES);
+    else if (word === "database") keeps.push(DATABASE);
     else if (word !== "title" && word !== "data") sees.push(`Something that this page has no words for: ${word}`);
   }
-  return { sees: [...new Set(sees)], told: [...new Set(told)] };
+  return { sees: [...new Set(sees)], told: [...new Set(told)], keeps: [...new Set(keeps)] };
 }
 
 /** All that a file asks for, in the words of its `new`. */
-export const allOf = ({ reads, events, every_picture, sees_names }: Pick<PluginFile, "reads" | "events" | "every_picture" | "sees_names">): string[] =>
-  [...reads.map((name) => `reads:${name}`), ...events.map((name) => `events:${name}`), ...(every_picture ? ["every_picture"] : []), ...(sees_names ? ["names"] : [])];
+export const allOf = ({ reads, events, every_picture, sees_names, database }: Pick<PluginFile, "reads" | "events" | "every_picture" | "sees_names" | "database">): string[] =>
+  [...reads.map((name) => `reads:${name}`), ...events.map((name) => `events:${name}`), ...(every_picture ? ["every_picture"] : []), ...(sees_names ? ["names"] : []), ...(database ? ["database"] : [])];
 
 /** A number of bytes, never less than there are. */
 export const megabytes = (bytes: number): string => (bytes < 100_000 ? "less than 0.1 MB" : `${(Math.ceil(bytes / 100_000) / 10).toFixed(1).replace(".0", "")} MB`);
