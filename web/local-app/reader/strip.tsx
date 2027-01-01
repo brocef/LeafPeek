@@ -1,6 +1,6 @@
 // The strip on top of the small page: the button to share, what the reader does, its numbers, and in words what is wrong.
 import type { BrowserReader, ReaderState } from "@leafpeek/web/reader";
-import { SLOW } from "@leafpeek/web/reader";
+import { otherCopyWords, SLOW } from "@leafpeek/web/reader";
 import { chooseWindow, missing } from "@leafpeek/web/share";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
@@ -52,6 +52,23 @@ export function written(view: unknown): [plugin: string, texts: string[]][] {
   return (plugins ?? []).map(({ title, shapes }): [string, string[]] => [title, (shapes ?? []).flatMap(({ text }) => (text ? [text] : []))]).filter(([, texts]) => texts.length > 0);
 }
 
+/** What the player chooses while files cannot be read, or are of a newer LeafPeek. Where something is known of the other copy, each button has beside it what it does. */
+function Question({ reader, keeping, anew }: { reader: BrowserReader; keeping: NonNullable<ReaderState["keeping"]>; anew(): void }) {
+  const words = keeping.state === "damaged" ? otherCopyWords(keeping) : null;
+  const without = <button className="lp-button" onClick={() => reader.goOn("without the lost files")}>Go on without these files</button>;
+  const nothing = <button className="lp-button" onClick={() => reader.goOn("keep nothing")}>Go on and keep nothing</button>;
+  if (!words) return <p>{keeping.state === "damaged" && without}{nothing}</p>;
+  return (
+    <>
+      {words.about.map((text) => <p key={text}>{text}</p>)}
+      <p><button className="lp-button" onClick={anew}>Try again</button> {words.tryAgain}</p>
+      {words.useOlder !== null && <p><button className="lp-button" onClick={() => reader.goOn("the older copy")}>Use the older copy</button> {words.useOlder}</p>}
+      <p>{without} {words.goOn}</p>
+      <p>{nothing} Both copies stay as they are, and nothing new is kept.</p>
+    </>
+  );
+}
+
 /** @param address where the reader's worker lies; the list of its parts and the texts of their licences are beside it */
 export function Strip({ reader, address, anew }: { reader: BrowserReader; address: string; anew(): void }) {
   const state = useSyncExternalStore(reader.subscribe, useCallback(() => reader.current(), [reader]));
@@ -98,12 +115,7 @@ export function Strip({ reader, address, anew }: { reader: BrowserReader; addres
       )}
       {lacking.length > 0 && <p className="trouble">LeafPeek reads the game in Chrome or Edge on a computer. This browser has no {lacking.join(" and no ")}.</p>}
       {troubles(state, view, silent).map((text) => <p className="trouble" key={text}>{text}</p>)}
-      {state.stage === "loading" && (state.keeping?.state === "newer" || state.keeping?.state === "damaged") && (
-        <p>
-          {state.keeping.state === "damaged" && <button className="lp-button" onClick={() => reader.goOn("without the lost files")}>Go on without these files</button>}
-          <button className="lp-button" onClick={() => reader.goOn("keep nothing")}>Go on and keep nothing</button>
-        </p>
-      )}
+      {state.stage === "loading" && (state.keeping?.state === "newer" || state.keeping?.state === "damaged") && <Question reader={reader} keeping={state.keeping} anew={anew} />}
       {state.look && (
         <details open>
           <summary>What an overlay would write on the game</summary>

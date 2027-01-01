@@ -35,13 +35,23 @@ export interface Changed {
   all: boolean;
 }
 
+/** A whole copy that is older than the damaged one that the store reads. */
+export interface Older {
+  /** When it was saved, in milliseconds since 1970. */
+  savedAt: number;
+  /** The size of each of its files. */
+  files: ReadonlyMap<string, number>;
+  /** From now on the store reads this copy, and its next save goes into the damaged one first, whole. Nothing is written yet. */
+  take(): void;
+}
+
 export interface Store {
   /** Null when nothing was ever saved. */
   list(): Promise<List | null>;
   /** The path of each file that lies there, listed or not. */
   paths(): Promise<string[]>;
   /** Hands the file over in pieces, in their order, and says whether it is there whole with this size. An empty file has one piece without bytes. What `take` gets is a view that may lie in a larger piece of memory.
-   * Of a file that is not whole some pieces can have come, but never the last one. */
+   * Of a file that is not whole some pieces can have come, but never the last one. When a reading fails and is tried again (pair.ts), all pieces come anew, from the first one on. */
   read(path: string, size: number, take: (at: number, bytes: Uint8Array) => void): Promise<boolean>;
   /** The files that lie there as one value, small ones too. Of these a save needs all parts. It changes only with a save that is confirmed. */
   asOneValue(): ReadonlySet<string>;
@@ -50,7 +60,11 @@ export interface Store {
   /** Why nothing can be read or saved through this one any more, or null. `deleted`: somebody deletes the database. `closed`: the browser ended the connection, because it deleted the data, or
    * because one write of its own failed. Then the data are still there, and `findStore` tells the two apart. */
   lost(): "deleted" | "closed" | null;
-  /** One of its copies lacks something, and a save would bring it there now, also one without a change. */
+  /** What is known of the other copy while the one that the store reads is damaged. `did not open`: it may be whole, and nobody could look. */
+  other(): Older | "did not open" | null;
+  /** Files that the good copy could not give for the one that is behind. A save needs all parts of these, also of one that has not changed: that mends the good copy, and then the other one can be made whole. */
+  unread(): ReadonlySet<string>;
+  /** One of its copies lacks something, and a save would bring it there now, also one without a change. So too from `take()` until a save is made. */
   behind(): boolean;
   /** Settled when nothing is being deleted any more. After `lost()` has said `deleted` that can take a moment, since the other copy goes too, and a worker that ends would cut it off. */
   cleared(): Promise<void>;
@@ -392,6 +406,8 @@ async function storeOf(database: IDBDatabase): Promise<Store> {
       }
     }),
     lost: () => lost,
+    other: () => null,
+    unread: () => new Set(),
     behind: () => false,
     cleared: async () => undefined,
     close: () => database.close(),

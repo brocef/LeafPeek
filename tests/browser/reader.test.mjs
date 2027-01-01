@@ -77,6 +77,7 @@ test("settings, a session and a shop are there after the browser was killed, and
     refused: { why: "a made-up full disk", stage: "ready", held: true, days: 15 }, waits: { held: true, over: false }, saved: { why: null, stage: "ended", days: 16 },
     copies: Array(2).fill({ gone: null, asked: false, finished: null, days: 16, whole: true }),
     older: { asked: false, finished: null, days: 16, format: 2 },
+    chosen: { lost: ["settings/plugins/market_analyzer.yaml"], stage: "loading", older: 3000, has: ["settings/plugins/market_analyzer.yaml"], same: true, state: "on", other: null, finished: null, days: 16, since: false },
     damaged: { lost: ["settings/plugins/market_analyzer.yaml"], stage: "loading", same: true, days: second.damaged.days, finished: null },
     newer: { stage: "loading", state: "off", finished: null, same: true },
     deleted: { why: "the browser has deleted what was kept, or lost it", finished: null, databases: 0, second: null, left: null } });

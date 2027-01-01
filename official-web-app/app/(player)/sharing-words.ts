@@ -76,6 +76,7 @@ export const LEAVE_UNSAVED = "Leave without saving";
 export const RELOAD = "Reload";
 export const KEEP_NOTHING = "Go on, and keep nothing";
 export const GO_ON_WITHOUT = "Go on without them";
+export const USE_OLDER = "Use the older copy";
 export const SEEN = "OK";
 export const DELETED = "This browser has deleted what LeafPeek kept here. It begins with nothing.";
 

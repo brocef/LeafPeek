@@ -56,7 +56,7 @@ async function aPage(t) {
 
 test("records are kept until all has exactly 180,000,000 bytes, and other files until 220,000,000, in both copies; a setting changed at the next visit leaves the records as they lie", { skip }, async (t) => {
   const plays = await aPage(t), given = { records: RECORDS, all: MOST }, large = pages(RECORDS) * PAGE, small = RECORDS - large, listed = { [OTHER]: MOST - RECORDS, [LARGE]: large, [SMALL]: small };
-  const { most, ...seen } = await plays("saves the most", given), on = { state: "on", why: null, lost: [], empty: false, heldBack: [], files: 3, bytes: MOST };
+  const { most, ...seen } = await plays("saves the most", given), on = { state: "on", why: null, lost: [], other: null, empty: false, heldBack: [], files: 3, bytes: MOST };
   assert.deepEqual(seen, {
     held: { ...on, heldBack: [{ what: "databases", plugin: "market_analyzer" }], files: 1, bytes: small + 1 }, alone: TWICE({ format: 2, listed: { [SMALL]: small + 1 }, wrong: [], one: [SMALL] }),
     records: { ...on, files: 2, bytes: RECORDS }, first: on, copies: TWICE({ format: 2, listed, wrong: [], one: [SMALL] }),
@@ -70,7 +70,7 @@ test("records are kept until all has exactly 180,000,000 bytes, and other files 
 });
 
 test("the most that there can be, 270,000,000 bytes in 2,400 files with those of plugins from files, is saved, opens whole at the next visit, and a setting is still saved then", { skip }, async (t) => {
-  const own = { bytes: MOST, files: 2200 }, on = { state: "on", why: null, lost: [], empty: false, heldBack: [], ...own };
+  const own = { bytes: MOST, files: 2200 }, on = { state: "on", why: null, lost: [], other: null, empty: false, heldBack: [], ...own };
   for (const theirs of [{ bytes: 50_000_000, files: 200 }, ...(process.env.LEAFPEEK_MEASURE ? [{ bytes: 0, files: 0 }] : [])]) {
     const plays = await aPage(t), given = { records: RECORDS, own, theirs }, all = [own.files + theirs.files, own.bytes + theirs.bytes, []];
     const { took, memory, ...filled } = await plays("fills every row", given);
