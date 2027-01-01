@@ -74,6 +74,11 @@ SQLite, which is written in C, is part of that file. The Mac's own Clang compile
 On Windows install LLVM (`winget install LLVM.LLVM`) and have its folder `bin` in `PATH`. `node tools/build-reader.mjs` and the tests then find what they need. For a build with `cargo` by hand, name LLVM's archiver as well, since Windows
 cannot start the script that `rust/.cargo/config.toml` names: `AR_wasm32_unknown_unknown` is then the whole path of `llvm-ar.exe`.
 
+**SQLite for the plugin kit** is a small program of its own, from `rust/kit-store/`. `npm run build:store` makes it, into `web/plugin-kit/built/plugin-store.wasm`, which Git ignores: another Clang gives other bytes. No plugin loads it yet.
+
+- **Its tests** in `rust/kit-store/tests/` run on the computer itself (`cargo dev test kit-store`). What only WebAssembly has, its size and its memory, is in `tests/node/plugin-store.test.mjs`, which builds the program first.
+- **After a change there** run both. `node tests/browser/measure/store.mjs` measures how long it takes to find the changed parts of a large database.
+
 ### Node, for web work
 
 Only changing the web code (`web/`), and a plugin in JavaScript under `leafpeek run`, such as Party Quester, need Node; playing never does. Use Node 24 (`.nvmrc` says so, for

@@ -54,3 +54,5 @@ web/next-check/next-env.d.ts
 
 # What Rust builds
 rust/target/
+# SQLite for the plugin kit (`npm run build:store`): another Clang gives other bytes
+web/plugin-kit/built/plugin-store.wasm

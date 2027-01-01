@@ -51,8 +51,8 @@ Run `tcw validate` before committing.
   Never start more than two full runs at once.
 - Before each commit: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets`, and `cargo run -q -p leafpeek -- check-rules .`, which must exit 0. After a change to the reader, the engine,
   the helpers, a plugin or `types` also `cargo build -p leafpeek-web --target wasm32-unknown-unknown`.
-- `unwrap`, `expect`, `panic` and `[]` that can fail are errors in LeafPeek's code. `unsafe` is only for `rust/mac`, `rust/mac-dev`, `rust/windows`, `rust/windows-dev` and the two files that a web page calls
-  (`rust/web/src/exports.rs`, `page_exports.rs`); each use says why it is sound.
+- `unwrap`, `expect`, `panic` and `[]` that can fail are errors in LeafPeek's code. `unsafe` is only for `rust/mac`, `rust/mac-dev`, `rust/windows`, `rust/windows-dev`, the two files that a web page calls
+  (`rust/web/src/exports.rs`, `page_exports.rs`) and the one that the plugin kit calls (`rust/kit-store/src/exports.rs`); each use says why it is sound.
 - Clock, time zone, disk and network are handed in, never asked for in the middle.
 - Never add a fixed wait to a test: wait for a channel, a condition or a program's end, with a limit that makes it fail (`rust/dev/tests/repository/waits.rs` looks for it). Poll only where nothing can signal, in
   `rust/leafpeek/tests/` through `when` in `common/mod.rs`. Mark a test of a time with `timing_` in its name.
