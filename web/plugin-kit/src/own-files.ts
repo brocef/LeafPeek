@@ -12,7 +12,7 @@ export interface FileRecord {
  * cannot say more of, such as a broken disk. A newer LeafPeek can have more words, so have an `else` for those that you do not know.
  */
 export type FileReason =
-  | "no name" | "name of Windows" | "other capitals" | "too large" | "no room" | "too many" | "not there" | "there already" | "no text" | "at the end" | "failed";
+  | "no name" | "name of Windows" | "a database" | "other capitals" | "too large" | "no room" | "too many" | "not there" | "there already" | "no text" | "at the end" | "failed";
 
 /** What a function of `leafpeek.files` throws when LeafPeek refuses it. Its `message` is for you, and `reason` is for your plugin to decide by. It is a type alone and no class, so `instanceof` does not work with it. */
 export interface FileError extends Error {

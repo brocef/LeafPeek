@@ -4,13 +4,13 @@ import type { Answered, FromFilesState, LookedAt, PluginList, PluginsFromFiles }
 import type { PluginFile, PluginKept, PluginOwn } from "../../src/reader/plugins/loading.js";
 
 export const fileOf = (more: Partial<PluginFile> = {}): PluginFile => ({
-  name: "mine", title: "Kill Counter", version: "1.2.0", checksum: "a", stands_in_for: null, reads: [], events: [], every_picture: false, sees_names: false, keeps: 5_000_000,
+  name: "mine", title: "Kill Counter", version: "1.2.0", checksum: "a", stands_in_for: null, reads: [], events: [], every_picture: false, sees_names: false, database: false, keeps: 5_000_000,
   before: null, left_by: null, new: [], copy: false, why_no_copy: null, ...more,
 });
 export const keptOf = (more: Partial<PluginKept> = {}): PluginKept => ({
-  name: "mine", title: "Kill Counter", version: "1.2.0", stands_in_for: null, aside: false, why: "", asks: [], on: true, called: "Kill Counter", takes: null, there: true, files: 3, bytes: 250_000, ...more,
+  name: "mine", title: "Kill Counter", version: "1.2.0", stands_in_for: null, aside: false, why: "", asks: [], on: true, called: "Kill Counter", starting: false, takes: null, there: true, files: 3, bytes: 250_000, ...more,
 });
-export const ownOf = (more: Partial<PluginOwn> = {}): PluginOwn => ({ name: "debugger", title: "Debugger", on: true, replaced: false, problem: "", takes: null, ...more });
+export const ownOf = (more: Partial<PluginOwn> = {}): PluginOwn => ({ name: "debugger", title: "Debugger", on: true, replaced: false, problem: "", starting: false, takes: null, ...more });
 
 export class FakePlugins implements PluginsFromFiles {
   state: FromFilesState = { waits: null, lasts: true };

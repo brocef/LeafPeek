@@ -67,6 +67,18 @@ pub trait Starts: Send + Sync {
     }
 }
 
+/// Seconds that a plugin with a database has until it is ready. It opens its records first, and has them checked.
+pub const OPENS_WITHIN: u32 = 60;
+
+/// Changes of a plugin's database that were never kept: there was no room for them, and the plugin went back to what was kept last.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GaveUp {
+    /// The name of the database.
+    pub file: String,
+    /// When it was last kept, in milliseconds since 1970: what came in after that is missing. None where nothing of it ever was.
+    pub since: Option<f64>,
+}
+
 /// One run of a plugin. Every function returns at once but `end`.
 pub trait Run: Send + Sync {
     /// Its newest drawing, and why the last one was refused.
@@ -86,6 +98,10 @@ pub trait Run: Send + Sync {
     }
     /// Whether it has read nothing for too long.
     fn stuck(&self) -> bool;
+    /// Whether what it was too long for is its start, for which it had `OPENS_WITHIN`. Asked only of one that is `stuck`.
+    fn not_in_time(&self) -> bool {
+        false
+    }
     /// How it ended, once it does not run any more.
     fn end_of_it(&self) -> End {
         End::Itself
@@ -101,6 +117,10 @@ pub trait Run: Send + Sync {
     /// Whether it wanted to keep a file and was refused, since there is no room, and there still is none.
     fn no_room(&self) -> bool {
         false
+    }
+    /// What it gave up of its database, where it said so. The first time stays, since that reaches back the furthest.
+    fn gave_up(&self) -> Option<GaveUp> {
+        None
     }
     /// Milliseconds from a state to its drawing, over the last ones, where that is measured and once there were enough.
     fn takes(&self) -> Option<u32> {

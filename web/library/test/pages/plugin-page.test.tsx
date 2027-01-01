@@ -60,6 +60,24 @@ describe("a plugin that has no room for a file", () => {
   });
 });
 
+describe("a plugin that opens many records", () => {
+  const WORDS = "It is still starting. With many records this can take up to a minute.", NOTHING = "Nothing to show here.";
+  it.each([["file"], ["leafpeek"]])("says so in the place of its empty panel until it is ready, and not as a problem: %s", (from) => {
+    const { connection } = page([], NAME, { from, starting: true });
+    expect(screen.getByText(WORDS)).toBeTruthy();
+    expect([screen.queryByText(NOTHING), document.querySelector(".lp-banner"), document.querySelector(".lp-tone-bad")]).toEqual([null, null, null]);
+    act(() => connection.set(view({ plugins: [pluginEntry(NAME, { from, panel: [] })] })));
+    expect([screen.queryByText(WORDS), screen.queryByText(NOTHING) !== null]).toEqual([null, true]);
+  });
+
+  it("says why it stays off, and can be turned on again", () => {
+    const { connection } = page([], NAME, { from: "file", on: false, started: true, problem: "Its records could not be opened in time. They are kept as they are." });
+    expect(document.querySelector(".lp-banner")?.textContent).toContain("Every Part: Its records could not be opened in time. They are kept as they are.");
+    screen.getByRole("switch", { name: "Run" }).click();
+    expect(connection.sent).toEqual([{ type: "turn", plugin: NAME, on: true }]);
+  });
+});
+
 describe("what gets no more room in the browser", () => {
   const RECORDS = { what: "databases", plugin: "market" } as const, WORDS = /^The Market Analyzer's records are full and get no new ones\./;
   it.each([[{ page: "overview" }], [{ page: "plugin", name: "kills" }], [{ page: "settings" }]] as Route[][])("is said on every page, by the plugin's title: %j", (route) => {
@@ -87,6 +105,13 @@ describe("a plugin that was started again", () => {
   it("says why one from a file was stopped, after its name", () => {
     page([], NAME, { from: "file", on: false, problem: "Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it." });
     expect(document.querySelector(".lp-banner")?.textContent).toContain("Every Part: Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it.");
+  });
+
+  it("says all of why one that did not answer was turned off, in LeafPeek's words", () => {
+    const why = "Every Part did not answer, and was turned off. If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough.";
+    page([], NAME, { from: "file", on: false, problem: why });
+    const said = document.querySelector(".lp-banner")?.textContent;
+    expect([said?.endsWith(why), said?.split("Every Part").length]).toEqual([true, 2]); // its name once, and no marks around it
   });
 });
 

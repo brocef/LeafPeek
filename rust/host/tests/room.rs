@@ -91,3 +91,30 @@ fn a_plugin_from_a_file_that_is_held_back_gets_no_more_room_for_it() {
     room.hold_back(&[]);
     assert!(room.has(&path, 1_000_000) && !room.has(&path, 1_000_001));
 }
+
+/// How large a file may become and whether it has room are the same question, asked in two ways.
+#[test]
+fn how_large_a_file_may_become_is_the_last_size_for_which_there_is_room() {
+    for case in cases().get("folders").and_then(Json::list).unwrap() {
+        let (memory, room) = folder(case.get("files").unwrap());
+        if let Some(held) = case.get("held").and_then(Json::object) {
+            room.hold_back(&held.iter().map(|(path, kept)| Json::from(vec![Json::from(path), kept.clone()])).collect::<Vec<_>>());
+        }
+        let found = memory.walk(Path::new(TOP));
+        for write in case.get("writes").and_then(Json::list).unwrap() {
+            let path = Path::new(TOP).join(write.list().unwrap()[0].text().unwrap());
+            let most = room.most_of(&path, &found);
+            assert!(!room.has(&path, most + 1), "{path:?} {most}");
+            assert!(most == 0 || room.has(&path, most), "{path:?} {most}");
+        }
+    }
+}
+
+#[test]
+fn only_databases_of_leafpeek_s_own_go_by_their_row_alone() {
+    let (_, room) = folder(&Json::parse("{}").unwrap());
+    let alone = |path: &str| room.goes_by_its_row(&Path::new(TOP).join(path));
+    assert!(alone("plugin-data/one/scans.sqlite3") && alone("plugin-data/one/scans-damaged.sqlite3") && alone("plugin-data/one/scans.sqlite3-journal"));
+    assert!(!alone("loaded/one/data/scans.sqlite3") && !alone("plugin-data/one/scans.json") && !alone("plugin-data/one/scans.sqlite3-old"));
+    assert!(!room.goes_by_its_row(Path::new("/elsewhere/scans.sqlite3")));
+}

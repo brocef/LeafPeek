@@ -83,7 +83,9 @@ it("tells of a change in the list once, also before a share, and not of each new
   view({ takes: 4 });
   view({ takes: 4, on: false });
   expect(heard).toHaveBeenCalledTimes(3);
+  view({ takes: 4, on: false, starting: true });
+  expect(heard).toHaveBeenCalledTimes(4);
   stop();
   view({ problem: "It stopped." });
-  expect(heard).toHaveBeenCalledTimes(3);
+  expect(heard).toHaveBeenCalledTimes(4);
 });

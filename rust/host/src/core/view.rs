@@ -243,6 +243,9 @@ impl Host {
         if whole && plugin.no_room() {
             found.set("no_room", true);
         }
+        if whole && plugin.still_starting() {
+            found.set("starting", true);
+        }
         if let Some(takes) = plugin.takes().filter(|_| whole) {
             found.set("takes", i64::from(takes));
         }

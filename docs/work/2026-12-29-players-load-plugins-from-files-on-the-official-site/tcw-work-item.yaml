@@ -4,3 +4,4 @@ stage: request
 priority: medium
 blocked-by:
 - leafpeek.work/2026-12-30-players-run-leafpeek-in-the-browser-plugins-stand-apart-from-the-core-and-the-overlay-only-draws
+- leafpeek.work/2027-01-01-a-plugin-from-a-file-that-does-not-stop-is-turned-off-at-once-and-the-page-says-how-to-be-rid-of-it-for

@@ -23,12 +23,14 @@ export interface Known extends Manifest {
   groups: readonly string[];
   tables: readonly string[];
   settings: ReadonlyMap<string, Declared>;
+  /** It keeps a database. */
+  database: boolean;
 }
 
 type Fields = Record<string, unknown>;
 
 /** @internal */
-export const FIELDS = ["name", "title", "short_title", "version", "kit", "events", "reads", "tables", "on", "settings", "groups", "every_picture"];
+export const FIELDS = ["name", "title", "short_title", "version", "kit", "events", "reads", "tables", "on", "settings", "groups", "every_picture", "database"];
 const OF_A_SETTING = ["type", "default", "description", "minimum", "maximum", "local"];
 const TYPES = ["text", "integer", "number", "boolean"];
 const CORE = "core"; // whose settings lie beside the plugins'
@@ -127,7 +129,7 @@ export function declared(text: string): Known {
   const given: Fields = readYaml(text);
   if ("command" in given) throw wrong(`it has a "command", and LeafPeek starts a plugin with the kit itself`);
   knownFields(given, FIELDS, "");
-  const { name, title, short_title, version, kit, events = [], reads, tables = [], every_picture } = given;
+  const { name, title, short_title, version, kit, events = [], reads, tables = [], every_picture, database } = given;
   if (typeof name !== "string" || !/^[a-z0-9_-]{1,40}$/.test(name)) throw wrong(`it needs a "name", of 1 to ${LONGEST_NAME} of the letters a to z, digits, _ and -`);
   if (name === CORE) throw wrong(`its "name" cannot be ${CORE}, which names the settings of LeafPeek's core`);
   // A plugin's settings, log and folder have its name
@@ -141,6 +143,7 @@ export function declared(text: string): Known {
   if (kit > KIT) throw wrong(`the plugin needs a newer LeafPeek: it says "kit: ${kit}", and this one has ${KIT}`);
   truth(given.on ?? undefined, "on", true, "its ");
   truth(every_picture ?? undefined, "every_picture", false, "its ");
+  const keepsOne = truth(database ?? undefined, "database", false, "its ");
   if (reads === undefined) throw wrong(`it needs "reads": a list of the panels that the plugin reads, if only as [], or all`);
   const groups = declarations(given.groups, "groups", ["description", "shown"], LONGEST_GROUP);
   if (groups.length > MOST_GROUPS) throw wrong(`it has more than ${MOST_GROUPS} "groups"`);
@@ -153,6 +156,7 @@ export function declared(text: string): Known {
     tables: names("tables", tables, "[items]", (table) => (TABLES.includes(table) ? undefined : noSuch("table", table, TABLES, true))),
     groups: groups.map(([group]) => group),
     settings,
+    database: keepsOne,
     localSettings: [...settings].filter(([, { local }]) => local).map(([one]) => one),
   };
 }

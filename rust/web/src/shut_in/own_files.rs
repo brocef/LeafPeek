@@ -4,16 +4,23 @@
 //! `tests/plugin-files.json` holds both to the same cases. How much a plugin hands over in a while is limited before anything reaches this program (`allowed.ts`).
 //!
 //! A name is one word without a folder, so whatever a plugin asks for lies in its own folder.
+//!
+//! **A name that ends in `.sqlite3` is a database's** (`own_files/database.rs`). It is not written like a small file, and no other file gets such a name, since the name says which room a file counts in. The same holds for the names
+//! of what SQLite lays beside one, such as `scans.sqlite3-journal`.
+
+mod database;
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use files::{Files, Found, Memory};
-use host::plugins::is_of_windows;
 use host::plugins::loaded::is_file_name;
 use host::plugins::room::{self, Room};
+use host::plugins::{GaveUp, is_of_windows};
 use types::{Json, Object};
+
+use database::{Databases, is_database, is_kept_for_databases};
 
 /// Bytes of one file. `rust.ts` hands over no more either.
 const LARGEST: usize = room::LARGEST as usize;
@@ -33,6 +40,14 @@ pub struct Came {
     pub lacks: Option<Lacks>,
     /// The file that is now as the plugin wants it, or gone.
     pub settled: Option<String>,
+    /// The changes of a database that the plugin gives up.
+    pub gave_up: Option<GaveUp>,
+}
+
+impl Came {
+    fn told(told: Object) -> Self {
+        Self { told: told.into(), read: None, lacks: None, settled: None, gave_up: None }
+    }
 }
 
 /// A file that a plugin wanted to keep, and how large it would have been.
@@ -47,7 +62,11 @@ pub struct Folder {
     pub path: PathBuf,
     /// What all of LeafPeek has.
     pub room: Arc<Room>,
+    databases: Mutex<Databases>,
 }
+
+/// Every file below a folder. While a database is changed this looks at the folder that the change holds.
+type Walk<'a> = &'a dyn Fn(&Path) -> Vec<Found>;
 
 fn looked_at(name: Option<&Json>) -> Result<&str, Refused> {
     let name = name.and_then(Json::text).filter(|name| is_file_name(name)).ok_or("no name")?;
@@ -55,6 +74,10 @@ fn looked_at(name: Option<&Json>) -> Result<&str, Refused> {
 }
 
 impl Folder {
+    pub fn new(files: Arc<Memory>, path: PathBuf, room: Arc<Room>) -> Self {
+        Self { files, path, room, databases: Mutex::default() }
+    }
+
     /// `bytes`: what came beside the text.
     pub fn does(&self, text: &[u8], bytes: &[u8]) -> Came {
         match Json::parse_bytes(text).map_err(|_| FAILED).and_then(|wanted| self.done(&wanted, bytes)) {
@@ -66,7 +89,14 @@ impl Folder {
     /// The guard has bytes for which there may be no room, and asks before it hands them over. None: they may come.
     pub fn asked(&self, text: &[u8]) -> Option<Came> {
         let looked = Json::parse_bytes(text).map_err(|_| FAILED).and_then(|wanted| {
-            let (name, does) = (looked_at(wanted.get("name"))?, wanted.get("does").and_then(Json::text));
+            let does = wanted.get("does").and_then(Json::text);
+            if does == Some("change") {
+                return self.change(&wanted, None).map(drop);
+            }
+            let name = looked_at(wanted.get("name"))?;
+            if is_kept_for_databases(name) {
+                return Err("a database");
+            }
             self.has_room(name, does == Some("append"), wanted.get("bytes").and_then(Json::whole), None)
         });
         looked.err().map(|why| self.refused(text, why))
@@ -74,24 +104,27 @@ impl Folder {
 
     fn refused(&self, text: &[u8], why: Refused) -> Came {
         let lacks = if matches!(why, "no room" | "too many") { Json::parse_bytes(text).ok().and_then(|wanted| self.lacks(&wanted)) } else { None };
-        Came { told: Object::new().with("refused", why).into(), read: None, lacks, settled: None }
+        Came { lacks, ..Came::told(Object::new().with("refused", why)) }
     }
 
     fn lacks(&self, wanted: &Json) -> Option<Lacks> {
-        let (name, bytes) = (wanted.get("name")?.text()?, usize::try_from(wanted.get("bytes")?.whole()?).ok()?);
-        let before = if wanted.get("does")?.text()? == "append" { self.there().iter().find(|file| file.path == name).map_or(0, |file| file.size as usize) } else { 0 };
+        let does = wanted.get("does")?.text()?;
+        let bytes = wanted.get(if does == "change" { "size" } else { "bytes" })?.whole()?;
+        let (name, bytes) = (wanted.get("name")?.text()?, usize::try_from(bytes).ok()?);
+        let before = if does == "append" { self.there().iter().find(|file| file.path == name).map_or(0, |file| file.size as usize) } else { 0 };
         Some(Lacks { name: name.to_owned(), size: before + bytes })
     }
 
     /// Whether that file has room by now.
     pub fn has_room_now(&self, lacked: &Lacks) -> bool {
-        self.fits(&lacked.name, lacked.size).is_ok()
+        self.fits(&|folder| self.files.walk(folder), &lacked.name, lacked.size).is_ok()
     }
 
     /// The most bytes with which one more write or append can have room. The guard asks first before it hands over more, since only here is it known which file they would take the place of.
     pub fn most(&self) -> usize {
-        let there = self.there();
-        let (sum, largest) = there.iter().map(|file| file.size as usize).fold((0, 0), |(sum, largest), size| (sum + size, largest.max(size)));
+        let there = self.among_the_small(self.there());
+        let sum: usize = there.iter().map(|file| file.size as usize).sum();
+        let largest = there.iter().filter(|file| !is_kept_for_databases(&file.path)).map(|file| file.size as usize).max().unwrap_or_default();
         let left = ROOM.saturating_sub(sum).min(usize::try_from(self.room.left(&self.path)).unwrap_or(usize::MAX));
         left.saturating_add(largest).min(LARGEST)
     }
@@ -100,12 +133,24 @@ impl Folder {
         self.files.walk(&self.path)
     }
 
+    /// Without those that go by their row alone: they take nothing from what a plugin has for its small files.
+    fn among_the_small(&self, mut there: Vec<Found>) -> Vec<Found> {
+        there.retain(|file| !self.room.goes_by_its_row(&self.path.join(&file.path)));
+        there
+    }
+
     fn done(&self, wanted: &Json, bytes: &[u8]) -> Result<Came, Refused> {
         let does = wanted.get("does").and_then(Json::text).unwrap_or_default();
-        let told = |told: Object, settled: Option<&str>| Ok(Came { told: told.into(), read: None, lacks: None, settled: settled.map(str::to_owned) });
+        let told = |told: Object, settled: Option<&str>| Ok(Came { settled: settled.map(str::to_owned), ..Came::told(told) });
         if does == "list" {
             let one = |file: Found| Json::from(Object::new().with("name", file.path).with("size", file.size as i64));
             return told(Object::new().with("files", self.there().into_iter().filter(|file| is_file_name(&file.path)).map(one).collect::<Json>()), None);
+        }
+        match does {
+            "change" => return self.change(wanted, Some(bytes)),
+            "stands" => return self.stands(Self::of_database(wanted.get("name"))?, wanted),
+            "gave_up" => return Ok(self.gave_up(Self::of_database(wanted.get("name"))?)),
+            _ => {}
         }
         let name = looked_at(wanted.get("name"))?;
         let path = self.path.join(name);
@@ -116,9 +161,17 @@ impl Folder {
         free(&path)?;
         match does {
             "read" => {
-                let size = self.there().into_iter().find(|file| file.path == name).map(|file| file.size as usize);
-                return Ok(Came { told: Object::new().with("there", size.is_some()).into(), read: size.map(|size| (path, size)), lacks: None, settled: None });
+                let file = self.there().into_iter().find(|file| file.path == name);
+                let mut told = Object::new().with("there", file.is_some());
+                if let Some(file) = &file {
+                    told.set("version", file.version as i64);
+                }
+                if is_database(name) {
+                    told.set("may_become", self.may_become(name) as i64);
+                }
+                return Ok(Came { read: file.map(|file| (path, file.size as usize)), ..Came::told(told) });
             }
+            "write" | "append" if is_kept_for_databases(name) => return Err("a database"),
             "write" | "append" => {
                 self.has_room(name, does == "append", wanted.get("bytes").and_then(Json::whole), Some(bytes.len()))?;
                 self.files.make_folders(&self.path).map_err(failed)?;
@@ -127,6 +180,10 @@ impl Folder {
             }
             "move" => {
                 settled = looked_at(wanted.get("to"))?;
+                // A database may get another one's name. Nothing else gets a name that is kept for them, and a database keeps its ending
+                if is_database(name) != is_kept_for_databases(settled) || is_database(name) != is_database(settled) {
+                    return Err("a database");
+                }
                 let to = self.path.join(settled);
                 free(&to)?;
                 if !self.files.is_file(&path) {
@@ -152,20 +209,23 @@ impl Folder {
         if came.is_some_and(|came| came != announced) {
             return Err(FAILED);
         }
-        self.fits(name, size)
+        self.fits(&|folder| self.files.walk(folder), name, size)
     }
 
     /// Whether a file may be this large. One that only becomes smaller always may. First what the plugin itself has, then what all of LeafPeek has.
-    fn fits(&self, name: &str, size: usize) -> Result<(), Refused> {
-        let there = self.there();
-        let old = there.iter().find(|file| file.path == name).map(|file| file.size as usize);
-        let before = old.unwrap_or_default();
-        if size > before && there.iter().map(|file| file.size as usize).sum::<usize>() - before + size > ROOM {
-            return Err("no room");
+    fn fits(&self, walk: Walk, name: &str, size: usize) -> Result<(), Refused> {
+        let path = self.path.join(name);
+        if !self.room.goes_by_its_row(&path) {
+            let there = self.among_the_small(walk(&self.path));
+            let old = there.iter().find(|file| file.path == name).map(|file| file.size as usize);
+            let before = old.unwrap_or_default();
+            if size > before && size.saturating_add(there.iter().map(|file| file.size as usize).sum::<usize>() - before) > ROOM {
+                return Err("no room");
+            }
+            if old.is_none() && there.len() >= MOST {
+                return Err("too many");
+            }
         }
-        if old.is_none() && there.len() >= MOST {
-            return Err("too many");
-        }
-        if self.room.has(&self.path.join(name), size as u64) { Ok(()) } else { Err("no room") }
+        if self.room.has_among(&walk(self.room.folder()), &path, size as u64) { Ok(()) } else { Err("no room") }
     }
 }

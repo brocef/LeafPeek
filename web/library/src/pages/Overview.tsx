@@ -17,7 +17,12 @@ import { forParts, type Sender } from "./send.js";
 import { waitsToStart } from "./State.js";
 import { StatusBar } from "./StatusBar.js";
 
-export const NOTHING = "Nothing to show here.";
+const NOTHING = "Nothing to show here.";
+/** In its place while a plugin with a database opens its records, which takes long only with very many of them or on a slow computer. */
+const STARTING = "It is still starting. With many records this can take up to a minute.";
+
+/** What stands where a plugin draws nothing. */
+export const nothingOf = ({ starting }: Pick<ViewPlugin, "starting">): string => (starting ? STARTING : NOTHING);
 
 /** What a running plugin's card draws when the plugin gives none itself: the panel's first stat or section, whichever comes first; else its first 3 parts. */
 export function preview(panel: ReadPart[]): ReadPart[] {
@@ -41,7 +46,7 @@ function PluginCard({ plugin, first, send }: { plugin: ViewPlugin; first: boolea
       {plugin.problem !== "" && <Banner text={problemOf(plugin)} tone="bad" />}
       {!plugin.on ? (
         <div className="lp-card-off"><span className="lp-off">{waitsToStart(plugin) ? "Not started" : "Off"}</span><RunSwitch plugin={plugin} send={send} /></div>
-      ) : shown.length === 0 && plugin.overview === null ? <p className="lp-empty">{NOTHING}</p> : (
+      ) : shown.length === 0 && plugin.overview === null ? <p className="lp-empty">{nothingOf(plugin)}</p> : (
         <PartsContext.Provider value={{ plugin: plugin.name, send: forParts(send) }}>
           <div className={`lp-parts${plugin.overview === null ? "" : " lp-overview"}`}>{shown.length === 0 ? <p className="lp-empty">{NOTHING}</p> : <PartList parts={shown} />}</div>
         </PartsContext.Provider>

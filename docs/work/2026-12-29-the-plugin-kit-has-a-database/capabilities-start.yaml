@@ -1,0 +1,7 @@
+schema: 1
+revisions:
+  leafpeek.capabilities/plugins/write-one: 414d6050ce14c1a7
+  leafpeek.capabilities/plugins/load-from-file: b1ab6367f42cdca1
+  leafpeek.capabilities/host/isolation: 8eb5664436b8c919
+  leafpeek.taxonomy/app/manifest: bf2b1da195ecfe6f
+  leafpeek.taxonomy/plugin-kit: 8fa165a967f50c5e

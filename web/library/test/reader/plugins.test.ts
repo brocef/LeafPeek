@@ -246,13 +246,47 @@ describe("a plugin's words on one line", () => {
 });
 
 describe("whether a browser keeps plugins apart", () => {
+  const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+  /** How browsers describe themselves. tests/browser/plugin-apart.test.mjs asks the three that Playwright has. */
+  const BROWSERS = {
+    "Chromium": `${MAC} AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36`,
+    "Chromium without windows": `${MAC} AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36`,
+    "Edge": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+    "Chrome on Android": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+    "Firefox": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:150.0) Gecko/20100101 Firefox/150.0",
+    "Playwright's Firefox": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:150.0) Gecko/20100101 Firefox/150.0",
+    "Safari": `${MAC} AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15`,
+    "Playwright's WebKit": `${MAC} AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15`,
+    "Safari on an iPhone": `${PHONE} Version/18.5 Mobile/15E148 Safari/604.1`,
+    "Chrome on an iPhone": `${PHONE} CriOS/159.0.0.0 Mobile/15E148 Safari/604.1`,
+    "Firefox on an iPhone": `${PHONE} FxiOS/150.0 Mobile/15E148 Safari/605.1.15`,
+  };
   /** What the answer comes to when the frame says this, or nothing. */
-  async function answered(says: unknown, longest?: number) {
+  async function answered(says: unknown, longest?: number, description = BROWSERS.Chromium) {
     const page = { start: vi.fn((_id: number, _handed: Handed, port: MessagePort) => { if (says !== undefined) port.postMessage(says); }), end: vi.fn() };
-    const does = await keepsPluginsApart(new Channels(page, async () => HANDED), longest);
-    expect([page.start.mock.calls.length, page.end.mock.calls.length]).toEqual([1, 1]);
+    const does = await keepsPluginsApart(new Channels(page, async () => HANDED), longest, description);
+    const looks = /Chrome\/|Gecko\/|Android/.test(description) ? 1 : 0; // in WebKit there is nothing to look for
+    expect([page.start.mock.calls.length, page.end.mock.calls.length]).toEqual([looks, looks]);
     return does;
   }
+
+  it("is a no in WebKit whatever its look at the storage finds, and elsewhere goes by that alone", async () => {
+    const all = Object.entries(BROWSERS), does = await Promise.all(all.map(([, description]) => answered({ answer: 1 }, undefined, description)));
+    expect(Object.fromEntries(all.map(([name], at) => [name, does[at]]))).toEqual({
+      "Chromium": true, "Chromium without windows": true, "Edge": true, "Chrome on Android": true, "Firefox": true, "Playwright's Firefox": true,
+      "Safari": false, "Playwright's WebKit": false, "Safari on an iPhone": false, "Chrome on an iPhone": false, "Firefox on an iPhone": false,
+    });
+    for (const description of Object.values(BROWSERS)) expect(await answered({ answer: 0 }, undefined, description)).toBe(false);
+  });
+
+  it("asks the browser for its description by itself", async () => {
+    vi.stubGlobal("navigator", { userAgent: BROWSERS.Safari });
+    const page = { start: vi.fn((_id: number, _handed: Handed, port: MessagePort) => port.postMessage({ answer: 1 })), end: vi.fn() };
+    expect(await keepsPluginsApart(new Channels(page, async () => HANDED))).toBe(false);
+    vi.stubGlobal("navigator", { userAgent: BROWSERS.Firefox });
+    expect(await keepsPluginsApart(new Channels(page, async () => HANDED))).toBe(true);
+    vi.unstubAllGlobals();
+  });
 
   it("is a yes only when its own worker says so", async () => {
     expect(await answered({ answer: 1 })).toBe(true);
@@ -265,7 +299,7 @@ describe("whether a browser keeps plugins apart", () => {
 
   it("takes nothing for a refusal but what the browser says when it refuses", async () => {
     const page = { start: vi.fn(), end: vi.fn() };
-    void keepsPluginsApart(new Channels(page, async () => HANDED), 1);
+    void keepsPluginsApart(new Channels(page, async () => HANDED), 1, BROWSERS.Chromium);
     await vi.waitFor(() => expect(page.start).toHaveBeenCalled());
     const words = (page.start.mock.calls[0]![1] as Handed).guard;
     const fails = (name: string) => () => { throw Object.assign(new Error("made up"), { name }); };

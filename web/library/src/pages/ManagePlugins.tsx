@@ -70,7 +70,7 @@ function Leaving({ plugin, step, go, busy, going, remove }: { plugin: PluginKept
 
 /** Of one that is on. None begins before a game is shared.
  * @param listed the app shows it among the plugins of a shared game */
-const runs = (takes: number | null, listed: boolean): string => (listed || takes !== null ? "runs." : "is on, and runs while a game is shared.");
+const runs = ({ starting, takes }: Pick<PluginKept, "starting" | "takes">, listed: boolean): string => (starting ? "is still starting." : listed || takes !== null ? "runs." : "is on, and runs while a game is shared.");
 
 /** Whether it runs, in one line.
  * @param own the one of LeafPeek's own whose name it has, which the player may have turned off
@@ -80,7 +80,7 @@ function stateOf(plugin: PluginKept, own: PluginOwn | undefined, listed: boolean
   if (plugin.asks.length > 0) return ["Problem", "Does not run: it would now get more than you have agreed to."];
   if (plugin.aside) return [plugin.why === "" ? "Off" : "Problem", `Does not run. LeafPeek's own ${plugin.stands_in_for ?? "plugin"} has its place back${own?.on === false ? ", and is off" : ""}.`];
   if (isRefused(plugin)) return ["Problem", "Does not run."];
-  if (plugin.on) return plugin.why === "" ? ["On", runs(plugin.takes, listed).replace(/^./, (first) => first.toUpperCase())] : ["Problem", "Is on, but has a problem."];
+  if (plugin.on) return plugin.why === "" ? ["On", runs(plugin, listed).replace(/^./, (first) => first.toUpperCase())] : ["Problem", "Is on, but has a problem."];
   return plugin.why === "" ? ["Off", "Is off. You turned it off."] : ["Problem", "Was stopped."];
 }
 
@@ -142,12 +142,13 @@ function Kept({ plugin, theOwn, page, waits, plugins, again, done }: {
   );
 }
 
-function Own({ plugin: { name, title, on, replaced, problem, takes }, page }: { plugin: PluginOwn; page: boolean }) {
+function Own({ plugin, page }: { plugin: PluginOwn; page: boolean }) {
+  const { name, title, on, replaced, problem, takes } = plugin;
   const state = replaced ? "Off" : problem !== "" ? "Problem" : on ? "On" : "Off";
   return (
     <li>
       <StateMark state={state} /> {page && !replaced ? <Link to={{ page: "plugin", name }}>{title}</Link> : title}
-      {": "}{replaced ? "stands aside for the one from a file." : problem !== "" ? problem : on ? `${runs(takes, page)}${takes === null ? "" : ` ${takesTime(takes)}`}` : "is off."}
+      {": "}{replaced ? "stands aside for the one from a file." : problem !== "" ? problem : on ? `${runs(plugin, page)}${takes === null ? "" : ` ${takesTime(takes)}`}` : "is off."}
     </li>
   );
 }

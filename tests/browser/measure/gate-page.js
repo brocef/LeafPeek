@@ -6,6 +6,8 @@ let seen = document.hidden ? 0 : 1; // how often the page was in sight. While so
 document.addEventListener("visibilitychange", () => { if (!document.hidden) seen += 1; });
 
 const { pace, begins, names } = await (await fetch("/run.json")).json();
+// A browser freezes a hidden page that works for minutes, timers and all. Not one that holds a lock, as LeafPeek's page does while it keeps the player's files, nor one that shares a window
+void navigator.locks.request("gate", () => new Promise(() => {}));
 const channel = new BroadcastChannel("gate"), began = performance.timeOrigin + performance.now();
 const reader = new BrowserReader("/reader/1-0/gate-worker.js");
 const drawn = (name) => reader.connection.current().view?.plugins.find((one) => one.name === name);

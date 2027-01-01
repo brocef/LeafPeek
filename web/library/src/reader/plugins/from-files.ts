@@ -60,7 +60,7 @@ function stateOf({ stage, keeping, leaving }: ReaderState): FromFilesState {
 /** What a page's list shows of the plugins in a view. The numbers and drawings that change with each look are not in it. */
 function shownOf(view: unknown): string {
   const { plugins } = (view ?? {}) as { plugins?: Record<string, unknown>[] };
-  return JSON.stringify((plugins ?? []).map(({ name, title, from, on, problem, takes }) => [name, title, from, on, problem, takes]));
+  return JSON.stringify((plugins ?? []).map(({ name, title, from, on, problem, starting, takes }) => [name, title, from, on, problem, starting, takes]));
 }
 
 /** The page's side of the messages `plugins`. */

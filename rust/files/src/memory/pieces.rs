@@ -5,10 +5,12 @@
 
 use std::io::{self, ErrorKind};
 
+use super::parts::Parts;
+
 /// Only the first piece of a file can have room for less: most files are small.
-const PIECE: usize = 65_536;
-/// What is saved by itself. SQLite's pages are as long, so nothing beside the changed pages is saved.
-const PART: usize = 4096;
+pub const PIECE: usize = 65_536;
+/// Bytes of a part, which is what is saved by itself. SQLite's pages are as long, so nothing beside the changed pages is saved.
+pub const PART: usize = 4096;
 /// More than a new name in the folder needs, which is written behind the bytes and must not end the program.
 const LEFT: usize = 65_536;
 
@@ -37,14 +39,14 @@ pub struct Pieces {
 }
 
 /// Makes room for so many in all. An error when the computer has none left.
-fn with_room<T>(list: &mut Vec<T>, count: usize) -> io::Result<()> {
+pub fn with_room<T>(list: &mut Vec<T>, count: usize) -> io::Result<()> {
     #[cfg(test)]
     super::tests::asks((list.capacity() < count).then(|| count.max(2 * list.capacity()) * size_of::<T>()))?;
     list.try_reserve(count.saturating_sub(list.len())).map_err(|_| ErrorKind::OutOfMemory.into())
 }
 
 /// The same for a piece, which never gets more room than it is to have.
-fn with_room_for(piece: &mut Vec<u8>, bytes: usize) -> io::Result<()> {
+pub fn with_room_for(piece: &mut Vec<u8>, bytes: usize) -> io::Result<()> {
     #[cfg(test)]
     super::tests::asks((piece.capacity() < bytes).then_some(bytes))?;
     piece.try_reserve_exact(bytes.saturating_sub(piece.len())).map_err(|_| ErrorKind::OutOfMemory.into())
@@ -52,6 +54,8 @@ fn with_room_for(piece: &mut Vec<u8>, bytes: usize) -> io::Result<()> {
 
 /// Whether two parts are the same. It looks at 64 bytes at once, since one by one takes several times as long in a browser.
 fn same(one: &[u8], other: &[u8]) -> bool {
+    #[cfg(test)]
+    super::tests::compares(one.len());
     let ((ones, one_end), (others, other_end)) = (one.as_chunks::<64>(), other.as_chunks::<64>());
     let alike = |(one, other): (&[u8; 64], &[u8; 64])| one.iter().zip(other).fold(0, |all, (one, other)| all | (one ^ other)) == 0;
     one.len() == other.len() && one_end == other_end && ones.iter().zip(others).all(alike)
@@ -157,6 +161,40 @@ impl Pieces {
         with_room(&mut self.parts, new.parts.len())?;
         self.number(new.pieces.iter().map(Vec::as_slice), new.size, number);
         (self.pieces, self.size, self.time) = (std::mem::take(&mut new.pieces), new.size, new.time);
+        Ok(())
+    }
+
+    /// Takes the place of some of its parts, and the size that they are for. Only these are compared. After an error it is as it was.
+    pub fn put(&mut self, new: &Parts, number: u64) -> io::Result<()> {
+        let (old, size) = (self.size, new.size());
+        if !new.make_whole(old) {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        self.ask(size)?;
+        self.parts.resize(size.div_ceil(PART), number);
+        if size < old && !size.is_multiple_of(PART) {
+            self.parts.iter_mut().skip(size / PART).for_each(|part| *part = number); // the last one is cut
+        }
+        self.pieces.truncate(size.div_ceil(PIECE));
+        for (index, piece) in self.pieces.iter_mut().enumerate().skip(old.min(size) / PIECE) {
+            piece.resize(PIECE.min(size - index * PIECE), 0);
+        }
+        let longer_from = if size > old { old / PART } else { usize::MAX };
+        let mut changed = size != old;
+        for (part, bytes) in new.all() {
+            let from = part * PART % PIECE;
+            let its = self.pieces.get_mut(part * PART / PIECE).and_then(|piece| piece.get_mut(from..from + bytes.len()));
+            if let (Some(its), Some(numbered)) = (its, self.parts.get_mut(part))
+                && (part >= longer_from || !same(its, bytes))
+            {
+                its.copy_from_slice(bytes);
+                (*numbered, changed) = (number, true);
+            }
+        }
+        self.size = size;
+        if changed {
+            self.version = number;
+        }
         Ok(())
     }
 

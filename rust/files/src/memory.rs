@@ -3,6 +3,7 @@
 //! A page keeps them, and saves only what has changed. So the folder counts its changes: the counter goes up first, and the change gets the number that it then has. Each file knows the number of its
 //! last change, of the one that brought it to its path, and of the last one of each part of 4,096 bytes (`pieces.rs`). A file that is gone is seen by its absence.
 
+mod parts;
 mod pieces;
 #[cfg(test)]
 mod tests;
@@ -14,8 +15,9 @@ use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-pub use pieces::Changed;
+pub use parts::{NotPut, Now, Parts};
 use pieces::Pieces;
+pub use pieces::{Changed, PART};
 
 use crate::{About, Files, Open};
 
@@ -113,6 +115,19 @@ fn below<'a>(all: &'a Entries, folder: &'a Path) -> impl Iterator<Item = (&'a Pa
     all.range(folder.to_path_buf()..).take_while(move |(path, _)| path.starts_with(folder)).filter(move |(path, _)| path.as_path() != folder)
 }
 
+/// Every file below a folder, for a page.
+fn found(all: &Entries, folder: &Path) -> Vec<Found> {
+    let folder = plain(folder);
+    let file = |(path, entry): (&PathBuf, &Entry)| match entry {
+        Entry::File(file) => {
+            let names: Vec<_> = path.strip_prefix(&folder).ok()?.iter().map(|name| name.to_string_lossy()).collect();
+            Some(Found { path: names.join("/"), size: file.size() as u64, changed: file.time, version: file.version() })
+        }
+        Entry::Folder => None,
+    };
+    below(all, &folder).filter_map(file).collect()
+}
+
 /// Why there is nothing at a path: also a folder above it is missing, or is a file.
 fn missing(all: &Entries, path: &Path) -> io::Error {
     let below_a_file = path.ancestors().skip(1).any(|above| matches!(there(all, above), Some(Entry::File(_))));
@@ -137,13 +152,13 @@ fn within<T>(all: &Entries, path: &Path, look: impl FnOnce(&Pieces) -> io::Resul
     }
 }
 
-/// Uses more of the stack than anything here that holds the lock.
+/// Uses so many bytes of the stack, more than what follows needs while it holds the lock.
 #[inline(never)]
-fn needs_stack() {
-    std::hint::black_box([0u8; 8192]);
+fn needs_stack<const BYTES: usize>() {
+    std::hint::black_box([0u8; BYTES]);
 }
 
-/// Asks for more memory than anything here asks for while it holds the lock, and gives it back at once: paths, and the lists of them. A file's bytes are not
+/// Asks for more memory than anything here asks for while it holds the lock, and gives it back at once: paths, and the lists of them, also those that whoever looks at a `Now` makes of it. A file's bytes are not
 /// in it. Nothing else runs in between, so what was there a moment ago is still there.
 fn needs_memory(entries: usize) {
     let bytes = 65_536 + 1024 * entries;
@@ -163,15 +178,8 @@ impl Memory {
 
     /// The number of the folder's last change, and every file below a folder as that change left it. What is saved with this list has the changes up to that number.
     pub fn state(&self, folder: &Path) -> (u64, Vec<Found>) {
-        let (folder, all) = (plain(folder), self.all());
-        let file = |(path, entry): (&PathBuf, &Entry)| match entry {
-            Entry::File(file) => {
-                let names: Vec<_> = path.strip_prefix(&folder).ok()?.iter().map(|name| name.to_string_lossy()).collect();
-                Some(Found { path: names.join("/"), size: file.size() as u64, changed: file.time, version: file.version() })
-            }
-            Entry::Folder => None,
-        };
-        (all.version, below(&all.entries, &folder).filter_map(file).collect())
+        let all = self.all();
+        (all.version, found(&all.entries, folder))
     }
 
     fn within<T>(&self, path: &Path, look: impl FnOnce(&Pieces) -> io::Result<T>) -> io::Result<T> {
@@ -227,13 +235,47 @@ impl Memory {
         self.all().coming = None;
     }
 
+    /// Puts parts that were gathered into a file, in one step: afterwards it is the new one, and after an error the old one. Without a version there must be no file yet, and one is made. Else the file must still have this
+    /// version (`Found::version`), and every part that it gets newly has to be among them. Only the given parts are compared with the old ones, and one with the same bytes counts as unchanged.
+    ///
+    /// `may` is asked last, under the same lock under which the parts go in, so what it finds is still so when they do. Gives the version that the file then has.
+    pub fn change_parts<E>(&self, path: &Path, version: Option<u64>, parts: &Parts, may: impl FnOnce(&Now) -> Result<(), E>) -> Result<u64, NotPut<E>> {
+        let (path, now) = (plain(path), (self.clock)());
+        if cfg!(target_arch = "wasm32") {
+            needs_stack::<32_768>(); // `may` makes lists of files and sorts them
+        }
+        let mut all = self.all();
+        in_a_folder(&all.entries, &path)?;
+        let file = match there(&all.entries, &path) {
+            Some(Entry::Folder) => return Err(NotPut::Failed(ErrorKind::IsADirectory.into())),
+            Some(Entry::File(file)) => Some(file),
+            None => None,
+        };
+        if file.map(Pieces::version) != version {
+            return Err(NotPut::OtherVersion);
+        }
+        may(&Now { entries: &all.entries, file, parts }).map_err(NotPut::Refused)?;
+        let number = all.next();
+        if let Some(Entry::File(file)) = all.entries.get_mut(&path) {
+            file.put(parts, number)?;
+            file.time = now;
+            return Ok(file.version());
+        }
+        let mut file = Pieces::default();
+        file.put(parts, number)?;
+        file.time = now;
+        file.made(number);
+        all.entries.insert(path, Entry::File(file));
+        Ok(number)
+    }
+
     /// Each change is one step, so a thread that broke while it held the lock leaves whole files behind. In a browser a fault does not even let go of the
     /// lock, and the files must be readable after it. So a stack or a memory that is nearly full ends the program before the lock is taken. While it is
     /// held, room for a file's bytes is only asked for in a way that gives an error, and leaves some for what comes after them (`Pieces::ask`).
     fn all(&self) -> MutexGuard<'_, All> {
         let lock = || self.all.lock().unwrap_or_else(PoisonError::into_inner);
         if cfg!(target_arch = "wasm32") {
-            needs_stack();
+            needs_stack::<8192>();
             let entries = lock().entries.len();
             needs_memory(entries);
         }

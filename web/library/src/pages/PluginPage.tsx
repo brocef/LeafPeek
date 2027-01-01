@@ -12,7 +12,7 @@ import { Banner } from "./Banner.js";
 import { place, type Placed } from "./layout.js";
 import { LOADED, Named, problemOf } from "./Named.js";
 import { Link } from "./navigation.js";
-import { NOTHING } from "./Overview.js";
+import { nothingOf } from "./Overview.js";
 import { OwnPage } from "./OwnPage.js";
 import { forParts, type Sender } from "./send.js";
 import { MANAGE } from "./Sidebar.js";
@@ -66,7 +66,7 @@ export function PluginPage({ plugin, send, overlayTooOldForFiles = false, manage
       <PartsContext.Provider value={{ plugin: plugin.name, send: partsSend }}>
         <div className="lp-grid">
           {drawn(placed)}
-          {placed.groups.length === 0 && !plugin.own_page && <p className="lp-empty lp-w12">{NOTHING}</p>}
+          {placed.groups.length === 0 && (plugin.starting || !plugin.own_page) && <p className="lp-empty lp-w12">{nothingOf(plugin)}</p>}
           {plugin.own_page && <OwnPage plugin={plugin} send={partsSend} />}
         </div>
       </PartsContext.Provider>

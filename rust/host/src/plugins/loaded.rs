@@ -86,7 +86,7 @@ pub struct Look {
     pub before: Option<(String, String)>,
     /// The title of an earlier plugin of this name whose file is gone and whose data or settings are still there: this one would get them.
     pub left_by: Option<String>,
-    /// What it asks for that the one before it did not, in a word each: `reads:shop`, `events:died`, `every_picture`, `names`, `title`, and `data` with `left_by`.
+    /// What it asks for that the one before it did not, in a word each: `reads:shop`, `events:died`, `every_picture`, `names`, `database`, `title`, and `data` with `left_by`.
     pub new: Vec<String>,
     /// The title of LeafPeek's own plugin whose place it takes.
     pub stands_in_for: Option<String>,
@@ -100,6 +100,8 @@ pub struct Now {
     /// The title under which it is shown, with which LeafPeek's words for its problem begin.
     pub called: String,
     pub problem: String,
+    /// It keeps a database and has not begun for a while (`Running::still_starting`).
+    pub starting: bool,
     /// Milliseconds that it needs for a drawing, where that is known.
     pub takes: Option<u32>,
 }
@@ -151,6 +153,9 @@ fn asks(manifest: &Manifest, sees_names: bool) -> Vec<String> {
     }
     if sees_names {
         all.push("names".to_owned());
+    }
+    if manifest.keeps_a_database() {
+        all.push("database".to_owned());
     }
     all
 }
@@ -351,7 +356,7 @@ impl Loaded {
         kept.filter(|manifest| self.own(&manifest.name).is_none() || self.not_agreed(manifest).is_empty()).collect()
     }
 
-    /// All that is kept, for the page: `{"apart", "plugins": [{"name", "title", "version", "stands_in_for", "aside", "why", "asks", "on", "called", "takes", "there", "files", "bytes"}]}`. `there`: its file is kept, and not only
+    /// All that is kept, for the page: `{"apart", "plugins": [{"name", "title", "version", "stands_in_for", "aside", "why", "asks", "on", "called", "starting", "takes", "there", "files", "bytes"}]}`. `there`: its file is kept, and not only
     /// what it had saved. `aside`: LeafPeek's own runs in its place, and `why` says why, or is empty when the player went back to it. `asks`: what it would get beyond what was agreed to, for which it does not run.
     /// @param now how the plugin from a file of this name stands, where it has its place
     pub fn list(&self, now: impl Fn(&str) -> Option<Now>) -> Json {
@@ -390,6 +395,7 @@ impl Loaded {
                     .with("asks", asks.into_iter().map(Json::from).collect::<Json>())
                     .with("on", now.as_ref().is_some_and(|now| now.on))
                     .with("called", now.as_ref().map(|now| now.called.clone()))
+                    .with("starting", now.as_ref().is_some_and(|now| now.starting))
                     .with("takes", now.and_then(|now| now.takes).map(i64::from))
                     .with("there", self.is_there(&name))
                     .with("files", all.len() as i64)

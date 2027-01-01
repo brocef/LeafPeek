@@ -72,6 +72,11 @@ impl Manifest {
         data.value(data.root, "every_picture").map(|said| data.get(said)) == Some(&Item::Bool(true))
     }
 
+    /// Whether its manifest says `database: true`. Only a plugin that is one file can have one.
+    pub fn keeps_a_database(&self) -> bool {
+        self.package.as_ref().is_some_and(|package| package.database)
+    }
+
     /// What a plugin.yaml says. Follows `Manifest.read`. `folder` is the plugin's, whose name is the plugin's.
     pub fn of(content: &[u8], folder: &Path, python: &Path, log: &Log) -> Result<Self, Wrong> {
         let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
