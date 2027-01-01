@@ -48,7 +48,7 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
   - `rust/host/src/plugins/loaded.rs`: the word `database` in what the player agrees to. `web/library/src/pages/plugin-words.ts`: its sentence, in a group of its own, "It keeps".
   - `tools/plugin-files.mjs`, `official-web-app/shared/reader-files.ts`, `official-web-app/Caddyfile`: `'wasm-unsafe-eval'` in the frame's policy.
   - `tests/browser/plugin-apart.test.mjs`: what has to be measured before strangers' plugins are loaded in WebKit (S2).
-- **Tests that change on purpose:** "WebAssembly from bytes" (`tests/browser/ways-out-servers.mjs`, for `plugin-ways-out.test.mjs` here and in `official-web-app/test/browser/`); the policies in `tests/node/plugin-files.test.mjs`, `tests/node/reader-page.test.mjs`, `official-web-app/test/plain/reader-files.test.ts` and `official-web-app/test/container/compose.test.ts`.
+- **Tests that change on purpose:** "WebAssembly from bytes" (`tests/reader_page/ways-out.js:56`, for `plugin-ways-out.test.mjs` here and in `official-web-app/test/browser/`); the policies in `tests/node/plugin-files.test.mjs`, `tests/node/reader-page.test.mjs`, `official-web-app/test/plain/reader-files.test.ts` and `official-web-app/test/container/compose.test.ts`.
 - **New tests:** `tests/browser/plugin-goes-wrong.test.mjs`: an endless loop in WebAssembly in a plugin from a file is ended like one in JavaScript. `rust/host/tests/loaded.rs`: an update that begins to ask waits for the player's word (C10).
 - **Also run:** `npm test` and `npm run test:full` in `official-web-app/`, after `npm run library`.
 - **On Windows:** the tests in a browser, with Chrome's engine.
