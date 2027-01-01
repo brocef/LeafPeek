@@ -36,6 +36,21 @@ globalThis.play = {
     setInterval(() => { pen.fillStyle = `rgb(${Math.random() * 255} 0 0)`; pen.fillRect(0, 0, 9, 9); }, 100);
     void reader.read({ pictures: new MediaStreamTrackProcessor({ track }).readable, browser: "Google Chrome 159 on MacIntel", ended: new Promise(() => {}), stop() {}, source: () => ({ surface: "window", scale: 1 }) });
   },
+  /** Loads a plugin as the library's page does once the player has agreed. */
+  async load(text) {
+    const looked = await reader.plugins.look(new Blob([text])), why = looked.why ?? (await reader.plugins.load(looked.answer, false)).why;
+    if (why !== undefined) throw new Error(why);
+  },
+  /** What "Manage plugins" shows of those from files and of LeafPeek's own, by their names. */
+  async listed() {
+    const { plugins, own } = (await reader.plugins.list()).answer, by = (all) => Object.fromEntries(all.map((one) => [one.name, one]));
+    return { files: by(plugins), own: by(own) };
+  },
+  /** Starts a kept one again, as "Start it" there does. */
+  async again(name) {
+    const { why } = await reader.plugins.start((await play.listed()).files[name]);
+    if (why !== undefined) throw new Error(why);
+  },
   turn: (plugin, on) => reader.connection.send({ type: "turn", plugin, on }),
   /** As if the browser had ended it: nobody is told. */
   kill(name) {

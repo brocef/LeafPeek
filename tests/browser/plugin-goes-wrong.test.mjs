@@ -33,15 +33,15 @@ test("one of LeafPeek's own that loops without end is started again within 15 se
 
 const FILLS = `export default (leafpeek) => { ${DRAWS} const kept = [], go = () => { for (let n = 0; n < 20; n += 1) kept.push(new Array(1e5).fill(0).map((_, i) => ({ i }))); setTimeout(go, 0); }; setTimeout(go, 500); };`;
 
-test("a stranger's plugin that fills its memory, six times: LeafPeek's own draw again within 10 seconds each time and stay on, and it is off", { skip }, async (t) => {
-  await opened(t, { files: { fills: FILLS } }, async ({ run, until, changes, draws, state }) => {
+test("a loaded plugin that fills its memory, six times: LeafPeek's own draw again within 10 seconds each time and stay on, and it is off", { skip }, async (t) => {
+  await opened(t, { loads: { fills: FILLS } }, async ({ run, until, changes, draws, state }) => {
     const took = []; // from the moment in which it begins to run, which is before anything ended
     let from = await draws(OURS);
     for (let round = 1; round <= 6; round += 1) {
       took.push((await until(back(OURS, round), 60)) - from);
       assert.deepEqual([state().fills.on, state().fills.problem], [false, STOPPED]);
       from = performance.now();
-      if (round < 6) await run('turn("fills", true)');
+      if (round < 6) await run(round % 2 ? 'again("fills")' : 'turn("fills", true)'); // on "Manage plugins", and on its own page;
     }
     const held = await run("held()"), log = await run("log()"), pauses = log.filter((line) => /the plugin own_.* starting it again/.test(line));
     t.diagnostic(`all drew again ${took.map((time) => (time / 1000).toFixed(1)).join(", ")} s after the stranger's was started; the reader was held up for ${held.toFixed(0)} ms at most`);
@@ -53,8 +53,8 @@ test("a stranger's plugin that fills its memory, six times: LeafPeek's own draw 
   });
 });
 
-test("ends that lie apart: the stranger's plugin is stopped at the first, and all of LeafPeek's own come back at once, also 5, 30 and 59 seconds after it", { skip }, async (t) => {
-  await opened(t, { files: { harmless: `export default (leafpeek) => { ${DRAWS} };` } }, async ({ run, until, draws, state }) => {
+test("ends that lie apart: the loaded plugin is stopped at the first, and all of LeafPeek's own come back at once, also 5, 30 and 59 seconds after it", { skip }, async (t) => {
+  await opened(t, { loads: { harmless: `export default (leafpeek) => { ${DRAWS} };` } }, async ({ run, until, draws, state }) => {
     await draws();
     const ended = async (name, again) => { await run(`kill("${name}")`); await until(back([name], again), 30); };
     await ended("own_a", 1);
@@ -73,6 +73,51 @@ test("ends that lie apart: the stranger's plugin is stopped at the first, and al
     await until(back(["own_a"], 4), 30);
     assert.deepEqual((await pauses()).slice(4), ["at once", "in 5 seconds"]);
     assert.ok(OURS.every((name) => state()[name].on));
+  });
+});
+
+/** Lets a plugin reach the channel itself, as one could that got around the kit. */
+const around = (its) => { its["plugin-kit.js"] = `setTimeout.around = { post: postMessage.bind(self), MessageChannel };\n${its["plugin-kit.js"]}`; };
+/** Loaded in the place of one of LeafPeek's own each, what is said of them once they have given it back, and after how many ends they do. */
+const FAILS_AT = {
+  own_a: ['throw new Error("made to fail"); export default () => {};', /^Title of own_a could not start: .*made to fail/, 1],
+  own_b: [`export default (leafpeek) => { let count = 0; leafpeek.draw(() => { count += 1; if (count === 3) for (;;); return [{ type: "notice", text: "stands in" }]; }); };`, /^Title of own_b hangs, and was turned off$/, 3],
+  own_c: ['const { post } = setTimeout.around; export default (leafpeek) => { let count = 0; leafpeek.draw(() => { count += 1; if (count === 3) for (;;) post("x"); return [{ type: "notice", text: "stands in" }]; }); };', /^Title of own_c was ended: it sent more than 200 messages a second, and was turned off$/, 3],
+};
+const IN_THE_MIDDLE = `export default (leafpeek) => { let count = 0; leafpeek.draw(() => { count += 1; if (count === 3) throw new Error("made to fail later"); return [{ type: "notice", text: "stands in, drawing " + count }]; }); };`;
+
+test("loaded in the place of LeafPeek's own, a plugin that fails at its start, loops or floods gives the place back and says why, one that fails once goes on, and after all of them LeafPeek reads on", { skip }, async (t) => {
+  await opened(t, { ours: [...OURS, "counts"], change: (its) => { around(its); its["counts.js"] = plugin("counts", COUNTS); } }, async ({ run, load, until, draws, state }) => {
+    await draws();
+    await load("own_d", IN_THE_MIDDLE);
+    await run('shows("own_d", "made to fail later")');
+    await run('shows("own_d", "stands in, drawing 9")');
+    for (const [name, [code, , ends]] of Object.entries(FAILS_AT)) {
+      await load(name, code);
+      for (let end = 1; end < ends; end += 1) {
+        await until(({ [name]: its }) => its.from === "file" && its.draws && its.again === end - 1, 30);
+        await until(({ [name]: its }) => !its.draws && its.problem.includes("It starts again 45 seconds after that."), 30);
+        await run("forward(46)");
+      }
+      await until(({ [name]: its }) => its.from !== "file" && its.on && its.draws, 30);
+    }
+    await run('grows("counts", 5)');
+    const { files, own } = await run("listed()");
+    for (const [name, [, why]] of Object.entries(FAILS_AT)) {
+      assert.deepEqual([files[name].aside, files[name].on, own[name].replaced, own[name].on], [true, false, false, true], name);
+      assert.match(files[name].why, why);
+    }
+    assert.deepEqual([files.own_d.on, files.own_d.why, state().own_d.from, state().own_d.again], [true, "", "file", 0]);
+    assert.equal(isAgain(state(), ["counts"]), 0);
+  });
+});
+
+test("loaded in the place of LeafPeek's own, a plugin that fills its memory gives the place back at once and says why", { skip }, async (t) => {
+  await opened(t, { loads: { own_a: FILLS } }, async ({ run, until }) => {
+    await until((now) => now.own_a.from === "file" && now.own_a.draws, 30);
+    await until((now) => now.own_a.from !== "file" && OURS.every((name) => now[name].draws && now[name].on), 60);
+    const { files, own } = await run("listed()");
+    assert.deepEqual([files.own_a.aside, files.own_a.on, files.own_a.why, own.own_a.replaced], [true, false, STOPPED, false]);
   });
 });
 
@@ -107,7 +152,7 @@ for (const guarded of [true, false]) {
   test(`plugins that go around the kit ${guarded ? "are held to their limits" : "are held to them by the reader too, without a guard"}, and none holds it up for more than ${LONGEST_HOLD} ms`, { skip }, async (t) => {
     const files = { ...Object.fromEntries(names.map((name) => [name, attack(name)])), ...(guarded && { fails: FAILS, early: 'for (;;) setTimeout.around.post("x"); export default () => {};' }) };
     const change = (its) => {
-      its["plugin-kit.js"] = `setTimeout.around = { post: postMessage.bind(self), MessageChannel };\n${its["plugin-kit.js"]}`;
+      around(its);
       if (!guarded) its["plugin-guard.js"] = THROUGH;
     };
     await opened(t, { ours: ["own_a"], files, change, heap: 2000 }, async ({ run, until, draws, state }) => {

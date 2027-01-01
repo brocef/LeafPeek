@@ -47,7 +47,7 @@ it("never says that something takes less room than it does", () => {
 });
 
 describe("why a file is refused", () => {
-  // As the program says it. Each is made there and found again by tests/browser/manage-plugins.test.mjs, or stands in the source
+  // As the program says it. Each is made there and found again by tests/browser/load-plugin.test.mjs, or stands in the source
   const SOURCE = ["package.rs", "loaded.rs", "manifest.rs"].map((name) => readFileSync(join(REPOSITORY, "rust", "host", "src", "plugins", name), "utf-8")).join("");
 
   it.each([

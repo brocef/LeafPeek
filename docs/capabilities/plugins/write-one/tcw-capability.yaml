@@ -4,7 +4,7 @@ Status: Partial
 Subject:
 - leafpeek.taxonomy/plugin-kit
 - leafpeek.taxonomy/plugin-package
-Gaps: So far such a file runs only in leafpeek run, with Node 24 and a LeafPeek built
-  in a copy of its repository, where nothing shuts it in. It does not run in a browser
-  yet, keeps no files, and cannot ask for every picture. The kit is not published,
-  so its tests run only in that copy. LeafPeek's own plugins do not use it yet.
+Gaps: To try one in a browser or with leafpeek run I need a copy of the repository,
+  with Node 24 and Rust. In leafpeek run nothing shuts it in. The kit is not published,
+  so its tests run only in that copy. Of LeafPeek's own plugins only Party Quester
+  uses it so far.
