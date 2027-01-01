@@ -12,6 +12,8 @@ use crate::settings::{Setting, Type, Value};
 pub enum Sent {
     /// `begin` was called, which no display can send.
     Begin,
+    /// `look` was called, which none can send either.
+    Look,
     Click {
         plugin: String,
         id: String,

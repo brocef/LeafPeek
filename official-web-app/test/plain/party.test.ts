@@ -16,7 +16,9 @@ let stops: () => void;
 /** A sharing of the game in which the test makes the looks. */
 const sharing = {
   stage: "before", handsOver: false, tookOver: false, look: null as object | null, listeners: new Set<() => void>(), numbers: [null, null, null] as (Partial<Count> | null)[], asks: [DUST] as number[] | null, on: true, name: "Ann" as string | null,
-  view: () => sharing.stage === "before" ? null : ({
+  /** Whether the page looks at what is kept without a game: then there is a view at once, in which Party Quester is off. */
+  looks: false,
+  view: () => sharing.stage === "before" && !sharing.looks ? null : ({
     values: { ...(sharing.name && { character_name: { value: sharing.name, age: null } }), level: { value: 41 } },
     plugins: [{ name: "other", on: true, data: 1 }, { name: PLUGIN, on: sharing.on, data: sharing.on ? { party_quest: { asked: sharing.asks,
       counts: ITEMS.map((item, at) => ({ item, name: "MARKER", ...(sharing.numbers[at] ? { count: 12, age: 0, how: "read", at_least: false, ...sharing.numbers[at] } : { count: null, age: null, how: null, at_least: false }) })) } } : null }],
@@ -64,7 +66,7 @@ const make = (endsIn?: number | null) => {
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 11, 26, 20) });
   [asked, handed, site] = [[], [], () => ok({ party: null })];
-  Object.assign(sharing, { stage: "before", handsOver: false, tookOver: false, look: null, numbers: read(12), asks: [DUST], on: true, name: "Ann" });
+  Object.assign(sharing, { stage: "before", handsOver: false, tookOver: false, look: null, numbers: read(12), asks: [DUST], on: true, name: "Ann", looks: false });
   sharing.listeners.clear();
   given.hand.mockClear();
   make();
@@ -81,6 +83,12 @@ describe("before the player presses a button", () => {
     expect(Object.keys(asked[0]!.fields)).toEqual(["account"]);
     expect(page.current()).toMatchObject({ name: "Ann", party: null, code: null, news: null, reads: true, counts: true });
     expect(handed).toEqual([]);
+  });
+
+  it("nothing is asked while the player looks at what is kept without a game, and Party Quester gets nothing", async () => {
+    set({ looks: true, on: false });
+    for (let minute = 0; minute < 10; minute += 1) { await pass(60, false); sharing.tell(); }
+    expect([asked, handed, page.current().reads]).toEqual([[], [], false]);
   });
 
   it("the field holds the character's name until the player writes another", async () => {

@@ -631,17 +631,16 @@ describe("a file that the good copy cannot give while the other one is behind", 
     holdsAll();
   });
 
-  it.each([["has ended the connection", () => {
+  it.each([["has ended the connection", "InvalidStateError", () => {
     const there = first.there!;
     there.read = async () => { there.gone = "closed"; throw new DOMException("The database connection is closing.", "InvalidStateError"); };
-  }], ["is silent", () => void (first.there!.read = never)]])("is not one that is damaged when the browser %s", async (_, end) => {
+  }], ["is silent", "saved", () => void (first.there!.read = never)]])("is not one that is damaged when the browser %s", async (_, how, end) => {
     const store = await pair.open(), files = { ...listOf({ b: "TWO" }), files: new Map([...first.there!.held!.files, ["b", 3]]) };
     end();
-    const saving = store.save(map({ b: "TWO" }), [], files);
+    const saving = store.save(map({ b: "TWO" }), [], files).then(() => "saved", (error: Error) => error.name); // through a connection that has ended nothing is saved
     await settled();
     await tooLate();
-    await saving;
-    expect([[...store.unread()], second.there!.bytesOf("b")]).toEqual([[], bytes("one")]);
+    expect([await saving, [...store.unread()], second.there!.bytesOf("b"), first.there!.bytesOf("b")]).toEqual([how, [], bytes("one"), bytes(how === "saved" ? "TWO" : "two")]);
   });
 });
 
@@ -1032,6 +1031,8 @@ describe("the newest copy is damaged, and the other one is older", () => {
       await expect(store.read("b", 3, () => undefined)).rejects.toThrow("NotReadableError");
       expect(await store.read("a", 3, () => undefined)).toBe(false);
       expect(asked.mock.calls.map(([path]) => path)).toEqual(["b", "b", "a"]);
+      await visit();
+      expect([state(), folder.all()]).toMatchObject([{ state: "damaged", lost: ["a", "b"], other: null }, { "only in the last save": "one" }]); // and so the player is asked
     });
   });
 

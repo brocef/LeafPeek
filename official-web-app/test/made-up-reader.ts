@@ -18,11 +18,15 @@ export class MadeUpReader implements Reader {
   lingers = false;
   readonly #changes = new Set<() => void>();
   readonly #views = new Set<() => void>();
+  /** @param looking whether it only looks at what is kept, and so takes no share */
+  constructor(looking = false) { this.looking = looking; }
+  readonly looking: boolean;
   readonly begin = vi.fn();
   readonly take = vi.fn();
   readonly #snapshots = new Map<unknown, Snapshot>();
   readonly connection: Connection = {
     current: () => {
+      if (this.looking) return this.#looked();
       const view = this.#shared ? this.view : null;
       if (!this.#snapshots.has(view)) this.#snapshots.set(view, { view, state: view === null ? "connecting" : "connected", failures: 0 });
       return this.#snapshots.get(view)!;
@@ -31,6 +35,13 @@ export class MadeUpReader implements Reader {
     send: async () => ({ taken: true }),
     close: () => this.end(),
   };
+  /** One that looks goes on saying that no game is shared, with the view beside it until it ends. */
+  #looked(): Snapshot {
+    const { stage } = this.state, runs = stage === "loading" || stage === "ready", view = stage === "ready" ? this.view : null;
+    if (this.#lookedAt.view !== view || (this.#lookedAt.state === "lost") === runs) this.#lookedAt = { view, state: runs ? "not_shared" : "lost", failures: 0 };
+    return this.#lookedAt;
+  }
+  #lookedAt: Snapshot = { view: null, state: "not_shared", failures: 0 };
   current = () => this.state;
   subscribe = (listener: () => void) => { this.#changes.add(listener); return () => void this.#changes.delete(listener); };
   lines = () => ["a line of the reader"];
@@ -50,6 +61,7 @@ export class MadeUpReader implements Reader {
   }
 
   async read(share: Share): Promise<string | null> {
+    if (this.looking) throw new Error("This LeafPeek only looks at what is kept.");
     if (this.state.sharing || !["loading", "ready"].includes(this.state.stage)) throw new Error("LeafPeek already reads a share.");
     this.#shared = true;
     this.#share = share;
@@ -74,6 +86,11 @@ export class MadeUpReader implements Reader {
     if (why === null) this.stopAs("ended", null);
     return why;
   });
+
+  /** The reader of a share on this page asks for the data, while this one already saves for `finish`. It says so as the real one does, and the page hears of it. */
+  isAsked(): void {
+    if (["loading", "ready"].includes(this.state.stage)) this.set({ leaving: true });
+  }
 
   /** Another tab asks for the data: the worker ends the share and saves by itself, and the page hears of it. */
   letGo(saves: Promise<string | null>): void {

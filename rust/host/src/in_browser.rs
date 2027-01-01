@@ -25,6 +25,9 @@ use crate::plugins::loaded::{Copying, NOT_APART, Now};
 use crate::plugins::room::{EACH, Room};
 use crate::plugins::{Loaded, Manifest, Starts};
 
+/// For the player, who can reach the page for plugins from files while LeafPeek only looks at what is kept.
+const ONLY_LOOKS: &str = "Share the game first. Until then no plugin from a file can be loaded, changed or removed.";
+
 /// The number of what lies in the folder once a browser keeps it (web/library/src/reader/keeping.ts). A LeafPeek that finds a higher one than its own
 /// changes nothing there. Raise it when an older LeafPeek could no longer read what this one writes, in the host or in a plugin that comes with it.
 /// Something added that an older one passes over does not count.
@@ -101,7 +104,7 @@ pub struct Within {
     pub version: String,
     /// The browser and the system, for the log's first line.
     pub system: String,
-    /// No plugin starts before `begin`.
+    /// No plugin starts before `begin`, or `look`.
     pub checking: bool,
     /// None for every player.
     pub development: Option<ForDevelopment>,
@@ -303,6 +306,12 @@ impl BrowserReader {
         self.handle()
     }
 
+    /// Ends the checking in another way, for a page in which no game is shared: only the plugins start whose pages are of use without one (`Host::look`). An error as from `begin`.
+    pub fn look(&self) -> Result<String, String> {
+        self.host.host().look()?;
+        self.handle()
+    }
+
     /// The step that reads the picture just handed over. The engine catches an error in it and logs it, and goes on with the next picture.
     fn read(&self) -> Result<String, String> {
         locked(&self.state).read_well = false;
@@ -409,12 +418,17 @@ impl BrowserReader {
 
     /// The same, where they may run.
     fn loaded_apart(&self) -> Result<&Arc<Loaded>, String> {
-        let loaded = self.loaded()?;
+        let loaded = self.loaded_to_change()?;
         match loaded.apart() {
             Some(true) => Ok(loaded),
             Some(false) => Err(format!("LeafPeek takes no plugin from a file here: {NOT_APART}")),
             None => Err("LeafPeek has not found out yet whether this browser keeps plugins from files apart.".to_owned()),
         }
+    }
+
+    /// The same, where one may be loaded, started or changed: not while LeafPeek only looks at what is kept. None from a file runs then, and what they keep stays as it is.
+    fn loaded_to_change(&self) -> Result<&Arc<Loaded>, String> {
+        if self.host.host().is_looking() { Err(ONLY_LOOKS.to_owned()) } else { self.loaded() }
     }
 
     /// Whether this browser keeps strangers' plugins apart (`web/library/src/reader/plugins/keeps-apart.ts`). None from a file runs before this was said, and none where it does not: there LeafPeek's own run in their places.
@@ -482,7 +496,7 @@ impl BrowserReader {
 
     /// LeafPeek's own plugin runs again in the place of the one from a file, which keeps all it has. It is back when its file is loaded again.
     pub fn go_back(&self, name: &str) -> Result<(), String> {
-        self.loaded()?;
+        self.loaded_to_change()?;
         if self.host.host().go_back(name, "") { Ok(()) } else { Err("No plugin from a file runs in the place of one of LeafPeek's own under this name.".to_owned()) }
     }
 
@@ -501,7 +515,7 @@ impl BrowserReader {
 
     /// Takes a plugin from a file away. With `data`, all that it has kept goes too, and then it cannot save any more. LeafPeek's own, if there is one, runs again.
     pub fn remove_plugin(&self, name: &str, data: bool) -> Result<(), String> {
-        let (loaded, host) = (self.loaded()?, self.host.host());
+        let (loaded, host) = (self.loaded_to_change()?, self.host.host());
         if !loaded.knows(name) {
             return Err("There is no such plugin from a file.".to_owned());
         }

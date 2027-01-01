@@ -29,6 +29,8 @@ export interface Called extends Reads, LoadsPlugins {
   share_over(): void;
   showable(): string;
   begin(): string;
+  /** In the place of `begin`, for a page without a shared game: only the plugins start that are of use without one. */
+  look(): string;
   send(message: string): string;
   hand(plugin: string, data: string): boolean;
   /** Whether a plugin of this name gets anything at all from a page. */
@@ -317,6 +319,7 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
       its.end();
     },
     begin: () => steps(reader.begin()),
+    look: () => steps(reader.look()),
     send: (message) => JSON.parse(reader.send(JSON.stringify(message))),
     hand: (plugin, data) => (reader.hand(plugin, data) ? null : reader.may_be_handed(plugin) ? "not running" : "names"),
     view: () => steps(reader.view()),
@@ -345,7 +348,7 @@ function coreOf(reader: Called, texts: readonly string[] = []): Core {
 export function work(gets: typeof program, takes?: More): void {
   [program, more] = [gets, takes];
   page.onmessage = ({ data }) => {
-    if (data.type === "load") load(data.checking, data.keep, data.waits).then(([core, recovery]) => reading.start(core, recovery, data.checking)).catch((error: unknown) => reading.fail(error));
+    if (data.type === "load") load(data.checking || data.looking === true, data.keep, data.waits).then(([core, recovery]) => reading.start(core, recovery, data.checking, data.looking)).catch((error: unknown) => reading.fail(error));
     else if (data.type === "share") reading.follow(data.pictures, data.browser, data.surface);
     else if (data.type === "begin") reading.begin();
     else if (data.type === "marked") marked(data.is);

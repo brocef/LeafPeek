@@ -1,0 +1,11 @@
+new: []
+changed:
+  - leafpeek.capabilities/apps/reader-in-browser
+  - leafpeek.capabilities/official-web-app/plugin-pages
+  - leafpeek.capabilities/official-web-app/share-screen
+  - leafpeek.capabilities/plugins/market-analyzer
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

@@ -68,7 +68,7 @@ describe("readView", () => {
     });
     const panel = [{ type: "row", pieces: [{ text: "12" }], mono: false, mark: "auto", colour: null, tone: "neutral" }];
     expect(view.plugins).toEqual([{
-      name: "kills", title: "Kill Counter", from: "leafpeek", on: true, problem: "", started_again: 0, no_room: false, starting: false, takes: null, own_page: false,
+      name: "kills", title: "Kill Counter", from: "leafpeek", on: true, problem: "", started_again: 0, no_room: false, starting: false, without_game: false, takes: null, own_page: false,
       settings: { started: true, kills_counted: 10 }, entry, panel, excerpt: panel, web_panel: null, overview: null,
     }]);
     expect(view.reading).toEqual({ state: "reading", reason: null, per_second: 4, missed: false });
