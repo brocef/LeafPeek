@@ -246,6 +246,10 @@ impl Host {
         if whole && plugin.still_starting() {
             found.set("starting", true);
         }
+        // No other host's view ever has the word
+        if whole && manifest.without_game() && self.is_looking() {
+            found.set("without_game", true);
+        }
         if let Some(takes) = plugin.takes().filter(|_| whole) {
             found.set("takes", i64::from(takes));
         }

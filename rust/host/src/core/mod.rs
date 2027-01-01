@@ -169,6 +169,8 @@ struct Moving {
     /// The panels that are not read; None before `need` first said it.
     not_needed: Option<Vec<&'static str>>,
     checking: bool,
+    /// `look` was called: this host shows what is kept, and no game is shared.
+    looking: bool,
     /// Why each plugin's page could not be found or read, as the log last said it.
     unread: BTreeMap<String, String>,
 }
@@ -361,6 +363,7 @@ impl Host {
                 odd_surfaces: BTreeSet::new(),
                 not_needed: None,
                 checking,
+                looking: false,
                 unread: BTreeMap::new(),
             }),
             reads: options.reads,
@@ -601,7 +604,19 @@ impl Host {
     pub fn send(&self, message: &Json) -> Result<(), String> {
         let all = self.declared();
         let declared = |owner: &str| all.iter().find(|one| one.owner == owner).map(|one| one.settings.as_slice());
-        self.queue(check(message, |name| self.knows(name), declared)?)
+        let message = check(message, |name| self.knows(name), declared)?;
+        if let Sent::Turn { plugin: owner, .. } | Sent::Setting { owner, .. } = &message {
+            self.may_change(owner)?;
+        }
+        self.queue(message)
+    }
+
+    /// While this host only looks at what is kept, nothing changes that belongs to a plugin which it holds back. Its file would be written before the plugin is asked (`change`). The error says so.
+    fn may_change(&self, owner: &str) -> Result<(), String> {
+        match self.plugin(owner).filter(|plugin| self.is_looking() && !plugin.manifest().without_game()) {
+            Some(plugin) => Err(format!("{} does not run while no game is shared, so nothing of it can be changed now", plugin.titles().0)),
+            None => Ok(()),
+        }
     }
 
     fn queue(&self, message: Sent) -> Result<(), String> {
@@ -622,6 +637,23 @@ impl Host {
             return Err("this host is not checking".to_owned());
         }
         self.queue(Sent::Begin)
+    }
+
+    /// Ends the checking in another way: of the plugins saved as started only those start that are of use without a game (`Plugins::look`). It never begins after that. An error as from `begin`.
+    pub fn look(&self) -> Result<(), String> {
+        {
+            let mut moving = locked(&self.moving);
+            if !std::mem::replace(&mut moving.checking, false) {
+                return Err("this host is not checking".to_owned());
+            }
+            moving.looking = true;
+        }
+        self.queue(Sent::Look)
+    }
+
+    /// Whether it only looks at what is kept (`look`).
+    pub fn is_looking(&self) -> bool {
+        locked(&self.moving).looking
     }
 
     /// Whether this is the name of one of its plugins.
@@ -845,6 +877,7 @@ impl Host {
     fn handle(&self, message: Sent) -> bool {
         match message {
             Sent::Begin => self.plugins.release(),
+            Sent::Look => self.plugins.look(),
             Sent::Click { plugin, id } => return self.plugin(&plugin).map(|plugin| plugin.click(&id)).is_some(),
             Sent::Input { plugin, id, text } => return self.plugin(&plugin).map(|plugin| plugin.input(&id, &text)).is_some(),
             Sent::Page { plugin, id, offset } => return self.plugin(&plugin).map(|plugin| plugin.page(&id, offset)).is_some(),

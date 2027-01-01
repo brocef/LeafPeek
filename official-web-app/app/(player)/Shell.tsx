@@ -42,6 +42,9 @@ function onHashChange(changed: () => void): () => void {
   return () => removeEventListener("hashchange", changed);
 }
 
+/** The one plugin whose page is of use without a game, by the name that LeafPeek gives it. */
+const PRICES = hashFromRoute({ page: "plugin", name: "market_analyzer" });
+
 /** Straight on the page and not through React, which could draw a moment too late. */
 const cover = (is: boolean) => { document.body.style.visibility = is ? "hidden" : ""; };
 
@@ -123,8 +126,9 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
   );
   const reads = stage === "reading" || stage === "ended";
   const stop = () => { void party.leave(); sharing.stop(); }; // each "Stop sharing" of ours leaves the party. The browser's own button only ends the share
+  const lookUp = () => { sharing.lookUp(); location.hash = PRICES; };
   const top = deletes && elsewhere ? <section className="site-strip" aria-label="Deleting"><Doing deleting={deleting} state={deletingState} account={account} /></section>
-    : leaving ? <LeaveCard sharing={sharing} leaving={leaving} handsOver={state.handsOver} /> : reads || (!deletes && hasParty(partyNow)) ? (
+    : leaving ? <LeaveCard sharing={sharing} leaving={leaving} handsOver={state.handsOver} startsShare={state.startsShare} /> : reads || (!deletes && hasParty(partyNow)) ? (
       <div className="site-strips">
         {reads && <ShareStrip sharing={sharing} state={state} overlay={page === "overlay" || stage !== "reading" ? null : stripSays(overlayNow)} stop={stop} />}
         {!deletes && hasParty(partyNow) && <PartyStrip sharing={party} state={partyNow} />}
@@ -133,11 +137,11 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
     ) : undefined;
   return (
     <App connection={sharing.connection} look={LOOK} route={typeof page === "string" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot} version={leafpeek}
-      notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} stop={stop} />}
+      notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} stop={stop} lookUp={lookUp} />}
       top={top} overlayTooOldForFiles={overlayNow.link?.leavesOutFiles}>
       {writes && <FeedbackPage feedback={feedback} state={feedbackState} part={part} />}
       {page === "overlay" && <OverlayPage overlay={overlay} now={overlayNow} sharing={state} official={official} />}
-      {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} signOut={(to) => deleting.signOut(to)}
+      {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={state.looks === null && (leaving !== null || (stage !== "before" && stage !== "loading"))} signOut={(to) => deleting.signOut(to)}
         deleting={deleting} deletingState={deletingState} leaves={leaving !== null} />}
     </App>
   );

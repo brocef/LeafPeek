@@ -166,11 +166,21 @@ struct Besides {
 }
 
 fn plugins_with(at_end: Hook, yaml: &[u8], besides: Besides) -> (Arc<Plugins>, Arc<Makes>) {
+    let collects = besides.collector.as_ref().is_some_and(|(_, collects)| *collects);
+    plugins_among(at_end, vec![Manifest { collects, ..manifest("one", yaml, true) }], besides)
+}
+
+/// What this plugin.yaml says, of a plugin that comes with LeafPeek or not.
+fn manifest(name: &str, yaml: &[u8], own: bool) -> Manifest {
+    let log: Log = Arc::new(Quiet);
+    let found = Manifest::of(yaml, &Path::new("/plugins").join(name), Path::new("python"), &log);
+    Manifest { own, ..found.unwrap_or_else(|(_, why)| unreachable!("{why}")) }
+}
+
+fn plugins_among(at_end: Hook, manifests: Vec<Manifest>, besides: Besides) -> (Arc<Plugins>, Arc<Makes>) {
     let Besides { collector, barred, held, shuts_in, no_more_events } = besides;
     let no_more_events = Arc::new(no_more_events.unwrap_or_else(nothing));
     let log: Log = Arc::new(Quiet);
-    let collects = collector.as_ref().is_some_and(|(_, collects)| *collects);
-    let manifest = Manifest::of(yaml, Path::new("/plugins/one"), Path::new("python"), &log).map(|manifest| Manifest { own: true, collects, ..manifest });
     let makes = Arc::new(Makes {
         runs: Mutex::default(),
         at_start: Mutex::default(),
@@ -197,7 +207,7 @@ fn plugins_with(at_end: Hook, yaml: &[u8], besides: Besides) -> (Arc<Plugins>, A
         clock: Arc::new(|| 0.0),
         shown: Arc::new(|path| path.display().to_string()),
     };
-    (Arc::new(Plugins::new(manifest.into_iter().collect(), Path::new("/data"), given, held)), makes)
+    (Arc::new(Plugins::new(manifests, Path::new("/data"), given, held)), makes)
 }
 
 fn only(plugins: &Plugins) -> Arc<Running> {
@@ -469,4 +479,50 @@ fn one_that_is_shut_in_is_subscribed_again_as_soon_as_it_has_ended() {
         step(8.0);
         assert_eq!((makes.count(), subscribed()), (3, 3), "once for each run");
     }
+}
+
+/// The names of the plugins that are on, after a step long enough after the start that none waits for another any more.
+fn on_after_a_step(plugins: &Plugins) -> Vec<String> {
+    plugins.step(1.0, Object::new());
+    plugins.step(1000.0, Object::new());
+    plugins.all().iter().filter(|plugin| plugin.on()).map(|plugin| plugin.manifest().name.clone()).collect()
+}
+
+const MARKED: &[u8] = b"title: Marked\ncommand: [x]\nwithout_game: true";
+const PLAIN: &[u8] = b"title: Plain\ncommand: [x]";
+
+#[test]
+fn without_a_game_only_a_marked_plugin_of_leafpeek_s_own_starts() {
+    for shuts_in in [false, true] {
+        let all = vec![manifest("marked", MARKED, true), manifest("plain", PLAIN, true), manifest("strange", MARKED, false)];
+        let (plugins, makes) = plugins_among(nothing(), all, Besides { held: true, shuts_in, ..Besides::default() });
+        assert_eq!(on_after_a_step(&plugins), [""; 0]);
+        plugins.look();
+        assert_eq!((on_after_a_step(&plugins), makes.count()), (vec!["marked".to_owned()], 1), "{shuts_in}");
+        // Nothing that is done to the others has them start
+        for plugin in plugins.all().iter().filter(|plugin| plugin.manifest().name != "marked") {
+            plugin.click("resume");
+            plugin.input("search", "x");
+            plugin.turn(false);
+            plugin.turn(true);
+        }
+        assert_eq!((on_after_a_step(&plugins), makes.count()), (vec!["marked".to_owned()], 1), "{shuts_in}");
+        plugins.close();
+    }
+}
+
+/// Such a one is refused already when its file is read. This is what holds should that ever change.
+#[test]
+fn a_plugin_from_a_file_that_takes_a_place_while_leafpeek_looks_is_held_and_leafpeek_s_own_runs_again_after_it() {
+    let all = vec![manifest("marked", MARKED, true), manifest("plain", PLAIN, true)];
+    let (plugins, makes) = plugins_among(nothing(), all, Besides { held: true, shuts_in: true, ..Besides::default() });
+    plugins.look();
+    assert_eq!((on_after_a_step(&plugins), makes.count()), (vec!["marked".to_owned()], 1));
+    plugins.put(manifest("marked", MARKED, false));
+    plugins.put(manifest("another", MARKED, false));
+    plugins.put(manifest("plain", PLAIN, true));
+    assert_eq!((on_after_a_step(&plugins), makes.count()), (Vec::new(), 1));
+    plugins.put(manifest("marked", MARKED, true));
+    assert_eq!((on_after_a_step(&plugins), makes.count()), (vec!["marked".to_owned()], 2));
+    plugins.close();
 }

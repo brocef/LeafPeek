@@ -72,12 +72,13 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
 | Where the player is | What stands there |
 |---|---|
 | Before sharing, and while the reader loads | The card (`ShareCard.tsx`), on each of the library's pages |
+| Looking up prices without the game | A short card, above the Market Analyzer's page, and on every other page of the library |
 | The check | The card says what LeafPeek sees in the window, and offers Start |
 | Reading, and after the share has ended | The strip (`ShareStrip.tsx`), above every page, the profile too |
 
-- **No plugin runs before Start, and no page draws the game.** The reader is made with `checking`, and `Sharing` tells the pages that no game is shared until then.
+- **Nothing of a window reaches a plugin or a page before Start.** The reader of a share is made with `checking`, and `Sharing` tells the pages that no game is shared until then. While no window is chosen, the player can have the Market Analyzer show what this browser keeps. That is another reader, which gets no picture. The reader of a share gets the data only after that one has saved and let go.
 - **Start is off until a status bar was seen** in this share, and off again when none has been seen for 5 seconds. In the check a value counts only when it is of the newest picture.
-- **The reader is made in the press, and the chooser opens in the same moment,** with no wait in between: a browser opens it only within a press. Whoever does not press loads nothing of the reader.
+- **The reader of a share is made in the press, and the chooser opens in the same moment,** with no wait in between: a browser opens it only within a press. Whoever does not press loads nothing of the reader.
 - **"Choose another window" ends the old share only when a new one was chosen,** so closing the chooser changes nothing.
 - **"Share again" has no check,** since the plugins run already and keep what they hold.
 - **After a failure the next press makes a new reader,** and the window is checked anew.
@@ -86,6 +87,15 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
   "Start the reader again" ends the old reader and makes a new one, with a window chosen anew, since the old share was handed to the reader that hangs. "Start it without plugins" does the same, and Start then starts no plugin.
   Any of them can be turned off in Settings before "Start the plugins".
 - **A closed chooser and a refusal by macOS are the same error for a page.** So on a Mac one text covers both.
+
+**Looking up prices without the game** (since 2027-01-01). "Look up prices without the game" makes a reader with `looking` (the repository's `docs/design.md`, "An app in which a game first has to be shared") and goes to the Market Analyzer's page. Only that plugin runs in it.
+
+- **Only a press begins it,** also after a reload. A player with very many records needs over 800 MB for it, and another tab is kept from the data meanwhile.
+- **The stage stays `before`,** so the overlay draws nothing, and nobody asks about a party.
+- **"Share the game" from there** makes the reader of the share with `waits` and opens the chooser at once. With the chooser closed only that reader ends. With a window chosen, the one that looks saves, lets go and ends, and then the check begins. For that time `Sharing` has two readers.
+- **The last save is asked about** as when the page is left, with "Go on without saving". Nothing ends the reader that looks without a press, as long as it holds something that is not saved: also not when the share ends meanwhile, or its reader fails. The question stays then, and after it comes the first card.
+- **Another tab is not spoken of,** though the two readers change places as two tabs do. Only when the share's reader still waits 3 seconds after the one that looked has gone, another tab has the data, and the page says so.
+- **The question about damaged or newer data is the same as for a share.** "Try again" opens no chooser then. What the player chose is saved by the reader that looks, so a share after it does not ask again.
 
 **Two tabs.** Only one tab of a browser reads the game for a player. What is read is kept in the browser, and two readers would write over each other's data.
 

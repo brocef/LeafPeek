@@ -49,6 +49,7 @@ export class MadeUpStore implements Store {
   asOneValue = () => new Set(this.files.keys());
   /** As the real one: it refuses the same, and what lies behind the new end goes. */
   save = vi.fn(async (changed: ReadonlyMap<string, Changed>, gone: readonly string[], list: List) => {
+    this.answers();
     if (this.waits) await new Promise<void>((done) => (this.settle = done));
     if (this.refuses) throw this.refuses;
     checked(changed, gone, list, this.asOneValue(), sizesIn(this.held));

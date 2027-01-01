@@ -36,6 +36,8 @@ export interface Core {
   covered(): TakenPixels | null;
   /** Ends the checking: the plugins start, which can take a second or more. */
   begin(): Step;
+  /** Ends it in another way: only the plugins start that are of use without a game. */
+  look(): Step;
   /** Null when the host took the message, else its reason. */
   send(message: unknown): string | null;
   /** Hands a plugin something to show, as JSON text. False when it did not get it. */
@@ -92,6 +94,7 @@ export class Reading {
   private share: Share | null = null;
   private recovery: Recovery | undefined;
   private checking = false;
+  private looking = false;
   private restarts: number[] = []; // when LeafPeek was made anew
   private readonly handed = new Map<string, string>(); // the last thing that each plugin was handed, for one that is made anew
   private broken = 0;
@@ -109,15 +112,17 @@ export class Reading {
   /** @param stepped is called after each step, when nothing of LeafPeek runs. It may fail with `Broke`, as a step can */
   constructor(private readonly tell: (message: FromReader) => void, private readonly stepped: () => void = () => undefined) {}
 
-  /** LeafPeek is there. A share may have begun before: its older pictures were thrown away meanwhile. */
-  start(core: Core, recovery?: Recovery, checking = false): void {
+  /** LeafPeek is there. A share may have begun before: its older pictures were thrown away meanwhile.
+   * @param looking it was made as one that checks, and never begins: it looks at what is kept */
+  start(core: Core, recovery?: Recovery, checking = false, looking = false): void {
     this.core = core;
     this.recovery = recovery;
-    this.checking = checking;
+    [this.checking, this.looking] = [checking, looking];
     this.tell({ type: "ready" });
     const share = this.share;
     if (share) this.try(() => core.sharedFrom(share.browser, share.surface));
     if (this.begins) this.begin();
+    if (looking) this.try(() => this.pass(core.look()));
     this.rest();
     if (share) {
       share.began = share.minute.since = performance.now(); // the time to load is no slow reading
@@ -298,7 +303,8 @@ export class Reading {
       if (!this.recovery || this.restarts.length >= RESTARTS.most) return this.fail(error);
       this.restarts.push(now);
       try {
-        const core = this.core = this.recovery.make(this.checking && !this.begins);
+        const core = this.core = this.recovery.make(this.looking || this.checking && !this.begins);
+        if (this.looking) this.pass(core.look()); // all other plugins stay held in this one too
         if (this.share) core.sharedFrom(this.share.browser, this.share.surface);
         this.pass(core.step()); // its plugins start
         for (const [plugin, data] of this.handed) core.hand(plugin, data);

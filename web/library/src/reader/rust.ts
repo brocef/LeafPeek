@@ -327,6 +327,7 @@ function made(running: Running, checking: boolean, plugins: readonly string[], o
     share_over: () => void running.call("share_over"),
     showable: () => running.call("showable"),
     begin: () => running.call("begin"),
+    look: () => running.call("look"),
     send: (message) => running.call("send", message),
     hand: (plugin, data) => running.call("hand", plugin, data) === "true",
     may_be_handed: (plugin) => running.call("may_be_handed", plugin) === "true",

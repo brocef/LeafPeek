@@ -73,6 +73,7 @@ export default (leafpeek) => {
   - `kit`: the number of the kit's contract, `1` ("What stays as it is", below);
   - `reads`, which every such file needs, if only as `[]` (["What your plugin reads"](#what-your-plugin-reads));
   - `tables`, if the plugin uses what LeafPeek knows of the game: `[items]`, `[equipment]`, `[maps]` or several (["The game's tables"](#the-games-tables)).
+  - `without_game`, in the manifests of LeafPeek's own plugins, says that a plugin's page is of use while no game is shared. It is for these alone: a file that says it is refused, like one with any other name that LeafPeek does not know.
 - **The `default` is a function.** It is called once, and gives LeafPeek your own functions. What the plugin remembers are ordinary variables in it.
 - **The file has no browser and no Node.** It cannot reach the internet, a page or a file of the computer. It has [a few small files of its own](#files).
 - **It has at most 2 MB,** at most 200 settings, and in a text among their defaults at most 10,000 letters. A file with more is refused, and the function for tests says so too.
