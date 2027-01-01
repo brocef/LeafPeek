@@ -92,6 +92,7 @@ Before anything changes over, since a limit that fails means that the Rust versi
 
 - **`rust/dev/src/shows_everything.rs`** (new): a plugin in Rust for tests and tools alone. It reads everything, wants every picture and is off at first. It draws an outline at each area, one at each row, and each value as text. It keeps nothing.
 - **Takes the Debugger's place in:** `rust/dev/tests/hosted/mod.rs`, `pace.rs`, `pictures_between.rs`, `pictures_between/made.rs`, `rust/dev/src/on_and_off.rs`.
+- **What `pictures_between.rs` compares grows:** it left out the Debugger's shapes, since the Debugger can lay what it was shown before over a look. The stand-in remembers nothing, so all that it sends is compared.
 - **In `pace.rs`** the two tests at lines 77 and 418 look at what the Debugger itself draws. The host's half of them stays with the stand-in: which looks come, in which order. The Debugger's half is in the new book since step 2.
 - **Proof:** criterion 13's table for these files. For each test that changes, the fault that it was written for is planted once more in the host, and it still fails.
 
