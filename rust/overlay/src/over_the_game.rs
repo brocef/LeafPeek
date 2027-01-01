@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use look::{Face, Tone};
-use system::{Canvas, Event, GameWindow, Shape, Text, WindowFinder, canvas_scale};
+use system::{Canvas, Cover, Event, GameWindow, Shape, Text, WindowFinder, canvas_scale};
 use types::broke::caught;
 
 use crate::Measure;
@@ -54,8 +54,9 @@ impl Mistake {
 }
 
 /// For shapes that are placed in another picture than the game's own, as one that a browser shares. Before each drawing it gets the game's window and how
-/// many pixels its screen has for one unit of the window's places (None when that is not known), and gives the window with that picture's place and size.
-pub type Place<'a> = &'a mut dyn FnMut(&GameWindow, Option<f64>) -> GameWindow;
+/// many pixels its screen has for one unit of the window's places (None when that is not known), and gives the window with that picture's place and size, and how much of it
+/// the overlay may cover.
+pub type Place<'a> = &'a mut dyn FnMut(&GameWindow, Option<f64>) -> (GameWindow, Cover);
 
 /// Makes the shapes of one drawing.
 pub type Draw<'a> = &'a mut dyn FnMut(&Ask) -> Result<Vec<Shape>, Mistake>;
@@ -77,8 +78,8 @@ pub trait Program {
     fn act(&mut self, event: Event);
 
     /// As `Place`: the game's own window, unless the shapes are placed in another picture.
-    fn place(&mut self, window: &GameWindow, _backing_scale: Option<f64>) -> GameWindow {
-        window.clone()
+    fn place(&mut self, window: &GameWindow, _backing_scale: Option<f64>) -> (GameWindow, Cover) {
+        (window.clone(), Cover::Game)
     }
 
     /// Writes an error to the log.
@@ -118,6 +119,8 @@ pub struct Overlay {
     window: Option<GameWindow>,
     /// As last drawn, with the picture's place and size when those are not the game's own.
     shown: Option<GameWindow>,
+    /// How much of the game it might cover then.
+    cover: Cover,
     /// The shapes that the canvas was last handed, and when it last looked at the game. None while it is hidden.
     drawn: Option<(Vec<Shape>, f64)>,
     search_at: f64,
@@ -132,7 +135,19 @@ impl Overlay {
     /// `canvas` is what the platform's `overlay` made, on the program's main thread, where everything here must be called.
     pub fn new(windows: Arc<dyn WindowFinder>, canvas: Box<dyn Canvas>, log_words: bool) -> Self {
         let (broken_drawings, broken_buttons) = Default::default();
-        Self { windows, canvas: RefCell::new(canvas), log_words, window: None, shown: None, drawn: None, search_at: 0.0, error: String::new(), broken_drawings, broken_buttons }
+        Self {
+            windows,
+            canvas: RefCell::new(canvas),
+            log_words,
+            window: None,
+            shown: None,
+            cover: Cover::default(),
+            drawn: None,
+            search_at: 0.0,
+            error: String::new(),
+            broken_drawings,
+            broken_buttons,
+        }
     }
 
     /// Finds or follows the game's window, and draws. Gives what is to be written in the log as an error: a mistake in the drawing, once until another one
@@ -152,7 +167,7 @@ impl Overlay {
             self.canvas.borrow_mut().hide();
             return Ok(None);
         };
-        let shown = place.map_or_else(|| window.clone(), |place| place(window, self.windows.backing_scale(window)));
+        let (shown, cover) = place.map_or_else(|| (window.clone(), Cover::Game), |place| place(window, self.windows.backing_scale(window)));
         let scale = canvas_scale(&shown);
         let measure = |text: &str, size: f64, face: Face, weight: u16| self.canvas.borrow_mut().measure(text, size, face, weight, scale);
         let pointer = || {
@@ -172,7 +187,7 @@ impl Overlay {
                 (in_red(format!("LeafPeek: {broke}")), tells.then(|| format!("{NOT_MADE}{broke}")))
             }
         };
-        let same = self.shown.as_ref() == Some(&shown);
+        let same = self.shown.as_ref() == Some(&shown) && self.cover == cover;
         if let Some((_, looked)) = self.drawn.as_mut().filter(|(drawn, _)| same && *drawn == shapes) {
             if !(0.0..SAME).contains(&(now - *looked)) {
                 *looked = now;
@@ -182,8 +197,10 @@ impl Overlay {
                 }
             }
         } else {
-            self.canvas.get_mut().show(&shown, &shapes);
-            (self.shown, self.drawn) = (Some(shown), Some((shapes, now)));
+            let canvas = self.canvas.get_mut();
+            canvas.cover(cover);
+            canvas.show(&shown, &shapes);
+            (self.shown, self.cover, self.drawn) = (Some(shown), cover, Some((shapes, now)));
         }
         Ok(log)
     }
@@ -681,6 +698,60 @@ mod tests {
             assert!(overlay.step(now, None, &mut |_| Ok(Vec::new())).is_ok());
         }
         assert_eq!(time.with(|kept| kept.1.len()), 2);
+    }
+
+    /// Notes how much of the game it might cover at each drawing.
+    #[derive(Clone, Default)]
+    struct Covering(Arc<Mutex<(Cover, Vec<Cover>)>>);
+
+    impl Canvas for Covering {
+        fn cover(&mut self, cover: Cover) {
+            if let Ok(mut kept) = self.0.lock() {
+                kept.0 = cover;
+            }
+        }
+
+        fn show(&mut self, _: &GameWindow, _: &[Shape]) {
+            if let Ok(mut kept) = self.0.lock() {
+                let cover = kept.0;
+                kept.1.push(cover);
+            }
+        }
+
+        fn keep(&mut self, _: &GameWindow) -> bool {
+            true
+        }
+
+        fn hide(&mut self) {}
+
+        fn wait(&mut self, _: Duration, _: &mut dyn FnMut(Event)) {}
+
+        fn close(&mut self) {}
+
+        fn measure(&mut self, _: &str, _: f64, _: Face, _: u16, _: f64) -> f64 {
+            0.0
+        }
+
+        fn pointer(&self) -> Option<(f64, f64)> {
+            None
+        }
+    }
+
+    #[test]
+    fn how_much_may_be_covered_is_told_before_the_drawing_and_a_change_alone_is_drawn() {
+        let canvas = Covering::default();
+        let mut overlay = Overlay::new(Arc::new(NoWindow { stays: true }), Box::new(canvas.clone()), true);
+        let mut step = |now: f64, cover: Option<Cover>| {
+            let mut place = |window: &GameWindow, _: Option<f64>| (window.clone(), cover.unwrap_or_default());
+            let place: Option<Place> = if cover.is_some() { Some(&mut place) } else { None };
+            assert!(overlay.step(now, place, &mut |_| Ok(vec![Text::new(1.0, 1.0, "a").into()])).is_ok());
+        };
+        step(0.0, Some(Cover::Shapes));
+        step(0.01, Some(Cover::Shapes)); // nothing is new
+        step(0.02, Some(Cover::Game));
+        step(0.03, Some(Cover::Shapes));
+        step(0.04, None); // shapes in the game's own picture
+        assert_eq!(canvas.0.lock().map(|kept| kept.1.clone()).unwrap_or_default(), [Cover::Shapes, Cover::Game, Cover::Shapes, Cover::Game]);
     }
 
     /// The struct with each of its fields changed alone, by the field's name. Its fields are all named without `..`, so a new one does not compile until it

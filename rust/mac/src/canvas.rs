@@ -14,9 +14,10 @@ use objc2_app_kit::{
     NSWindowNumberListOptions, NSWindowOrderingMode, NSWindowStyleMask,
 };
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode};
-use system::{Button, Canvas, Dialog, Event, Face, GameWindow, Rect, ScrollArea, Shape, canvas_scale};
+use system::{Button, Canvas, Cover, Dialog, Event, Face, GameWindow, Rect, ScrollArea, Shape, canvas_scale};
 
 use crate::choose::{WindowInfo, is_covered};
+use crate::covering;
 use crate::draw::{self, rect};
 use crate::keeping::{Drawing, Seen, Stood, Why, Window, again};
 use crate::list;
@@ -64,6 +65,18 @@ impl Pane {
     fn stand(&self, place: Rect) {
         self.asked.set(place);
         self.window.setFrame_display(rect(place.x, place.y, place.width, place.height), false);
+    }
+
+    /// The same for a window that shows its part of the game with `content`. At another size than before it draws at once, together with the change: macOS would else show
+    /// for a moment the old picture in the new window, where it lies elsewhere on the game.
+    fn stand_with(&self, place: Rect, content: Content, scale: f64) {
+        self.put(content, scale);
+        let before = self.asked.get();
+        if (before.width, before.height) == (place.width, place.height) {
+            return self.stand(place);
+        }
+        self.asked.set(place);
+        self.window.setFrame_display(rect(place.x, place.y, place.width, place.height), true);
     }
 
     fn seen(&self) -> Window {
@@ -142,6 +155,8 @@ pub struct MacCanvas {
     main: MainThreadMarker,
     app: Retained<NSApplication>,
     events: Rc<Events>,
+    /// How much of the game the drawing's window covers.
+    cover: Cover,
     drawing: Pane,
     /// Each list and the dialog's window grow when they are first needed, and are kept.
     buttons: Vec<Pane>,
@@ -172,7 +187,7 @@ impl MacCanvas {
         let events = Rc::<Events>::default();
         let drawing = Pane::new(main, &events, false);
         let (buttons, dialog_buttons, scrolls) = Default::default();
-        Ok(Self { main, app, events, drawing, buttons, dialog: None, dialog_buttons, scrolls, game, drawn: None, why: None, widths: HashMap::new() })
+        Ok(Self { main, app, events, cover: Cover::default(), drawing, buttons, dialog: None, dialog_buttons, scrolls, game, drawn: None, why: None, widths: HashMap::new() })
     }
 
     fn main_height(&self) -> Option<f64> {
@@ -277,8 +292,13 @@ impl MacCanvas {
         draw::lacked(); // what an earlier drawing lacked does not count for this one
         let (area, scale) = (window.screen, canvas_scale(window));
         let ground = Ground { area, scale, main_height };
-        self.drawing.stand(Rect { y: main_height - area.y - area.height, ..area });
-        self.drawing.put(Content::Shapes(shapes.iter().filter(|shape| shape.draws()).cloned().collect()), scale);
+        let drawn: Vec<Shape> = shapes.iter().filter(|shape| shape.draws()).cloned().collect();
+        let part = match self.cover {
+            Cover::Game => Rect { x: 0.0, y: 0.0, ..area },
+            Cover::Shapes => covering::part(&drawn, (area.width, area.height), scale, |text| draw::text_size(text, scale)),
+        };
+        let place = Rect { x: area.x + part.x, y: main_height - area.y - part.y - part.height, ..part };
+        self.drawing.stand_with(place, Content::Shapes(drawn, (part.x, part.y)), scale);
         let scrolls = self.place_scrolls(shapes, ground);
         let new = || Pane::new(self.main, &self.events, true);
         let buttons = place_buttons(&mut self.buttons, shapes, ground, new);
@@ -379,6 +399,10 @@ fn place_buttons(panes: &mut Vec<Pane>, shapes: &[Shape], ground: Ground, new: i
 }
 
 impl Canvas for MacCanvas {
+    fn cover(&mut self, cover: Cover) {
+        self.cover = cover;
+    }
+
     fn show(&mut self, window: &GameWindow, shapes: &[Shape]) {
         autoreleasepool(|_| self.show_now(window, shapes));
     }

@@ -7,7 +7,7 @@ use std::time::Duration;
 use look::Face;
 use overlay::own_controls::{Around, Captured, OwnControls};
 use overlay::{Mistake, Overlay};
-use system::{Canvas, Dialog, Dot, Event, GameWindow, Outline, Rect, Shape, Size, Text, WindowFinder};
+use system::{Canvas, Cover, Dialog, Dot, Event, GameWindow, Outline, Rect, Shape, Size, Text, WindowFinder};
 
 use super::made::shapes;
 use super::{Json, Object, list, number, numbers, text, truth};
@@ -159,7 +159,7 @@ pub fn over_the_game(given: &Json) -> Result<Json, String> {
             // The backing scale is a whole number in the cases.
             made.with(|asked| asked.told.push(Json::List(vec!["place".into(), scale.map(|scale| scale as i64).into()])));
             let screen = Rect { x: on.screen.x - 5.0, y: on.screen.y - 20.0, ..on.screen };
-            GameWindow { screen, drawing: Size { width: on.drawing.width * 2, height: on.drawing.height * 2 }, ..on.clone() }
+            (GameWindow { screen, drawing: Size { width: on.drawing.width * 2, height: on.drawing.height * 2 }, ..on.clone() }, Cover::Game)
         };
         let draws: Vec<&str> = list(step, "draws").iter().filter_map(Json::text).collect();
         let mut draw = |ask: &overlay::Ask| match draws.as_slice() {

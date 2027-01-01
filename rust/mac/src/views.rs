@@ -22,8 +22,8 @@ pub type Events = RefCell<VecDeque<Event>>;
 pub enum Content {
     #[default]
     Nothing,
-    /// The drawing: outlines, lines, texts and the like.
-    Shapes(Vec<Shape>),
+    /// The drawing: outlines, lines, texts and the like. Then where in the game the view's top left corner lies, in points: (0, 0) unless the view covers only a part of it.
+    Shapes(Vec<Shape>, (f64, f64)),
     Button(Button),
     /// A button's window before it has one: only the background and the border.
     EmptyButton,
@@ -184,7 +184,7 @@ impl View {
         let scale = scale.get();
         match &*content.borrow() {
             Content::Nothing | Content::Scroll(_) => {}
-            Content::Shapes(shapes) => shapes.iter().for_each(|shape| draw::draw(shape, Placed { scale, dx: 0.0, dy: 0.0 })),
+            Content::Shapes(shapes, (left, top)) => shapes.iter().for_each(|shape| draw::draw(shape, Placed { scale, dx: -left / scale, dy: -top / scale })),
             Content::Button(button) => draw::button(Some(button), self.bounds(), scale),
             Content::EmptyButton => draw::button(None, self.bounds(), scale),
             Content::Dialog(dialog) => {

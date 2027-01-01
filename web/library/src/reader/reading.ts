@@ -161,7 +161,8 @@ export class Reading {
     if (this.core && !this.failed) this.try(() => {
       const refused = this.core!.hand(plugin, data);
       if (refused === null) this.pass(this.core!.handle());
-      if (refused !== "not running" && this.recovery) this.handed.set(plugin, data); // with "names" LeafPeek keeps it for its own plugin, which can get its place back
+      if (refused === "not running") this.handed.delete(plugin); // what it had before is out of date
+      else if (this.recovery) this.handed.set(plugin, data); // with "names" LeafPeek keeps it for its own plugin, which can get its place back
       why = refused;
     });
     this.tell({ type: "handed", ask, why });

@@ -9,7 +9,7 @@ use overlay::placing::{bare, place};
 use overlay::{Ask, Mistake, Program};
 use python::general;
 use screen::Screen;
-use system::{Event, GameWindow, Shape};
+use system::{Cover, Event, GameWindow, Shape};
 use telling::logs::{Level, Record};
 use types::{Json, Object};
 
@@ -65,14 +65,16 @@ impl<'a> Drawing<'a> {
         Self { around, logs, screen, page, drawn: None, whole: None, kept: None, notice: None, settling: None, logged: false }
     }
 
-    /// Where a view's picture lies on the screen. Without a place it is drawn bare, with the reason as the notice.
-    fn place_view(&mut self, view: Arc<Json>, window: &GameWindow, scale: Option<f64>) -> GameWindow {
+    /// Where a view's picture lies on the screen. Without a place it is drawn bare, with the reason as the notice, and covers no more than that: the player may have to pick
+    /// the game's window anew.
+    fn place_view(&mut self, view: Arc<Json>, window: &GameWindow, scale: Option<f64>) -> (GameWindow, Cover) {
         let placed = place(window, scale, &view);
         self.notice = (!placed.notice.is_empty()).then(|| (placed.notice.to_owned(), Tone::Warning));
         self.drawn = Some(if self.notice.is_some() { Arc::new(bare(Some(&view), window, scale)) } else { view.clone() });
+        let cover = if self.notice.is_some() { Cover::Shapes } else { Cover::Game };
         if !placed.settling {
             (self.settling, self.logged) = (None, false);
-            return placed.window;
+            return (placed.window, cover);
         }
         let now = (self.around.clock)();
         if now - *self.settling.get_or_insert(now) < SETTLES {
@@ -92,7 +94,7 @@ impl<'a> Drawing<'a> {
                 ),
             );
         }
-        placed.window
+        (placed.window, cover)
     }
 
     pub fn write(&self, level: Level, text: impl Into<String>) {
@@ -114,7 +116,7 @@ impl Program for Drawing<'_> {
         PACE
     }
 
-    fn place(&mut self, window: &GameWindow, scale: Option<f64>) -> GameWindow {
+    fn place(&mut self, window: &GameWindow, scale: Option<f64>) -> (GameWindow, Cover) {
         self.whole = None;
         let notice = match self.page.newest((self.around.clock)()) {
             Shows::View(view) => {
@@ -126,7 +128,7 @@ impl Program for Drawing<'_> {
         (self.settling, self.logged) = (None, false);
         self.drawn = Some(Arc::new(without_view(self.kept.as_deref(), window, scale)));
         self.notice = Some(notice);
-        window.clone()
+        (window.clone(), Cover::Shapes)
     }
 
     fn shapes(&mut self, ask: &Ask) -> Result<Vec<Shape>, Mistake> {
@@ -180,8 +182,7 @@ mod tests {
         fn open(&self, _: Target, _: Tells) {}
     }
 
-    /// What the dock's handle says when a screen draws these views one after the other.
-    fn handle_says(views: &[&Json]) -> Option<String> {
+    fn a_screen() -> Screen {
         let around = screen::Around {
             send: Box::new(|_| ()),
             capture: None,
@@ -192,7 +193,12 @@ mod tests {
             time: Arc::new(|| 0.0),
             ahead: Box::new(|_| Some(0)),
         };
-        let mut screen = Screen::new(around, OverlaySettings::unkept());
+        Screen::new(around, OverlaySettings::unkept())
+    }
+
+    /// What the dock's handle says when a screen draws these views one after the other.
+    fn handle_says(views: &[&Json]) -> Option<String> {
+        let mut screen = a_screen();
         let ask = Ask { measure: &|text, size, _, _| text.len() as f64 * size, pointer: &|| None };
         let shapes = views.iter().map(|view| screen.shapes(view, &[], &ask).unwrap()).last()?;
         let handle = shapes.into_iter().find_map(|shape| if let Shape::Button(button) = shape { button.drag.is_some().then_some(button.drawn) } else { None })?;
@@ -207,6 +213,36 @@ mod tests {
         assert_eq!(handle_says(&[&kept]).as_deref(), Some("4 FPS"));
         assert_eq!(handle_says(&[&kept, &without_view(Some(&kept), &window, None)]).as_deref(), Some(overlay::NO_FPS));
         assert_eq!(handle_says(&[&without_view(None, &window, None)]).as_deref(), Some(overlay::NO_FPS));
+    }
+
+    /// The dock and the notice stand together wherever the player drags the dock, and with the settings window open too. So one window round both leaves the game free to be picked.
+    #[cfg(unix)]
+    #[test]
+    fn while_nothing_is_read_the_drawing_takes_a_small_part_of_the_game_wherever_the_dock_is() {
+        use system::{Action, Drag, Dragged};
+        let area = system::Rect { x: 0.0, y: 0.0, width: 1366.0, height: 768.0 };
+        let window = GameWindow { id: 1, owner: String::new(), title: String::new(), screen: area, drawing: system::Size { width: 1366, height: 768 }, frame: None };
+        let kept = Json::parse(r#"{"picture": [1366, 768], "scale": 1, "plugins": [{"name": "a", "title": "Progression Tracker", "on": true, "problem": ""}, {"name": "b", "title": "Market Analyzer", "on": true, "problem": ""}]}"#).unwrap();
+        let notice = [("The page in your browser says nothing. Is its tab still open?".to_owned(), Tone::Warning)];
+        let ask = Ask { measure: &|text, size, _, _| text.len() as f64 * size * 0.6, pointer: &|| None };
+        for (open, most) in [(false, 0.06), (true, 0.3)] {
+            for to in [None, Some((1.0, 1.0)), Some((1366.0, 0.0)), Some((600.0, 380.0)), Some((0.0, 768.0)), Some((1366.0, 768.0))] {
+                let mut screen = a_screen();
+                let view = without_view(Some(&kept), &window, None);
+                screen.shapes(&view, &notice, &ask).unwrap(); // the first one tells the screen the picture's size
+                if let Some((dx, dy)) = to {
+                    screen.act(&Event::Dragged { drag: Drag { what: Dragged::Dock, x: 0.0, y: 0.0, scale: 1.0 }, dx, dy, done: true });
+                }
+                if open {
+                    screen.act(&Event::Pressed(Action::OpenSettings));
+                }
+                let shapes = screen.shapes(&view, &notice, &ask).unwrap();
+                let part =
+                    mac::covering::part(&shapes, (area.width, area.height), 1.0, |text| ((ask.measure)(&text.text, text.size, text.face, text.weight), text.size * 1.2, 0.0));
+                let share = part.width * part.height / (area.width * area.height);
+                assert!(share > 0.005 && share < most, "settings open: {open}, the dock at {to:?}: {part:?} is {share:.3} of the game");
+            }
+        }
     }
 
     /// A page that went silent while the game was at the login screens: only then is the dock small, and nobody pressed Show.
