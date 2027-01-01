@@ -4,7 +4,7 @@
 
 ## Capability changes
 
-- **Changed:** `leafpeek.capabilities/apps/reader-in-browser`: when a file is damaged and an older whole copy is there, the page is told of it and can take it.
+- **Changed:** `leafpeek.capabilities/apps/reader-in-browser`: when a file is damaged, the page is told what is known of the other copy, and can take an older whole one.
 - **Changed:** `leafpeek.capabilities/official-web-app/kept-between-visits`: the player can choose that copy.
 - No taxonomy term is added.
 
@@ -12,151 +12,169 @@
 
 ### The case is real
 
-It was brought about on 1 January 2027 with the real `Pair` and `Keeping` and the made-up copies of their tests. The steps:
+It was brought about with the real `Pair` and `Keeping` and the made-up copies of their tests:
 
-1. Both copies hold a database. Then the second copy refuses its saves, while the first takes six more.
-2. One part of the database is taken out of the first copy.
-3. At the next visit the page is told `damaged`, with the database as lost. The second copy still holds it whole, and nothing in the message says so.
-4. After "without the lost files" the next save takes the database out of both copies.
+1. Both copies hold a database. The second refuses its saves, while the first takes six more and then loses a part of the database.
+2. At the next visit the page is told `damaged`, with the database as lost. Nothing says that the second copy still holds it whole.
+3. After "without the lost files" the next save takes the database out of both copies.
 
-Step 4 needs no change by the player. The lost file counts as one to take away (`keeping.ts:298`), so a save is made at once. The copy that is behind is written first (`pair.ts:214`).
+Step 3 needs no change by the player: the lost file counts as one to take away (`keeping.ts:298`), and the copy that is behind is written first (`pair.ts:214`).
 
-### One refused save is enough
+### Two shorter ways to the same loss, tried too
 
-The second copy need not refuse for minutes. A copy that is behind is made whole by reading every unchanged file from the newest (`pair.ts:188-197`). If the newest has a file that cannot be read, this fails each time it is tried.
+- **One refused save, then one unreadable file, in one visit.** A copy that is behind is made whole by reading every unchanged file from the newest (`pair.ts:188-197`), which then fails each time. So the second copy stays old, though memory has the file whole.
+- **One damaged file, and a second copy that does not open for one visit** (`pair.ts:92-98`). After going on, the next visit finds the first copy whole and overwrites the second, which can be of the very same save.
 
-So one refused save, and then one unreadable file, keep the second copy old for the rest of the visit. This was tried too, with the same end.
+### What happens in each case
 
-### What happens today in each case
-
-The rows were tried in the same way, but for the two on formats and the one on a first copy that does not open. Those are held by tests of today in `web/library/test/reader/pair.test.ts`. "Asked" is the question without a word of the other copy.
-
-| Newest | Other copy | Today | Shall be |
+| Newest | Other copy | Today ("asked": without a word of the other copy) | Shall be |
 |---|---|---|---|
-| whole | older, whole or damaged | newest is taken, the other is made like it | the same |
-| damaged | whole, the same save or one older | the other is taken without a question (`pair.ts:120`) | the same |
-| **damaged** | **whole, more than one save older** | **asked; going on overwrites it** | **asked, and the older copy is offered** |
+| whole | the same save, and whole | the first is taken, none is behind (`pair.ts:122`) | the same |
+| whole | older, or damaged | newest is taken, the other is made like it | the same |
+| damaged | whole, the same save or one older; also an empty save | the other is taken without a question (`pair.ts:120`) | the same |
+| **damaged** | **whole, more than one save older** | **asked; going on overwrites it** | **asked, and it is offered if it has a lost file** |
+| damaged | an empty save, more than one older | asked | the same: it has none of the files |
 | damaged | older, and damaged too | asked; going on overwrites both | the same (Non-goals) |
 | damaged | the same save, damaged in another file | the same | the same (Non-goals) |
-| damaged | not there, or an empty save | asked | the same: nothing can be offered |
-| damaged | did not open | asked; the other is not written during this visit | the same (Risks) |
+| damaged | no database there, or it holds nothing | asked | the same: nothing can be offered |
+| **damaged** | **did not open** | **asked; lost at the next visit** | **asked, with a warning** |
 | damaged | whole, but of a higher format | asked | the same: this LeafPeek cannot read it |
-| gone, or without a list | whole, however old | the other is taken without a question | the same (Non-goals) |
-| the first copy does not open, so nobody knows | any | nothing is kept in this visit, and nothing is changed | the same |
+| files without a list | also without a list, or nothing | asked | the same |
+| files without a list, or gone | whole, however old | the other is taken without a question | the same (Non-goals) |
+| nothing there | nothing there | LeafPeek begins empty | the same |
 | of a format that is too new | any | "from a newer LeafPeek", nothing is changed | the same |
 
-Which of the two places holds the newest makes no difference.
-
-One more row is of old data: when one of the two lists has no count, the times decide which is newest, and a damaged newest is never replaced by itself (`pair.ts:114-120`). There the other copy shall be offered as well, if it is whole.
+- **The place matters in two cases.** If the first copy does not open, nothing is kept in this visit and nothing is changed. If the first copy is empty because an old page deleted it, the second is deleted too (`pair.ts:104-109`).
+- **When one of two lists has no count,** the times decide which is newest, and a damaged newest is never replaced by itself (`pair.ts:114-120`). There the other copy is offered as well, if it is whole.
 
 ## Goals
 
-1. The player learns that an older whole copy is there, and from when it is.
+1. The player learns that an older whole copy is there, from when it is, and which of the lost files it has.
 2. The player can take it.
-3. It is overwritten only after the player has read that this will happen and has pressed a button.
+3. On the official site and on the small page, a copy that could bring a lost file back is overwritten only after the player has read so and has pressed a button. Apps of others are told the same by the reader, which cannot know what they show.
+4. A file that cannot be read during a visit no longer keeps the second copy old, as long as LeafPeek has the file in memory.
 
 ## Non-goals
 
-- **Mixing the two copies.** See Design, 1.
-- **Keeping the older copy beside the newest for later.** That would be a third copy, with its own room and its own deletion.
-- **Two damaged copies.** An older copy with damage of its own is not offered. The player would have to weigh two lists of lost files. If both are of the same save and damaged in different files, every file could be put together again without mixing ages. Today one is lost all the same. That is a repair without a question, so it needs an item of its own.
-- **Telling the player that an older copy was taken because the newest was gone altogether.** Nothing is left to choose there, and nothing more is lost by it.
+- **Mixing the two copies** (Design, 2).
+- **Keeping the older copy for later.** That would be a third copy.
+- **Offering an older copy with damage of its own:** two lists of lost files would have to be weighed.
+- **Two copies of the same save, damaged in different files.** An item of its own: `leafpeek.work/2027-01-01-two-copies-of-the-same-save-that-are-damaged-in-different-files-are-put-together-without-a-question`.
+- **Telling from when a copy is that was taken because the newest was gone.** An item of its own: `leafpeek.work/2027-01-01-the-page-says-from-when-the-older-copy-is-that-was-taken-because-the-newest-one-was-gone`.
 - **Finding damage that leaves a file's size as it was.** Only sizes are compared, as today.
-- **Changes under `web/library/src/share/`.** None are needed.
 
-**Was the same fault looked for elsewhere?** Two copies of a player's files exist only behind `copiesOf` (`store.ts:115`). In the product it is used by the reader (`work.ts:143`) and by the deletion (`store.ts:206`), which deletes both on purpose.
+**No other place has this fault.** Two copies exist only behind `copiesOf` (`store.ts:115`), which the reader uses (`work.ts:143`), and the deletion (`store.ts:206`), which deletes both on purpose.
 
 ## Design
 
-### 1. The choice is between two whole copies
+### 1. The repair from memory, during a visit
 
-**The player takes the older copy as it is, or goes on with the newest without the lost files.** Nothing is put together from both.
+When the copy that is behind is made whole, all its files are tried. Each that the newest cannot give is noted. The next save gets those files with all their parts from the folder in memory, as it does today for a file of one value (`asOneValue`). That repairs the newest copy, and a minute later the second is made whole.
 
-- **Each copy is one state of its own.** It was saved in one step, so its files fit each other.
-- **Single files do not fit across ages.** The Progression Tracker ends a session in three steps over `current.json` and `sessions.jsonl` (`plugins/progression_tracker/saving.ts:3-7`). An old list beside a new `current.json` can lack a session that ended in between.
-- **All files of one plugin** would fit each other. This is the best other way: only that plugin would go back in time. But LeafPeek would then need rules for which files belong to whom, for settings that lie elsewhere, and for two formats in one folder. That is much for a rare fault.
+- **Nothing of different ages is mixed.** Each save takes all its files from the folder at one moment (`keeping.ts:283-284`).
+- **Databases in parts** come with all parts.
+- **Files that are held back are left out.** What is kept of them can be older than what is in memory. If one cannot be read, the second copy stays behind, as today.
+- **A connection that ended, or a browser that is silent,** says nothing of a file. Then none is noted.
 
-**The price:** who takes the older copy also loses what other plugins and the settings got since then. The page says so, with both times.
+### 2. The choice is between two whole copies
 
-**Databases in parts need nothing new.** Each copy has its own parts, and a file counts as whole only with all of them. The next save gives the damaged copy every file whole (`pair.ts:188`), never changed parts alone.
+**The player takes the older copy as it is, or goes on with the newest without the lost files.**
 
-### 2. When it is offered
-
-All of these hold:
-
-- the newest is damaged, and the other copy is not taken by itself;
-- the other copy is whole, and its format is the same or lower, by the rule of today (`mayStandIn`, `pair.ts:119`);
-- it lists at least one of the lost files. Otherwise it would cost something and bring nothing back. This also leaves out an empty save.
+- **The files of one copy fit each other,** since they were saved in one step. Single files do not fit across ages: the Progression Tracker ends a session in three steps over `current.json` and `sessions.jsonl` (`plugins/progression_tracker/saving.ts:3-7`). An old list beside a new `current.json` can lack a session.
+- **All files of one plugin** would fit each other. But LeafPeek would then need rules for which files belong to whom, for settings that lie elsewhere, and for two formats in one folder.
 
 ### 3. What the page is told
 
-`keeping` gets one more field, `older`. It is null, or in the state `damaged` `{ savedAt, newest }`: when the older copy was saved and when the newest was, in milliseconds since 1970.
+`keeping` gets one more field, `other`. Outside the state `damaged` it is null.
 
-`goOn` takes one more answer, `"the older copy"`. It does nothing when `older` is null.
+| `other` | When |
+|---|---|
+| `{ savedAt, newest, has }` | The other copy is whole, was not taken by itself, has the same format or a lower one (`mayStandIn`, `pair.ts:119`), and lists at least one lost file. Both times are in milliseconds since 1970. `has` names the lost files that it lists |
+| `"did not open"` | The second copy failed or gave no answer. Not in a browser that refuses storage buckets, which is told apart as today (`isMissing`, `pair.ts:74`) |
+| `null` | Nothing is known that could help |
+
+`goOn` takes one more answer, `"the older copy"`. It does nothing unless `other` is the first of these.
 
 ### 4. What each answer does
 
 | Answer | At once | With the next save |
 |---|---|---|
-| `"the older copy"` | LeafPeek's folder is emptied and gets the files of the older copy. Nothing is written | The damaged copy is made whole first, then the other gets the same save |
-| `"without the lost files"` | as today | as today: both copies are without these files |
+| `"the older copy"` | LeafPeek's folder is emptied and gets the files of the older copy. Nothing is written | The damaged copy is made whole first, then the other gets the same save, with a count above both |
+| `"without the lost files"` | as today | as today: both copies are without these files. One that did not open is overwritten at the next visit |
 | `"keep nothing"` | as today | none: both stay as they are |
-| no answer, or the page is closed | nothing is written (`keeping.ts:275`) | the next visit asks again |
+| no answer | nothing is written (`keeping.ts:275`) | the next visit asks again |
 
-If the browser is closed after "the older copy" and before the first save, both copies are still as they were, and the next visit asks again. The new save has a higher count than both, so it wins from then on.
-
-**If the older copy cannot be read after all,** nothing is kept in this visit and nothing was changed. The page says: "LeafPeek keeps nothing in this browser now: the older copy could not be read. LeafPeek has changed nothing of what was kept before. Reload the page to try again." This is today's sentence with a new reason.
+- **The end after "the older copy".** After a kill before a save both copies are as they were, and the next visit asks again. When LeafPeek ends in order, its last save (`keeping.ts:253-261`) writes the older copy into both.
+- **A connection that closes before the first save.** Today's search would find the damaged copy by its higher count, and end the keeping with "the browser has deleted what was kept" (`keeping.ts:351-376`). So `Pair` remembers the chosen copy until a save is made, and the search takes that one.
+- **If the older copy cannot be read after all,** nothing is kept in this visit and nothing was changed. The page says: "LeafPeek keeps nothing in this browser now: the older copy could not be read. LeafPeek has changed nothing of what was kept before. Reload the page to try again."
 
 ### 5. What the player reads
 
-On the official site, for example:
+The first sentence is today's. Each button has its consequence beside it. **An older whole copy:**
 
 > LeafPeek cannot read 1 of the 1,200 files that it keeps here: plugin-data/market_analyzer/scans.sqlite3.
 >
-> There is an older copy in which nothing is damaged. It was saved on 2026-12-31 14:05, and the newest one on 2026-12-31 16:20.
+> It holds the Market Analyzer's records.
 >
-> If you use the older copy, all settings and records are as they were then. Everything newer is lost.
->
-> If you go on without the files that cannot be read, the older copy is overwritten too, and what was in them is lost for good.
+> There is an older copy, and nothing in it is damaged. It is from 2026-12-31 14:05, 2 hours older than the newest one (2026-12-31 16:20).
 >
 > Nothing changes until you choose.
+>
+> - **Try again:** LeafPeek looks at both copies once more. Nothing is lost by it.
+> - **Use the older copy:** Everything is as it was then: settings, records, and which plugins you had loaded and turned on. What is newer is lost, and what you have deleted since then is back.
+> - **Go on without them:** What was in the files that cannot be read is lost for good, since the older copy is overwritten too. Everything else stays as it is in the newest one.
 
-The buttons: **Try again**, **Use the older copy**, **Go on without them**.
+**If it has only some of them,** the third text goes on: "It has only 1 of these 2 files. Not in it: plugin-data/market_analyzer/scans.sqlite3." And "Use the older copy" ends with: "The files that it does not have stay lost."
 
-- **The first sentence is today's.** The path names the plugin's folder.
-- **The four others are one function of the library,** so that the site and the small page say the same, as with `heldBackWords`. The times are in the player's time zone, written by `clockText`.
-- **One press is the clear word.** What it destroys stands above the buttons. There is no second question.
-- **Without an older copy** the page looks as it does today.
+**If the second copy did not open,** the third text and the buttons change:
+
+> LeafPeek may have a second copy here, but could not look into it now. What cannot be read may still be whole there.
+>
+> - **Try again:** as above.
+> - **Go on without them:** What was in the files that cannot be read is lost for good, also if it is whole in the second copy. Everything else stays as it is.
+
+How the words are made:
+
+- **What is lost** comes from the path: "LeafPeek's settings", "the Market Analyzer's settings" or "… records", "pictures of items", else "something else of LeafPeek's". Each is named once, and five at most.
+- **A plugin's title is not known yet,** since LeafPeek starts only after the answer. For LeafPeek's own plugins it is made from the folder's name, which gives their real titles (`web/library/src/read/held-back.ts:4`). Of a plugin from a file the name itself is shown, in marks: `something of the plugin "kill_counter"`.
+- **The age** is in whole minutes, hours or days, rounded down, or "less than a minute". If the older copy does not have the earlier time, the text is: "It says 2027-01-03 14:05, and the newest one 2026-12-31 16:20. The computer's clock may have been changed, so its age is not known."
+- **Times** are written by `clockText`, in the player's time zone.
+- **Loaded plugins do start again** if they were on: their code, the player's agreement and the note of those that were stopped lie in the kept files (`rust/host/src/plugins/loaded.rs:3-11`).
+- **One function of the library gives all of it,** for the site and the small page. One press is enough.
+- **When `other` is null or absent,** the page looks as it does today. An older reader does not send the field, and would take any unknown answer for "go on" (`keeping.ts:179-180`). So the button for the older copy is there only with its times.
 
 ### 6. Where it is asked
 
-- **The official site:** `official-web-app/app/(player)/ShareCard.tsx:62-74`. `sharing.ts:602-607` hands on the fields by name, so `older` has to be added there.
-- **The small page of the repository:** `web/local-app/reader/strip.tsx:101-106`. It also keeps its button "Go on and keep nothing".
-- The library's other pages ask nothing.
+- **The official site:** `official-web-app/app/(player)/ShareCard.tsx:62-74`. `sharing.ts:602-607` hands on the fields by name, so `other` has to be added. An old page never meets a new reader here, since the worker's address holds the version (`sharing.ts:462`).
+- **The small page of the repository:** `web/local-app/reader/strip.tsx:101-106`. With `other` it also gets "Try again", which makes a new reader. It keeps "Go on and keep nothing", with "Both copies stay as they are, and nothing new is kept." beside it.
 
 ### 7. Size
 
-The reader's part was tried out and taken away again: some 40 lines in `pair.ts`, `keeping.ts`, `store.ts` and `messages.ts`. All tests of the pair and of the deletion passed with it. One of `keeping.test.ts` failed, because it lists every field of `keeping`.
+Both parts of the reader were tried out in a copy of the code. The repair adds 20 lines and takes 5 away, the offer 64 and 19. Of today's tests in `test/reader` one failed, which lists every field of `keeping`.
 
 ## Acceptance criteria
 
-Tests 1 to 8 use the made-up copies, with the real `Pair` and `Keeping`.
+Tests 1 to 11 use the made-up copies, with the real `Pair` and `Keeping`.
 
-1. **The case of the request.** The second copy refuses its saves, the first takes six more, and a part of a database above 64 KB is taken out of the first. The next visit tells `damaged` with this database in `lost`, and `older` with the times of both saves. No copy is written before an answer.
-2. **The older copy is taken.** After `"the older copy"` the folder holds exactly the older copy's files, byte for byte, and `keeping` is `on` with that copy's time and `older` null. A file that only the newest had is not there. After the next save both copies hold the same files, with a count above both old ones. This holds with the newest in the first place and in the second.
-3. **Going on without the files** works as today, and `older` is null afterwards.
-4. **No answer.** When the reader ends while it waits, both copies are unchanged, and the next visit tells the same. The same holds when it ends after `"the older copy"` and before a save.
-5. **Nothing is offered** when the other copy is damaged, is gone, did not open, is an empty save, has a higher format, or lists none of the lost files. `older` is then null, and `goOn("the older copy")` changes nothing: the question still stands.
-6. **The silent cases stay:** an other copy that is whole and at most one save older is taken without a question.
-7. **A list without a count:** the damaged newest is not replaced by itself, and the whole other copy is offered.
-8. **The older copy fails after it was chosen:** a file of it cannot be read any more. `keeping` is `off` with the reason of Design, 4, the folder is empty, and no copy was written.
-9. **The words.** The library's function gives the four texts of Design, 5, for two given times and a given time zone. The site shows them and the three buttons when `older` is set, and today's text and two buttons when it is null. The small page shows them too. Each button sends its own answer.
-10. **In Chromium,** with the real program and the real databases: the newest copy lacks the Market Analyzer's settings, and the other is whole and three saves older. The reader tells of it, takes it, has the setting of that copy, and both copies are alike after the end.
-11. **On the official site in Chromium:** the same with the press on "Use the older copy", and the setting stands on the page.
+1. **The repair.** The second copy refuses one save, then a part of a database above 64 KB and a small file cannot be read from the first. After two more tries of the second copy both hold all files as the folder has them, and `keeping` stays `on`. Later saves have only changed parts again. A held-back file that cannot be read never gets its bytes from memory.
+2. **The case of the request.** The second copy refuses its saves, the first takes six more, and a part of a database is taken out of the first between two visits. The next visit tells `damaged` with the database in `lost`, and `other` with both times and the database in `has`. No copy is written before an answer.
+3. **The older copy is taken.** The folder then holds exactly its files, byte for byte, and `keeping` is `on` with that copy's time and `other` null. What was deleted since is back. After the next save both copies hold the same files, with a count above both old ones. This holds with the newest in the first place and in the second, as do 4 to 7.
+4. **Going on without the files** works as today, and `other` is null afterwards.
+5. **The end.** A reader that is cut off while it waits, or after `"the older copy"` and before a save, leaves both copies unchanged, and the next visit asks the same. One that ends in order saves nothing while it waits, and after the choice brings the older copy's files into both.
+6. **The connection of either copy closes** after the choice and before the first save: `keeping` goes on, and both copies then hold the older copy's files.
+7. **The first save after the choice is refused** by the damaged copy, by the older one, or by both. The next visit finds the chosen state where one took it, and asks again where none did.
+8. **The data are deleted** in another tab while the question stands, or during the second reading: `off`, "the browser has deleted what was kept, or lost it", an empty folder, and nothing is written.
+9. **The older copy cannot be read after it was chosen:** `off` with the reason of Design, 4, an empty folder, and no copy was written.
+10. **The second copy does not open,** by a failure or by silence: `other` is `"did not open"`. When it opens at the next try and is of the same save, the files are back without a question. In a browser that refuses buckets `other` is null.
+11. **Nothing is offered** when the other copy is damaged, is not there, has a higher format, or lists none of the lost files. `goOn("the older copy")` then changes nothing and the question still stands. A whole copy that is one save older at most is still taken without a question, and a copy beside a list without a count is offered.
+12. **The words.** The library's function gives the texts of Design, 5, for all three situations, a clock that was set back, a plugin from a file, and a given time zone. It gives none for null, an absent field or an unknown value. With `other` the site and the small page show each text beside its button, "Try again" first. Without it they look as today.
+13. **Real presses.** On the small page each button is pressed in a test and sends its own answer. On the official site this is done in Chromium.
+14. **In Chromium,** with the real program and databases: the newest copy lacks the Market Analyzer's settings, and the other is whole and three saves older. The reader tells of it, takes it and has that copy's setting, and both copies are alike after the end.
+15. **On the official site in Chromium:** the same with a press on "Use the older copy", and once more with "Go on without them".
 
 ## Risks
 
-- **A wrong choice loses data.** Who takes the older copy for one small settings file loses newer sessions. The two times and the sentence on what is lost are all that guards against it.
-- **The times come from the computer's clock.** If it was set back, the "older" copy can show a later time. Which one is older is decided by the count, as today.
-- **A second copy that does not open for one visit** is not seen, so it cannot be named. If the player goes on without the files, the next visit finds the first copy whole and overwrites the second. That takes three faults. "Try again" opens both once more.
-- **A site with its own page** that does not know `older` goes on asking as today. The guide says what it has to show.
+- **A wrong choice loses data.** Only the words guard against taking days-old records back for one small settings file.
+- **The older copy can be written while it is the only whole one.** When the damaged copy refuses the first save, the older one gets it all the same (`pair.ts:214-225`). A review asked to wait for the damaged copy. That is not done: if it refuses for good, nothing would be kept at all. Each save is one transaction (`store.ts:354`), so a refused one leaves the older copy as it was. What remains is a kill during that very write, as in each visit with one working copy.
+- **The repair copies a whole database** out of the program's memory once, up to 180 MB.
+- **An app of somebody else** that does not know `other` can destroy the copy without a warning, as today. The guide says what it has to show.
