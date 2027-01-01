@@ -653,8 +653,9 @@ mod tests {
                 console: Arc::new(|_, _| ()),
             };
             let mut new = Self { page: Page::new(files.clone(), around), time, view: Json::Null };
-            let party_quester = include_str!("../../../plugins/built/party_quester.js");
-            new.call(vec!["start".into(), "a test".into(), true.into(), vec![party_quester].into(), vec![0].into()])?;
+            // Those that are in the program are there by themselves. The others the page shuts in, and hands over as files
+            let files = [include_str!("../../../plugins/built/debugger.js"), include_str!("../../../plugins/built/party_quester.js")];
+            new.call(vec!["start".into(), "a test".into(), true.into(), files.to_vec().into(), vec![0, 1].into()])?;
             new.told(vec![how.into()])?;
             (0..3).try_for_each(|_| new.step())?;
             Ok(new)

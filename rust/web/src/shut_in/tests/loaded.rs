@@ -1139,10 +1139,10 @@ fn the_page_is_told_how_long_a_plugin_takes_for_its_drawings_once_it_has_drawn_t
 fn while_leafpeek_looks_no_plugin_from_a_file_is_loaded_replaced_set_back_started_or_removed() {
     // One of its own name, one in the place of LeafPeek's own, and one that has given such a place back
     let before = played();
-    for name in ["other", OWN, "debugger"] {
+    for name in ["other", OWN, "progression_tracker"] {
         before.loads(&file(name, ""), false);
     }
-    before.asks(vec!["go_back".into(), "debugger".into()]);
+    before.asks(vec!["go_back".into(), "progression_tracker".into()]);
     let asked = |content: &str| {
         let look = before.looks_at(content);
         Json::from(Object::new().with("checksum", look.get("checksum").unwrap().clone()).with("agreed", look.get("new").unwrap().clone()).with("copy", false)).written()
@@ -1155,7 +1155,7 @@ fn while_leafpeek_looks_no_plugin_from_a_file_is_loaded_replaced_set_back_starte
     played.told(&played.call(vec!["look".into()]));
     assert_eq!(played.call(vec!["apart".into(), true.into()]), "");
     played.step();
-    assert_eq!((played.from(OWN), played.kept("other").is_some(), played.why_kept("debugger").0), ("file".to_owned(), true, true));
+    assert_eq!((played.from(OWN), played.kept("other").is_some(), played.why_kept("progression_tracker").0), ("file".to_owned(), true, true));
     let all = played.all("");
     assert_eq!(played.all("loaded/"), loaded);
 
@@ -1165,8 +1165,8 @@ fn while_leafpeek_looks_no_plugin_from_a_file_is_loaded_replaced_set_back_starte
     }
     let refused = |call: Vec<Json>| played.page.borrow_mut().call(Json::List(call).written().as_bytes()).unwrap_err();
     assert_eq!(refused(vec!["go_back".into(), OWN.into()]), ONLY_LOOKS);
-    assert_eq!(refused(vec!["start_kept".into(), "debugger".into(), Json::List(Vec::new())]), ONLY_LOOKS);
-    for (name, data) in ["other", OWN, "debugger"].into_iter().flat_map(|name| [(name, false), (name, true)]) {
+    assert_eq!(refused(vec!["start_kept".into(), "progression_tracker".into(), Json::List(Vec::new())]), ONLY_LOOKS);
+    for (name, data) in ["other", OWN, "progression_tracker"].into_iter().flat_map(|name| [(name, false), (name, true)]) {
         assert_eq!(refused(vec!["remove_plugin".into(), name.into(), data.into()]), ONLY_LOOKS);
     }
     played.told(&played.call(vec!["handle".into()]));
