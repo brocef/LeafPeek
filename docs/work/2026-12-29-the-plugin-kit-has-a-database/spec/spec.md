@@ -456,17 +456,23 @@ The guide for authors says so: who must know that something is kept waits for `s
 
 **The 45 MB for one plugin do not hold for a plugin with a large database,** and cannot. The owner set them on 31 December 2026 for plugins without one. The parent's spec has 400 MB for the plugin with the store (its section 12), a number that was chosen and not measured. Whether the owner agrees is question 4.
 
-| The database has | SQLite's program in the plugin | The plugin's whole process | The reader's copy |
-|---|---|---|---|
-| 1 MB | 5 MB | 66 MB | 1 MB |
-| 120 MB | 125 MB | 186 MB | 120 MB |
-| 180 MB | 186 MB | 247 MB | 180 MB |
-| 118 MB, after a new index on its largest table | 233 MB | 294 MB | 140 MB |
-| 180 MB, after the same (it then has 214 MB, more than the room for all databases today) | 352 MB | 413 MB | 214 MB |
-| the most that SQLite's program can have | 403 MB | 464 MB | 180 MB |
+| The database has | SQLite's program | The copy on its way, in JavaScript | The plugin's whole process | The reader's copy |
+|---|---|---|---|---|
+| 1 MB | 5 MB | 0.1 MB | 66 MB | 1 MB |
+| 120 MB | 125 MB | 0.1 MB | 186 MB | 120 MB |
+| 180 MB | 186 MB | 0.1 MB | 247 MB | 180 MB |
+| 118 MB, after a new index on its largest table | 233 MB | 22 MB | 316 MB | 140 MB |
+| 178 MB, all of it new in one change | 187 MB | 178 MB | 426 MB | 178 MB |
+| 118 MB, every row changed at once | 243 MB | 116 MB | 420 MB | 118 MB |
+| 175 MB, every row changed at once | 358 MB | 172 MB | 591 MB | 175 MB |
+| the most that is possible with 180 MB | 403 MB | 180 MB | 644 MB | 180 MB |
 
-- **Where the numbers come from.** SQLite's: measured in Node with 0.95, 118, 180 and 194 MB, and reckoned for 120. The index is one on a number in every row, 1.7 and 2.7 million of them, measured with the program of step 1; the trial's smaller one came to 171 MB. The process: 61 MB more, which is what the first trial had beside SQLite (one run in Chromium). The reader's: the file's size. Step 7 measures them all.
-- **400 MB can be passed.** Filling a new database with 180 MB in one change, or writing nearly every page of a large one, took SQLite's program to 329 to 365 MB in the review's trial. A part of that was the copy, which is no longer there. WebAssembly gives no memory back before the database is opened anew.
+- **Where the numbers come from.**
+  - SQLite's program and the copy: measured in Node with the program of step 1 on 1 January 2027; the first three rows with the trial's, and 120 MB reckoned.
+  - The process: 61 MB more than these two, which is what the first trial had beside SQLite (one run in Chromium). So that column is reckoned.
+  - The reader's copy: the file's size. While a hand-over gathers there, its parts lie beside that.
+  - Step 7 measures them all.
+- **At rest it is well below 400 MB, and for a moment it can be above.** The copy goes once the reader has taken it. What SQLite's program once took stays until the database is opened anew, since WebAssembly gives no memory back.
 - **For comparison:** the Rust version has 490 MB for its program alone.
 
 The reader could do without its copy if it only passed the parts on. Then a fault in the plugin would leave nobody with a whole file until the page is loaded again, and two ways of saving would exist. Not now.
@@ -480,14 +486,14 @@ The reader could do without its copy if it only passed the parts on. Then a faul
   - The program's own code asks with `try_reserve` wherever the size depends on the database, a statement or an answer. An ordinary `Vec` ends the whole program when it is refused.
   - Inside `rusqlite` there are small requests that cannot fail in that way, such as a copy of the statement's text. So SQLite gets a limit of its own (`hard_heap_limit`), and each call first asks whether 1 MB is to be had.
   - **How the 403 are shared:** 16.8 for that side and for answers, as much as the file may become, and the rest for SQLite, 33.6 at least. So a file never becomes larger than 352 MB, whatever the reader allows: with the whole memory full not even a deletion worked (tried in step 1).
-  - With a file that may become 180 MB, SQLite has 206 MB for sorting and for taking back. A change that needs more gives `"too much"`.
+  - With a file that may become 180 MB, SQLite has at most 206 MB for sorting and for taking back. It is less when the file was allowed more before: SQLite's limit can only be made lower, and is as at the start again once the database is opened anew. A change that needs more gives `"too much"`.
   - That makes such an end unlikely and does not rule it out: memory can be there and lie in pieces. Then the plugin gets `"over"`, and what was not handed over is lost.
 - **16 MB for one answer** (16,000,000 bytes). Without that limit an answer that was too large broke the program for good (tried). So the program counts while it writes the answer.
 - **The guard's budget.** A plugin may hand over three times its room in 10 seconds (`TIMES_ITS_ROOM`, `web/library/src/reader/plugins/allowed.ts`). For a database its room is the database's. Each piece has to be answered before the next, so what waits between the two stays small.
 
 ### 8. What an author reads, and what is measured
 
-**`docs/plugins.md`** gets a section "A database": the example above as a plugin in `examples/plugins/` that the tests run, the tables of values and errors, what is lost at an end, what `saved()` says and what not, what to do after `"full"`, that a database is opened while the plugin starts, how broken text is found, and three warnings: `?/2` with a whole number divides as whole numbers; deleting does not make the file smaller; a question for each row is slower than one for all.
+**`docs/plugins.md`** gets a section "A database": the example above as a plugin in `examples/plugins/` that the tests run, the tables of values and errors, what is lost at an end, what `saved()` says and what not, what to do after `"full"`, that a database is opened while the plugin starts, how broken text is found, and three warnings: `?/2` with a whole number divides as whole numbers; deleting does not make the file smaller (but for a file from elsewhere with `auto_vacuum = full`); a question for each row is slower than one for all.
 
 **Measured,** with the computer, its load and the date:
 
@@ -498,7 +504,7 @@ The reader could do without its copy if it only passed the parts on. Then a faul
 | memory of plugin and reader together | yes | no | no | yes | Chrome |
 | a slowed processor (the browser's own setting, 4 times) | yes | no | no | no | no |
 
-Limits: opening 120 MB within 2 seconds; a hand-over of one visit in 120 MB within 50 ms in the plugin and 20 in the reader (95 of 100); the plugin's process below 400 MB (question 4). They hold for the Mac. The other numbers are written down.
+Limits: opening 120 MB within 2 seconds; a hand-over of one visit in 120 MB within 50 ms in the plugin and 20 in the reader (95 of 100); the plugin's process below 400 MB with one visit at a time (question 4); what it takes for a moment after the large changes of section 6 is written down beside it. They hold for the Mac. The other numbers are written down.
 
 **One number decides before that,** at the end of step 1: a look with its bytes for one visit more in 180 MB, on the Windows PC, 100 hand-overs in Node 24, which has Chrome's engine. Above 100 ms at 95 of 100 the file layer takes the place of the checksums (section 3). Step 6 looks at it once more in Chrome there.
 
@@ -545,7 +551,7 @@ An opening above 5 seconds anywhere is a finding for the lead. So is one above 2
 - **SQLite in C, inside the plugin's process.** A fault in it reaches no further than the plugin's worker and what it hands over. That the reader takes only a file with the right header says nothing of its pages.
 - **WebKit is known by its name for itself.** A browser that describes itself falsely is taken for another one. One that says it is WebKit loses plugins from files. One that hides it is its user's own doing.
 - **After a refused hand-over a plugin that does not look goes on without saving.** Its log and its page say so, as today when records are full.
-- **Twice the memory** on a computer with little of it. 180 MB mean about 247 in the plugin and 180 in the reader (reckoned, section 6), and more after a large change. Tried only on large computers so far.
+- **Twice the memory** on a computer with little of it. 180 MB mean about 247 in the plugin and 180 in the reader (reckoned, section 6), and up to some 590 to 640 in the plugin for a moment when every row changes at once. Tried only on large computers so far.
 - **A change to the tables of a large store** hands over much at once: a new index over 120 MB is some tens of MB, gathered in the reader beside the file. The plugin has its copy beside that. If memory does not suffice, the hand-over is refused with `"not saved"` and goes with the next one.
 - **Numbers from a fast Mac.** The one that decides on the way in section 3 is measured on Windows at the end of step 1. All others from Windows and the slowed browser come in the last steps, late, and the step that joins the parts has a first look for that reason.
 - **A checksum can miss a change** (section 3). Nothing would notice it.
@@ -556,4 +562,4 @@ An opening above 5 seconds anywhere is a finding for the lead. So is one above 2
 1. **May plugins from files have more than 5 MB for a database?** Suggested: no for now. It is one number (`EACH`), and nobody has asked yet.
 2. **May strangers' plugins run WebAssembly outside Safari?** That follows from section 2, and is more than the trial proposed. **Nothing is assumed any more.** The assumed yes rested on loops that end, and they do not. But JavaScript, which every plugin has, goes on just as long in Chromium and Firefox. Section 2 has both ways side by side. **Assumed by the lead on 1 January 2027, until the owner answers: way A,** any plugin that asks, since way B protects nobody from this and costs a second frame. Step 6 builds way A. What a plugin that does not stop costs a player is an item of its own, `2027-01-01-a-plugin-from-a-file-that-does-not-stop-…`, and the official site waits for that one before it offers plugins from files.
 3. **May `rust/kit-store` have `unsafe`?** **Answered by the owner on 1 January 2027: "It may, but I prefer it not to."** This question said that SQLite cannot be called without it, and that was wrong: `rusqlite` has safe functions for all that is needed. One place is left, the name of the one function that JavaScript calls, in `rust/kit-store/src/exports.rs` (section 3). Step 1 can begin.
-4. **May a plugin with a large database take up to 400 MB?** (14.1 in the owner's list.) The 45 MB of 31 December 2026 cannot hold for it: SQLite needs the whole file in memory, and 120 MB of records mean about 186 MB for the plugin and 120 in the reader (section 6). In rare moments, after a change to nearly all records, it can be up to 464. **Assumed yes for building.** The Market Analyzer's change-over waits for the answer.
+4. **May a plugin with a large database take up to 400 MB?** (14.1 in the owner's list.) The 45 MB of 31 December 2026 cannot hold for it: SQLite needs the whole file in memory, and 120 MB of records mean about 186 MB for the plugin and 120 in the reader (section 6). That holds for play, with one visit at a time: 247 MB with 180 MB of records. **For a moment it can be more than 400:** about 420 when every record of 118 MB changes at once, 591 with 175 MB, and never more than 644 with 180. Such changes come with a new version that changes the tables, and not while playing. **Assumed yes for building,** with these moments. The Market Analyzer's change-over waits for the answer.

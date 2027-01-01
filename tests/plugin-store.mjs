@@ -76,6 +76,7 @@ export function startStore(module, now = Date.now) {
     begin: () => void call(10),
     commit: () => void call(11),
     rollBack: () => void call(12),
+    mayBecome: (most) => void call(13, numbers(most)),
     /** The size, the numbers of the parts that the reader does not have, and their bytes. */
     look() {
       const [size, count, ...parts] = new Uint32Array(call(14).slice().buffer), bytes = new Uint8Array(Math.min(count * PART, size));

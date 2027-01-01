@@ -96,6 +96,25 @@ withStore("a sort that needs too much memory fails, and the next question is ans
   assert.ok(store.memory > 0.8 * MEMORY && store.memory < MEMORY - 8 * MB, `SQLite left nothing for the rest of the program: ${store.memory} bytes`);
 });
 
+/** SQLite's own limit is set anew with each of these, and can only become lower. */
+withStore("how large the file may become changes in both directions", () => {
+  const store = startedEmpty(standing, 1 * MB), fill = (rows) => store.change(`with recursive m(x) as (select 1 union all select x + 1 from m limit ${rows}) insert into a(b) select hex(zeroblob(5000)) from m`);
+  store.run("create table a(b)");
+  assert.throws(() => fill(200), kind("full"));
+  for (const [most, rows] of [[300 * MB, 3000], [40 * MB, 300], [300 * MB, 3000]]) {
+    store.mayBecome(most);
+    assert.equal(fill(rows).changed, rows);
+    assert.throws(() => store.ask(LARGE_SORT), kind("too much"));
+    assert.equal(store.ask("select count(*) from a where length(b) = 10000")[0] % 300, 0);
+    store.look();
+    store.taken();
+    store.mayBecome(1 * MB); // below what it has: it opens no room, and what is there stays
+    assert.throws(() => fill(4000), kind("full"));
+    store.run("delete from a");
+  }
+  store.check();
+});
+
 withStore("room that is not to be had is said, and the next question is answered", () => {
   const store = startedEmpty(standing);
   assert.equal(store.room(MEMORY), 0);

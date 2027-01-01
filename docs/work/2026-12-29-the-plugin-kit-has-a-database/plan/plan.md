@@ -69,6 +69,7 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 
 - its size (C14), and that it asks for nothing but SQLite's four functions;
 - the memory's limit: a sort that needs too much, room that is not to be had, and after each of them a next question that is answered;
+- how large the file may become, set higher and lower in turn, with writes and a sort that needs too much after each;
 - a small file in, changed, and its changed parts out, compared with Node's own SQLite.
 
 **The number that decides** (S3, S8, C28): `tests/browser/measure/store.mjs` makes databases of 15, 118 and 180 MB in the system's temporary folder, hands over one visit 100 times, and says the middle and the 95th of 100. Above 100 ms for 180 MB on the Windows PC the file layer by `rsqlite-vfs` takes the place of `pages.rs`, and the one more `unsafe` goes to the owner first. Steps 5 and later wait for this number.
