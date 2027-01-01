@@ -1,14 +1,24 @@
-// Plays the player on the small page of the reader, on its page "Manage plugins", for tests/browser/manage-plugins.test.mjs. It is loaded before the page's own script, so that it hears when LeafPeek has saved. A canvas
+// Plays the player on the small page of the reader, on its page "Manage plugins", for tests/browser/load-plugin.test.mjs. It is loaded before the page's own script, so that it hears when LeafPeek has saved and when it starts a plugin. A canvas
 // stands in for the game's window, so nothing of a screen is taken, and what the player would choose in the browser's window for files is put into the page's field.
 (async () => {
   const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
   const LIMIT = 90_000; // milliseconds, in which the browser loads LeafPeek too
   let savedAt = 0;
+  /** The names of the plugins that were started shut in, in their order. */
+  const started = [];
+  /** Whoever runs a test's file outside of its frame, in the page or in a worker of it, is heard here. */
+  let ran = 0;
+  const signs = new EventTarget();
+  new BroadcastChannel("ran").onmessage = () => {
+    ran += 1;
+    signs.dispatchEvent(new Event("ran"));
+  };
   const saves = new EventTarget();
   globalThis.Worker = class extends Worker {
     constructor(...given) {
       super(...given);
       this.addEventListener("message", ({ data }) => {
+        if (data?.type === "start_plugin" && data.handed.plugin) started.push(data.handed.plugin.given.name);
         if (data?.type !== "keeping" || data.savedAt === null) return;
         savedAt = data.savedAt;
         saves.dispatchEvent(new Event("saved"));
@@ -50,6 +60,8 @@
   const says = (words) => shown(words, () => main().includes(words));
   const button = (words) => shown(`the button ${words}`, () => [...document.querySelectorAll("main button:enabled")].find((one) => one.textContent === words && !one.closest("[hidden]")));
   const press = async (words) => (await button(words)).click();
+  /** The button of one plugin in the list. */
+  const pressOf = async (title, words) => (await shown(`the button ${words} of ${title}`, () => [...document.querySelectorAll(".lp-kept > li")].find((one) => one.querySelector("h3").textContent.includes(title))?.querySelectorAll("button:enabled").values().find((one) => one.textContent === words && !one.closest("[hidden]")))).click();
   const goes = (hash) => { location.hash = hash; };
   const chooses = async (name) => {
     await button("Load a plugin from a file");
@@ -85,13 +97,22 @@
       void step("the question");
       await chooses("mine.js");
       seen.asked = (await question("1.0.0")).textContent;
-      seen.before = document.querySelector(".lp-kept") === null; // nothing is loaded by looking
+      await shares(); // from now on LeafPeek starts what it has: first its own, and those from files once its own have drawn
+      await shown("that LeafPeek's own plugin has drawn ten times", () => started.length > 0 && document.querySelector(".lp-own")?.textContent.includes("Needs about"));
+      if (ran > 0 || started.includes("progression_tracker") || document.querySelector(".lp-kept")) throw new Error(`Its code ran, or it was loaded, before "Load": ${JSON.stringify({ ran, started })}`);
+      const pressed = Date.now();
       await press("Load");
       await says("“My Tracker” was loaded.");
-      void step("the share");
-      await shares();
       goes("#/plugin/progression_tracker");
       await drawn("Mine, version 1.0.0, run 1");
+      seen.after = { began: Number(/began at (\d+)/.exec(main())[1]) >= pressed, started: [...started], ran };
+      void step("one that fails at its start");
+      goes("#/plugins");
+      await chooses("fails.js");
+      await question("1.0.0");
+      await press("Load");
+      seen.fails = await shown("why it does not run", () => [...document.querySelectorAll(".lp-kept > li")].map((one) => one.textContent).find((text) => text.includes("could not start")));
+      await says("Market Analyzer: runs.");
       goes("#/plugins");
       seen.list = await shown("its time", () => { const its = document.querySelector(".lp-kept")?.textContent; return its?.includes("Needs about") && its; });
       await saved();
@@ -112,7 +133,7 @@
       await shown("LeafPeek's own", () => document.querySelector("h1")?.textContent === "Progression Tracker" && !main().includes("Mine, version"));
       void step("the other one again");
       goes("#/plugins");
-      await press("Use this one again");
+      await pressOf("My Tracker", "Use this one again");
       goes("#/plugin/progression_tracker");
       await drawn("Mine, version 1.0.0, run 3");
       void step("the update");
@@ -124,11 +145,34 @@
       await says("Version 1.1.0.");
       goes("#/plugin/progression_tracker");
       await drawn("Mine, version 1.1.0, run 4");
-      void step("the removal");
+      void step("the removal without its data");
       goes("#/plugins");
-      await press("Remove…");
+      await pressOf("My Tracker", "Remove…");
+      await press("Remove it, but keep its data");
+      await says("Removed. What it has kept is still in this browser.");
+      await says("Progression Tracker: runs.");
+      await saved();
+      return seen;
+    },
+    async "has only its data, gets them back, and is removed with them"() {
+      const seen = {};
+      goes("#/plugins");
+      await says("Removed. What it has kept is still in this browser.");
+      await shares();
+      await chooses("mine.js");
+      seen.warned = (await question("1.0.0")).querySelector(".lp-warned")?.textContent;
+      await press("Load");
+      goes("#/plugin/progression_tracker");
+      await drawn("Mine, version 1.0.0, run 5");
+      void step("the removal with its data");
+      goes("#/plugins");
+      await pressOf("My Tracker", "Remove…");
       await press("Remove it and delete its data…");
-      seen.warned = document.querySelector("main .lp-question").textContent;
+      seen.question = document.querySelector("main .lp-question").textContent;
+      await press("Delete for good");
+      await says("“My Tracker” was removed, and what it had kept was deleted.");
+      await pressOf("Fails", "Remove…");
+      await press("Remove it and delete its data…");
       await press("Delete for good");
       await says("You have loaded none.");
       await says("Progression Tracker: runs.");
@@ -138,7 +182,32 @@
     async "is gone"() {
       goes("#/plugins");
       await says("You have loaded none.");
-      return { own: await says("Progression Tracker: runs.") };
+      const own = await says("Progression Tracker: is on, and runs while a game is shared."), heard = new Promise((settle) => signs.addEventListener("ran", settle, { once: true }));
+      await import("/mine.js"); // the control: the file's code, run where it must not be, is heard
+      await heard;
+      return { own, ran };
+    },
+    async "is the first of two tabs"() {
+      goes("#/plugins");
+      await chooses("mine.js");
+      await question("1.0.0");
+      await press("Load");
+      await shares();
+      goes("#/plugin/progression_tracker");
+      await drawn("Mine, version 1.0.0, run 1");
+      await saved();
+      return { started };
+    },
+    async "is the second of two tabs"() {
+      goes("#/plugins");
+      await says("LeafPeek is open in another tab of this browser. Load and change your plugins there, or close that tab.");
+      const button = [...document.querySelectorAll("main button")].find((one) => one.textContent === "Load a plugin from a file");
+      await shares();
+      await tell("/waits", { started: [...started], frames: document.querySelectorAll("iframe").length, asleep: button.disabled, listed: document.querySelector(".lp-kept") !== null });
+      await says("“My Tracker”"); // once the first tab is closed
+      goes("#/plugin/progression_tracker");
+      await drawn("Mine, version 1.0.0, run 2");
+      return { started };
     },
   };
 

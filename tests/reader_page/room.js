@@ -52,6 +52,13 @@ const DOES = {
     return reader.current().keeping;
   },
   finish: () => reader.finish(),
+  /** Loads a plugin as the library's page does once the player has agreed. */
+  async loads(address) {
+    const looked = await reader.plugins.look(await (await fetch(address)).blob()), why = looked.why ?? (await reader.plugins.load(looked.answer, false)).why;
+    if (why !== undefined) throw new Error(`${address} was not let in: ${why}`);
+  },
+  /** The words for why this plugin is not let in, or null. */
+  refuses: async (address) => (await reader.plugins.look(await (await fetch(address)).blob())).why ?? null,
   /** As LeafPeek does: each with so many bytes, or null to remove it. */
   write: async (files) => void (await asks({ write: files })),
   longest: async () => (await asks({})).longest,

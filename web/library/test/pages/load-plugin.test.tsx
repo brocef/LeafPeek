@@ -405,7 +405,7 @@ describe("a kept file that this LeafPeek does not take", () => {
 describe("the list", () => {
   it("says of each where it is from, whether it runs, what it takes, and why it was stopped", async () => {
     await shown({
-      plugins: [keptOf({ takes: 12 }), keptOf({ name: "b", title: "Boss Timer", called: "Boss Timer", on: false, why: "Boss Timer is off: it did not answer for 20 seconds." }), keptOf({ name: "c", title: "Third", called: "Third", on: false }),
+      plugins: [keptOf({ takes: 12 }), keptOf({ name: "b", title: "Boss Timer", called: "Boss Timer", on: false, why: "Boss Timer is off: it did not answer for 20 seconds." }), keptOf({ name: "c", title: "Third", called: "Third", on: false }), keptOf({ name: "e", title: "Fifth", called: "Fifth" }),
         keptOf({ name: "d", title: null, called: null, version: null, there: false, on: false })],
       own: [ownOf(), ownOf({ name: "m", title: "Market Analyzer", on: false }), ownOf({ name: "p", title: "Progression Tracker", replaced: true, on: false })],
     });
@@ -414,9 +414,10 @@ describe("the list", () => {
     expect(card(/Boss Timer/).textContent).toContain("Was stopped.");
     expect(card(/Boss Timer/).textContent).toContain("“Boss Timer” is off: it did not answer for 20 seconds.");
     expect(card(/Third/).textContent).toContain("You turned it off");
+    expect(card(/Fifth/).textContent).toContain("Is on, and runs while a game is shared."); // none has begun before that
     expect(card(/“d”/).textContent).toContain("Removed. What it has kept is still in this browser.");
     const own = screen.getByRole("region", { name: "LeafPeek's own plugins" }).textContent!;
-    for (const said of ["Debugger: runs.", "Market Analyzer: is off.", "Progression Tracker: stands aside for the one from a file."]) expect(own).toContain(said);
+    for (const said of ["Debugger: is on, and runs while a game is shared.", "Market Analyzer: is off.", "Progression Tracker: stands aside for the one from a file."]) expect(own).toContain(said);
   });
 
   it("shows what a plugin said when it could not start, and has the places in its code folded away", async () => {

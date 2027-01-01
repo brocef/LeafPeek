@@ -323,12 +323,12 @@ describe("an honest plugin", () => {
 
 describe("the plugin's worker", () => {
   const HELLO = { type: "hello", leafpeek: "1.0.0", settings: {} }, STATE = { type: "state", time: 5, values: {}, unread: [], areas: {} };
-  const browsers = vi.fn();
+  const browsers = vi.fn(), lines = vi.fn();
   /** The kit with a plugin whose file gives this, after LeafPeek's first messages. */
   async function made(plugin: unknown, ...messages: object[]) {
     const sent: { type: string; [name: string]: unknown }[] = [], handed: unknown[] = [], hears = new Map<string, (event: object) => void>();
     const scope = {
-      set onmessage(does: (event: object) => void) { hears.set("message", does); }, postMessage: (data: unknown) => void (typeof data === "string" ? sent.push(JSON.parse(data)) : handed.push(data)), performance: { now: () => 0 }, setTimeout: () => { throw new Error("it waits"); }, console: { error: browsers },
+      set onmessage(does: (event: object) => void) { hears.set("message", does); }, postMessage: (data: unknown) => void (typeof data === "string" ? sent.push(JSON.parse(data)) : handed.push(data)), performance: { now: () => 0 }, setTimeout: () => { throw new Error("it waits"); }, console: { error: browsers, log: lines },
       Blob: class {}, TextDecoder, URL: { createObjectURL: () => "blob:made-up", revokeObjectURL: () => undefined }, addEventListener: (kind: string, does: (event: object) => void) => void hears.set(kind, does),
     };
     pluginIn(scope as never, async () => ({ default: plugin }));
@@ -393,6 +393,38 @@ describe("the plugin's worker", () => {
     sent.length = 0;
     hears.get("unhandledrejection")!({ preventDefault: () => undefined, reason: Object.create(null) });
     expect(sent).toEqual([{ type: "log", line: "something that cannot be made into text" }]);
+  });
+
+  test("writes the plugin's log into the browser's console too, with its name, also when it cannot start", async () => {
+    lines.mockClear();
+    browsers.mockClear();
+    const { sent } = await made(({ draw, log }: import("../src/index.js").LeafPeek) => { log("it starts"); draw(() => { log("50%c"); return []; }); }, STATE);
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ type: "draw" }));
+    expect(lines.mock.calls).toEqual([["%s: %s", "made_up", "it starts"], ["%s: %s", "made_up", "50%c"]]);
+    expect(sent.filter(({ type }) => type === "log").map(({ line }) => line)).toEqual(["it starts", "50%c"]);
+    lines.mockClear();
+    await made(({ log }: import("../src/index.js").LeafPeek) => { log("a line"); throw new Error("made up"); }, STATE);
+    expect([lines.mock.calls, browsers.mock.calls]).toEqual([[["%s: %s", "made_up", "a line"]], [["%s: %s", "made_up", expect.stringContaining("Error: made up")]]]);
+  });
+
+  test("lets no word of a plugin begin a line of its own in the browser's console or turn the writing, and goes on where the console fails", async () => {
+    type Kit = import("../src/index.js").LeafPeek;
+    lines.mockClear();
+    browsers.mockClear();
+    await made(({ log }: Kit) => { log("one\u2028LeafPeek: two\u202e"); throw new Error("three\nLeafPeek: four\u202e"); }, STATE);
+    expect(lines.mock.calls).toEqual([["%s: %s", "made_up", "one LeafPeek: two\ufffd"]]);
+    expect(browsers.mock.calls[0]![2]).toMatch(/^Error: three\n {4}LeafPeek: four\ufffd/);
+    const breaks = () => { throw new Error("no console"); };
+    lines.mockImplementation(breaks);
+    browsers.mockImplementation(breaks);
+    try {
+      expect((await made(({ log }: Kit) => { log("a line"); throw new Error("made up"); }, STATE)).sent).toMatchObject([{ type: "failed", log: ["a line"] }]);
+      const { sent } = await made(({ log, draw }: Kit) => { log("a line"); draw(() => []); }, STATE);
+      await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ type: "draw" }));
+    } finally {
+      lines.mockReset();
+      browsers.mockReset();
+    }
   });
 
   test("writes into the browser's console why a drawing was refused, and the plugin hears nothing of it", async () => {

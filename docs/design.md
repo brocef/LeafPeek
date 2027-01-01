@@ -2541,10 +2541,10 @@ the stint had just begun (its first values are `first`), and its totals say from
 **What exists now** (`leafpeek run`, `leafpeek/host/`, `docs/plugins.md`): the host runs the engine and the plugins, and any number of displays show them (`docs/displays.md`); `leafpeek run` shows them on a web page on the player's computer, and adds an overlay only with `--overlay` (decided 2026-12-16: the owner asked for the overlay to be opt-in, and the page fits the web-first direction below). The host starts the plugins in its plugin folders. Each is a folder with a
 `plugin.yaml`, and exchanges the plugin protocol's messages with the host as lines of JSON on its standard input and output, which needs no open port and no token. The WebSocket of 12.3, for plugins on other computers,
 installing, separate environments and frames for plugins come later.
-**A plugin can also be one file in JavaScript** (since 2026-12-30, so far only in `leafpeek run` on a developer's computer; docs/plugins.md, "With the kit"). Its manifest stands in the comment at its head. The core checks it more
-strictly than a `plugin.yaml`, and the kit's function for tests refuses the same in the same words. LeafPeek starts the file with Node and a program of the kit, which lies in the repository, so only a LeafPeek built there can.
+**A plugin can also be one file in JavaScript** (since 2026-12-30; docs/plugins.md, "With the kit"). A player loads it on a web page that offers it, where the browser shuts it in (docs/browser-reader.md, "Plugins from files"). Its manifest stands in the comment at its head. The core checks it more
+strictly than a `plugin.yaml`, and the kit's function for tests refuses the same in the same words. `leafpeek run`, on a developer's computer, starts the file with Node and a program of the kit, which lies in the repository, so only a LeafPeek built there can.
 LeafPeek's start does not wait until Node has said its version: the plugin is on meanwhile, its events wait for it, and it starts, or is turned off with the reason, at the first step after that. The
-file is not shut in: it is the developer's own code.
+file is not shut in there: it is the developer's own code.
 A `plugin.yaml` that still asks for a stint event by its old name (`session_` in place of `stint_`), and a program
 embedding the engine that subscribes to one, get a warning in the core's log naming the new kind, and a Python plugin
 whose `plugin.on` names one gets the same warning in its own log (decided 2026-12-10; the warnings are removed at the

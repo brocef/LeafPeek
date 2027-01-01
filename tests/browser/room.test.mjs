@@ -40,24 +40,26 @@ function records(folder, most) {
 const sum = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /** Has a new browser do these things one after the other, and gives what came of each. */
-async function does(t, steps, files = {}, strangers = {}) {
-  const folder = folderFor(t), plugins = Object.fromEntries(Object.entries(strangers).map(([name, code]) => [`${name}.js`, plugin(name, code)]));
-  const inside = { ...triedReader().files, ...scripts("room-worker.js", "shut-in-worker.js", "breaks.mjs"), ...filesOf("lib/"), ...plugins, "plugins.json": JSON.stringify({ ours: [], files: Object.keys(plugins) }) };
+async function does(t, steps, files = {}) {
+  const folder = folderFor(t), inside = { ...triedReader().files, ...scripts("room-worker.js", "shut-in-worker.js", "breaks.mjs"), ...filesOf("lib/"), "plugins.json": '{"ours": [], "files": []}' };
   const page = { "index.html": pageWith("/room.js", '<body><script src="/tells.js"></script>'), "room.js": script("room.js"), "what.json": JSON.stringify(steps), "shop.png": picture("shop.png"), ...filesOf("lib/"), ...version04(), ...files };
   return played(t, { ...page, ...Object.fromEntries(Object.entries(inside).map(([name, data]) => [`reader/1-0/${name}`, data])) }, folder, LIMIT);
 }
 
 const PRICES = ["shows", "market_analyzer", "33,333, market sold 44,444"], RUNS = ["shows", "progression_tracker", `"End"`], DAYS = ["setting", "market_analyzer", "lookback_days"];
+/** Keeps nothing, and is still not let in when there is no room. */
+const SMALL = plugin("small", "export default () => {};");
 const SETS = ["send", { type: "setting", owner: "market_analyzer", name: "lookback_days", value: 14 }];
 
 test("a store of 199 MB of version 0.4.0 opens and shows prices, it alone gets nothing new and the player is told so, and settings and sessions are kept", { skip }, async (t) => {
   const bytes = records(folderFor(t), 199_000_000), own = [bytes.length, sum(bytes)];
-  const visit = [["starts"], PRICES, ["heldBack", FULL]], after = [["kept", [SETTINGS, SESSION]], ["copies", [RECORDS]]];
-  const said = await does(t, [["keeps", [[RECORDS, "/records"]]], ...visit, ["anew"], SETS, START, RUNS, ...after, ["longest"], ["finish"], ...visit, RUNS, DAYS, ["finish"], ["copies", [RECORDS]]], { records: bytes });
-  const [, begun, , told, , , , , kept, copies, longest, finished, , , again, , days, last, atTheEnd] = said;
+  const visit = [["starts"], PRICES, ["heldBack", FULL]], load = ["refuses", "/small.js"], after = [["kept", [SETTINGS, SESSION]], ["copies", [RECORDS]]];
+  const said = await does(t, [["keeps", [[RECORDS, "/records"]]], ...visit, load, ["anew"], SETS, START, RUNS, ...after, ["longest"], ["finish"], ...visit, RUNS, DAYS, ["finish"], ["copies", [RECORDS]]], { records: bytes, "small.js": SMALL });
+  const [, begun, , told, refused, , , , , kept, copies, longest, finished, , , again, , days, last, atTheEnd] = said;
   assert.deepEqual([begun.state, begun.lost, begun.empty], ["on", [], false]);
   assert.equal(told.state, "on");
   assert.match(told.words.join(), /^The Market Analyzer's records are full and get no new ones\. .*Everything else is saved\.$/);
+  assert.match(refused, /^LeafPeek has no room for it in this browser: each plugin from a file needs 5\.0 MB free for what it keeps, and \d+\.\d MB are missing\.$/);
   assert.ok(kept.every((size) => size > 0));
   // What was kept of it is what version 0.4.0 left, to the last byte, in both copies
   for (const { found } of [...copies, ...atTheEnd]) assert.deepEqual(found[RECORDS], own);
@@ -82,11 +84,12 @@ test("a session that ends while the records are full is there at the next visit,
 test("with 1,995 files ten new ones of settings and sessions are kept, and a new picture of an item is not until there is room", { skip }, async (t) => {
   const few = (name, count, from = 0) => Array.from({ length: count }, (_, n) => [name.replace("#", String(from + n)), 100]);
   const news = [...few("settings/plugins/new-#.yaml", 5), ...few("plugin-data/progression_tracker/new-#.json", 5)], names = news.map(([path]) => path), PICTURE = "items/new.png";
-  const said = await does(t, [["keeps", few("items/#.png", 1995)], ["starts"], START, ["kept", [SESSION]], ["write", news], ["kept", names], ["write", [[PICTURE, 100]]], SETS,
+  const said = await does(t, [["keeps", few("items/#.png", 1995)], ["starts"], ["refuses", "/small.js"], START, ["kept", [SESSION]], ["write", news], ["kept", names], ["write", [[PICTURE, 100]]], SETS,
     ["heldBack", [{ what: "pictures", plugin: null }]], ["kept", [SETTINGS]], ["copies", [PICTURE]],
-    ["write", few("items/#.png", 40).map(([path]) => [path, null])], ["kept", [PICTURE]], ["heldBack", []], ["finish"]]);
-  const [, begun, , , , kept, , , told, , copies, , later, , finished] = said;
+    ["write", few("items/#.png", 40).map(([path]) => [path, null])], ["kept", [PICTURE]], ["heldBack", []], ["finish"]], { "small.js": SMALL });
+  const [, begun, refused, , , , kept, , , told, , copies, , later, , finished] = said;
   assert.deepEqual([begun.state, begun.files], ["on", 1995]);
+  assert.match(refused, /^LeafPeek has no room for it in this browser: it already keeps too many files, by \d+\.$/);
   assert.deepEqual(kept, names.map(() => 100));
   assert.equal(told.state, "on");
   assert.match(told.words.join(), /^LeafPeek has no room for new small pictures of items/);
@@ -98,13 +101,14 @@ test("with 1,995 files ten new ones of settings and sessions are kept, and a new
 const GREEDY = `export default ({ data, draw, files }) => { let wrote = 0, why = null; data(() => ({ wrote, why }));
   draw(() => [{ type: "row", pieces: [{ button: "Go", id: "go", action: async () => { try { for (;; wrote += 1) await files.write(wrote + ".txt", "x".repeat(1_000_000)); } catch (error) { why = String(error.message); } } }] }]); };`;
 
-for (const [much, most, fits] of [["10 MB", 10_000_000, [5, 5]], ["175 MB", 178_000_000, [1, 4]]]) {
+// With more than 175 MB it would not be let in. So there are some more records once it is there
+for (const [much, most, more, fits] of [["10 MB", 10_000_000, [], [5, 5]], ["175 MB", 174_900_000, [["plugin-data/market_analyzer/more.sqlite3", 3_100_000]], [1, 4]]]) {
   test(`beside a plugin from a file that writes until it is refused, with ${much} of LeafPeek's own, the running session is saved and there after a reload`, { skip }, async (t) => {
     const bytes = records(folderFor(t), most);
-    const said = await does(t, [["keeps", [[RECORDS, "/records"]]], ["starts"], PRICES, ["shows", "greedy", "Go"], ["send", { type: "click", plugin: "greedy", id: "go" }], ["data", "greedy", "why"], ["noRoom", "greedy"],
-      START, RUNS, ["kept", [SESSION, "loaded/greedy/data/0.txt"]], ["finish"], ["starts"], RUNS, ["finish"]], { records: bytes }, { greedy: GREEDY });
-    const [, , , , , { wrote, why }, , , , kept, finished, , , last] = said;
-    t.diagnostic(`${bytes.length} bytes of records, and ${wrote} files were written`);
+    const said = await does(t, [["keeps", [[RECORDS, "/records"]]], ["starts"], PRICES, ["loads", "/greedy.js"], ["write", more], ["shows", "greedy", "Go"], ["send", { type: "click", plugin: "greedy", id: "go" }], ["data", "greedy", "why"], ["noRoom", "greedy"],
+      START, RUNS, ["kept", [SESSION, "loaded/greedy/data/0.txt"]], ["finish"], ["starts"], RUNS, ["finish"]], { records: bytes, "greedy.js": plugin("greedy", GREEDY) });
+    const [, , , , , , , { wrote, why }, , , , kept, finished, , , last] = said;
+    t.diagnostic(`${bytes.length + more.reduce((sum, [, size]) => sum + size, 0)} bytes of records, and ${wrote} files were written`);
     assert.match(why, /there is no room for it/);
     assert.ok(wrote >= fits[0] && wrote <= fits[1], `${wrote} files`);
     assert.ok(kept[0] > 0 && kept[1] === 1_000_000);

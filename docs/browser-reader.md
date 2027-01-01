@@ -146,6 +146,8 @@ default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ances
 
 **A plugin's own words** on why it could not start, and the lines that it had written by then, are put on one line each by the reader. Marks that turn the direction of writing, and characters that control a screen, are replaced, and so is half a letter, which JavaScript's texts can hold. So a plugin cannot write what looks like a line of LeafPeek's own.
 
+**Its log stands in the browser's console too,** since no page shows it: the kit writes each line there with the plugin's name before it, and why the plugin could not start. That is for whoever writes plugins. Nothing of it goes to the reader's `lines()`.
+
 **How LeafPeek speaks to it.** The page's worker carries JSON texts between LeafPeek's program and the plugin's channel (`rust/web/src/shut_in.rs`, `web/library/src/reader/work.ts`).
 
 - **LeafPeek never waits for a plugin.** It sends what the picture says and reads on. Only the view waits for the drawings, 50 ms at most.

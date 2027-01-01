@@ -336,8 +336,12 @@ Four plugins come with LeafPeek.
 
 ### Your own
 
-On the site only LeafPeek's own plugins run so far. In the developers' program you can add others: [docs/plugins.md](docs/plugins.md) shows how to write one. LeafPeek cannot stop a plugin there from breaking the rules, so use only plugins you trust;
-`leafpeek check-rules <folder>` scans one's Python and Rust files.
+On the site only LeafPeek's own plugins run so far.
+
+- **To load one that somebody else wrote,** you need a page that offers "Manage plugins", such as the small page that developers start from this repository. It says what the plugin gets before any of it runs, and your browser shuts it in ([what it can see and do](docs/privacy.md#plugins)).
+- **To write one,** a single file in JavaScript is enough: [docs/plugins.md](docs/plugins.md#with-the-kit) shows how, and how to try it.
+
+The developers' program runs plugins too, but shuts none in, and LeafPeek cannot stop one there from breaking the rules. So use only plugins you trust there; `leafpeek check-rules <folder>` scans one's Python and Rust files.
 
 ## Values and events
 

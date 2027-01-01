@@ -68,14 +68,19 @@ function Leaving({ plugin, step, go, busy, going, remove }: { plugin: PluginKept
   </>);
 }
 
+/** Of one that is on. None begins before a game is shared.
+ * @param listed the app shows it among the plugins of a shared game */
+const runs = (takes: number | null, listed: boolean): string => (listed || takes !== null ? "runs." : "is on, and runs while a game is shared.");
+
 /** Whether it runs, in one line.
- * @param own the one of LeafPeek's own whose name it has, which the player may have turned off */
-function stateOf(plugin: PluginKept, own: PluginOwn | undefined): ["On" | "Off" | "Problem", string] {
+ * @param own the one of LeafPeek's own whose name it has, which the player may have turned off
+ * @param listed as above */
+function stateOf(plugin: PluginKept, own: PluginOwn | undefined, listed: boolean): ["On" | "Off" | "Problem", string] {
   if (!plugin.there) return ["Off", "Removed. What it has kept is still in this browser."];
   if (plugin.asks.length > 0) return ["Problem", "Does not run: it would now get more than you have agreed to."];
   if (plugin.aside) return [plugin.why === "" ? "Off" : "Problem", `Does not run. LeafPeek's own ${plugin.stands_in_for ?? "plugin"} has its place back${own?.on === false ? ", and is off" : ""}.`];
   if (isRefused(plugin)) return ["Problem", "Does not run."];
-  if (plugin.on) return plugin.why === "" ? ["On", "Runs."] : ["Problem", "Is on, but has a problem."];
+  if (plugin.on) return plugin.why === "" ? ["On", runs(plugin.takes, listed).replace(/^./, (first) => first.toUpperCase())] : ["Problem", "Is on, but has a problem."];
   return plugin.why === "" ? ["Off", "Is off. You turned it off."] : ["Problem", "Was stopped."];
 }
 
@@ -99,7 +104,7 @@ function Kept({ plugin, theOwn, page, waits, plugins, again, done }: {
   useEffect(() => {
     if (refused !== null && isLost(document.activeElement)) heading.current?.focus(); // the button that was pressed was disabled meanwhile, or is gone
   }, [refused]);
-  const { name, stands_in_for: own } = plugin, title = titleOf(plugin), [state, words] = stateOf(plugin, theOwn), quiet = waits || busy;
+  const { name, stands_in_for: own } = plugin, title = titleOf(plugin), [state, words] = stateOf(plugin, theOwn, page), quiet = waits || busy;
   const does = async (what: Promise<Answered<null>>, said: string, removed = false) => {
     setBusy(true);
     setRefused(null);
@@ -142,7 +147,7 @@ function Own({ plugin: { name, title, on, replaced, problem, takes }, page }: { 
   return (
     <li>
       <StateMark state={state} /> {page && !replaced ? <Link to={{ page: "plugin", name }}>{title}</Link> : title}
-      {": "}{replaced ? "stands aside for the one from a file." : problem !== "" ? problem : on ? `runs.${takes === null ? "" : ` ${takesTime(takes)}`}` : "is off."}
+      {": "}{replaced ? "stands aside for the one from a file." : problem !== "" ? problem : on ? `${runs(takes, page)}${takes === null ? "" : ` ${takesTime(takes)}`}` : "is off."}
     </li>
   );
 }

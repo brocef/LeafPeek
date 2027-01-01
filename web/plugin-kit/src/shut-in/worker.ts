@@ -3,6 +3,7 @@
 // The plugin shares this worker with the kit and can change all of it. So nothing here is a protection; the guard and the reader check what comes out (guard.ts, web/library/src/reader/plugins/channels.ts).
 import { FAILED, LONGEST, READY } from "../../../library/src/reader/plugins/allowed.js";
 import type { FileAnswer, Given } from "../../../library/src/reader/plugins/handed.js";
+import { oneLine } from "../../../library/src/reader/plugins/one-line.js";
 import { COMPUTERS_CLOCK } from "../computers-clock.js";
 import { consoleFor } from "../console.js";
 import { errorRow } from "../errors.js";
@@ -17,7 +18,7 @@ import { FilesOfLeafPeek } from "./files.js";
 import { Log } from "./log.js";
 import { takeAway } from "./take-away.js";
 
-export type Scope = Browser & { TextDecoder: new () => { decode(bytes: ArrayBuffer): string } } & Pick<Port, "onmessage" | "postMessage"> & { addEventListener(kind: "error" | "unhandledrejection", hears: (event: Mishap) => void): void; console: { error(said: string): void } };
+export type Scope = Browser & { TextDecoder: new () => { decode(bytes: ArrayBuffer): string } } & Pick<Port, "onmessage" | "postMessage"> & { addEventListener(kind: "error" | "unhandledrejection", hears: (event: Mishap) => void): void; console: { log(...said: string[]): void; error(...said: string[]): void } };
 
 /** The error, and below it where it happened: some browsers leave the first out of the second. */
 const whole = (error: unknown): string => textOr(() => {
@@ -32,15 +33,26 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
   const { Blob, TextDecoder, URL, performance, setTimeout, console: browsers } = scope;
   const post = scope.postMessage.bind(scope), now = performance.now.bind(performance);
   const send = (message: FromPlugin): void => post(JSON.stringify(message));
-  const log = new Log((line) => send({ type: "log", line }), now);
   const waiting: string[] = [];
-  let plugin: Plugin | undefined, running: Running | undefined, manifest: Given["manifest"], tables: TableTexts, files: FilesOfLeafPeek | undefined, over = false;
+  let name = "", plugin: Plugin | undefined, running: Running | undefined, manifest: Given["manifest"], tables: TableTexts, files: FilesOfLeafPeek | undefined, over = false;
+  /** A page shows a plugin's log nowhere. So whoever writes the plugin finds it in the browser's own tools too. With `%s` no sign in a line counts as one of the console's.
+   * The plugin goes on, or is ended, whether the console takes it or not. */
+  const shows = (line: string, to: "log" | "error" = "log"): void => {
+    try {
+      browsers[to]("%s: %s", name, line.split("\n").map(oneLine).join("\n    ")); // moved in, so that no line of it looks like another's
+    } catch {
+      // nothing else could tell of it
+    }
+  };
+  const log = new Log((line) => { send({ type: "log", line }); shows(line); }, now);
   /** Whether the plugin's function is over, which may be async. Until then every message waits. */
   let ready = false;
 
   const fail = (error: unknown): void => {
     if (over) return;
     over = true;
+    log.early().forEach((line) => shows(line));
+    shows(whole(error).slice(0, 2000), "error");
     const { type, ...rest } = { type: "failed", why: whole(error).slice(0, 2000), log: log.early() } satisfies FromPlugin;
     post(`${FAILED}${JSON.stringify(rest).slice(1)}`); // by these letters the guard knows it
   };
@@ -101,6 +113,7 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
     }
     if (files) return files.answered(data as FileAnswer);
     const given = data as Given;
+    name = given.name;
     manifest = given.manifest;
     tables = Object.fromEntries(Object.entries(given.tables).map(([file, bytes]) => [file, new TextDecoder().decode(bytes)]));
     files = new FilesOfLeafPeek({

@@ -1,0 +1,11 @@
+tcw-version: 4.5.0
+name: Load a plugin from a file
+Status: Partial
+Subject:
+- leafpeek.taxonomy/plugin-package
+- leafpeek.taxonomy/shut-in-plugin
+Feature: leafpeek.taxonomy/app-and-extension-management
+Gaps: Only on a page that offers it, such as the small page for developers; the official
+  web app does not yet. Not in Safari. It gets no names of other players and nothing
+  that a page hands over. What the Market Analyzer has kept cannot be copied for one
+  in its place.

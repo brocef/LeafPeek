@@ -172,7 +172,7 @@ Your program starts `leafpeek host-process FOLDER`, hands it pictures of the gam
 
 ## As a plugin
 
-A plugin is a program that LeafPeek starts. It gets events and values, one JSON object a line, and says in the same way what to show. It can be one file in JavaScript, written with LeafPeek's kit, which so far runs only with a LeafPeek built from its repository ([plugins.md](plugins.md#with-the-kit), "With the kit"). Or it is a folder in `~/LeafPeekData/plugins/` with two files. `plugin.yaml`:
+A plugin is a program that LeafPeek starts. It gets events and values, one JSON object a line, and says in the same way what to show. It can be one file in JavaScript, written with LeafPeek's kit ([plugins.md](plugins.md#with-the-kit), "With the kit"): players load it on a web page that offers that, and you can try it with a copy of LeafPeek's repository. Or it is a folder in `~/LeafPeekData/plugins/` with two files. `plugin.yaml`:
 
 ```yaml
 title: Map Log
