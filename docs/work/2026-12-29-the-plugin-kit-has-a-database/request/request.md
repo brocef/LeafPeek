@@ -25,3 +25,32 @@ This is a part of step 11 of the parent item. The spec there says it in section 
 ## When it can begin
 
 After the trial, whose numbers decide between saving the whole file and only its changed pages, and after step 5b of the parent's plan.
+
+## Added 31 December 2026: what the request stage asks for besides
+
+Written by the agent that plans the item, from the parent's documents and the comment on this item. Nobody was asked.
+
+**Product changes**
+
+- A plugin can keep a database, and its author can use SQL.
+- A player who loads a plugin from a file reads that it keeps one.
+
+**Out of scope**
+
+- The Market Analyzer itself. It has an item of its own.
+- Sharing a database between plugins, or with a page.
+
+**Constraints**
+
+- No package from outside.
+- A store that version 0.4.0 wrote must open. A damaged file is never written over.
+- An endless loop in WebAssembly cannot be ended in WebKit. That has to be decided here (comment of 30 December).
+
+**References**
+
+- The comment with the trial's numbers, `comments/20270101T031728Z.md` of `2026-12-29-trial-for-the-market-analyzer-sqlite-and-a-year-s-records-in-a-shut-in-plugin`: what is fast enough, and what is not.
+- The parent's spec, sections 3 to 6, 8, 10 and 12: what was decided already.
+- `2026-12-30-leafpeek-in-the-browser-saves-only-the-changed-parts-of-a-large-file…`: how large files reach the browser's storage.
+- More was not asked for; none provided.
+
+**Changed by the trial's numbers:** a save hands over only the changed parts, not the whole file as "What is wanted" says. The reason stands in the spec, section 4.
