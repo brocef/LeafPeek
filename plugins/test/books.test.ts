@@ -1,10 +1,42 @@
-// Party Quester answers what version 0.3 did: every message of its answer book, by the sources as they are now and by the file that is built from them.
+// LeafPeek's own plugins answer what they did before they were written in TypeScript: every message of their answer books. Party Quester by its sources as they are now and by the file that is built from them, the Progression Tracker by its
+// sources alone, as long as no player has it.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { type PlayedBook, playBook, tableTexts } from "@leafpeek/plugin-kit/testing";
+import { type PlayedBook, playBook, playBookInTurn, tableTexts } from "@leafpeek/plugin-kit/testing";
 import { describe, expect, test } from "vitest";
 import { textForChecksum } from "../../web/plugin-kit/src/book.js";
+import { withoutOldRows } from "../../web/plugin-kit/src/old-rows.js";
 import quester from "../party_quester/index.js";
+import tracker from "../progression_tracker/index.js";
+import { BOOK as TRACKERS, type Line, bookOf, wholeRun } from "./trackers-book.js";
+
+/** A line of the Tracker's book where it answers otherwise. */
+interface Otherwise {
+  line: number;
+  run: string;
+  reason: string;
+  /** What of the book's line before is still shown: all of it, since a click on Start or Clear takes effect only at the next drawing, or that there is a notice or none. */
+  shows?: "the drawing before" | "the notice before";
+  /** The card's last words, where the click also ended the wait for the inventory: the row that asks for it is gone from the panel as well. */
+  card?: string;
+  files?: Record<string, unknown>;
+}
+
+interface Part { pieces?: { text?: string; button?: string }[]; [more: string]: unknown }
+interface Drawing { panel: Part[]; overview: Part[]; data: unknown; [more: string]: unknown }
+const isNotice = ({ pieces }: Part): boolean => pieces?.[0]?.text?.startsWith("could not save the session: ") ?? false;
+
+/** What the Tracker answers there: made of the book's answer and the one before it. */
+function otherwise({ shows, card }: Otherwise, book: Drawing, before: Drawing): Drawing {
+  if (shows === "the drawing before") {
+    if (card === undefined) return before;
+    const last: Part = { ...before.overview.at(-1)!, pieces: [{ text: card }] };
+    return { ...before, panel: before.panel.filter(({ pieces }) => !pieces?.some(({ button }) => button === "Finish")), overview: [...before.overview.slice(0, -1), last] };
+  }
+  const panel = book.panel.filter((row) => !isNotice(row)), at = before.panel.findIndex(isNotice);
+  if (at >= 0) panel.splice(at, 0, before.panel[at]!);
+  return { ...book, panel, overview: [...book.overview.slice(0, -1), before.overview.at(-1)!] }; // the card has one line for a notice and for what else it says
+}
 
 const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const tables = tableTexts(["items"], (file) => read(`leafpeek/tables/${file}`));
@@ -50,3 +82,61 @@ test.each(OTHERWISE)("line $line is still another answer than the book's: $reaso
 }, 60_000);
 
 test("no more than three are named", () => expect(OTHERWISE.map(({ line }) => line)).toEqual([1754, 1763, 2333]));
+
+describe("the Progression Tracker's book", () => {
+  /**
+   * The only answers and files that are not the book's. All have to do with a file whose answer comes later, but for three in which a session was in the list already. None says what the Tracker answers in full: that is made of the
+   * book's own lines, so that only what the reason names may differ.
+   */
+  const TRACKER_OTHERWISE = JSON.parse(read("plugins/test/tracker-otherwise.json")) as Otherwise[];
+  const RUNS = [...new Set(TRACKER_OTHERWISE.map(({ run }) => run))];
+  const played = (lines: readonly Line[]) => playBookInTurn(tracker, bookOf(lines), { manifest: read("plugins/progression_tracker/plugin.waiting.yaml"), tables, sha256 });
+  const entryOf = (line: number): Otherwise => TRACKER_OTHERWISE.find((one) => one.line === line)!;
+  /** The lines of a run, with what is otherwise in the place of the book's. */
+  function mended(run: string, without?: number): Line[] {
+    const from = TRACKERS.lines.findIndex((line) => line.run === run) + 2; // as the book's own lines are counted
+    let before: Drawing | null = null;
+    return wholeRun(run).map((line, at) => {
+      const other = TRACKER_OTHERWISE.find((one) => one.line === from + at && one.line !== without);
+      if (other) expect(other.run).toBe(run);
+      const answer: unknown = other?.shows ? otherwise(other, withoutOldRows(line.answer) as Drawing, before!) : line.answer;
+      if (answer !== null) before = withoutOldRows(answer) as Drawing;
+      return { ...line, answer, ...(other?.files && { files: other.files }) };
+    });
+  }
+
+  test("has 491 runs with 19,744 messages, and every answer is the book's, but for those that are named", async () => {
+    expect([TRACKERS.head.runs, TRACKERS.head.messages]).toEqual([491, 19_744]);
+    const { leftOut, ...found } = await played([...TRACKERS.lines.filter(({ run }) => !RUNS.includes(run)), ...RUNS.flatMap((run) => mended(run))]);
+    expect(found).toEqual({ runs: 491, messages: 19_744, different: [] });
+    // What the system said in Rust, where the kit has words of its own. Each tells what really happened: in the one run a folder lies in the place of current.json, and in the other in the place of both files
+    const words = (run: string): string[] => [...new Set(leftOut.filter((one) => one.run === run).map(({ now }) => now))];
+    expect([...new Set(leftOut.map(({ run }) => run))].sort()).toEqual(["a kept session that cannot be opened", "a session that cannot be saved"]);
+    expect([words("a kept session that cannot be opened"), words("a session that cannot be saved")]).toEqual([["LeafPeek could not read the file"], ["LeafPeek could not write the file"]]);
+  }, 60_000);
+
+  test.each(TRACKER_OTHERWISE)("line $line is still otherwise than in the book: $reason", async ({ line, run }) => {
+    const first = TRACKERS.lines.findIndex((one) => one.run === run) + 2, { different } = await played(mended(run, line));
+    expect(different.map((one) => one.line - 2 + first)).toEqual([line]);
+  });
+
+  test("of an answer that is otherwise only the notice may differ, or all of it is the drawing before: another EXP there is noticed", async () => {
+    // Without the entry's own difference the kit would stop at that first, so the book's line is looked at as it was mended
+    for (const { line, run, shows } of TRACKER_OTHERWISE.filter((one) => one.shows)) {
+      const first = TRACKERS.lines.findIndex((one) => one.run === run) + 2, lines = mended(run), at = line - first, { data, panel } = lines[at]!.answer as Drawing;
+      const book = withoutOldRows(wholeRun(run)[at]!.answer) as Drawing;
+      if (shows === "the notice before") expect([data, panel.filter((row) => !isNotice(row))]).toEqual([book.data, book.panel.filter((row) => !isNotice(row))]);
+      const other = { ...lines[at]!, answer: { ...(lines[at]!.answer as Drawing), data: { ...(data as object), exp: 1 } } };
+      const { different } = await played(lines.map((one, place) => (place === at ? other : one)));
+      expect(different.map((one) => [one.line - 2 + first, one.why.startsWith("answer/data/exp: ")])).toEqual([[line, true]]);
+    }
+    expect(entryOf(1087).card).toBe("at least 1 item gained"); // the one whose words no line of the book has
+  }, 60_000);
+
+  test("they are in six of the seven runs that the spec names, for the seventh is the book's but for the system's words", () => {
+    expect(RUNS).toEqual([
+      "the kept session is the last line, which ends in two line ends", "the kept session is the last line, which ends in CR and LF twice", "the kept session is the last line, which ends in LF and CR",
+      "another session in the same moment has numbers of its own", "evening 435", "a session that cannot be saved",
+    ]);
+  });
+});

@@ -13,9 +13,9 @@ use crate::played::playing::Of;
 pub const KEPT: [u64; 12] = [253_004, 307_005, 1_000_260, 1_000_622, 1_000_734, 1_000_790, 1_000_941, 1_001_065, 1_001_420, 1_001_958, 2_326_003, 3_326_000];
 
 const MILLION: u64 = 1_000_000;
-const COLUMNS: usize = 5;
+pub const COLUMNS: usize = 5;
 /// The places that are in sight at once.
-const SIGHT: usize = 30;
+pub const SIGHT: usize = 30;
 const SHORT: &str = "Overall Armor DE...";
 const THINGS: [&str; 6] = ["Leaf", "Tree Branch", "Snail Shell", "Squishy Liquid", "Overall Armor DEX Scroll 10%", "Overall Armor DEX Scroll 60%"];
 /// Seconds after a thing came until its message, near the limits of the counting rule.
@@ -30,6 +30,16 @@ enum Hidden {
     Unsure,
     /// The thing is in plain view and has no name here.
     Unnamed,
+}
+
+/// Which part of a tab is in sight that has so many rows more than can be seen at once, and is scrolled down by `row` of them.
+pub fn part(rows: usize, row: usize) -> Value {
+    match (rows, row) {
+        (0, _) => Value::Text("whole".to_owned()),
+        (_, 0) => Value::Whole(15),
+        (rows, row) if row == rows => Value::Whole(166),
+        (_, row) => Value::Whole(15 + 25 * row as i64),
+    }
 }
 
 struct Bag {
@@ -144,12 +154,7 @@ impl Bag {
         let mut shown = play(now);
         let inventory = Inventory { tab: Some(self.tab.to_owned().into()), slots: slots.collect(), mesos: None };
         shown.set("inventory", Value::Inventory(inventory));
-        let part = match (rows, self.row) {
-            (0, _) => Value::Text("whole".to_owned()),
-            (_, 0) => Value::Whole(15),
-            (rows, row) if row == rows => Value::Whole(166),
-            (_, row) => Value::Whole(15 + 25 * row as i64),
-        };
+        let part = part(rows, self.row);
         if !self.chance.percent(3) {
             shown.set("inventory_part", part);
         }
@@ -232,8 +237,21 @@ pub fn of(number: u64) -> Option<Run> {
         1 => Some(bag(number)),
         2 => with(case, Besides::End(look)),
         3 if look == 0 => with(case, Besides::OtherTabs),
+        // Whole evenings with EXP, deaths, mesos, shops and pauses, whose numbers 1 to 6 are in the book
+        4 if !number.is_multiple_of(MILLION) => Some(with_a_clock(super::evenings::long(number % MILLION))),
+        // Restless ones, of which the book has none: many short sessions, two characters, and tabs that need scrolling
+        5 if !number.is_multiple_of(MILLION) => Some(with_a_clock(super::restless::restless(number % MILLION))),
         _ => None,
     }
+}
+
+/// The date goes on, a second with each message. In the book it stands still, and all sessions of an evening begin in the same second. The plugin in TypeScript takes
+/// a kept session for one of the list when the two have the same beginning, which then happens where it never does on a real computer.
+fn with_a_clock(mut run: Run) -> Run {
+    for (second, step) in run.steps.iter_mut().enumerate() {
+        step.beside.date = Some(format!("2026-12-22T{:02}:{:02}:{:02}+01:00", 20 + second / 3600, second / 60 % 60, second % 60));
+    }
+    run
 }
 
 fn bag(number: u64) -> Run {

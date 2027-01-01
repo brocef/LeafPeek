@@ -1,5 +1,5 @@
 {
-  "about": "What a plugin may do with its files, and what comes of it. The core (rust/web/src/shut_in/tests.rs) and the kit in each place where it runs (web/plugin-kit/test/files.test.ts) are held to this. In runs: `there` are the files at the beginning, by their sizes; of each step `size` is the number of bytes that are handed over, and `came` what came of it: why it was refused, the size of the file that was read or null for none, the list, or true. `left` are the files at the end. The plugin of these cases is one from a file: a database of LeafPeek's own plugins does not count among its 5 MB (tests/room.json). In `names`, those of `a database` can be read, moved and removed, and not written.",
+  "about": "What a plugin may do with its files, and what comes of it. The core (rust/web/src/shut_in/tests.rs) and the kit in each place where it runs (web/plugin-kit/test/files.test.ts) are held to this. In runs: `there` are the files at the beginning, by their sizes, and `folders` what lies there as a folder in a file's place, as a person can have made it; of each step `size` is the number of bytes that are handed over, and `came` what came of it: why it was refused, the size of the file that was read or null for none, the list, or true. `left` are the files at the end. The plugin of these cases is one from a file: a database of LeafPeek's own plugins does not count among its 5 MB (tests/room.json). In `names`, those of `a database` can be read, moved and removed, and not written.",
   "largest": 1000000,
   "room": 5000000,
   "names": {
@@ -60,6 +60,24 @@
         {"does": "write", "name": "f.txt", "size": 1000, "came": true}
       ],
       "left": {"a.txt": 999000, "b.txt": 1000000, "c.txt": 1000000, "d.txt": 1000000, "e.txt": 1000000, "f.txt": 1000}
+    },
+    {
+      "what": "a folder in a file's place is refused, and never taken for a file that is not there",
+      "there": {"a.txt": 3},
+      "folders": ["b.txt"],
+      "steps": [
+        {"does": "list", "came": [{"name": "a.txt", "size": 3}]},
+        {"does": "read", "name": "b.txt", "came": "failed"},
+        {"does": "write", "name": "b.txt", "size": 1, "came": "failed"},
+        {"does": "append", "name": "b.txt", "size": 1, "came": "failed"},
+        {"does": "remove", "name": "b.txt", "came": "failed"},
+        {"does": "move", "name": "b.txt", "to": "c.txt", "came": "failed"},
+        {"does": "move", "name": "a.txt", "to": "b.txt", "came": "failed"},
+        {"does": "move", "name": "c.txt", "to": "b.txt", "came": "failed"},
+        {"does": "read", "name": "c.txt", "came": null},
+        {"does": "read", "name": "a.txt", "came": 3}
+      ],
+      "left": {"a.txt": 3}
     },
     {
       "what": "a database is listed, read, moved and removed like any file, nothing is written into it, and its ending stays its own",

@@ -156,6 +156,9 @@ impl Folder {
         let path = self.path.join(name);
         let mut settled = name;
         let failed = |_: io::Error| FAILED;
+        // It is no file, and not one that is missing either: a plugin would take what it kept for gone
+        let free = |path: &Path| if self.files.is_folder(path) { Err(FAILED) } else { Ok(()) };
+        free(&path)?;
         match does {
             "read" => {
                 let file = self.there().into_iter().find(|file| file.path == name);
@@ -182,6 +185,7 @@ impl Folder {
                     return Err("a database");
                 }
                 let to = self.path.join(settled);
+                free(&to)?;
                 if !self.files.is_file(&path) {
                     return Err("not there");
                 }

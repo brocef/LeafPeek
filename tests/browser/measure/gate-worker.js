@@ -51,6 +51,8 @@ const sends = timed(post, "sent"), questions = timed(post, "lives");
 MessagePort.prototype.postMessage = function (message, ...more) {
   if (typeof message !== "string") return questions.call(this, message, ...more);
   if (!ports.has(this)) ports.set(this, null);
+  const time = /^\{"type": ?"state", ?"time": ?([\d.]+)/.exec(message)?.[1];
+  if (time) lastTime = Number(time);
   return sends.call(this, message, ...more);
 };
 const tells = self.postMessage.bind(self);
@@ -67,7 +69,7 @@ function stepped({ view, waits }) {
   if (now && !waits && (view !== null || now.whole === null)) now.whole = clock();
   if (now && !waits && view !== null) now.views += 1;
   if (now && firstView === null && view !== null) { // a view from before the first picture shows nothing that was read
-    const drawn = new Map(parse(view).plugins.map(({ name, data }) => [name, data]));
+    const drawn = new Map(parse(view).plugins.map(({ name, data, panel, shapes }) => [name, Boolean(data) || panel?.length > 0 || shapes?.length > 0]));
     if (run.names.every((name) => drawn.get(name))) firstView = performance.timeOrigin + clock();
   }
   if (now && !waits) finished?.();
@@ -89,6 +91,19 @@ Object.defineProperty(MessagePort.prototype, "onmessage", {
     });
   },
 });
+
+/** The time of the last state that a plugin got. */
+let lastTime = 0;
+
+/** Tells the plugins all that is picked up in a long session, at once: LeafPeek itself knows nothing of it, and a plugin draws nothing for an event. */
+function aLongSession({ many, kinds }) {
+  for (const port of ports.keys()) {
+    for (let at = 0; at < many; at += 1) {
+      const { name, category, id } = kinds[at % kinds.length];
+      post.call(port, JSON.stringify({ type: "event", event: { kind: "item_gained", stint: 1, time: lastTime, sequence: 1_000_000 + at, data: { item: name, count: 1, category, id } } }));
+    }
+  }
+}
 
 /** Asks each plugin's worker for the times that it noted since the last time (gate-parts.mjs). */
 async function ofPlugins() {
@@ -130,6 +145,7 @@ async function play(into) {
   for (let number = 0; waiting.length > 0; number += 1) {
     if (number === run.warm) { // what the plugins did for the pictures before counts as little as those do
       await whole();
+      if (run.long) aLongSession(run.long);
       await ofPlugins();
     }
     const frame = await waiting.shift(), begun = new Promise((settle) => (next = settle));

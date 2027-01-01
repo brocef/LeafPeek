@@ -347,6 +347,7 @@ fn turning_a_plugin_off_and_on_forgets_its_crashes() {
     assert!(only(&plugins).on(), "the crashes from before count no longer");
     crash();
     assert!(!only(&plugins).on(), "and those after it do");
+    assert_eq!(only(&plugins).shown_problem(), "One stopped, and was turned off", "its program is ended for certain, so nobody is told to close anything");
     assert_eq!(makes.count(), 2 * OFTEN - 1);
 }
 

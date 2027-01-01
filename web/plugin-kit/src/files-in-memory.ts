@@ -11,9 +11,11 @@ export function laid(files: Readonly<Record<string, string | Uint8Array>> = {}):
   }));
 }
 
-export function inMemory(files: Map<string, Uint8Array>): Folder {
+/** @param folders the names at which a folder lies in a file's place, as a person can make one. Nothing is read from it or written there. */
+export function inMemory(files: Map<string, Uint8Array>, folders: ReadonlySet<string> = new Set()): Folder {
   const list = () => [...files].map(([name, { length }]) => ({ name, size: length })).sort((one, other) => (one.name < other.name ? -1 : 1));
   return async (wanted) => {
+    if (wanted.does !== "list" && (folders.has(wanted.name) || (wanted.does === "move" && folders.has(wanted.to)))) return { refused: "failed" };
     const refused = refusal(wanted, list());
     if (refused) return { refused };
     switch (wanted.does) {

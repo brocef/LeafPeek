@@ -64,7 +64,7 @@ All five colours of the Debugger have a tone: `good`, `bad`, `remembered`, `info
 - **The function refuses what it does not know:** another field, another tone, another `mark` or `anchor`. So a drawing with something more in it cannot pass as the old one.
 - **Rows on parts that do not read stay as they are.** The Debugger writes them with a type and `wrap` already today (`rust/debugger/src/lib.rs:91`), and so they stand in the book.
 - **The kit's `playBook` compares by itself,** so it gets one parameter more: what is done with an answer before it is compared. It is marked as internal, as `textForChecksum` is, and is no part of what authors are told.
-- **Where only a checksum stands,** a failure shows the plugin's drawing and not the expected one. While the Rust version is there, it can tell the rest: `cargo dev debugger-book show <line>` writes its answer in the new forms.
+- **Where only a checksum stands,** a failure shows the plugin's drawing and not the expected one. The book of pictures between two looks plays the same runs and has every drawing whole, so it shows what is missing there. (Until step 6 the Rust version could tell it too, by `cargo dev debugger-book show <line>`.)
 - **Weighed against it:** the first version of this spec had a second book with all answers in the new forms, and a comparison of the two books in Rust. It is not needed, and would be two things more that have to be right.
 
 **A second book for the pictures between two looks.** The old one has no message `now` at all, so `between.rs` is not covered by it. `rust/books/debugger-pictures.jsonl.gz`, of the same format 1, with every answer whole and in the new forms, recorded while the Rust version still runs:
@@ -144,7 +144,7 @@ The checksums take 100 and 100.0 for the same number, as tried above, so only th
 
 **The pace:** a browser asks 5 times a second. The guard leaves room for 26 drawings a second beside a full log, and for 2.4 million letters of them (`allowed.ts:30` to `:33`). The heaviest state needs 400,000.
 
-**Memory:** the Debugger asks for no table, so it is near an empty plugin (34.7 MB in the parent's measurement). It uses it only while it is on.
+**Memory:** the Debugger asks for the item table, as Party Quester does: a row of a player's shop that the mouse covers is forgotten when the description names another item there, and a name that no item has can be misread. (Until 31 December 2026 this said that it asks for no table. That was wrong, and the two books did not show it; the second one has runs for it now.) So its memory is measured with the table. It uses it only while it is on.
 
 ### 4. What changes over, and what goes
 

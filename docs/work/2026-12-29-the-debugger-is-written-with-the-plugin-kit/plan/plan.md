@@ -37,7 +37,7 @@ This is a change for every author, so it stands by itself.
 ### 2. The book of pictures between
 
 - **`rust/dev/src/debugger_book.rs`** (new), two words of `leafpeek-dev`:
-  - `debugger-book write`: plays the Rust Debugger and writes `rust/books/debugger-pictures.jsonl.gz`, each answer whole, after the core's conversion. It is written the same each time: no date and no name in the packed file.
+  - `debugger-book write`: plays the Rust Debugger and writes `rust/books/debugger-pictures.jsonl.gz`, each answer whole, after the core's conversion. It is written the same each time: no date and no name in the packed file. Its first line says how many runs and messages it has, and both who play it refuse one that lacks a part.
   - `debugger-book show <line>`: the Rust version's answer to this line of the old book in the new forms, for whoever finds a difference where only a checksum stands.
 - **What is written:** the four parts of section 1. Events, inputs and actions stay between the states, where they stood. The runs of parts 2 and 3 are messages in this file; those of part 3 have the names of their tests.
 - **`rust/dev/src/testing.rs`:** the new book in `BOOKS` with `debugger-book`, which plays it with the Rust version and compares, until step 6.
@@ -82,7 +82,7 @@ Before anything changes over, since a limit that fails means that the Rust versi
 
 - **`tests/browser/measure/gate.mjs`, `gate-parts.mjs`:** take the plugin's name as a word, with Party Quester as before when none is given. For the Debugger the recorded evenings are played with it turned on.
 - **One more measurement:** two states of the book, in the plugin's worker, 200 times each after 30 to warm up, 5 a second: line 813 with 480 unread parts, and line 821 with one long line. Alone, and with all of LeafPeek's other plugins on. So did the spec with a plugin that was thrown away (section 3), and its numbers are the ones to compare with.
-- **What a copy costs:** `RememberedShop.copy()` goes through all pages that are remembered, for every picture between two looks. Measured once in Node and in the browser with a full shop whose pages were all seen, and the number written here.
+- **What a copy costs:** `RememberedShop.copy()` goes through all pages that are remembered, for every picture between two looks. Measured on 31 December 2026 in Edge 159 on the Windows PC (Ryzen 7 9800X3D), with a full shop of three pages, all seen, and with a copy of its `ShopSlots`: 200 copies of both took 0.6 ms more than none, in the middle of 200 states, so one takes about 0.003 ms.
 - **Three runs on each system** with nothing else running. The numbers of criterion 11, with the computer, the browser and the date, go into this item's implement notes.
 - **For the reader's own work** the Rust version is measured in the same run, as the one to compare with.
 - **If a limit fails:** first the plugin is made faster. If it still fails, this step stops, and the numbers go to the owner.

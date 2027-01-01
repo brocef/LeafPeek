@@ -4,6 +4,7 @@ pub mod chance;
 mod counting;
 pub mod earlier;
 mod evenings;
+mod restless;
 
 use types::Object;
 

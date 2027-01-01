@@ -45,6 +45,8 @@ export class Stage {
   #settings: Settings = {};
   running: Running | undefined;
   readonly files: Map<string, Uint8Array>;
+  /** The names at which a folder lies in a file's place. */
+  readonly folders = new Set<string>();
   readonly #write = (line: string): void => { this.log.push(withoutMark(line)); };
 
   constructor(plugin: Plugin | PluginFile, given: With) {
@@ -65,7 +67,7 @@ export class Stage {
       if (this.manifest) lookAtSettings(hello.settings ?? {}, this.#declared);
       this.#settings = { ...Object.fromEntries([...this.#declared].map(([name, its]) => [name, its.default])), ...hello.settings };
       const texts = this.manifest ? textsFor(this.manifest.tables, tables) : tables;
-      this.running = namedRightly(() => new Running(this.#plugin(), { ...hello, settings: this.#settings }, { where, clock, manifest: this.manifest, tables: texts, files: inMemory(this.files), log: this.#write }));
+      this.running = namedRightly(() => new Running(this.#plugin(), { ...hello, settings: this.#settings }, { where, clock, manifest: this.manifest, tables: texts, files: inMemory(this.files, this.folders), log: this.#write }));
       if (message.type === "hello") return null;
     }
     if (message.type === "settings") {

@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/plugins/progression-tracker
+  - leafpeek.capabilities/plugins/write-one
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

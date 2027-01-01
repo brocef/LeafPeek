@@ -1,0 +1,4 @@
+schema: 1
+revisions:
+  leafpeek.capabilities/plugins/progression-tracker: e66bacbc24ff1f76
+  leafpeek.capabilities/plugins/write-one: 414d6050ce14c1a7

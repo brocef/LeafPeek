@@ -75,16 +75,21 @@ pub fn check_views(input: impl BufRead, mut output: impl Write) -> Result<bool, 
 }
 
 /// `leafpeek-dev check-drawing`: checks each line of the input as the host checks a plugin's drawing. The words are the plugin's groups. For each it writes a line: how
-/// much of the limits it takes, or why it is refused. False when one was refused.
-pub fn check_drawings(groups: &[String], input: impl BufRead, mut output: impl Write) -> Result<bool, String> {
+/// much of the limits it takes, or why it is refused. After the word `--drawn` it also writes the drawing as LeafPeek makes it, such as with the parts that rows from before parts
+/// become. False when one was refused.
+pub fn check_drawings(words: &[String], input: impl BufRead, mut output: impl Write) -> Result<bool, String> {
     let group = |name: &String| Group { name: name.clone(), description: name.clone(), shown: true };
+    let (drawn, groups) = match words {
+        [first, groups @ ..] if first == "--drawn" => (true, groups),
+        groups => (false, groups),
+    };
     let groups: Vec<Group> = groups.iter().map(group).collect();
     let (mut all, mut taken) = (0, 0);
     for line in input.lines() {
         all += 1;
         let message = Json::parse_strictly(line.map_err(|error| error.to_string())?.as_bytes());
         let answer = match message.and_then(|message| Drawing::counted(&message, &groups)) {
-            Ok((_, count)) => {
+            Ok((drawing, count)) => {
                 taken += 1;
                 let counted = [
                     ("shapes", count.shapes),
@@ -94,7 +99,8 @@ pub fn check_drawings(groups: &[String], input: impl BufRead, mut output: impl W
                     ("ids", count.ids),
                     ("buttons", count.row_buttons),
                 ];
-                counted.into_iter().map(|(name, count)| (name, Json::from(i64::try_from(count).unwrap_or(i64::MAX)))).collect::<Object>()
+                let counted = counted.into_iter().map(|(name, count)| (name, Json::from(i64::try_from(count).unwrap_or(i64::MAX)))).collect::<Object>();
+                if drawn { counted.with("drawn", drawing.to_json()) } else { counted }
             }
             Err(why) => Object::new().with("refused", why),
         };

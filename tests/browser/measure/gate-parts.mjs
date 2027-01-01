@@ -33,10 +33,26 @@ reads: []
 */
 export default (leafpeek) => { leafpeek.draw(() => []); leafpeek.data(() => ({ empty: true })); };`;
 
-/** The plugin's file under another name, as if it were another plugin. */
+/** The button with which a plugin begins what it is there for, of those that do little before. It is pressed in each copy once it is drawn, and a run in which one of them does
+ * not go on at the end does not count. The plugin of the same name in LeafPeek's program stays on in every run, also in those without a copy, and nobody presses its button. It asks for the same panels, so the reader reads them in every run. Else
+ * the reading of the inventory would count as the plugin's. */
+export const BEGINS = { progression_tracker: { button: "Start session", goesOn: ["running", "waits"] } };
+
+/** So many things are told to such a plugin for a long session, of so many kinds: one every 2.5 seconds for 7 hours. */
+export const LONG = { many: 10_000, kinds: 100 };
+
+/** So many kinds of items of the game's table, from all three tabs in which drops are counted. */
+export function kindsOfItems(table, many = LONG.kinds) {
+  const of = (category) => table.items.filter((item) => item.category === category && !item.cash), tabs = ["Equip", "Use", "Etc"].map(of);
+  return Array.from({ length: many }, (_, at) => { const tab = tabs[at % tabs.length], { name, category, id } = tab[Math.floor((at / many) * tab.length)]; return { name, category, id }; });
+}
+
+/** A plugin's name and title, as its manifest has them. */
+export const ofManifest = (file) => Object.fromEntries(["name", "title"].map((field) => [field, new RegExp(`^${field}: (.+)$`, "m").exec(file)[1]]));
+
+/** The plugin's file under another name, as if it were another plugin, and turned on. The first one too, since LeafPeek's program can have one of its name. */
 export function named(file, number) {
-  if (number === 1) return file;
-  const other = file.replace(/^name: (\w+)$/m, `name: $1_${number}`).replace(/^title: (.+)$/m, `title: $1 ${number}`);
+  const other = file.replace(/^name: (\w+)$/m, `name: $1_${number}`).replace(/^title: (.+)$/m, `title: $1 ${number}`).replace(/^on: false.*\n/m, "");
   assert.notEqual(other, file, "the plugin's file has no name to change");
   return other;
 }

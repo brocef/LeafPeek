@@ -317,6 +317,35 @@ Each gives a promise.
 - **A name is one word with an ending,** such as `list.json`, of at most 100 of the letters `a` to `z`, digits, `_` and `-`. It begins with a letter or a digit. There are no capital letters, since Windows and a Mac take `List.json` and `list.json` for one file. The names that Windows keeps for itself, such as `con.json`, do not work anywhere. A name that ends in `.sqlite3` is kept for databases: `write` and `append` refuse it, and `move` gives a file this ending only if it had it before. None of the three makes a file whose name ends in `.sqlite3-journal`, `.sqlite3-wal` or `.sqlite3-shm`.
 - **At most 1 MB for a file, 5 MB for all, and 200 files.** What is too much is refused with an error, and the old file stays. A file can always be written smaller, or removed.
 - **In a browser there can be less.** All that LeafPeek keeps there has a limit, and plugins from files have at most 50 MB and 200 files together, the plugins themselves and their settings among them. Your plugin is then refused with the same error, "there is no room for it", also below its own 5 MB, and its page tells the player. So catch the error, and go on without what you could not save.
+- **A folder or a link in a file's place** is refused, also by `read`. In `leafpeek run` a person can have made one. It is not taken for a file that is missing, so your plugin does not believe that nothing was kept.
+
+**What is refused** is an error with a `reason`, one word for your plugin to decide by. Its `message` is a sentence for you, and nothing for a player.
+
+```js
+  try {
+    await files.write("list.json", JSON.stringify(wanted));
+    notice = null;
+  } catch (error) {
+    notice = error.reason === "no room" ? "There is no room to save your list" : "Your list could not be saved";
+  }
+```
+
+| `reason` | |
+|---|---|
+| `"no room"` | the plugin has used up its 5 MB, or the browser or the disk has no more |
+| `"too large"` | the file would have more than 1 MB |
+| `"too many"` | the plugin has 200 files already |
+| `"no text"` | `read` of a file that is no text. `readBytes` gives its bytes |
+| `"not there"`, `"there already"` | of `move`: there is no such file, or there is one of the new name |
+| `"no name"`, `"name of Windows"`, `"other capitals"` | no file can have this name, or not beside one that is there |
+| `"a database"` | the name ends in `.sqlite3`, which is kept for databases |
+| `"at the end"` | LeafPeek ends, and there was no time left |
+| `"failed"` | everything else, such as a broken disk, or a folder in the file's place |
+
+- **More words can come** with a newer LeafPeek. So decide by those that you know, and have an `else` for every other, as the example does.
+- **`FileError` is a type of TypeScript alone,** and there is no class of this name. `error instanceof FileError` does not work. Ask for `error.reason`.
+
+Something else than a text or a `Uint8Array` to write is a mistake in your plugin: a `TypeError`, without a `reason`.
 
 **Saving.**
 
@@ -344,7 +373,11 @@ A page or a player can still lose them: when the player deletes LeafPeek's data 
 - **An error can hold a name.** The kit's own errors never say what your plugin gave where that can be another player's name: they say its kind and its place, and call a field that LeafPeek does not know `field 2`. JavaScript's own can: `Cannot read properties of undefined (reading 'MadeUpPlayer')`. So keep names out of the
   keys of objects, and use a `Map`.
 - **`play` says more** (below): also why LeafPeek would refuse a drawing.
-- **In a browser a plugin is ended** when it gives no drawing for 10 seconds, or sends far too much. It starts again after 45 seconds, and the third end in 10 minutes turns it off. An error while it starts turns it off at once, and so does filling the memory. "Manage plugins" says why, and there you start it again.
+- **In a browser a plugin from a file is turned off at once** when it gives no drawing for 10 seconds, when it is not ready 10 seconds after its start (60 with `database: true`, and then only at the third time in a row), at an error while it starts, and when it fills the memory. One that sends far too much is ended, starts again after 45 seconds, and is off at the third end in 10 minutes. "Manage plugins" says why, and there the player starts it again.
+- **So never work for long at one go,** and think of a computer that is many times slower than yours. These are known to take too long there:
+  - a large table that is made before the plugin is ready. Make it in parts, later;
+  - more than some 200 small file operations at the start. The kit holds the next ones back for up to 10 seconds then, on a quick computer too. Keep what belongs together in one file;
+  - several slow questions to the database in one drawing. Ask one for each drawing, and keep the answers.
 
 ### What the kit has
 
@@ -606,7 +639,7 @@ test("two caps are worth 600 mesos", () => {
 });
 ```
 
-- **`playBook(plugin, text)`** plays an answer book, a file that holds many messages with the drawing that has to follow each. LeafPeek's own plugins are tested so.
+- **`playBook(plugin, text)`** plays an answer book, a file that holds many messages with the drawing that has to follow each. LeafPeek's own plugins are tested so. **`await playBookInTurn(plugin, text)`** does the same for a plugin with files: it waits as `playInTurn` does, lays the files that the book names, and compares what the plugin left there. The system's own words in a notice such as "could not save the session: Is a directory" are not compared: `leftOut` of what it gives has them, for your test to look at.
 
 ## The kit's helpers
 
@@ -709,6 +742,7 @@ The manifest needs `events: [exp_progress, exp_received, mesos_gained, item_gain
 - **It begins with the `time` of a state.**
 - **Give it every state and every event** that can hold a sign, in the order in which they come.
 - **`awaySince`** is the time of the last sign once the player is away, after 120 seconds without one. `new Presence(time, { awayAfter: 300 })` waits longer.
+- **`awayAfter` can be read and set later,** as `presence.awayAfter = 300` when the player changes a setting of yours. A silence that lasts already goes on, and the new time counts from the next state. Who is away already stays so until the next sign.
 - **`see` and `hear` give the silence that a sign has just ended,** or `null`: its `start`, `end`, `sign` (such as `"another map"`), and `away`, whether it was long enough.
 - **`sign(time, words)`** is for a sign that only your plugin knows, such as a click on its button.
 - **It knows only what your plugin gets.** Windows count without being named in `reads`; EXP, HP and the map are always read.

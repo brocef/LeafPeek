@@ -13,15 +13,15 @@
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
-// 53cffc260db08e3e02493a1b2fdbf40534de49bfb3fe59d8f1d97b1571859ac9 web/plugin-kit/src/files-on-disk.ts
-// b934a70be63d2f293acd7b04a8f70423161ce96a25fbe775e53a71096fd38f78 web/plugin-kit/src/files.ts
+// f5b0ebf7d573b4383394f2a16f6fc2f3d20f4603e22298ff65f88c07ddc091af web/plugin-kit/src/files-on-disk.ts
+// b2d9121314399aea64258fbe904ff35bf2f135bb4589cb9b7b400a72cb2a3dd2 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
 // bd12549e3047343fd95860a7f34a56325c7806f22a9697ba099f7c2eb7b99143 web/plugin-kit/src/helpers/covered.ts
 // 1f2b02e96256b3d71b41be2b60d632d3d3879b0fea982b141394118065bb28a2 web/plugin-kit/src/helpers/index.ts
 // df3a7cef89925ca7f64aa23f79711a688a62e643a0b9e9d9017b178a15c665d0 web/plugin-kit/src/helpers/letters.ts
 // bb1875817082be3360c3dc2fa90b89b9eab1dfe3a67f9e9b2c5cec46ee3b9867 web/plugin-kit/src/helpers/names.ts
-// 9029405fe4685c487615863ce664456a15285b09ccd1479a1c9b7c3c6617f6ad web/plugin-kit/src/helpers/presence.ts
+// a1d12f10370ec9bd08142fa0ad53d425b266a129d31dc05e626c2b24b0d512ea web/plugin-kit/src/helpers/presence.ts
 // 498efb1db0a1e67cd9bfa08e463afc3b0d11ab4077de15935ebaf159636b2810 web/plugin-kit/src/helpers/rates.ts
 // 320b2a4d8a403307ad64ab6f724dfd114d229c5a67a4b8e10e2acb5017a1ee30 web/plugin-kit/src/helpers/remembered-shop.ts
 // f8ed983b5d78cd4a4043fd53240b4aea214adbd23628a81c9d288054d266550d web/plugin-kit/src/helpers/shop-slots.ts
@@ -38,7 +38,7 @@
 // 66209f531e9105edae7b4483ac74bf759e80a5b85c7a6f82053709e276ee3723 web/plugin-kit/src/manifest.ts
 // 93b762fbffc6238189f7f944f77a658f1a83079a1fde53cf6cd330eacc0779fc web/plugin-kit/src/maps.ts
 // feb825cb5f2190803243f9941aa66621562839495d25ce5d406038282a61e1e0 web/plugin-kit/src/missing.ts
-// 13fa8430c1486e5925f87054f7b98c6c00cc7b9fafca62fbd510d64847e8f0ab web/plugin-kit/src/node.ts
+// 6bf825a80fd37e47ecab1b9003908ecbc27f4e7957065f35dd723c4b0e1e92fa web/plugin-kit/src/node.ts
 // 52f0158d5fade7bd3c4863441152b14d6d889401703a2c5a96df95c032b04009 web/plugin-kit/src/panels.ts
 // e2cc42af4ad97a3ddfafc143f0ab843f0bdf2db288ac4c58f2d813dd84fa8680 web/plugin-kit/src/place.ts
 // ac1150ebc1fbf561eae28e7fcfec94d1f33e31471f7d0af3a900d0808f5993cb web/plugin-kit/src/room.ts
@@ -46,7 +46,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// 3c6791192002f7ba23ce777307ab613f4f144ff4ab476638a8907060533c4e4b the rest of this file
+// 9a2275a9986b90cffb40896228561d089f5cb2be27b9369b12ec442d868066f3 the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -292,6 +292,8 @@ var WHY = {
 	"at the end": "it was given up: LeafPeek ends, and the plugin has saved as much as LeafPeek takes in 10 seconds. Nothing has changed",
 	"failed": "LeafPeek could not do it. Nothing has changed"
 };
+/** An error for the plugin: the sentence for its author, and the reason for the plugin itself. */
+var fileError = (sentence, reason) => Object.assign(new Error(sentence), { reason });
 /** Bytes of one file, and files of one plugin. */
 var LARGEST = 1e6;
 var MOST = 200;
@@ -332,16 +334,18 @@ var decoded = new TextDecoder("utf-8", {
 function filesIn(folder) {
 	let last = Promise.resolve();
 	async function asks(from, wanted) {
-		const fails = (why) => /* @__PURE__ */ new Error(`leafpeek.files.${from}: ${WHY[why] ?? WHY.failed}`);
+		const fails = (why) => Object.hasOwn(WHY, why) ? fileError(`leafpeek.files.${from}: ${WHY[why]}`, why) : fails("failed");
 		const wrong = refusal(wanted, []);
 		if (wrong && wrong !== "not there") throw fails(wrong);
-		if (!folder) throw new Error(`leafpeek.files.${from}: the plugin has no place for files here`);
+		if (!folder) throw fileError(`leafpeek.files.${from}: the plugin has no place for files here`, "failed");
 		const before = last, comes = (async () => {
 			await before;
 			return folder(wanted);
 		})();
 		last = comes.catch(() => void 0);
-		const came = await comes;
+		const came = await comes.catch((error) => {
+			throw error instanceof Error && "reason" in error ? error : fileError(error instanceof Error ? error.message : String(error), "failed");
+		});
 		if (came.refused) throw fails(came.refused);
 		return came;
 	}
@@ -363,7 +367,7 @@ function filesIn(folder) {
 				try {
 					return decoded.decode(bytes);
 				} catch {
-					throw new Error("leafpeek.files.read: the file is no text. leafpeek.files.readBytes gives its bytes, and leafpeek.files.move can put it aside");
+					throw fileError("leafpeek.files.read: the file is no text. leafpeek.files.readBytes gives its bytes, and leafpeek.files.move can put it aside", "no text");
 				}
 			},
 			readBytes: (name) => read("readBytes", name),
@@ -409,66 +413,89 @@ function filesIn(folder) {
 // src/files-on-disk.ts
 /** What stands behind a file's name while it is written. No file of a plugin's can be called so. A "~" alone would be the copy that some editors leave beside a file. */
 var NEW = "~new";
-/** On Windows a virus scanner or an editor can hold a file for a moment. Nobody tells when it lets go, so it is tried again, in milliseconds. */
+/** A virus scanner or an editor can hold a file for a moment, on Windows above all. Nobody tells when it lets go, so it is tried again, in milliseconds. */
 var [TRIES, PAUSE] = [40, 50];
 var codeOf = (error) => String(error?.code ?? "");
-var HELD = [
+var HELD = ["EBUSY"];
+/** With these Windows says the same. Elsewhere they say that the computer's user may not do it, and no waiting helps there. */
+var HELD_ON_WINDOWS = [
+	...HELD,
 	"EPERM",
-	"EACCES",
-	"EBUSY"
+	"EACCES"
 ];
+/** The disk is full, or what the computer's user may have of it. */
+var FULL = ["ENOSPC", "EDQUOT"];
+/** What lies in a file's place. */
+var inTheWay = (about) => about.isDirectory() ? Object.assign(/* @__PURE__ */ new Error("a folder has this name"), { code: "EISDIR" }) : fileError("leafpeek.files: a link or something else that is no file has this name. Nothing has changed", "failed");
 /** @param after calls it so many milliseconds later */
-function onDisk({ fs, path }, folder, after) {
+function onDisk({ fs, path, windows }, folder, after) {
 	const at = (name) => path.join(folder, name);
-	/** Those that have a name that a plugin can give. A person can have put others there. */
-	function list() {
+	const held = windows ? HELD_ON_WINDOWS : HELD;
+	/** What lies there, and nothing that a link leads to. Null for nothing. */
+	function aboutOf(place) {
+		try {
+			return fs.lstatSync(place);
+		} catch (error) {
+			if (codeOf(error) === "ENOENT") return null;
+			throw error;
+		}
+	}
+	/** All names in the folder, and what lies at those that a plugin can give. A person can have put others there. */
+	function look() {
 		let names;
 		try {
 			names = fs.readdirSync(folder);
 		} catch (error) {
-			if (codeOf(error) === "ENOENT") return [];
-			throw error;
+			if (codeOf(error) !== "ENOENT") throw error;
+			if (aboutOf(folder)?.isDirectory() === false) throw fileError("leafpeek.files: the plugin's folder is a link to nothing. Nothing has changed", "failed");
+			return {
+				names: [],
+				lies: []
+			};
 		}
-		return names.filter((name) => !wrongName(name)).sort().map((name) => ({
-			name,
-			about: fs.lstatSync(at(name))
-		})).filter(({ about }) => about.isFile()).map(({ name, about: { size } }) => ({
-			name,
-			size
-		}));
-	}
-	/** Whether something lies there, of a person's perhaps, that Windows and a Mac take for a file of this name. It would be written over. */
-	function hasOtherCapitals(name) {
-		try {
-			return fs.readdirSync(folder).some((other) => other !== name && other.toLowerCase() === name);
-		} catch (error) {
-			if (codeOf(error) === "ENOENT") return false;
-			throw error;
-		}
+		const lies = names.filter((name) => !wrongName(name)).sort().flatMap((name) => {
+			const about = aboutOf(at(name));
+			return about ? [{
+				name,
+				about
+			}] : [];
+		});
+		return {
+			names,
+			lies
+		};
 	}
 	async function patiently(does) {
 		for (let tried = 1;; tried += 1) {
 			try {
 				return does();
 			} catch (error) {
-				if (tried === TRIES || !HELD.includes(codeOf(error))) throw error;
+				if (tried === TRIES || !held.includes(codeOf(error))) throw error;
 			}
 			await new Promise((over) => after(over, PAUSE));
 		}
 	}
-	const isFolder = (name) => {
-		try {
-			return fs.lstatSync(at(name)).isDirectory();
-		} catch {
-			return false;
-		}
-	};
 	/** Windows says of a folder in the way what it says of a file that somebody holds, and no waiting helps there. */
 	const rename = (from, to) => patiently(() => {
 		try {
 			fs.renameSync(at(from), at(to));
 		} catch (error) {
-			throw isFolder(to) ? Object.assign(/* @__PURE__ */ new Error("a folder has this name"), { code: "EISDIR" }) : error;
+			const about = aboutOf(at(to));
+			throw about?.isDirectory() ? inTheWay(about) : error;
+		}
+	});
+	/**
+	* The bytes of a file. Since the look a link can have been put in its place, which leads to somebody else's file: it is not followed, and nothing else but a file is read. O_NONBLOCK is for a pipe, which would keep whoever opens it waiting.
+	* **Windows cannot be told so.** There a link that comes in the moment between the look and the opening is followed. Only some accounts may make one there, and who can do so in this folder can read the file without LeafPeek.
+	*/
+	const read = (name) => patiently(() => {
+		const { O_RDONLY, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = fs.constants, file = fs.openSync(at(name), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+		try {
+			const about = fs.fstatSync(file);
+			if (!about.isFile()) throw inTheWay(about);
+			return new Uint8Array(fs.readFileSync(file));
+		} finally {
+			fs.closeSync(file);
 		}
 	});
 	/** What a program left that was ended in the middle of a write. */
@@ -494,19 +521,25 @@ function onDisk({ fs, path }, folder, after) {
 	clear();
 	return async (wanted) => {
 		try {
-			const there = list(), refused = refusal(wanted, there);
+			const { names, lies } = await patiently(look), there = lies.filter(({ about }) => about.isFile()).map(({ name, about: { size } }) => ({
+				name,
+				size
+			}));
+			const strange = lies.find(({ name, about }) => !about.isFile() && wanted.does !== "list" && (name === wanted.name || wanted.does === "move" && name === wanted.to));
+			if (strange) throw inTheWay(strange.about);
+			const refused = refusal(wanted, there);
 			if (refused) return { refused };
 			const makes = wanted.does === "move" ? wanted.to : wanted.does === "write" || wanted.does === "append" ? wanted.name : null;
-			if (makes !== null && hasOtherCapitals(makes)) return { refused: "other capitals" };
-			const read = (name) => there.some((one) => one.name === name) ? new Uint8Array(fs.readFileSync(at(name))) : null;
+			if (makes !== null && names.some((other) => other !== makes && other.toLowerCase() === makes)) return { refused: "other capitals" };
+			const isThere = (name) => there.some((one) => one.name === name);
 			switch (wanted.does) {
 				case "list": return { files: there };
-				case "read": return { bytes: read(wanted.name) };
+				case "read": return { bytes: isThere(wanted.name) ? await read(wanted.name) : null };
 				case "write":
 					await replace(wanted.name, wanted.bytes);
 					break;
 				case "append": {
-					const old = read(wanted.name) ?? /* @__PURE__ */ new Uint8Array(), bytes = new Uint8Array(old.length + wanted.bytes.length);
+					const old = isThere(wanted.name) ? await read(wanted.name) : /* @__PURE__ */ new Uint8Array(), bytes = new Uint8Array(old.length + wanted.bytes.length);
 					bytes.set(old);
 					bytes.set(wanted.bytes, old.length);
 					await replace(wanted.name, bytes);
@@ -515,12 +548,13 @@ function onDisk({ fs, path }, folder, after) {
 				case "move":
 					await rename(wanted.name, wanted.to);
 					break;
-				case "remove": if (there.some(({ name }) => name === wanted.name)) await patiently(() => fs.rmSync(at(wanted.name), { force: true }));
+				case "remove": if (isThere(wanted.name)) await patiently(() => fs.rmSync(at(wanted.name), { force: true }));
 			}
 			return {};
 		} catch (error) {
-			if (!codeOf(error)) throw error;
-			throw new Error(`leafpeek.files: the disk refuses it (${codeOf(error)}). Nothing has changed`);
+			const code = codeOf(error);
+			if (!code) throw error;
+			throw fileError(`leafpeek.files: the disk refuses it (${code}). Nothing has changed`, FULL.includes(code) ? "no room" : "failed");
 		}
 	};
 }
@@ -2992,7 +3026,7 @@ var VALUES = new Map(Object.entries({
 * Times are those of a state or an event (`time`), never `clock.seconds()`, which is another clock.
 */
 var Presence = class {
-	#awayAfter;
+	#awayAfter = AWAY_AFTER;
 	#quietSince;
 	#lastPicture;
 	/** The picture that made the silence long enough; null while the player is there. */
@@ -3005,10 +3039,20 @@ var Presence = class {
 		ofLeafPeek(time, "the time, which new Presence takes first,");
 		options(given, ["awayAfter"], "new Presence", "{ awayAfter: 300 }, after the time");
 		const { awayAfter = AWAY_AFTER } = given;
-		if (aNumber(awayAfter, "the awayAfter of a Presence") <= 0) throw new RangeError("the awayAfter of a Presence has to be more than 0 seconds");
-		this.#awayAfter = awayAfter;
+		this.awayAfter = awayAfter;
 		this.#quietSince = time;
 		this.#lastPicture = time;
+	}
+	/**
+	* The seconds without a sign after which the player is away. Set it when the player of your plugin chooses another time: a silence that lasts already goes on, and the new time counts from the next state. Who is away
+	* already stays so until the next sign.
+	*/
+	get awayAfter() {
+		return this.#awayAfter;
+	}
+	set awayAfter(seconds) {
+		if (aNumber(seconds, "the awayAfter of a Presence") <= 0) throw new RangeError("the awayAfter of a Presence has to be more than 0 seconds");
+		this.#awayAfter = seconds;
 	}
 	/** While the player is away: when they gave the last sign. Else null. */
 	get awaySince() {
@@ -5115,7 +5159,8 @@ async function start(hello) {
 		const tables = tableTexts(given.tables, (file) => fs.readFileSync(path.join(given.tables_folder, file), "utf8"));
 		const files = hello.data_folder ? onDisk({
 			fs,
-			path
+			path,
+			windows: process.platform === "win32"
 		}, hello.data_folder, setTimeout) : void 0;
 		const its = new Running(loadedFrom(href, text, log), hello, {
 			where: "program",

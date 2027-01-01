@@ -1,94 +1,19 @@
 // Party Quester in LeafPeek's whole reader, which starts it from its built file. For tests/browser/built-as-a-strangers.test.mjs and party-quester-in-a-page.test.mjs, one of the visits below for each. A canvas stands in for
-// the game's window, so nothing of a screen is taken.
+// the game's window (seen.js), so nothing of a screen is taken.
 import { passed, viewMessage } from "/lib/overlay/less.js";
-import { BrowserReader } from "/lib/reader/index.js";
+import { asked, NAME, plugin, Seen as Reader, seenOf, share, tell, text } from "/seen.js";
 
-const NAME = "party_quester", DUST = 4001024, COUPON = 4001001, PASS = 4001002;
-const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
-const { visit, versions = ["1-0"], names = [], file = "worker.js", does } = await (await fetch("/visit.json")).json();
-const plugin = (view, name = NAME) => view?.plugins.find((one) => one.name === name);
-const text = (parts) => JSON.stringify(parts ?? []);
+const DUST = 4001024, COUPON = 4001001, PASS = 4001002;
+const { visit, versions = ["1-0"], names = [], does } = asked;
 
-const picture = new Image();
-picture.src = "/picture.png";
-await picture.decode();
-const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height }), pen = canvas.getContext("2d", { colorSpace: "srgb" });
-
-/** The game's window, shared until it is stopped. */
-function share() {
-  const draw = () => pen.drawImage(picture, 0, 0);
-  draw();
-  const drawing = setInterval(draw, 100), track = canvas.captureStream().getVideoTracks()[0];
-  let end;
-  const ended = new Promise((settle) => (end = settle)), stop = () => { clearInterval(drawing); track.stop(); end("page"); };
-  return { pictures: new MediaStreamTrackProcessor({ track }).readable, browser: "Google Chrome 159 on MacIntel", ended, stop, source: () => ({ surface: "window", scale: 2 }) };
+/** A reader that can also wait for a number of an item. */
+class Seen extends Reader {
+  /** The number that Party Quester tells of an item. */
+  count(item, wanted) { return this.until((view) => plugin(view)?.data?.party_quest.counts.find((one) => one.item === item && one.count === wanted)); }
 }
 
 /** What a page has of a party of these players, as a site hands it over. */
 const party = (...names) => ({ party: { ends_in: 3600, members: names.map((name, at) => ({ name, you: at === 0, counts: [{ item: DUST, count: 7 + at, age: 1, how: "read" }, { item: COUPON, count: 2, age: 5, how: "typed" }] })) }, note: "A made-up note" });
-
-/** A reader with what the visits ask of it. */
-class Seen {
-  /** The frames of its plugins, by the plugin's name. */
-  frames = [];
-
-  constructor(version = versions[0], options = {}) {
-    this.reader = new BrowserReader(`/reader/${version}/${file}`, options, (address) => {
-      const made = this.worker = new Worker(address, { type: "module" });
-      made.addEventListener("message", ({ data }) => {
-        if (data.type === "start_plugin") this.frames.push({ id: data.id, name: data.handed.plugin?.given.name, at: performance.now() });
-        if (data.type === "end_plugin") this.frames = this.frames.filter(({ id }) => id !== data.id);
-      });
-      return made;
-    });
-  }
-
-  get view() { return this.reader.connection.current().view; }
-
-  /** Settles once `found` gives something of the newest view. The test has a limit of time for all of it (tests/browser/page.mjs). */
-  until(found) {
-    void step(`waits for ${found}`);
-    return new Promise((done) => {
-      const look = () => {
-        const what = found(this.view, this.reader.current());
-        if (!what) return;
-        stop.forEach((one) => one());
-        done(what);
-      };
-      const stop = [this.reader.subscribe(look), this.reader.connection.subscribe(look)];
-      look();
-    });
-  }
-
-  /** Asks the worker about plugins from files by its messages, as the library's functions will. */
-  asks(asks) {
-    const ask = (this.asked = (this.asked ?? 0) + 1);
-    void step(`asks for ${asks.does}`);
-    return new Promise((settle) => {
-      const hears = ({ data }) => { if (data.type === "plugins" && data.ask === ask) { this.worker.removeEventListener("message", hears); settle(data.answer); } };
-      this.worker.addEventListener("message", hears);
-      this.worker.postMessage({ type: "plugins", ask, asks });
-    });
-  }
-
-  ready() { return this.until((_, { stage }) => stage === "ready"); }
-  draws(name = NAME) { return this.until((view) => plugin(view, name)?.web_panel?.length > 0 && plugin(view, name)); }
-  shows(what) { return this.until((view) => text(plugin(view)?.web_panel).includes(what) && plugin(view)); }
-  /** Settles at the next look at a new picture that really read. A look also comes after a picture that failed. */
-  reads() {
-    const last = this.reader.current().look;
-    return this.until((_, { look }) => look !== last && look.problem === null && look.again === false);
-  }
-  send(message) { return this.reader.connection.send({ plugin: NAME, ...message }); }
-  turn(on) { return this.send({ type: "turn", on }); }
-  /** The number that Party Quester tells of an item. */
-  count(item, wanted) { return this.until((view) => plugin(view)?.data?.party_quest.counts.find((one) => one.item === item && one.count === wanted)); }
-  /** As if the browser had ended its process: nobody is told. */
-  kill() { document.querySelectorAll("iframe")[this.frames.findIndex(({ name }) => name === NAME)].remove(); this.frames = this.frames.filter(({ name }) => name !== NAME); }
-}
-
-/** What a player sees of it, and what a page gets. Without what must differ between a plugin and its copy. */
-const seenOf = (one) => Object.fromEntries(["shapes", "panel", "web_panel", "overview", "data", "problem", "on"].map((part) => [part, one[part] ?? null]));
 
 /** Whether it is on and draws, and its problem. */
 const stateOf = (one) => [one.on, one.problem, one.web_panel?.length > 0];

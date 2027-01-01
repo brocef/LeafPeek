@@ -11,7 +11,6 @@ use host::plugins::Drawing;
 use host::settings::Group;
 use types::ui::check::{Drawn, ELEMENTS, check_view};
 use types::{Json, Object};
-use web::plugins::manifests;
 
 use crate::book;
 
@@ -31,15 +30,10 @@ impl CoreLog for Quiet {
 /// Plugins' groups and titles, by their names.
 pub struct Way(BTreeMap<String, (String, Vec<Group>)>);
 
-/// The groups of one of LeafPeek's own plugins.
-pub fn groups_of(plugin: &str) -> Result<Vec<Group>, String> {
-    Way::new()?.0.remove(plugin).map(|(_, groups)| groups).ok_or_else(|| format!("no plugin {plugin}"))
-}
-
 impl Way {
     pub fn new() -> Result<Self, String> {
         let log: Log = Arc::new(Quiet);
-        Ok(Self(manifests(&log)?.into_iter().map(|manifest| (manifest.name, (manifest.title, manifest.groups))).collect()))
+        Ok(Self(crate::process::own_manifests(&log).into_iter().map(|manifest| (manifest.name, (manifest.title, manifest.groups))).collect()))
     }
 
     /// Why the overlay would not draw what this plugin sends in a `draw` message. Any other message is no drawing.

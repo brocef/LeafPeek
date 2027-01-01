@@ -94,7 +94,7 @@ async function start(hello: Hello): Promise<void> {
     const { events, reads, local_settings: localSettings } = given;
     const [fs, path] = [process.getBuiltinModule("node:fs"), process.getBuiltinModule("node:path")];
     const tables = tableTexts(given.tables, (file) => fs.readFileSync(path.join(given.tables_folder, file), "utf8"));
-    const files = hello.data_folder ? onDisk({ fs, path }, hello.data_folder, setTimeout) : undefined;
+    const files = hello.data_folder ? onDisk({ fs, path, windows: process.platform === "win32" }, hello.data_folder, setTimeout) : undefined;
     const its = new Running(loadedFrom(href, text, log), hello, { where: "program", clock: COMPUTERS_CLOCK, manifest: { events, reads, localSettings }, tables, files, log });
     await its.starting;
     running = its;
