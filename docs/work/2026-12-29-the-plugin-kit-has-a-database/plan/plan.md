@@ -339,6 +339,57 @@ Measured on the same Mac before and after, 180 MB, three runs each, load 3.7 to 
   - **Its test:** a page without such a plugin loads neither this script nor SQLite's program (C14), and the cases of C2 run in a browser with it.
 - **A first look at the time:** opening 120 MB and one hand-over, on the Mac and in Chrome on the Windows PC, there with 180 MB too (the number that decides, now in the browser). An opening above 5 seconds stops the step, and the lead decides.
 
+#### As it was built
+
+Built on 1 January 2027 in three commits: SQLite's program among the reader's files; what goes between kit, guard and reader, together with the new start; the policy, with the tests in browsers.
+
+**Otherwise than planned**
+
+- **Parts 2 and 3 are one commit.** The word for the new start goes through the same functions as the pieces of a hand-over, and apart neither would have stood by itself.
+- **What was given up lies in a small file** beside the plugin's folder, `<folder>.not-kept.json`. The plan wanted it to outlast the run. So it outlasts a reload and a reader that broke too. It goes by a new message of the page, `seen`, from the button "OK" on the plugin's page, and with the plugin when that is removed.
+- **LeafPeek notes a loss by itself as well:** when a run ends, however it does, and a refused hand-over was never taken. A plugin that is ended by force can say nothing.
+- **No word of its own that the check has begun.** The reader's answer with the file is the sign: in the plugin's worker the check follows at once. The test waits for that answer.
+- **The guard's budget** is not counted by database. One of LeafPeek's own with a database simply has 185 MB in place of 5, three times of it in 10 seconds as before. One from a file keeps 5 MB for all it has. The kit keeps back one whole room for the goodbye.
+- **The wish to be started anew** is taken back by a piece of a hand-over alone, and not by a small file.
+- **The database's part of the kit is a script of its own,** as step 5's mends had it. It needed the kit to get the databases handed in, and nothing more.
+- **In the browsers the shared cases run without four:** the one with a room of 200,000 bytes, and those in which somebody else writes into the file (`over`, `damaged`, `journal`). No plugin can write such a file past the reader. The files of criterion 6 are laid into the browser's storage before LeafPeek starts, and a full database has a test of its own.
+- **The case of an endless change** adds few rows now. In a browser the old one filled 178 MB within 5 seconds and ended with `"full"`.
+
+**What the tests found**
+
+- **The state's lock was held while a plugin started,** since a value was read within the call. Two older tests of the host stood still. Mended.
+- **Two statements of 5 seconds in one turn end the plugin:** it owes its drawing for 10 seconds. That is the rule for every plugin, and `docs/plugins.md` says so already.
+
+**Criteria, and where they are tested** (in `tests/browser/plugin-database.test.mjs` where nothing else stands)
+
+| | |
+|---|---|
+| 1, 2, 4, 6, 9 | in Chromium, Firefox and WebKit, in both visits of a page that is loaded anew |
+| 3, 5, 8, 14, 17, 19 | in Chromium. For 5 and 3 the plugin itself makes 120 MB, and stands still for ever after the piece |
+| 10 | in Chromium and Firefox from a file, and in WebKit as LeafPeek's own |
+| 11 | `plugin-ways-out.test.mjs`, in all three |
+| 20 | turned off during the check in Chromium; the 60 seconds in `rust/web/src/shut_in/tests/` by the guard's answers |
+| 22 | a plugin whose small files took the room, in Chromium; two plugins in `tests/databases.rs` |
+| 29 | in Chromium, and `tests/started_anew.rs` |
+
+An endless loop in WebAssembly is in `plugin-goes-wrong.test.mjs`.
+
+**A first look at the time,** in Chromium on the Mac, three runs, load 4.2 to 5.0: opening 123 MB took 109 to 112 ms, and the hand-over of one visit more 13.8 to 13.9 ms. It put 24,576 bytes into the browser's storage. Windows was not tried.
+
+**What a player loads, in bytes** (raw, and with brotli):
+
+| | Before | Now |
+|---|---|---|
+| `leafpeek.wasm` | 8,317,498 / 2,029,322 | 8,326,034 / 2,032,993 |
+| `plugin-kit.js` | 204,915 / 52,225 | 178,264 / 45,603 |
+| `worker.js` | 142,504 / 38,137 | 143,269 / 38,365 |
+| With a plugin that asks: `plugin-database.js` | | 48,561 / 13,850 |
+| With a plugin that asks: `plugin-store.wasm` | | 1,334,495 / 387,596 |
+
+So a player without such a plugin loads about 2,600 bytes less than after step 5.
+
+**Left for later:** the measurements of step 7, Chrome on Windows with 180 MB among them; the guide and the records of step 8.
+
 ### 7. Measured in the browsers
 
 - **New:** `tests/browser/measure/database.mjs`, run by hand, and its line in `docs/browser-reader.md`. The large stores are made by `tests/made-database.mjs`, which gets sizes of 120 and 180 MB.
