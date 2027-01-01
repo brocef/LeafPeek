@@ -9,5 +9,7 @@ export type { PictureAnswer, PictureWish, ReaderOptions, ReaderState, ReadShare,
 export type { TakenPixels } from "./covering.js";
 export { heldBackWords } from "../read/held-back.js";
 export type { HeldBack, Keeping, Loading, Look, NoPicture, NotHanded, Slow } from "./messages.js";
+export type { Answered, FromFilesState, LookedAt, PluginList, PluginsFromFiles } from "./plugins/from-files.js";
+export type { PluginFile, PluginKept, PluginOwn } from "./plugins/loading.js";
 export { deleteKept, keptParts } from "./store.js";
 export type { Kept } from "./store.js";

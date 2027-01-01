@@ -94,7 +94,7 @@ fn a_name_that_is_no_folder_of_its_own_is_not_taken() {
     // A folder that some other way got such a name is no plugin's either
     puts(&files, "loaded/CON/plugin.js", 5);
     puts(&files, "loaded/Mine/plugin.js", 5);
-    assert_eq!(loaded.list().get("plugins"), Some(&Json::List(Vec::new())));
+    assert_eq!(loaded.list(|_| None).get("plugins"), Some(&Json::List(Vec::new())));
     assert!(loaded.placed().is_empty());
 }
 
@@ -197,23 +197,23 @@ fn half_a_copy_goes_when_it_is_made_anew_when_nobody_wants_it_and_when_the_plugi
         puts(files, "loaded/party_quester/data/gone.txt", 2);
     };
     let its = |files: &Memory| all(files).into_iter().filter_map(|(path, size)| Some((path.strip_prefix("loaded/party_quester/")?.to_owned(), size))).collect::<Vec<_>>();
-    let whole = ("plugin.js".to_owned(), text.len() as u64);
+    let (whole, agreed) = (("plugin.js".to_owned(), text.len() as u64), ("agreed".to_owned(), 2));
 
     let (loaded, files) = loaded_with(NamesOfOthers::Hidden);
     half(&loaded, &files);
     loaded.make_the_copy("party_quester").unwrap();
-    assert_eq!(its(&files), [("data/a.txt".to_owned(), 5), whole.clone()]);
+    assert_eq!(its(&files), [agreed.clone(), ("data/a.txt".to_owned(), 5), whole.clone()]);
     // Made once, it is not made again
     puts(&files, "loaded/party_quester/data/a.txt", 7);
     loaded.make_the_copy("party_quester").unwrap();
-    assert_eq!(its(&files), [("data/a.txt".to_owned(), 7), whole.clone()]);
+    assert_eq!(its(&files), [agreed.clone(), ("data/a.txt".to_owned(), 7), whole.clone()]);
 
     let (loaded, files) = loaded_with(NamesOfOthers::Hidden);
     half(&loaded, &files);
     take(&loaded, &text, false).unwrap();
-    assert_eq!(its(&files), [whole]);
+    assert_eq!(its(&files), [agreed, whole]);
     loaded.make_the_copy("party_quester").unwrap();
-    assert_eq!(its(&files).len(), 1);
+    assert_eq!(its(&files).len(), 2);
 
     let (loaded, files) = loaded_with(NamesOfOthers::Hidden);
     half(&loaded, &files);
@@ -233,13 +233,91 @@ fn what_an_earlier_plugin_left_is_told_with_its_title_and_has_to_be_agreed_to() 
     assert_eq!((look.left_by.as_deref(), look.new.as_slice(), look.before), (Some("One"), &["data".to_owned()][..], None));
     assert!(loaded.take(other.as_bytes(), &look.checksum, &[], false).unwrap_err().contains("asks for more than you were told"));
     take(&loaded, &other, false).unwrap();
-    assert_eq!(all(&files).into_iter().map(|(path, _)| path).collect::<Vec<_>>(), ["loaded/one/data/a.txt", "loaded/one/plugin.js"]);
+    assert_eq!(all(&files).into_iter().map(|(path, _)| path).collect::<Vec<_>>(), ["loaded/one/agreed", "loaded/one/data/a.txt", "loaded/one/plugin.js"]);
     assert_eq!(loaded.look(other.as_bytes()).unwrap().left_by, None);
     // Where nobody knows the title it is the name: the file was damaged, or what it left was there without one
     puts(&files, "loaded/one/plugin.js", 5);
     assert_eq!(loaded.look(other.as_bytes()).unwrap().left_by.as_deref(), Some("one"));
     loaded.remove("one", true).unwrap();
     assert!(all(&files).is_empty() && loaded.look(other.as_bytes()).unwrap().new.is_empty());
+}
+
+/// The same files, read by a LeafPeek whose switch for other players' names stands elsewhere.
+fn anew(files: &Arc<Memory>, names: NamesOfOthers) -> Loaded {
+    let room = Arc::new(Room::new(files.clone(), Path::new(TOP)));
+    Loaded::new(files.clone(), Path::new(TOP), room, names, own())
+}
+
+fn placed(loaded: &Loaded) -> Vec<String> {
+    loaded.placed().into_iter().map(|one| one.name).collect()
+}
+
+fn of_the_list(loaded: &Loaded, name: &str, field: &str) -> Json {
+    let list = loaded.list(|_| None);
+    list.get("plugins").and_then(Json::list).unwrap().iter().find(|one| one.get("name").and_then(Json::text) == Some(name)).unwrap().get(field).unwrap().clone()
+}
+
+/// The switch was turned after the plugins had been loaded, so nobody was asked about names.
+#[test]
+fn names_that_the_player_never_agreed_to_are_asked_for_before_the_plugin_starts() {
+    let (loaded, files) = loaded_with(NamesOfOthers::Hidden);
+    let reads_shops = |name: &str| file(name, "Mine", "reads: [player_shop]");
+    for name in ["mine", "market_analyzer"] {
+        take(&loaded, &reads_shops(name), false).unwrap();
+    }
+    take(&loaded, &file("quiet", "Quiet", "reads: [shop]"), false).unwrap();
+    take(&loaded, &file("party_quester", "Mine", "reads: []"), false).unwrap(); // a page hands LeafPeek's own the names of the party
+    assert_eq!(placed(&loaded), ["market_analyzer", "mine", "party_quester", "quiet"]);
+
+    let shown = anew(&files, NamesOfOthers::Shown);
+    assert_eq!(placed(&shown), ["mine", "quiet"], "LeafPeek's own run in place of those that stand in");
+    for (name, aside) in [("mine", false), ("market_analyzer", true), ("party_quester", true)] {
+        assert_eq!(of_the_list(&shown, name, "asks"), Json::List(vec!["names".into()]), "{name}");
+        assert_eq!(of_the_list(&shown, name, "aside"), Json::Bool(aside));
+        assert!(of_the_list(&shown, name, "why").text().unwrap().contains("more than you have agreed to"));
+        assert!(shown.take_again(name, &[]).unwrap_err().contains("more than you were told"));
+    }
+    assert_eq!((of_the_list(&shown, "quiet", "asks"), of_the_list(&shown, "quiet", "why")), (Json::List(Vec::new()), "".into()));
+    assert!(!shown.not_agreed(&shown.take_again("quiet", &[]).unwrap()).contains(&"names".to_owned()));
+    // An update asks for them too, though the file before it named the same panels
+    assert_eq!(shown.look(reads_shops("mine").as_bytes()).unwrap().new, ["names"]);
+
+    for name in ["mine", "market_analyzer", "party_quester"] {
+        shown.take_again(name, &["names"]).unwrap();
+    }
+    assert_eq!(placed(&shown), ["market_analyzer", "mine", "party_quester", "quiet"]);
+    // What was agreed to is kept, and with less nobody is asked
+    assert_eq!(placed(&anew(&files, NamesOfOthers::Shown)).len(), 4);
+    assert_eq!(placed(&anew(&files, NamesOfOthers::Hidden)).len(), 4);
+}
+
+#[test]
+fn whatever_a_kept_plugin_would_get_beyond_what_was_agreed_to_is_asked_for() {
+    let text = file("mine", "Mine", "reads: [shop]\nevents: [died]\nevery_picture: true");
+    for (agreed, asks) in [
+        (r#"["reads:shop","events:died","every_picture"]"#, &[][..]),
+        (r#"["events:died","every_picture"]"#, &["reads:shop"]),
+        (r#"["reads:shop","every_picture","reads:inventory"]"#, &["events:died"]),
+        (r#"["reads:shop","events:died"]"#, &["every_picture"]),
+        ("damaged", &["reads:shop", "events:died", "every_picture"]),
+    ] {
+        let (loaded, files) = loaded_with(NamesOfOthers::Hidden);
+        take(&loaded, &text, false).unwrap();
+        files.write(&Path::new(TOP).join("loaded/mine/agreed"), agreed.as_bytes()).unwrap();
+        let asks: Vec<Json> = asks.iter().map(|&one| one.into()).collect();
+        assert_eq!(of_the_list(&loaded, "mine", "asks"), Json::List(asks), "{agreed}");
+    }
+    // Without the note, as when the page closed between the two
+    let (loaded, files) = loaded_with(NamesOfOthers::Hidden);
+    take(&loaded, &text, false).unwrap();
+    files.remove(&Path::new(TOP).join("loaded/mine/agreed")).unwrap();
+    assert_eq!(loaded.look(text.as_bytes()).unwrap().new, ["reads:shop", "events:died", "every_picture"]);
+    assert!(loaded.take_again("mine", &["reads:shop"]).is_err() && loaded.take_again("nobody", &[]).is_err());
+    // One that was removed is agreed to anew, also when its data stayed
+    take(&loaded, &text, false).unwrap();
+    puts(&files, "loaded/mine/data/a.txt", 5);
+    loaded.remove("mine", false).unwrap();
+    assert_eq!(loaded.look(text.as_bytes()).unwrap().new, ["reads:shop", "events:died", "every_picture", "data"]);
 }
 
 #[test]

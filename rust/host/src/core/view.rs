@@ -243,6 +243,9 @@ impl Host {
         if whole && plugin.no_room() {
             found.set("no_room", true);
         }
+        if let Some(takes) = plugin.takes().filter(|_| whole) {
+            found.set("takes", i64::from(takes));
+        }
         if wants("started") || wants("settings") {
             let values = self.values(&manifest.name);
             found.set("started", values.iter().find(|(name, _)| name == settings::ADDED).map(|(_, value)| as_json(value)));

@@ -102,6 +102,10 @@ pub trait Run: Send + Sync {
     fn no_room(&self) -> bool {
         false
     }
+    /// Milliseconds from a state to its drawing, over the last ones, where that is measured and once there were enough.
+    fn takes(&self) -> Option<u32> {
+        None
+    }
     /// Messages on their way to it.
     fn waiting(&self) -> usize;
     fn send(&self, message: &Json);

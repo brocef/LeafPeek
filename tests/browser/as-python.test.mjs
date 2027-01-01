@@ -44,10 +44,11 @@ const ANOTHER_PACE = /^# The most pictures read each second.*\n/gm;
 const plainText = (text) => text.replace(/\bLeafPeek \d+\.\d+\.\d+(-dev)?/g, "LeafPeek").replace(/(LeafPeek started), (with Python \S+ on \S+ \(\w+\)|on a web page)$/gm, "$1")
   .replaceAll(PANELS_SINCE.map((panel) => `, ${panel}`).join(""), "").replace(ANOTHER_PACE, "");
 
-/** A view without what is otherwise on purpose: the new panels and what one of them reads, the version of the description of what can be drawn and where each plugin comes from, which Python did not say, and the range of the pictures a second, which goes up to 20 or to no limit in Rust. Any other range stays as it is, and so is a difference. */
+/** A view without what is otherwise on purpose: the new panels and what one of them reads, the version of the description of what can be drawn and where each plugin comes from, which Python did not say, how long one that runs shut in takes, as Python had none, and the range of the pictures a second, which goes up to 20 or to no limit in Rust. Any other range stays as it is, and so is a difference. */
 function plainView({ elements, ...view }) {
   assert.ok(elements === undefined || elements === 1, `a view of version ${elements}`);
-  const plugins = view.plugins.map(({ from, ...plugin }) => {
+  const plugins = view.plugins.map(({ from, takes, ...plugin }) => {
+    assert.ok(takes === undefined || (elements && plugin.name === "party_quester" && Number.isInteger(takes) && takes > 0), `${plugin.name} takes ${takes} ms`);
     assert.equal(from, elements && "leafpeek", `${plugin.name} comes from ${from}`);
     return plugin;
   });

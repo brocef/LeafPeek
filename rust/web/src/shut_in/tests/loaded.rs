@@ -139,12 +139,75 @@ fn a_file_that_is_loaded_runs_and_is_there_when_the_page_is_loaded_again() {
     assert_eq!(played.from("one"), "file");
     played.writes(channel, "a.txt", b"kept");
     let paths: Vec<_> = played.all("loaded/").into_iter().map(|(path, _)| path).collect();
-    assert_eq!(paths, ["loaded/one/data/a.txt", "loaded/one/plugin.js", "loaded/one/settings.yaml"]);
+    assert_eq!(paths, ["loaded/one/agreed", "loaded/one/data/a.txt", "loaded/one/plugin.js", "loaded/one/settings.yaml"]);
     let again = reloaded(&played);
     assert_eq!(starts(&again.step()), [], "nobody knows yet whether it is kept apart");
     let step = again.asks(vec!["apart".into(), true.into()]);
     let channel = again.begins(&step, "one");
     assert_eq!(again.wants(channel, &wanted("read", "a.txt", None), b"").1.as_deref(), Some(&b"kept"[..]));
+}
+
+/// The player has just said "Load", whatever the file says of itself. Without this a stand-in would stop LeafPeek's own plugin and not run either.
+#[test]
+fn a_file_that_says_off_runs_once_the_player_loads_it_and_an_update_keeps_what_they_chose() {
+    let (off, next) = ("on: false\n", |text: &str| text.replace("1.0.0", "1.1.0"));
+    let first = played();
+    first.loads(&file(OWN, off), false);
+    first.begins(&first.leaves(1), OWN);
+    assert_eq!((first.from(OWN).as_str(), on(&first, OWN)), ("file", true));
+    // An update that says so too, or for the first time, does not turn off what runs
+    for before in [off, ""] {
+        let played = played();
+        let channel = played.begins(&played.loads(&file("one", before), false), "one");
+        played.loads(&next(&file("one", off)), false);
+        played.begins(&played.leaves(channel), "one");
+        assert!(on(&played, "one"), "{before}");
+        let again = reloaded(&played);
+        again.begins(&again.asks(vec!["apart".into(), true.into()]), "one");
+    }
+    // Nor does one turn on what the player turned off
+    let last = played();
+    let channel = last.begins(&last.loads(&file("one", ""), false), "one");
+    last.turns("one", false);
+    last.leaves(channel);
+    assert_eq!(starts(&last.loads(&next(&file("one", "")), false)), []);
+    assert_eq!((starts(&last.step()), on(&last, "one")), (vec![], false));
+    // One that was removed is loaded for the first time again, also where its settings stayed
+    last.asks(vec!["remove_plugin".into(), "one".into(), false.into()]);
+    last.begins(&last.loads(&file("one", ""), false), "one");
+}
+
+/// As when the page closed between the two files, or one was damaged. The list alone would not show whether the plugin runs.
+#[test]
+fn without_a_readable_note_of_what_was_agreed_to_nothing_starts_before_the_player_agrees() {
+    let shop = |name: &str| file(name, "").replace("reads: []", "reads: [shop]");
+    for note in [None, Some("damaged"), Some("[]")] {
+        let before = played();
+        before.begins(&before.loads(&shop("one"), false), "one");
+        before.loads(&shop(OWN), false);
+        before.begins(&before.leaves(1), OWN);
+        for name in ["one", OWN] {
+            let path = Path::new(TOP).join("loaded").join(name).join("agreed");
+            match note {
+                Some(note) => before.files.write(&path, note.as_bytes()).unwrap(),
+                None => before.files.remove(&path).unwrap(),
+            }
+        }
+        let again = Played::among(before.files.clone(), NamesOfOthers::Hidden, &own(), 1, false);
+        let mine = again.begins(&again.step(), OWN);
+        assert_eq!(again.from(OWN), "leafpeek");
+        let mut begun = starts(&again.asks(vec!["apart".into(), true.into()]));
+        begun.extend(starts(&again.step()));
+        begun.extend(starts(&again.turns("one", true)));
+        again.later(10.0);
+        begun.extend(starts(&again.step()));
+        assert_eq!(begun, [], "{note:?}");
+        assert_eq!((on(&again, "one"), strings(again.kept("one").unwrap().get("asks"))), (false, vec!["reads:shop".to_owned()]));
+        again.begins(&starts_kept(&again, "one", &["reads:shop"]), "one");
+        assert_eq!(starts(&starts_kept(&again, OWN, &["reads:shop"])), [], "LeafPeek's own still saves");
+        again.begins(&again.leaves(mine), OWN);
+        assert_eq!(again.from(OWN), "file");
+    }
 }
 
 #[test]
@@ -537,6 +600,10 @@ fn what_a_page_hands_over_reaches_one_from_a_file_only_where_the_switch_says_so(
         assert_eq!(told, usize::from(!reaches), "its log says so once");
         assert!(!played.log("plugins/party_quester").contains("Somebody"));
         assert_eq!(sent(&played.step(), theirs).contains(&"handed".to_owned()), reaches);
+        // One that never asked for names gets nothing that a page hands over, wherever the switch stands
+        let one = played.loads(&file("one", ""), false);
+        played.begins(&one, "one");
+        assert_eq!([played.call(vec!["hand".into(), "one".into(), "1".into()]), may("one")], ["false", "false"]);
         // The own one has it again
         if reaches {
             played.asks(vec!["go_back".into(), OWN.into()]);
@@ -816,4 +883,91 @@ fn that_the_browser_does_not_seem_to_start_it_is_not_said_of_leafpeek_s_own_afte
     // A late word of that frame says nothing of the one that runs now
     played.unstarted(theirs, true);
     assert_eq!(played.problem(OWN), "");
+}
+
+/// What the page's list says of one of LeafPeek's own plugins.
+fn own_listed(played: &Played, name: &str) -> Json {
+    let list = Json::parse(&played.call(vec!["plugins_from_files".into()])).unwrap();
+    list.get("own").and_then(Json::list).unwrap().iter().find(|one| one.get("name").and_then(Json::text) == Some(name)).unwrap().clone()
+}
+
+fn starts_kept(played: &Played, name: &str, agreed: &[&str]) -> Told {
+    let agreed: Vec<Json> = agreed.iter().map(|&one| one.into()).collect();
+    played.asks(vec!["start_kept".into(), name.into(), agreed.into()])
+}
+
+/// The switch was turned after the plugins were loaded. No message to them holds a name before the player has agreed, and the page can ask.
+#[test]
+fn a_plugin_that_would_now_get_names_does_not_start_before_the_player_agrees() {
+    let shops = |name: &str| file(name, "").replace("reads: []", "reads: [player_shop]");
+    let hidden = played();
+    hidden.begins(&hidden.loads(&shops("one"), false), "one");
+    hidden.loads(&shops(OWN), false);
+    hidden.begins(&hidden.leaves(1), OWN);
+
+    let shown = Played::among(hidden.files.clone(), NamesOfOthers::Shown, &own(), 1, false);
+    let step = shown.step();
+    assert_eq!(shown.from(OWN), "leafpeek");
+    let mine = shown.begins(&step, OWN);
+    assert_eq!(starts(&shown.asks(vec!["apart".into(), true.into()])), []);
+    shown.time_is_over();
+    assert!(shown.problem("one").contains("is off: it would get more than you have agreed to"), "{}", shown.problem("one"));
+    assert_eq!((on(&shown, "one"), strings(shown.kept("one").unwrap().get("asks"))), (false, vec!["names".to_owned()]));
+    assert_eq!(starts(&shown.turns("one", true)), [], "the switch on its page does not get around the question");
+    assert!(shown.why_kept(OWN).0);
+    assert!(shown.page.borrow_mut().call(br#"["start_kept", "one", []]"#).unwrap_err().contains("more than you were told"));
+
+    shown.begins(&starts_kept(&shown, "one", &["names"]), "one");
+    assert_eq!((shown.problem("one").as_str(), strings(shown.kept("one").unwrap().get("asks"))), ("", vec![]));
+    assert_eq!(starts(&starts_kept(&shown, OWN, &["names"])), [], "LeafPeek's own still saves");
+    shown.begins(&shown.leaves(mine), OWN);
+    assert_eq!(shown.from(OWN), "file");
+}
+
+#[test]
+fn one_that_stands_aside_or_was_stopped_or_turned_off_starts_again_without_its_file() {
+    let played = played();
+    played.loads(&file(OWN, ""), false);
+    let theirs = played.begins(&played.leaves(1), OWN);
+    assert_eq!((own_listed(&played, OWN).get("replaced"), own_listed(&played, "debugger").get("replaced")), (Some(&Json::Bool(true)), Some(&Json::Bool(false))));
+    played.asks(vec!["go_back".into(), OWN.into()]);
+    let mine = played.begins(&played.leaves(theirs), OWN);
+    starts_kept(&played, OWN, &[]);
+    let theirs = played.begins(&played.leaves(mine), OWN);
+    assert_eq!((played.from(OWN).as_str(), played.why_kept(OWN)), ("file", (false, String::new())));
+    // Pressed twice, it does not begin anew
+    let told = starts_kept(&played, OWN, &[]);
+    assert_eq!((starts(&told), ends(&told)), (vec![], vec![]));
+    assert!(played.still_writes(theirs, "a.txt", b"x"));
+
+    let one = played.begins(&played.loads(&file("one", ""), false), "one");
+    played.turns("one", false);
+    played.leaves(one);
+    assert_eq!(played.kept("one").unwrap().get("on"), Some(&Json::Bool(false)));
+    let one = played.begins(&starts_kept(&played, "one", &[]), "one");
+    assert_eq!((played.kept("one").unwrap().get("on"), played.entry("one").get("started")), (Some(&Json::Bool(true)), Some(&Json::Bool(true))));
+    played.gone(one, "could not start", "Error: no", &[]);
+    played.step();
+    played.time_is_over();
+    let kept = played.kept("one").unwrap();
+    assert_eq!(
+        (kept.get("on"), kept.get("called"), kept.get("why")),
+        (Some(&Json::Bool(false)), Some(&"Title of one".into()), Some(&"Title of one could not start: Error: no".into()))
+    );
+    played.begins(&starts_kept(&played, "one", &[]), "one");
+    assert_eq!(played.why_kept("one"), (false, String::new()));
+}
+
+#[test]
+fn the_page_is_told_how_long_a_plugin_takes_for_its_drawings_once_it_has_drawn_ten_times() {
+    let played = played();
+    let channel = played.begins(&played.loads(&file("one", ""), false), "one");
+    for drawing in 0..29 {
+        let known = played.kept("one").unwrap().get("takes").and_then(Json::whole);
+        assert_eq!(known, [None, Some(4), Some(30)][(drawing + 1) / 10], "after {} drawings", drawing + 1);
+        played.step();
+        played.later(if drawing < 9 { 0.004 } else { 0.0295 });
+        played.draws(channel, "drawn");
+    }
+    assert_eq!((played.entry("one").get("takes"), played.entry("debugger").get("takes")), (Some(&Json::Whole(30)), None));
 }

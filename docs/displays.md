@@ -475,6 +475,7 @@ async function share() {                                         // called in th
 | `reader.take()` | For a reader made with `waits`: takes the player's part over from another tab (below). |
 | `reader.takePicture({ after, signal })` | A picture of the shared window for somebody else, without the names that LeafPeek knows the place of ("A picture for somebody else", below). |
 | `reader.hand(plugin, data, answered)` | Hands a plugin something to show that your page has from elsewhere: anything that JSON can hold, up to 4,000 bytes. The plugin draws it wherever it draws, also on an overlay (docs/plugins.md, "What a page hands a plugin"). It is written into no log and no file. A plugin has it only while it runs, so hand it over again after `begin()` and when the plugin is turned on. False when it was too large or the reader is not ready. Else `answered`, if you give it, is called once with whether the plugin has got it: null when it has, `"not running"` when no plugin of this name runs now, so that you can try again later, or `"names"` when the plugin is one that the player loaded from a file. Such a one gets nothing from a page, since other players' names can be in it, so do not let the player wait for it. LeafPeek keeps the last one for its own plugin of that name, should that take its place back. |
+| `reader.plugins` | Plugins that the player loads from files ("Plugins from files", below). |
 | `reader.finish()` | For a page that is about to go: ends the share and LeafPeek, whose plugins save, then saves for the last time and ends the reader. Settled with null once all is safe, or when somebody has deleted what was kept, else with the reason. The reader then stays, and `finish()` tries once more. One reason is `BROKE_AT_ITS_END`, a sentence for the player: LeafPeek had a fault while it closed, so what it noted in the last seconds can be missing. All else is saved and another tab can go on, so show it as it is, without "could not be saved"; the next `finish()` is settled with null. |
 | `reader.goOn(answer)` | The player's answer when what is kept is damaged or from a newer LeafPeek (below). |
 | `reader.end()` | Ends it at once, without a save. Make a new `BrowserReader` to go on. |
@@ -509,6 +510,32 @@ async function share() {                                         // called in th
 - **The log** goes to the browser's console, with one line a minute on how the reading goes, which begins with the time of day, and `reader.lines()` gives it to the page. It can hold values read from the game.
 - **A policy** for `worker.js` that lets it load nothing but the files beside it stands in [browser-reader.md](browser-reader.md), "Giving them out". The browser takes the policy that `worker.js` itself is sent with, not the page's.
 - **For plugins that run shut in,** as Party Quester does, the reader has your page make hidden frames. If your page has a policy, it needs `frame-src` for one file, and that file has a policy of its own ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
+
+**Plugins from files.** Your page can let the player load plugins that other people wrote. LeafPeek shuts them in ([browser-reader.md](browser-reader.md#how-a-plugin-is-shut-in)).
+
+```tsx
+const reader = new BrowserReader(address, { keep: "<part>" });  // without `keep` they are gone when the page is closed
+<App connection={reader.connection} plugins={reader.plugins} … />
+```
+
+- **With `plugins` the library's `App` has a page "Manage plugins"** at `#/plugins`, with a link in the side bar. There the player picks a file, reads what it gets before any of it runs, loads it, and later updates it, starts it again or removes it. Once it loads, or is being removed, the player can no longer say no. Without `plugins` nothing of that is shown.
+- **Your page's policy** needs `frame-src` for the frame, as for every plugin that is shut in.
+- **To build your own page,** use the functions. None of them fails: each is settled with `{ answer }`, or with `{ why }` in words for the player.
+
+| | |
+|---|---|
+| `plugins.current()`, `plugins.subscribe(listener)` | `waits` says why nothing can be asked now, or is null; `lasts` whether what is loaded is there at the next visit. The listener is also called when something in the list has changed. |
+| `plugins.list()` | `plugins`: each one that is kept, with its version, whether it is `on`, `why` not, what it `takes` in milliseconds, its size, and in `asks` what it would get beyond what was agreed to. `own`: LeafPeek's own, and which of them is `replaced`. `apart`: whether this browser keeps plugins apart, null before it was tried. |
+| `plugins.look(file)` | What a file is and what it asks for. Nothing of it runs. `new` is what the player has not agreed to yet, `left_by` the title of an earlier plugin whose data it would get, `copy` whether it can have a copy of what LeafPeek's own plugin has kept, and `why_no_copy` why not. Not in the answer, since every plugin gets it: the player's level, job, HP, MP, EXP and name, the map, the world and the channel, and which of the game's windows are open and where. |
+| `plugins.load(looked, copy)` | Loads what was looked at. **It counts as the player's leave for everything in `new`,** so show them all of it first. |
+| `plugins.start(plugin)` | Starts one of the list that does not run, without its file. **It counts as leave for everything in its `asks`.** |
+| `plugins.goBack(name)` | LeafPeek's own runs again in its place. |
+| `plugins.remove(name, data)` | Removes it, and with `data` all that it has kept. That cannot be undone, so ask once more. |
+
+- **Show what comes from a file as a stranger's words,** in marks or a frame: its titles, and also `why`. That can hold what the plugin's code said, and names and values out of its manifest.
+- **One of the list with `there` but without a `version`** has a file that this LeafPeek does not take. `start` can only refuse it, so offer its removal and a new file.
+- **Tell the player what LeafPeek cannot promise,** as its own page does before "Load": nobody has checked the plugin, and it can show wrong numbers, look like LeafPeek and slow the computer down.
+- **A title is a stranger's text.** Never set it into a sentence of yours without marks around it.
 
 **Keeping a player's data.** With `keep: "<part>"` the reader saves LeafPeek's files in the browser's own database, and the next reader of that part begins with them. Whoever can open the browser's developer tools can read them.
 
@@ -549,8 +576,8 @@ npm ci && npm run build:reader-page
 node tools/reader-page.mjs --open
 ```
 
-It gives out a small page on this computer alone, and takes nothing back. The page has a strip with the button to share, the numbers above, what an overlay would write on the game, sentences on what is wrong, and links to the list of the reader's parts and to their licences. Below it are the library's
-pages. Its source is `web/local-app/reader/`. `--to FOLDER` writes everything into a folder for another web server.
+It gives out a small page on this computer alone, and takes nothing back. The page has a strip with the button to share, the numbers above, what an overlay would write on the game, sentences on what is wrong, "Manage plugins", and links to the list of the reader's parts and to their licences. Below it are the library's
+pages. Its source is `web/local-app/reader/`. It keeps its files in the browser under the part `small-page`, so a plugin that you loaded is there again. `--to FOLDER` writes everything into a folder for another web server.
 
 ## A host in a process of its own
 

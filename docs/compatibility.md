@@ -117,7 +117,7 @@ What such a reader keeps for the player lies there twice where the browser has s
 | Edge | Mac or Windows | Untested | Not tried on either. | |
 | Firefox, Safari | Mac or Windows | Not supported | The page needs `MediaStreamTrackProcessor`, which they do not offer to a page. The official web app then names Chrome and Edge in the place of its button. Not tried in either. | [the share kit][share-kit] |
 
-**Plugins from files** cannot be loaded yet. When they can, it will not be in Safari at first: its engine lets all plugins share one storage ([browser-reader.md](browser-reader.md#in-which-browsers)). LeafPeek's own plugins are not concerned.
+**Plugins from files** can be loaded on a page that offers it, such as the small page for developers. The official web app does not yet. Not in Safari at first: its engine lets all plugins share one storage ([browser-reader.md](browser-reader.md#in-which-browsers)). LeafPeek's own plugins are not concerned.
 
 **Whether a browser shuts a plugin in** ([how][shut-in]) was tried with a hostile plugin that takes every way out that we know: to servers, to what the site keeps for the player, and to its pages. This says nothing about reading the game, for which the table above holds.
 

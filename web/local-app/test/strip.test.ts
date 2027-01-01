@@ -5,11 +5,13 @@ import { troubles, written } from "../reader/strip.js";
 
 const LOOK = { width: 2732, height: 1592, took: 100, perSecond: 2, again: false, slow: null, problem: null };
 const state = (change: Partial<ReaderState> = {}): ReaderState => ({ stage: "ready", loading: "leafpeek", why: null, sharing: true, keeping: null, leaving: false, restarted: false, look: LOOK, ...change });
+const KEEPING: NonNullable<ReaderState["keeping"]> = { state: "on", why: null, lost: [], empty: false, heldBack: [], files: 1, bytes: 1, savedAt: null };
 const DOUBLE = { scale: 2, status_bar: 1500 };
 
 describe("the strip's sentences", () => {
   it("says nothing when all is well, and nothing of the game before the first look and after the share", () => {
     expect(troubles(state(), DOUBLE, 900)).toEqual([]);
+    for (const now of ["on", "opening"] as const) expect(troubles(state({ keeping: { ...KEEPING, state: now } }), DOUBLE, 900)).toEqual([]);
     expect(troubles(state({ look: null }), null, 0)).toEqual([]);
     expect(troubles(state({ sharing: false }), null, 0)).toEqual([]);
   });
@@ -21,6 +23,12 @@ describe("the strip's sentences", () => {
     ["a slow computer", state({ look: { ...LOOK, slow: "fewer" } }), DOUBLE, 0, "some gain messages can be missed"],
     ["silence", state(), DOUBLE, 25_400, "said nothing for 25 seconds"],
     ["a failed reader", state({ stage: "failed", why: "LeafPeek broke.", sharing: false }), DOUBLE, 0, "The reader has failed: LeafPeek broke. Start a new one."],
+    ["another tab", state({ stage: "loading", sharing: false, keeping: { ...KEEPING, state: "elsewhere" } }), null, 0, "open in another tab"],
+    ["damaged files", state({ stage: "loading", sharing: false, keeping: { ...KEEPING, state: "damaged", lost: ["a", "b"] } }), null, 0, "cannot read 2 files"],
+    ["files of a newer LeafPeek", state({ stage: "loading", sharing: false, keeping: { ...KEEPING, state: "newer" } }), null, 0, "from a newer LeafPeek"],
+    ["a save that failed", state({ keeping: { ...KEEPING, state: "failing", why: "The disk is full." } }), DOUBLE, 0, "The disk is full. It is tried again."],
+    ["too much", state({ keeping: { ...KEEPING, state: "full", why: "60 MB" } }), DOUBLE, 0, "too much to keep: 60 MB"],
+    ["nothing kept", state({ keeping: { ...KEEPING, state: "off", why: "private window" } }), DOUBLE, 0, "Nothing new is kept in this browser: private window"],
   ] as [string, ReaderState, unknown, number, string][])("tells of %s, in one sentence", (_, now, view, silent, words) => {
     const found = troubles(now, view, silent);
     expect(found.length).toBe(1);

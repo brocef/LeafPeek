@@ -115,6 +115,13 @@ function setting(name: string, its: Fields, where: string): Declared {
   return { ...limits, default: plain as Declared["default"], local: truth(its.local, "local", false, where) };
 }
 
+/** Letters that leave nothing on the screen, as `LEAVE_NOTHING` in rust/types/src/ui/check/titles.rs. */
+const LEAVES_NOTHING = /[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180d\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\u{1d159}\u{e0100}-\u{e01ef}]/gu;
+
+/** Whether something of a title is seen, and nothing in it breaks the line or steers the writing: `is_title` there. */
+const isTitle = (text: string): boolean => /^(?:[^\p{C}\p{Z}]| )*$/u.test(text) && text.replace(LEAVES_NOTHING, "").trim() !== "";
+const unseen = (field: string): Error => wrong(`its "${field}" has to have letters that can be seen, and no line break or hidden sign, such as one that turns the writing direction`);
+
 /** What a manifest's text says, or an error for what LeafPeek would not take. @internal */
 export function declared(text: string): Known {
   const given: Fields = readYaml(text);
@@ -126,7 +133,9 @@ export function declared(text: string): Known {
   // A plugin's settings, log and folder have its name
   if (OF_WINDOWS.test(name)) throw wrong(`its "name" cannot be ${name}, which Windows keeps for itself`);
   if (title === undefined || title === null || typeof title === "object" || String(title) === "" || lettersOf(String(title)) > LONGEST_TITLE) throw wrong(`it needs a "title", of 1 to ${LONGEST_TITLE} letters`);
+  if (!isTitle(String(title))) throw unseen("title");
   if (short_title !== undefined && short_title !== null && (typeof short_title !== "string" || lettersOf(short_title) > SHORT_TITLE)) throw wrong(`its "short_title" has to be a text of at most ${SHORT_TITLE} letters`);
+  if (typeof short_title === "string" && short_title !== "" && !isTitle(short_title)) throw unseen("short_title");
   if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version)) throw wrong(`it needs a "version" of three numbers, such as 1.0.0`);
   if (typeof kit !== "bigint" || kit < 1) throw wrong(`it needs the number of the kit that the plugin is written for: "kit: ${KIT}"`);
   if (kit > KIT) throw wrong(`the plugin needs a newer LeafPeek: it says "kit: ${kit}", and this one has ${KIT}`);
