@@ -207,7 +207,7 @@ the standard error. It does three things:
   such a wait; one that must stay is named there with its reason.
 - **Clock, time zone, disk and network are handed in.** Code that needs one of them takes it as an argument, so a test gives it a made-up one: `files::Memory` for the disk, a number for the time.
 - **Tests write only into folders of their own** below the system's temporary folder, and remove them. LeafPeek's own code refuses in a test to write into the home folder or LeafPeek's data folder, and to ask another computer
-  (`rust/system/src/keep_out.rs`). `cargo dev test` also gives the tests a home folder of their own, and on a Mac macOS itself refuses the rest (`rust/dev/src/keeping_out.rs`). A refusal is a fault to mend, not a check to loosen.
+  (`rust/system/src/keep_out.rs`). `cargo dev test` also gives the tests a home folder of their own and each test program a new, empty temporary folder, which all go at the end of the run, and on a Mac macOS itself refuses the rest (`rust/dev/src/keeping_out.rs`). A refusal is a fault to mend, not a check to loosen.
   On Windows and Linux it lists LeafPeek's real data folder, the one that its settings name, and what is named after LeafPeek in the home folder, before and after the tests, by names, sizes and times, and fails when something changed (`rust/dev/src/players_files.rs`).
   **Not covered:** `std::fs` in a test itself under plain `cargo test`; tests built with `--release`; and on Windows and Linux a write elsewhere in the home folder, by a path that
   was not asked from the home folder. When a LeafPeek ran there before the tests began, a change in its data folder is told and does not fail the run. Look for these in a review.
