@@ -31,24 +31,24 @@ test("party_quester draws what a copy of its built file draws, which counts as a
 
 /** Over the second row of the shop in shop.png, as another window lies there. */
 const OVER_A_ROW = [812, 512, 400, 72];
+/** The shop's first line alone has names in it: as LeafPeek's own plugin has them, and as its copy does. */
+const SHOP_S_NAMES = ["Made wares 4 Sale by Quarmby7", "? by ?"];
 
 test("debugger draws what a copy of its built file draws, but for what needs other players' names", { skip }, async (t) => {
   const pictures = [
     { address: "/description.png", has: ["Iron Ore", "Iron Ore"] },
     { address: "/npc.png", has: ["shop", "shop"] },
     { address: "/nothing.png", has: ["", ""] },
-    { address: "/shop.png", has: ["Made wares 4 Sale", "? by ?"] },
-    { address: "/shop.png", covers: [OVER_A_ROW], has: ["Blue Moon, 1 for 1,111 mesos, 5 left, from", "2. covered"] },
+    { address: "/shop.png", has: SHOP_S_NAMES, names: SHOP_S_NAMES },
+    { address: "/shop.png", covers: [OVER_A_ROW], has: ["Blue Moon, 1 for 1,111 mesos, 5 left, from", "2. covered"], apart: true },
   ];
   const files = beside("debugger", "debugger.js", { pictures }, Object.fromEntries([...new Set(["/nothing.png", ...pictures.map(({ address }) => address)])].map((address) => [address.slice(1), picture(address.slice(1))])));
   files["picture.png"] = picture("nothing.png");
   const { told: [description, npc, nothing, shop, covered], from } = await played(t, files, folderFor(t));
   assert.deepEqual(from, ["leafpeek", "file"]);
   for (const [what, [its, copied]] of Object.entries({ description, npc, nothing })) assert.deepEqual(copied, its, what);
-  // The shop's first line alone has names in it
-  const without = (seen) => JSON.parse(JSON.stringify(seen).replaceAll("Made wares 4 Sale by Quarmby7", "? by ?"));
   assert.notDeepEqual(shop[1], shop[0]);
-  assert.deepEqual(shop[1], without(shop[0]));
+  assert.deepEqual(shop[1], JSON.parse(JSON.stringify(shop[0]).replaceAll(...SHOP_S_NAMES)));
   // Without them nothing says that it is the same shop, so what was read there before is not shown
   const [its, copied] = covered.map(({ panel }) => JSON.stringify(panel));
   assert.match(its, /2\. Blue Moon, 1 for 1,111 mesos, 5 left, from \d+ s ago/);

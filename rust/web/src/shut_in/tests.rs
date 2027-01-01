@@ -288,6 +288,22 @@ fn the_view_waits_until_all_have_answered() {
     assert_eq!(played.panels(["one", "two", "three"]), ["of 1", "of 2", "of 3"]);
 }
 
+/// A plugin that only starts holds up no view. So of two that start together the first one's drawing brings one more view, and the other's is in that of the next step.
+#[test]
+fn of_two_that_start_together_the_second_one_s_first_drawing_is_in_the_next_step_s_view() {
+    let played = Played::of(&[file("one", ""), file("two", "")]);
+    let step = played.step();
+    assert_eq!((step.view, starts(&step).len()), (true, 2));
+    for (channel, comes) in [(1, true), (2, false)] {
+        played.says(channel, READY);
+        assert_eq!((played.draws(channel, "first").view, played.waits()), (comes, false), "{channel}");
+    }
+    assert_eq!(played.panels(["one", "two"]), ["first", ""]);
+    played.step();
+    played.time_is_over();
+    assert_eq!(played.panels(["one", "two"]), ["first", "first"]);
+}
+
 #[test]
 fn one_that_never_answers_holds_up_one_view_and_no_more() {
     let played = running(&["one", "two"]);
@@ -940,6 +956,17 @@ fn an_own_plugin_that_is_a_file_stands_among_the_others_and_is_no_stranger() {
     let view = played.view.borrow();
     let its = view.get("plugins").and_then(Json::list).unwrap().get(2).unwrap();
     assert_eq!((its.get("short_title").and_then(Json::text), its.get("on")), (Some("Party"), Some(&Json::Bool(true))));
+}
+
+/// The Debugger has nothing to show while no game is shared, and says so with an empty drawing. That is an answer, for which nobody waits any longer.
+#[test]
+fn a_plugin_from_a_file_starts_once_ours_has_drawn_be_it_nothing() {
+    let played = Played::with(&[file("ours", ""), file("other", "")], 1, false);
+    assert_eq!(starts(&played.step()), [("ours".to_owned(), 1)]);
+    played.says(1, READY);
+    assert_eq!(starts(&played.step()), [], "ours has not answered yet");
+    played.says(1, r#"{"type":"draw","shapes":[],"panel":[],"data":null}"#);
+    assert_eq!(starts(&played.step()), [("other".to_owned(), 2)]);
 }
 
 /// It keeps none yet. When it does, they lie where those of LeafPeek's other plugins do.

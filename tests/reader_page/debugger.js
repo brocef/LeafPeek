@@ -53,15 +53,16 @@ const VISITS = {
     void seen.reader.read(share());
     await seen.ready();
     for (const one of ones) await seen.reader.connection.send({ type: "turn", plugin: one, on: true });
-    for (const { address, covers, has } of asked.pictures) {
+    for (const { address, covers, has, names, apart } of asked.pictures) {
       await show(address, covers);
       let looks = 0;
-      // One of them can be a picture behind the other. So they are looked at until they are the same, and no longer than any two drawings can be apart
+      // One of them can be a picture behind the other. So they are looked at until they are as the test expects them: the same, but for these names, or apart. After many looks they are told as they are, so that the test shows what differs
       told.push(await seen.until((view) => {
         const its = ones.map((name) => plugin(view, name));
         if (!its.every((one) => one?.on)) return null;
         const both = its.map(seenOf), isThere = both.every(({ panel }, at) => text(panel).includes(has[at]));
-        return ((isThere && text(both[0]) === text(both[1])) || (looks += 1) > 60) && both;
+        const are = apart || text(both[1]) === (names ? text(both[0]).replaceAll(...names) : text(both[0]));
+        return ((isThere && are) || (looks += 1) > 60) && both;
       }));
     }
     await tell("/told", { told, from: ones.map((name) => plugin(seen.view, name).from) });

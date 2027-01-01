@@ -148,23 +148,21 @@ fn leafpeek_s_own_plugin_that_is_a_file_draws() {
     assert!(log(&folder, "plugins/party_quester.log").contains("ended (shut down)"));
 }
 
-/// The Debugger is such a file too, and is off at first. Without a picture it has nothing to show, and the page does not tell that from no drawing: what it draws is in its books
-/// (`plugins/test/debugger-book.test.ts`).
+/// The Debugger is such a file too, and off at first. A player of 0.4.0 who had it on still has it on, by the settings file that 0.4.0 wrote, which stays as it is.
 #[test]
-fn the_debugger_runs_once_it_is_turned_on() {
+fn the_debugger_that_was_on_in_0_4_0_draws() {
     let Some(node) = node() else { return };
     let folder = Folder::new();
+    let (settings, was) = (folder.0.join("settings/plugins"), include_bytes!("../../../tests/from_0_4_0/folder/settings/plugins/debugger.yaml"));
+    std::fs::create_dir_all(&settings).unwrap();
+    std::fs::write(settings.join("debugger.yaml"), was).unwrap();
     let (run, port) = started(&folder.0, &node);
-    assert_eq!(shown(port, "debugger").unwrap().get("on"), Some(&Json::Bool(false)));
-    assert!(asked(port, "POST /send", r#"{"type": "turn", "plugin": "debugger", "on": true}"#).0.contains("204"));
-    let its = when("the Debugger does not start", || {
-        let its = shown(port, "debugger").filter(|its| its.get("on").and_then(Json::truth) == Some(true));
-        its.filter(|_| log(&folder, "plugins/debugger.log").contains("started (LeafPeek"))
-    });
-    assert_eq!((its.get("from").and_then(Json::text), its.get("problem").and_then(Json::text)), (Some("leafpeek"), Some("")));
+    panel(port, "debugger", "game_window_found");
+    let its = shown(port, "debugger").unwrap();
+    assert_eq!((its.get("from").and_then(Json::text), its.get("problem").and_then(Json::text), its.get("on")), (Some("leafpeek"), Some(""), Some(&Json::Bool(true))));
     ended(run);
-    let its = log(&folder, "plugins/debugger.log");
-    assert!(its.contains("ended (shut down)") && its.matches("started (LeafPeek").count() == 1, "{its}");
+    assert!(log(&folder, "plugins/debugger.log").contains("ended (shut down)"));
+    assert_eq!(std::fs::read(settings.join("debugger.yaml")).unwrap(), was);
 }
 
 #[test]

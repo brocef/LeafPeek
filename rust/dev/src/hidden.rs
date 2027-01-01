@@ -119,3 +119,51 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     println!("{scenes} scenes, {all} choices of groups, {others} of them DIFFERENT");
     Ok(some_went() && all > 0 && others == 0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The numbers that a book has by their bits, as numbers again.
+    fn with_numbers(value: &Json) -> Json {
+        let bits = value.object().filter(|fields| fields.len() == 1).and_then(|fields| u64::from_str_radix(fields.get("f64")?.text()?, 16).ok());
+        match value {
+            _ if bits.is_some() => Json::Fraction(bits.map(f64::from_bits).unwrap_or_default()),
+            Json::List(values) => values.iter().map(with_numbers).collect(),
+            Json::Object(fields) => Json::Object(fields.iter().map(|(name, value)| (name, with_numbers(value))).collect()),
+            other => other.clone(),
+        }
+    }
+
+    /// How many drawings of this book LeafPeek's core and the overlay take, and of how many the book has the checksum alone.
+    fn taken(way: &Way, text: &str) -> Result<(usize, usize), String> {
+        let (mut last, mut taken, mut sums) = (Json::Null, 0, 0);
+        for (number, line) in (2..).zip(text.lines().skip(1)) {
+            let line = Json::parse(line)?;
+            let answer = line.get("answer").ok_or("a line without an answer")?;
+            if answer.get("sha256").is_some() {
+                sums += 1;
+            } else if !answer.is_null() {
+                last = changed(&last, answer)?;
+                let drawing = with_numbers(&last);
+                if drawing.get("shapes").is_none() || drawing.get("panel").is_none() {
+                    return Err(format!("line {number} is no drawing"));
+                }
+                way.take("debugger", &drawing).map_err(|why| format!("line {number}: {why}"))?;
+                taken += 1;
+            }
+        }
+        Ok((taken, sums))
+    }
+
+    /// `npm test` holds the Debugger to its books, and nothing there asks the core. The older one has the forms of LeafPeek 0.3, which the core still takes. Where it has a checksum there is no drawing to hand over:
+    /// the newer one plays all runs of the older one too, and has every drawing whole.
+    #[test]
+    fn every_drawing_in_the_debugger_s_books_is_taken_by_the_core_and_the_overlay() -> Result<(), String> {
+        let (way, books) = (Way::new()?, Path::new(env!("CARGO_MANIFEST_DIR")).join("../books"));
+        let older = std::fs::read_to_string(books.join("debugger.jsonl")).map_err(|why| why.to_string())?;
+        assert_eq!(taken(&way, &older)?, (809, 842));
+        assert_eq!(taken(&way, &crate::gzip::text(&books.join("debugger-pictures.jsonl.gz"))?)?, (3232, 0));
+        Ok(())
+    }
+}
