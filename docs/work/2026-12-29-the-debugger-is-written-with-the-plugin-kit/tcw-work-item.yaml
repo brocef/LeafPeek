@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: The Debugger is written with the plugin kit
-stage: plan
+stage: implement
 priority: medium
 parent: leafpeek.work/2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not

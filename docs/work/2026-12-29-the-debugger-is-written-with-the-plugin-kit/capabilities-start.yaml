@@ -1,0 +1,4 @@
+schema: 1
+revisions:
+  leafpeek.capabilities/tools/overlay: 1ce872b14c4be83e
+  leafpeek.capabilities/plugins/write-one: 414d6050ce14c1a7
