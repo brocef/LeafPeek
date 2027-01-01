@@ -19,14 +19,16 @@ const SETTINGS = "settings/plugins/market_analyzer.yaml", SESSION = "plugin-data
 
 const send = (message) => ({ call: "send", given: [JSON.stringify(message)] });
 const shows = (name, more) => ({ picture: `/${name}.png`, ...more });
-const click = (id) => send({ type: "click", plugin: "progression_tracker", id });
+/** The Progression Tracker hands over its session, as its worker does by its channel, which is the first. */
+const writes = (session) => ({ call: "file_heard", given: [1, JSON.stringify({ type: "file", does: "write", name: "current.json", bytes: session.length }), session] });
+const TRACKER = String(inNode ? "" : reader().files["own-progression_tracker.js"]);
 const days = (value) => send({ type: "setting", owner: "market_analyzer", name: "lookback_days", value });
 const SHARE = { call: "shared_from", given: ["Google Chrome 159 on MacIntel", "window"] }, HANDLE = { call: "handle" }, STEP = { call: "step" };
-const BEFORE = [STEP, SHARE, ...Array(3).fill(shows("shop")), days(14), HANDLE, click("Start session"), HANDLE, shows("shop")];
+const BEFORE = [STEP, SHARE, ...Array(3).fill(shows("shop")), days(14), HANDLE, writes("the session"), shows("shop")];
 // `most`: at about so many of the step's moments it is broken. `first` comes before the step
 const STEPS = {
   "a picture": { step: [shows("more")], most: 8 },
-  "a click": { step: [click("Pause"), HANDLE], most: 8 },
+  "a plugin's file": { step: [writes("the session, later")], most: 8 },
   "a setting": { step: [days(21), HANDLE], most: 16 },
   "a commit": { first: Array(8).fill(shows("shop", { later: 1000 })), step: [shows("shop", { later: 1000 })], most: 100 },
 };
@@ -57,7 +59,7 @@ const isLog = (path) => path.startsWith("logs/");
 /** What must hold after each fault: the files are those from before the step or after it, and LeafPeek goes on with the player's data. */
 function goesOn(told) {
   assert.deepEqual(Object.keys(told), Object.keys(STEPS));
-  const changes = { "a picture": [], "a click": [SESSION], "a setting": [SETTINGS], "a commit": [RECORDS] }, rows = new Map();
+  const changes = { "a picture": [], "a plugin's file": [SESSION], "a setting": [SETTINGS], "a commit": [RECORDS] }, rows = new Map();
   const records = (content) => {
     if (!rows.has(content)) rows.set(content, JSON.stringify(rowsOf(Buffer.from(content, "base64"))));
     return rows.get(content);
@@ -89,7 +91,7 @@ function goesOn(told) {
       assert.deepEqual(problems, [], where);
       const kept = Buffer.from(files[SETTINGS], "base64").toString();
       assert.ok(kept.includes(`lookback_days: ${plugin(view, "market_analyzer").settings.lookback_days}\n`) && (kept.includes("lookback_days: 14\n") || name === "a setting"), where);
-      assert.equal(JSON.stringify(plugin(view, "progression_tracker")).includes("Resume"), SESSION in files, where);
+      assert.ok(SESSION in files, where);
       assert.deepEqual(lines.filter((line) => / (ERROR|WARNING) /.test(line)), [], where);
     }
     if (name === "a commit") assert.deepEqual([...states].sort(), [false, true]); // broken before the file was replaced, and after
@@ -98,7 +100,7 @@ function goesOn(told) {
 
 test("in Node, whenever it breaks, its files are whole and it goes on with them", { skip: inNode }, async (t) => {
   const folder = folderFor(t), pictures = Object.fromEntries(["shop", "more"].map((name) => [`/${name}.png`, raw(folder, name)]));
-  goesOn(await inItsOwnNode(folder, "broken-node.mjs", { pictures, before: BEFORE, steps: STEPS, after: AFTER, hows: ["panic", "stack"] }));
+  goesOn(await inItsOwnNode(folder, "broken-node.mjs", { pictures, before: BEFORE, steps: STEPS, after: AFTER, hows: ["panic", "stack"], plugin: TRACKER }));
 });
 
 /** What a page with this script gets: the reader's files with the test's own workers beside them, and the library. */
@@ -115,7 +117,7 @@ worker.postMessage({ ...what, pictures });
 `;
 
 test("in Chromium, whenever it breaks, its files are whole and it goes on with them", { skip }, async (t) => {
-  const what = { pictures: ["/shop.png", "/more.png"], before: BEFORE, steps: STEPS, after: AFTER, hows: ["panic"] };
+  const what = { pictures: ["/shop.png", "/more.png"], before: BEFORE, steps: STEPS, after: AFTER, hows: ["panic"], plugin: TRACKER };
   goesOn(await played(t, filesOfAPage(IN_A_WORKER, { "shop.png": picture("shop.png"), "more.png": picture("more.png"), "what.json": JSON.stringify(what) }), folderFor(t), LIMIT));
 });
 
@@ -140,8 +142,8 @@ test("a page's reader starts again by itself, and ends with a last save when it 
 
 test("in Node its files can be read wherever the browser gives it no more memory", { skip: inNode }, async (t) => {
   const kept = [["plugin-data/market_analyzer/large.bin", 3_000_000], ...Array.from({ length: 1500 }, (_, number) => [`plugin-data/a_plugin/${number}.json`, 300])]; // nearly as many files as are kept
-  const windows = Array.from({ length: 63 }, (_, n) => 250 + 20 * n), steps = ["picture", "setting", "click", "walk"], folder = folderFor(t);
-  const told = await inItsOwnNode(folder, "full.mjs", { picture: raw(folder, "shop"), files: kept, windows, rooms: [700], steps });
+  const windows = Array.from({ length: 63 }, (_, n) => 250 + 20 * n), steps = ["picture", "setting", "file", "walk"], folder = folderFor(t);
+  const told = await inItsOwnNode(folder, "full.mjs", { picture: raw(folder, "shop"), files: kept, windows, rooms: [700], steps, plugin: TRACKER });
   for (const name of ["windows", "full"]) {
     const broke = told[name].filter(({ fault }) => fault);
     // How many are tried hangs on how the files happen to fill the memory, so it changes with the program: 96 to 100 with files. Some 40 in 100 of those break

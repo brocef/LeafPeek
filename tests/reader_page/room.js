@@ -48,7 +48,7 @@ const DOES = {
     reader = new BrowserReader("/reader/1-0/room-worker.js", { keep: PART });
     await until(() => reader.current().stage === "ready");
     void reader.read(await shareOf("/shop.png"));
-    await until(() => plugin("progression_tracker")?.on && plugin("market_analyzer")?.on);
+    await until(() => plugin("progression_tracker")?.panel?.length > 0 && plugin("market_analyzer")?.on); // nobody can click what is not drawn
     return reader.current().keeping;
   },
   finish: () => reader.finish(),
@@ -86,14 +86,6 @@ const DOES = {
       sizes = await looks();
     }
     return sizes;
-  },
-  /** Settles once a save has this file with more bytes than so many. */
-  async grown(path, size) {
-    for (;;) {
-      const { savedAt } = reader.current().keeping, [now] = await DOES.kept([path]);
-      if (now > size) return now;
-      await until(() => reader.current().keeping.savedAt !== savedAt);
-    }
   },
   /** The last line of a text file, from each copy. */
   last: (path) => Promise.all(copiesOf(PART).map(async (copy) => {

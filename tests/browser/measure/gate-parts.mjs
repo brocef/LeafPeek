@@ -34,9 +34,18 @@ reads: []
 export default (leafpeek) => { leafpeek.draw(() => []); leafpeek.data(() => ({ empty: true })); };`;
 
 /** The button with which a plugin begins what it is there for, of those that do little before. It is pressed in each copy once it is drawn, and a run in which one of them does
- * not go on at the end does not count. The plugin of the same name in LeafPeek's program stays on in every run, also in those without a copy, and nobody presses its button. It asks for the same panels, so the reader reads them in every run. Else
- * the reading of the inventory would count as the plugin's. */
+ * not go on at the end does not count. What such a plugin reads is read in every run for the times, also in those without it, since the plugins of `asksFor` run beside it there: else the reading of the inventory and of the messages, some
+ * 5 ms a picture, would count as the plugin's. They are left out where only the start is counted, which they would make longer without the plugin too, and in the runs for the memory: all plugins share one process, so they would be counted. */
 export const BEGINS = { progression_tracker: { button: "Start session", goesOn: ["running", "waits"] } };
+
+/** Two plugins that do nothing. Together they have LeafPeek read all that this plugin reads, and neither asks for the same as it. So LeafPeek still makes the text of each state for the plugin itself: one for two plugins that ask for the
+ * same is made once (rust/host/src/plugins/running.rs), and then it would be missing from what the plugin costs. */
+export function asksFor(file) {
+  const reads = /^reads: \[(.+?)\]/m.exec(file)?.[1].split(",").map((name) => name.trim()) ?? [];
+  assert.ok(reads.length >= 2, "a plugin that reads fewer than two panels by their names cannot be stood in for");
+  const half = Math.ceil(reads.length / 2);
+  return [reads.slice(0, half), reads.slice(half)].map((some, at) => ({ name: `asks_${at + 1}`, file: EMPTY.replace("name: empty", `name: asks_${at + 1}`).replace("title: Empty", `title: Asks ${at + 1}`).replace("reads: []", `reads: [${some.join(", ")}]`) }));
+}
 
 /** So many things are told to such a plugin for a long session, of so many kinds: one every 2.5 seconds for 7 hours. */
 export const LONG = { many: 10_000, kinds: 100 };
@@ -61,7 +70,7 @@ const BUSY = "const busy = (milliseconds) => { const end = Date.now() + millisec
 /** Faults to plant in the plugin, to see that the script finds them. Each says which limits it has to break. */
 export const FAULTS = {
   slow: { breaks: ["own", "view"], at: "draw", code: "busy(30);" },
-  large: { breaks: ["memory1", "memory4"], at: "start", code: "globalThis.held = new Uint8Array(150e6).fill(1);" },
+  large: { breaks: ["memory1", "memory4"], at: "start", code: "globalThis.held = new Uint8Array(20e6).fill(1);" },
   late: { breaks: ["first"], at: "start", code: "busy(800);" },
   heavy: { breaks: ["work"], at: "data", code: "found = { ...found, more: Array.from({ length: 9000 }, (_, at) => at + state.time) };" },
 };

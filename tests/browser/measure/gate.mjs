@@ -18,15 +18,17 @@ import { parseArgs } from "node:util";
 import * as browsers from "../../../tools/browser.mjs";
 import { Stop, TREE } from "../../../tools/program-parts.mjs";
 import { filesOf, givenOut, noLibrary, pageWith, reader } from "../page.mjs";
-import { BEGINS, EMPTY, FAULTS, KINDS, LONG, added, kindsOf, kindsOfItems, median, named, of100, ofManifest, perPicture, planted, withClock } from "./gate-parts.mjs";
+import { BEGINS, EMPTY, FAULTS, KINDS, LONG, added, asksFor, kindsOf, kindsOfItems, median, named, of100, ofManifest, perPicture, planted, withClock } from "./gate-parts.mjs";
 
 const FOLDER = "reader/1-0/";
 const WARM = 10; // the first pictures of a run, in which the reader chooses its way to the pixels and the plugins load. They count for the first drawing alone
 const START = 8; // pictures of a run that is only for the first drawing
-const SPAN = { many: 1500, every: 60 }, SHORT_SPAN = { many: 120, every: 20 }; // pictures of a run that is only for the memory, and after how many each it is counted. The browser clears up every two or three minutes at 5 pictures a second
+/** Pictures of a run that is only for the memory, and after how many each it is counted. In the first ones it is counted as it runs, and the browser clears up by itself every two or three minutes at 5 pictures a second. In the last `cleared` ones it is asked to clear up before each count. */
+const SPAN = { many: 2100, cleared: 600, every: 60 }, SHORT_SPAN = { many: 180, cleared: 60, every: 20 };
 const AGAIN = 3; // refused runs of a whole measurement that are done once more. One more than that ends it
 const MB = 1024 * 1024;
-/** Those of the spec. The memory for one plugin was 40 until 31 December 2026: measured were 40.7, of which an empty plugin already takes 34.7, and it does not go on growing. So the owner allowed 45. */
+/** Those of the spec. The memory for one plugin was 40 until 31 December 2026: measured were 40.7, of which an empty plugin already takes 34.7, and it does not go on growing. So the owner allowed 45.
+ * Since 1 January 2027 both limits of the memory hold for what is left after the browser has cleared up, in a browser freshly started (the owner agreed). Before, they held for the memory as it runs. */
 const LIMITS = { work: 2, view: 20, own: 5, memory1: 45, memory4: 120, first: 300 };
 const VARIANTS = {
   base: { copies: 0, words: "without it" },
@@ -101,6 +103,25 @@ class Asks {
     return new Promise((settle, fail) => { this.#open.set(id, { settle, fail }); this.#socket.send(JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) })); });
   }
 
+  /** Has the browser clear up the JavaScript of each plugin's frame and of the workers in it, the guard and the plugin. Else a count tells mostly how long ago it last did so by itself. */
+  async clears() {
+    const workers = [], hear = (method, params) => { if (method === "Target.attachedToTarget" && params.targetInfo.type === "worker") workers.push(params.sessionId); };
+    const findsIts = (session) => this.ask("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, session);
+    this.#hears.add(hear);
+    const frames = [];
+    for (const { type, url, targetId } of (await this.ask("Target.getTargets")).targetInfos) {
+      if (type !== "iframe" || !url.endsWith("/plugin-frame.html")) continue;
+      const { sessionId } = await this.ask("Target.attachToTarget", { targetId, flatten: true });
+      frames.push(sessionId);
+      await findsIts(sessionId);
+    }
+    for (let at = 0; at < workers.length; at += 1) await findsIts(workers[at]); // a worker in a worker is found by it, so the list grows meanwhile
+    this.#hears.delete(hear);
+    if (frames.length === 0 || workers.length < 2 * frames.length) throw new Error(`the browser showed ${workers.length} workers in ${frames.length} plugins' frames, and each has two: what was not cleared up would be counted`);
+    for (const session of [...frames, ...workers]) await this.ask("HeapProfiler.collectGarbage", {}, session);
+    for (const sessionId of frames) await this.ask("Target.detachFromTarget", { sessionId });
+  }
+
   /** The memory of the page's process and of that in which the plugins run, as the browser's own Task Manager counts it: what each has for itself alone. */
   async memory(session) {
     const events = [];
@@ -148,11 +169,12 @@ const row = ([limit, words, unit, value]) => ({ limit, words, unit, value, most:
 /** The memory over a run. A count at one moment says little: it goes up with each picture and falls when the browser clears up. So the limit holds for the middle of all counts. */
 function overTime(runs) {
   if (runs.length === 0) return { rows: [] };
-  const of = (variant) => runs.find((run) => run.variant === variant)?.counts.map(({ plugins }) => plugins.size), long = of("long");
+  const of = (variant, cleared = true) => runs.find((run) => run.variant === variant)?.counts.filter((one) => one.cleared === cleared).map(({ plugins }) => plugins.size);
+  const memory = (limit, words, variant) => ({ ...row([limit, words, "MB", median(of(variant))]), runs: median(of(variant, false)) }), all = ["empty", "one", "four", "long"];
   return {
-    rows: [["memory1", "Memory for one plugin with the item table, the middle of the counts over a run", "MB", median(of("one"))], ["memory4", "The same for four plugins, with their guards", "MB", median(of("four"))],
-      ...(long ? [["memory1", `The same for one plugin after a long session, in which ${LONG.many} things of ${LONG.kinds} kinds were picked up`, "MB", median(long)]] : [])].map(row),
-    counts: Object.fromEntries(["empty", "one", "four", "long"].map((variant) => [variant, of(variant)])),
+    rows: [memory("memory1", "Memory for one plugin with the item table, after the browser has cleared up", "one"), memory("memory4", "The same for four plugins, with their guards", "four"),
+      ...(of("long") ? [memory("memory1", `The same for one plugin after a long session, in which ${LONG.many} things of ${LONG.kinds} kinds were picked up`, "long")] : [])],
+    counts: Object.fromEntries(all.map((variant) => [variant, of(variant)])), asItRuns: Object.fromEntries(all.map((variant) => [variant, of(variant, false)])),
     ownLong: runs.filter(({ variant }) => variant === "long").flatMap((run) => run.plugins.flat().filter(({ kind }) => kind === "state").map(({ took }) => took)),
   };
 }
@@ -163,8 +185,8 @@ function counted(runs, starts, title) {
   const [base, again, one, four] = ["base", "again", "one", "four"].map((variant) => of(variant).map(later));
   const work = (look) => look.work, view = (look) => look.whole - look.began, reading = (look) => look.kinds.reading?.took ?? 0;
   const states = (some) => some.flatMap((run) => run.plugins.flat().filter(({ kind }) => kind === "state" || kind === "now"));
-  const first = (variant) => [...starts, ...runs].filter((run) => run.variant === variant).map((run) => run.firstView - run.began);
-  const bases = [...first("base"), ...first("again")], atTheEnd = (some) => median(some.map((run) => run.memory.plugins.size));
+  const first = (variant) => starts.filter((run) => run.variant === variant).map((run) => run.firstView - run.began); // from these alone: in the others plugins can run beside
+  const bases = first("base"), atTheEnd = (some) => median(some.map((run) => run.memory.plugins.size));
   const more = (some, what) => of100(added(some, base, what), 95);
   const rows = [
     ["work", "Added to the reader's own work for each picture, one plugin", "ms at 95 of 100", more(one, work)],
@@ -193,17 +215,20 @@ function computer() {
   return `${model.trim()}, ${cpus().length} cores, ${Math.round(totalmem() / MB / 1024)} GB, ${{ darwin: "macOS", win32: "Windows" }[process.platform] ?? process.platform} (${release()})`;
 }
 
-function told({ rows, counts, ownLong, table, kinds, noise, best, inside, times, once, parts }, { browser, date, load, notes, title }) {
+function told({ rows, counts, asItRuns, ownLong, table, kinds, noise, best, inside, times, once, parts }, { browser, date, load, notes, title, beside }) {
   say(`\n${date}. ${browser}. ${computer()}.`);
   if (load) say(`Load average before and after: ${load}.`);
   notes.forEach((note) => say(note));
   say("\n| | Limit | Measured | |\n|---|---|---|---|");
-  for (const { words, unit, value, most, holds, verdict } of rows) say(`| ${words} | ${most} ${unit} | ${number(value, 2)} | ${holds ? "holds" : `**${verdict ?? "does not hold"}**`} |`);
-  const over = (list) => `the middle ${number(median(list))} MB, the least ${number(Math.min(...list))}, **the highest ${number(Math.max(...list))}**, of ${list.length} counts (${list.map((one) => number(one, 0)).join(", ")})`;
-  if (counts) say(`\nMemory over one run each, counted at even distances: one plugin ${over(counts.one)}; four ${over(counts.four)}; an empty plugin without a table ${over(counts.empty)}${counts.long ? `; one after a long session ${over(counts.long)}` : ""}. What lies above the least is mostly what the browser has not cleared up yet.`);
+  for (const { words, unit, value, most, holds, verdict, runs } of rows) say(`| ${words} | ${most} ${unit} | ${number(value, 2)}${runs === undefined ? "" : ` (${number(runs, 2)} as it runs)`} | ${holds ? "holds" : `**${verdict ?? "does not hold"}**`} |`);
+  const over = (list) => `the middle ${number(median(list))}, the least ${number(Math.min(...list))}, **the highest ${number(Math.max(...list))}**, of ${list.length} counts (${list.map((one) => number(one, 0)).join(", ")})`;
+  if (counts) {
+    say("\nThe memory is that of the plugins' process, counted at even distances over one run for each row, in a browser freshly started. The limits hold for the middle after the browser was asked to clear up. Since 1 January 2027 it is counted so, and before it was counted as it runs: what lies between the two is garbage, which a player's computer really gives until the browser clears up by itself, every two or three minutes.\n\n| MB | After clearing up | As it runs |\n|---|---|---|");
+    for (const [variant, words] of Object.entries({ one: "one plugin", four: "four", long: "one after a long session", empty: "an empty plugin without a table" })) if (counts[variant]) say(`| ${words} | ${over(counts[variant])} | ${over(asItRuns[variant])} |`);
+  }
   if (counts?.long) say(`After that long session the plugin's own time for a state was ${number(median(ownLong), 2)} ms in the middle and ${number(of100(ownLong, 95), 2)} at 95 of 100.`);
   if (!table) return;
-  say(`Counted once at the end of each of the other runs, as this script did before it counted over a run: one plugin ${number(once.one, 2)} MB, four ${number(once.four, 2)}, each the middle of all rounds.`);
+  if (!beside) say(`Counted once at the end of each of the other runs, as this script did before it counted over a run: one plugin ${number(once.one, 2)} MB, four ${number(once.four, 2)}, each the middle of all rounds.`);
   say(`\nLeafPeek without it against itself, which shows how exact the first two are: ${number(noise.work, 2)} ms and ${number(noise.view, 2)} ms. A number that is above its limit by no more than that cannot be told from it: more rounds are needed, or a quieter computer.`);
   say(`Of each picture's own work the quickest round in place of the middle one, which leaves out what interrupted it: one plugin ${number(best.one, 2)} ms more, four ${number(best.four, 2)}, LeafPeek without it against itself ${number(best.again, 2)}.`);
   say("\nFor each picture, in ms: the middle, 95 and 99 of 100.\n\n| | The reader's own work | Of it the reading of the picture | The rest, such as messages with plugins | From the picture to the finished view | Views that came a second time | The page's process |\n|---|---|---|---|---|---|---|");
@@ -215,7 +240,7 @@ function told({ rows, counts, ownLong, table, kinds, noise, best, inside, times,
   say(`\n${title}'s worker, for each of ${inside.states} states: ${inside.took} ms. In the mean ${number(inside.reads, 2)} ms are for reading the state (${Math.round(inside.letters / 1000)} KB) and ${number(inside.writes, 2)} ms for writing the drawing (${number(inside.answer / 1000)} KB). ` +
     `The inventory was in ${inside.open} of the states${inside.open === 0 ? ", **so these pictures say little about ${title}: choose a recording with an open inventory**" : ""}.`);
   const list = ({ size, parts, processes }) => `${number(size)} MB in ${processes} ${processes === 1 ? "process" : "processes"} (${Object.entries(parts).map(([name, part]) => `${name} ${number(part)}`).join(", ")})`;
-  say(`Where the plugins' memory lies at the end of the first such run of each: ${title} ${list(parts.one)}, four of it ${list(parts.four)}.`);
+  if (!beside) say(`Where the plugins' memory lies at the end of the first such run of each: ${title} ${list(parts.one)}, four of it ${list(parts.four)}.`);
   say(`From the reader's start to the first view of a picture with every drawing, the middle: without it ${number(median(times.base), 0)} ms of ${times.base.length} starts, with it ${number(median(times.one), 0)} of ${times.one.length}, four ${number(median(times.four), 0)} of ${times.four.length}.`);
 }
 
@@ -249,13 +274,14 @@ async function main() {
     const { status, stderr } = spawnSync(process.execPath, [join(TREE, "plugins", "scripts", "build.mjs"), "--waiting", asked, "--into", folder], { encoding: "utf8" });
     if (status !== 0) throw new Stop(`The plugin could not be built: ${stderr}`);
   }
-  const plugin = readFileSync(join(isWaiting ? folder : join(TREE, "plugins", "built"), `${asked}.js`), "utf8"), { name, title } = ofManifest(plugin), begins = BEGINS[name] ?? null;
+  const plugin = readFileSync(join(isWaiting ? folder : join(TREE, "plugins", "built"), `${asked}.js`), "utf8"), { name, title } = ofManifest(plugin), begins = BEGINS[name] ?? null, asking = begins ? asksFor(plugin) : [];
   const aLongOne = begins && { many: LONG.many, kinds: kindsOfItems(JSON.parse(readFileSync(join(TREE, "leafpeek", "tables", "items.json"), "utf8"))) };
   const files = { "index.html": pageWith("/gate-page.js", '<title>LeafPeek is measured</title><body><script src="/tells.js"></script>'), "cover.html": "<!doctype html><title>This window lies in front, as the game does</title>",
     "gate-page.js": readFileSync(join(import.meta.dirname, "gate-page.js")), ...filesOf("lib/") };
   for (const [name, bytes] of Object.entries({ ...made, ...filesOf("lib/"), "gate-worker.js": readFileSync(join(import.meta.dirname, "gate-worker.js")), "plugin-kit.js": withClock(made["plugin-kit.js"].toString("utf8")) })) files[FOLDER + name] = bytes;
   for (const at of [1, 2, 3, 4]) files[`${FOLDER}plugin-${at}.js`] = named(planted(plugin, values.plant), at);
   files[`${FOLDER}empty.js`] = EMPTY;
+  for (const one of asking) files[`${FOLDER}${one.name}.js`] = one.file;
   pictures.forEach((path, at) => Object.defineProperty(files, `${FOLDER}pictures/${at}.png`, { enumerable: true, get: () => readFileSync(path) })); // read when it is asked for: all of them would fill the memory
 
   const order = ["base", "again", "one", "four"], span = values.trial ? SHORT_SPAN : SPAN, plan = (values.times ? [] : ["empty", "one", "four", ...(begins ? ["long"] : [])]).map((variant) => ({ variant, ...span }));
@@ -300,26 +326,29 @@ async function main() {
 
       files["index.html"] = real;
       while (runs.length < last) {
-        const at = runs.length, { variant, many, every } = plan[at], { copies } = VARIANTS[variant], list = Array.from({ length: copies }, (_, one) => one + 1);
-        files[`${FOLDER}run.json`] = files["run.json"] = JSON.stringify({ pace, warm: WARM, begins: copies > 0 && variant !== "empty" ? begins : null, long: variant === "long" ? aLongOne : null, plugins: variant === "empty" ? ["empty.js"] : list.map((one) => `plugin-${one}.js`), names: variant === "empty" ? ["empty"] : list.map((one) => `${name}_${one}`),
+        const at = runs.length, { variant, many, every, cleared } = plan[at], { copies } = VARIANTS[variant], list = Array.from({ length: copies }, (_, one) => one + 1);
+        const beside = every || many === START ? [] : asking.map((one) => one.name), all = copies + beside.length, its = variant === "empty" ? ["empty.js"] : list.map((one) => `plugin-${one}.js`);
+        files[`${FOLDER}run.json`] = files["run.json"] = JSON.stringify({ pace, warm: WARM, begins: copies > 0 && variant !== "empty" ? begins : null, long: variant === "long" ? aLongOne : null, beside, plugins: [...beside.map((one) => `${one}.js`), ...its], names: variant === "empty" ? ["empty"] : list.map((one) => `${name}_${one}`),
           pictures: Array.from({ length: many }, (_, one) => `pictures/${one % pictures.length}.png`) });
         await asks.ask("Page.navigate", { url: `${page.address}index.html` }, sessionId);
         const counts = [], from = performance.now();
         for (let after = every; after < many; after += every) {
           await new Promise((settle) => setTimeout(settle, from + after * turn * 1000 - performance.now())); // so far into the run
-          counts.push(await asks.memory(sessionId));
+          const isCleared = after > many - cleared;
+          if (isCleared) await asks.clears();
+          counts.push({ ...await asks.memory(sessionId), cleared: isCleared });
         }
         const { where, what } = await page.get(many * turn * 3 + 60);
         if (where !== "/told") throw new Error(`the page told ${where}`);
         const unfinished = many > START ? what.looks.filter((look) => look.number >= WARM && (look.whole === null || look.waits)).length : 0;
-        const wrong = [what.looks.length !== many && `${what.looks.length} of ${many} pictures were looked at`, what.seen && "the window came to the front", unfinished > 0 && `${unfinished} of the pictures had no whole view when the next one came, or long after the last one`, what.started > copies && "a plugin was ended and started again",
-          what.alone > 0 && "a plugin's guard was silent for so long that another one was started beside it", what.alone === 0 && what.frames !== copies && `${what.frames} of ${copies} plugins ran at the end`,
+        const wrong = [what.looks.length !== many && `${what.looks.length} of ${many} pictures were looked at`, what.seen && "the window came to the front", unfinished > 0 && `${unfinished} of the pictures had no whole view when the next one came, or long after the last one`, what.started > all && "a plugin was ended and started again",
+          what.alone > 0 && "a plugin's guard was silent for so long that another one was started beside it", what.alone === 0 && what.frames !== all && `${what.frames} of ${all} plugins ran at the end`,
           what.firstView === null && "not every plugin drew", many > START && what.goesOn !== null && what.goesOn !== copies && `a session went on in ${what.goesOn} of ${copies} plugins at the end`, ...what.problems].filter(Boolean);
         const memory = many > START && wrong.length === 0 ? await asks.memory(sessionId) : null;
-        if (memory) counts.push(memory);
-        const other = counts.find(({ frames }) => frames !== copies);
-        if (copies && counts.some(({ plugins }) => plugins.processes === 0)) wrong.push("the browser did not say each time in which process the plugins run, so a count would be 0");
-        if (other) wrong.push(`while its memory was counted, the page had ${other.frames} frames for ${copies} plugins`);
+        if (memory && !every) counts.push(memory);
+        const other = counts.find(({ frames }) => frames !== all);
+        if (all && counts.some(({ plugins }) => plugins.processes === 0)) wrong.push("the browser did not say each time in which process the plugins run, so a count would be 0");
+        if (other) wrong.push(`while its memory was counted, the page had ${other.frames} frames for ${all} plugins`);
         if (wrong.length > 0) {
           refused.push(`run ${at + 1} (${VARIANTS[variant].words}): ${wrong.join("; ")}`);
           say(`Does not count: ${refused.at(-1)}.`);
@@ -336,13 +365,13 @@ async function main() {
     for (const what of cleanings) await what();
   }
 
-  const all = runs.filter(({ many, counts }) => many > START && !counts), long = runs.filter(({ counts }) => counts), { rows, counts, ownLong } = overTime(long), times = values.memory ? { rows: [] } : counted(all, runs.filter(({ many }) => many === START), title);
-  const found = { ...times, rows: [...times.rows, ...rows], counts, ownLong }, ways = [...new Set((values.memory ? long : all).map((run) => run.ways.join(", ")))];
+  const all = runs.filter(({ many, counts }) => many > START && !counts), long = runs.filter(({ counts }) => counts), { rows, counts, asItRuns, ownLong } = overTime(long), times = values.memory ? { rows: [] } : counted(all, runs.filter(({ many }) => many === START), title);
+  const found = { ...times, rows: [...times.rows, ...rows], counts, asItRuns, ownLong }, ways = [...new Set((values.memory ? long : all).map((run) => run.ways.join(", ")))];
   const notes = [`In every run that counts the window lay behind another one all the time. ${pace} pictures a second: ${parts.map((one, at) => `recording ${at + 1} with ${one.length}`).join(", ")}; ${values.memory ? "the memory alone" : `${rounds} round${rounds === 1 ? "" : "s"}`}. For the memory ${span.many} pictures one after the other, those again and again.`,
     ways.length > 1 ? `**The runs did not get the pixels in the same way (${ways.join(" / ")}), so the reader's work cannot be compared well.**` : `Pixels: ${ways[0]}.`,
     refused.length === 0 ? "No run was refused." : `**${refused.length} ${refused.length === 1 ? "run was" : "runs were"} refused and done once more:** ${refused.join(" / ")}. If the reason is slowness, the numbers below look better than what was seen.`,
-    ...(runs.some((run) => run.memory?.plugins.shared) ? ["**The plugins ran in the page's own process, so their memory cannot be told apart.**"] : []), ...(!values.memory && process.platform !== "win32" && Math.max(...loadavg().slice(0, 2)) > (2 / 3) * cpus().length ? ["**The computer was busy with other work, so these numbers are only a first look.**"] : []), ...(values.trial ? ["**A trial: these numbers decide nothing.**"] : [])];
-  told(found, { browser, date: new Date().toISOString().slice(0, 10), load: before && `${before} and ${loads()}, on ${cpus().length} cores`, notes, title });
+    ...(runs.some((run) => run.memory?.plugins.shared) ? ["**The plugins ran in the page's own process, so their memory cannot be told apart.**"] : []), ...(!values.memory && process.platform !== "win32" && Math.max(...loadavg().slice(0, 2)) > (2 / 3) * cpus().length ? ["**The computer was busy with other work, so these numbers are only a first look.**"] : []), ...(begins && !values.memory ? [`In every run for the times, also in those without it, ${asking.length} plugins that do nothing ask for what ${title} reads (${asking.map((one) => /^reads: (.+)$/m.exec(one.file)[1]).join(" and ")}), so that the reading itself does not count. Not in those that count the start or the memory. Numbers without this sentence had another base.`] : []), ...(values.trial ? ["**A trial: these numbers decide nothing.**"] : [])];
+  told(found, { browser, date: new Date().toISOString().slice(0, 10), load: before && `${before} and ${loads()}, on ${cpus().length} cores`, notes, title, beside: begins !== null });
   if (values.json) say(`\n${JSON.stringify({ ...found, refused })}`);
   const broken = found.rows.filter(({ holds }) => !holds);
   say(`\n${broken.length === 0 ? "All limits hold." : `${broken.length} of ${found.rows.length} do not hold, or cannot be told.`}`);

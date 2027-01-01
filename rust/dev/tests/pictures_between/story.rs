@@ -89,7 +89,6 @@ pub fn story() -> Vec<Look> {
     story.twice(&kerning, &[window(&kerning, "18"), henesys.clone(), black.clone(), Scene { map: None, ..kerning.clone() }]);
 
     // Hunting: the EXP rises, and messages come and fade
-    story.last().sends = &[r#"{"type": "click", "plugin": "progression_tracker", "id": "Start session"}"#];
     let came = [
         (0, "You received EXP (+100)"),
         (3, "You received EXP (+100)"),
@@ -233,8 +232,6 @@ pub fn story() -> Vec<Look> {
         story.last().late = 14.0;
     }
     story.twice(&market, &[npc("one"), sales]);
-
-    story.last().sends = &[r#"{"type": "click", "plugin": "progression_tracker", "id": "End"}"#];
 
     // What goes wrong between looks, and in the looks themselves
     let shows = |scene: &Scene| What::Shows(scene.clone());

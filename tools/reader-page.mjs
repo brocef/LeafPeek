@@ -46,7 +46,9 @@ export function policyOf(address, host, files = {}) {
     const only = `${host}/${address.slice(0, address.lastIndexOf("/"))}/`;
     return `default-src 'none'; script-src ${only} 'wasm-unsafe-eval'; connect-src ${only}`;
   }
-  return address.endsWith(".html") ? [PAGE_POLICY, ...Object.keys(files).filter(isFrame).map((frame) => `frame-src ${host}/${frame}`)].join("; ") : null;
+  if (!address.endsWith(".html")) return null;
+  const frames = Object.keys(files).filter(isFrame).map((frame) => `${host}/${frame}`); // several in one directive: a browser passes over a second one
+  return [PAGE_POLICY, ...(frames.length ? [`frame-src ${frames.join(" ")}`] : [])].join("; ");
 }
 
 const answered = (answer, status, headers, body) => answer.writeHead(status, { ...headers, "Content-Length": Buffer.byteLength(body) }).end(body);

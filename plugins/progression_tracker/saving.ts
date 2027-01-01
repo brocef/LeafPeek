@@ -36,7 +36,7 @@ export class Saving {
   /** The save of current.json that has not begun, with the newest text for it. So only one waits, however long a file gives no answer. */
   #waiting: { text: string | null } | null = null;
   #owes = false;
-  /** What is to be done with a current.json whose session is in the list. One that was only taken for the same by its length is never removed. */
+  /** What is to be done with a current.json whose session is in the list. One whose values are not those of its line is never removed. */
   #copy: "remove" | "move" | null = null;
   /** An ended session that was found in current.json at the start, as it lies there, until it is put away. Nothing changes it any more. */
   #found: KeptSession | null = null;
@@ -179,7 +179,9 @@ export class Saving {
     return this.#inTurn(async () => {
       try {
         if (!this.#found) await this.#writeTheEnd(ended);
-        if (!this.#found || !(await this.#isThere(this.#found, ended))) await this.#add(ended);
+        const there = this.#found && (await this.#isThere(this.#found, ended));
+        if (there) this.#copy = there;
+        else await this.#add(ended);
       } catch (error) {
         this.#says(notSaved(error));
         return false;
@@ -202,10 +204,20 @@ export class Saving {
     }
   }
 
-  /** Whether a session from the start is in a list already: as it lies in current.json, or as this version writes it, which can have more in it. */
-  #isThere(found: KeptSession, ended: KeptSession): Promise<boolean> {
+  /**
+   * What is to be done with the copy of a session from the start when a list has it already, or null. A line is its own as it lies in current.json, or as this version writes it, which can have more in it.
+   *
+   * One with the same beginning and the same end but other values is its own too: version 0.4.0 wrote current.json at the click on End and added the line up to a minute later, with what was told and seen meanwhile.
+   */
+  async #isThere(found: KeptSession, ended: KeptSession): Promise<"remove" | "move" | null> {
     const its = [found, ended].map(inOrder);
-    return this.#isInALList((line) => line.started === found.started && its.includes(inOrder(line)));
+    let isNewer = false;
+    const isSame = await this.#isInALList((line) => {
+      if (line.started !== found.started) return false;
+      if (line.ended === found.ended) isNewer = true;
+      return its.includes(inOrder(line));
+    });
+    return isSame ? "remove" : isNewer ? "move" : null;
   }
 
   /** Adds the line. A list that would become too large for it gets the next number first, and a new one begins. */

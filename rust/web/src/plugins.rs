@@ -14,16 +14,17 @@ use plugin::{Around, Runner};
 use types::Json;
 
 /// The plugins that are in this program, each with its plugin.yaml. The others of LeafPeek's are files that the page hands in (`web/library/src/reader/plugins/own.ts`).
-const MANIFESTS: [(&str, &str); 2] = [
-    ("market_analyzer", include_str!("../../../leafpeek/plugins/market_analyzer/plugin.yaml")),
-    ("progression_tracker", include_str!("../../../leafpeek/plugins/progression_tracker/plugin.yaml")),
-];
+const MANIFESTS: [(&str, &str); 1] = [("market_analyzer", include_str!("../../../leafpeek/plugins/market_analyzer/plugin.yaml"))];
 
 /// What the plugins are, as the host finds them in a folder. All of them come with LeafPeek: the folder is made here, of `MANIFESTS` alone, and nothing else is
 /// ever looked for in a page.
 pub fn manifests(log: &Log) -> Result<Vec<Manifest>, String> {
+    found(&MANIFESTS, log)
+}
+
+fn found(these: &[(&str, &str)], log: &Log) -> Result<Vec<Manifest>, String> {
     let (files, folder) = (Memory::new(|| 0.0), PathBuf::from("/plugins"));
-    for (name, yaml) in MANIFESTS {
+    for (name, yaml) in these {
         let its = folder.join(name);
         files.make_folders(&its).and_then(|()| files.write(&its.join("plugin.yaml"), yaml.as_bytes())).map_err(|error| error.to_string())?;
     }
@@ -90,7 +91,11 @@ pub fn with_files(files: &[&str], ours: &[i64], log: &Log) -> Result<Found, Stri
     Ok(Found { all, own, numbers })
 }
 
-/// The plugins as the host finds them, with what each gets of a state.
+/// The Progression Tracker in Rust, which no page has any more. Until it is deleted its books are still compared with it.
+#[cfg(feature = "proof")]
+const TRACKER: (&str, &str) = ("progression_tracker", include_str!("../../../leafpeek/plugins/progression_tracker/plugin.yaml"));
+
+/// The plugins in Rust as the host finds them, with what each gets of a state.
 #[cfg(feature = "proof")]
 static FOUND: std::sync::LazyLock<Vec<(Manifest, host::plugins::Portion)>> = std::sync::LazyLock::new(|| {
     struct Nobody;
@@ -98,7 +103,7 @@ static FOUND: std::sync::LazyLock<Vec<(Manifest, host::plugins::Portion)>> = std
         fn take(&self, _: host::given::Line) {}
     }
     let log: Log = Arc::new(Nobody);
-    manifests(&log).unwrap_or_default().into_iter().map(|one| (one.clone(), host::plugins::Portion::of(&one))).collect()
+    found(&[MANIFESTS[0], TRACKER], &log).unwrap_or_default().into_iter().map(|one| (one.clone(), host::plugins::Portion::of(&one))).collect()
 });
 
 /// A state as the core hands it to the plugin of this name: with what its `reads` names, and nothing else that somebody reads. So a book fails
@@ -184,12 +189,8 @@ fn kept(plugin: Box<dyn Answers>) -> Box<dyn Speaks> {
 
 /// The clocks that some plugins are given when they are made.
 pub struct Clocks {
-    /// The date and time now with its zone, to the second.
-    pub date: Arc<dyn Fn() -> String + Send + Sync>,
     /// Seconds since 1970.
     pub seconds: Arc<dyn Fn() -> f64 + Send + Sync>,
-    /// Whether LeafPeek runs in a web page, which some plugins say otherwise.
-    pub web_page: bool,
 }
 
 /// Starts the plugin of this name. None for one that is not in this program.
@@ -199,7 +200,6 @@ pub fn made(name: &str, around: Around, clocks: &Clocks) -> Option<Box<dyn Speak
             let clock = clocks.seconds.clone();
             kept(Box::new(Runner::new(market::analyzer::Analyzer::new(Rc::new(move || clock())), around)))
         }
-        "progression_tracker" => kept(Box::new(Runner::new(tracker::Progression::new(tracker::Outside { date: clocks.date.clone(), web_page: clocks.web_page }), around))),
         // Its first request's number is of its own in each run: the milliseconds since 1970
         #[cfg(feature = "development")]
         "development" => kept(Box::new(Runner::new(development::Development::new(((clocks.seconds)() * 1000.0) as i64), around))),
@@ -213,7 +213,7 @@ mod tests {
 
     #[test]
     fn where_a_plugin_broke_reaches_the_host() {
-        let clocks = Clocks { date: Arc::new(String::new), seconds: Arc::new(|| 0.0), web_page: true };
+        let clocks = Clocks { seconds: Arc::new(|| 0.0) };
         let mut plugin = made("market_analyzer", Around::for_tests(), &clocks);
         let plugin = plugin.as_mut().map(|plugin| (plugin.receive(&Json::Null).is_err(), plugin.broke()));
         assert!(matches!(&plugin, Some((true, places)) if matches!(places.as_slice(), [one] if one.starts_with("plugin/src/runner.rs:"))), "{plugin:?}");
@@ -240,7 +240,7 @@ mod tests {
         let log: Log = Arc::new(Nowhere);
         let found = with_files(&[include_str!("../../../plugins/built/debugger.js")], &[0], &log)?.all;
         let every: Vec<_> = found.iter().map(|one| (one.name.as_str(), one.own, one.every_picture())).collect();
-        assert_eq!(every, [("debugger", true, true), ("market_analyzer", true, false), ("progression_tracker", true, false)]);
+        assert_eq!(every, [("debugger", true, true), ("market_analyzer", true, false)]);
         let label =
             br#"{"type": "draw", "panel": [], "shapes": [{"shape": "label", "x": 5, "y": 6, "text": "+5%", "follows": {"panel": "player_shop", "row": 1, "read_at": 9.5}}]}"#;
         let taken = |manifest: &Manifest| {

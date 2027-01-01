@@ -90,7 +90,7 @@ describe("the Progression Tracker's book", () => {
    */
   const TRACKER_OTHERWISE = JSON.parse(read("plugins/test/tracker-otherwise.json")) as Otherwise[];
   const RUNS = [...new Set(TRACKER_OTHERWISE.map(({ run }) => run))];
-  const played = (lines: readonly Line[]) => playBookInTurn(tracker, bookOf(lines), { manifest: read("plugins/progression_tracker/plugin.waiting.yaml"), tables, sha256 });
+  const played = (lines: readonly Line[]) => playBookInTurn(tracker, bookOf(lines), { manifest: read("plugins/progression_tracker/plugin.yaml"), tables, sha256 });
   const entryOf = (line: number): Otherwise => TRACKER_OTHERWISE.find((one) => one.line === line)!;
   /** The lines of a run, with what is otherwise in the place of the book's. */
   function mended(run: string, without?: number): Line[] {

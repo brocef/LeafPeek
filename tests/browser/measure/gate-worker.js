@@ -55,8 +55,19 @@ MessagePort.prototype.postMessage = function (message, ...more) {
   if (time) lastTime = Number(time);
   return sends.call(this, message, ...more);
 };
+// By which channel a plugin is reached: the reader keeps one end and hands out the other
+const otherEnd = new Map(), Channel = MessageChannel;
+self.MessageChannel = class extends Channel {
+  constructor() {
+    super();
+    otherEnd.set(this.port1, this.port2).set(this.port2, this.port1);
+  }
+};
+/** The channels of the plugins that run beside and are not measured (`asksFor` in gate-parts.mjs). */
+const unmeasured = new Set();
 const tells = self.postMessage.bind(self);
 self.postMessage = timed((message, ...more) => {
+  if (message.type === "start_plugin" && message.handed.plugin && run.beside.includes(message.handed.plugin.given.name)) unmeasured.add(otherEnd.get(message.port));
   tells(message, ...more);
   if (message.type === "start_plugin" && message.handed.plugin) started += 1;
   else if (message.type === "start_plugin") alone += 1;
@@ -105,10 +116,10 @@ function aLongSession({ many, kinds }) {
   }
 }
 
-/** Asks each plugin's worker for the times that it noted since the last time (gate-parts.mjs). */
+/** Asks each measured plugin's worker for the times that it noted since the last time (gate-parts.mjs). */
 async function ofPlugins() {
   const found = [];
-  for (const port of [...ports.keys()]) if (ports.has(port)) found.push(await new Promise((settle) => { ports.set(port, settle); post.call(port, "MEASURE"); }));
+  for (const port of [...ports.keys()]) if (ports.has(port) && !unmeasured.has(port)) found.push(await new Promise((settle) => { ports.set(port, settle); post.call(port, "MEASURE"); }));
   return found;
 }
 

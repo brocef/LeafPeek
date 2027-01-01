@@ -221,8 +221,6 @@ fn counted(left: &Left) -> BTreeMap<&'static str, usize> {
     let told = |kind: &str| left.told[RECORDER].iter().filter(|(_, line)| line.contains("\"type\": \"event\"") && line.contains(&format!("\"kind\": \"{kind}\""))).count();
     let market = market::db::Db::open(Path::new(":memory:"), 0).unwrap().filled(&left.all["plugin-data/market_analyzer/scans.sqlite3"]).unwrap();
     let rows = |table: &str| market.rows(&format!("select count(*) from {table}"), &[], |line| line.whole(0)).unwrap()[0] as usize;
-    let session = Json::parse(String::from_utf8_lossy(&left.all["plugin-data/progression_tracker/sessions.jsonl"]).lines().next().unwrap()).unwrap();
-    let number = |name: &str| session.get(name).and_then(Json::number).unwrap() as usize;
     let files = |of: &str| left.all.keys().filter(|path| path.starts_with(of)).count();
     BTreeMap::from([
         ("levels", told("level_up")),
@@ -233,8 +231,6 @@ fn counted(left: &Left) -> BTreeMap<&'static str, usize> {
         ("messages with items", told("item_gained")),
         ("unknown items", told("item_not_in_table")),
         ("channels", told("whereabouts_changed")),
-        ("the session's lost EXP", number("exp_lost")),
-        ("the session's mesos", number("mesos")),
         ("visits", rows("visits")),
         ("listings", rows("listings")),
         ("sales", rows("sales")),

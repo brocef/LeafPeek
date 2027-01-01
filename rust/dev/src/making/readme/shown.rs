@@ -16,12 +16,15 @@ use host::driven::{Driven, InProgram, Steps};
 use host::given::Log;
 use host::held::Shelf;
 use host::joining::{CoreLogs, Places, Prints, Reader, Sentences, for_engine};
+use host::plugins::{Manifest, find};
 use overlay::own_controls::{Around as Now, OwnControls};
 use picture::Pixels;
+use plugin::Runner;
 use server::quiet_server::{QuietServer, Serving};
 use server::web_page::{App, Controls, Host, Refused as NotTaken, WebPage, address};
 use system::System;
 use telling::logs::Moment;
+use tracker::{Outside, Progression};
 use types::{Json, Object};
 use web::plugins::{Clocks, made, manifests};
 
@@ -45,6 +48,11 @@ impl Clock {
     fn later(&self, seconds: f64) {
         self.0.store((self.at() + seconds).to_bits(), Ordering::SeqCst);
     }
+}
+
+fn tracker_in_rust(log: &Log) -> Vec<Manifest> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek/plugins");
+    find(&Disk, &[folder], Path::new("python"), log).into_iter().filter(|one| one.name == TRACKER).map(|one| Manifest { own: true, ..one }).collect()
 }
 
 pub struct Shown {
@@ -83,14 +91,15 @@ impl Shown {
             };
             Ok(Arc::new(Reader { engine: Engine::new(input.clone(), options)?, input }))
         });
-        let clocks = Clocks { date: Arc::new(|| now().iso()), seconds: Arc::new(|| now().seconds), web_page: false };
+        let clocks = Clocks { seconds: Arc::new(|| now().seconds) };
         let (plugin_logs, logs_folder) = (logs.clone(), folder.join("logs"));
         let options = Options {
             loaded: None,
             folder: folder.to_owned(),
             settings_folder: None,
             home: folder.to_owned(),
-            manifests: manifests(&log)?, // without Party Quester, which is a file for a page or for Node: it is missing on the pictures of the pages
+            // Those that are files for a page or for Node are missing on the pictures. The Tracker is the one in Rust, which draws the same and is in no program of LeafPeek's any more
+            manifests: [manifests(&log)?, tracker_in_rust(&log)].concat(),
             development: None,
             browser: false,
             local: false,
@@ -104,7 +113,12 @@ impl Shown {
             collector: None,
             icons: None,
             starts: Arc::new(InProgram {
-                makes: Box::new(move |manifest, around| made(&manifest.name, around, &clocks)),
+                makes: Box::new(move |manifest, around| {
+                    if manifest.name == TRACKER {
+                        return Some(Box::new(Runner::new(Progression::new(Outside { date: Arc::new(|| now().iso()), web_page: false }), around)));
+                    }
+                    made(&manifest.name, around, &clocks)
+                }),
                 version: VERSION.to_owned(),
                 files: files.clone(),
                 time: Arc::new(|| now().seconds),

@@ -5,6 +5,7 @@
 use std::io::{BufRead, Read, Write};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
@@ -130,10 +131,33 @@ pub struct Run {
     pub ended: Ending,
 }
 
-/// What the console was told as errors, without the line that a test always gets whose words name no `PATH`: Party Quester is a file for Node, and no Node is found then. The Debugger is one too, and is off at first, so it says nothing.
+/// The folder of the first Node on this computer's PATH that is new enough.
+pub fn node() -> Option<PathBuf> {
+    let name = if cfg!(windows) { "node.exe" } else { "node" };
+    let is_new = |folder: &PathBuf| {
+        let said = Command::new(folder.join(name)).arg("--version").output().ok()?;
+        String::from_utf8(said.stdout).ok()?.trim().strip_prefix('v')?.split('.').next()?.parse::<u32>().ok().filter(|major| *major >= 24)
+    };
+    let found = std::env::split_paths(&std::env::var_os("PATH")?).filter(|folder| folder.join(name).is_file()).find(|folder| is_new(folder).is_some());
+    if found.is_none() {
+        // Written past the test program, which shows what is printed only of a test that fails. `cargo dev test` looks for these words
+        let line = format!("LOOKED AT NOTHING: {}, since no folder of PATH has Node 24\n", std::thread::current().name().unwrap_or("a test"));
+        std::io::stderr().write_all(line.as_bytes()).unwrap();
+    }
+    found
+}
+
+/// The words of a run in which this is the only folder with programs. Windows' own part of the environment goes along, without which Node does not start.
+pub fn with_node(node: &Path) -> Vec<String> {
+    let system = std::env::var("SystemRoot").map(|folder| format!("SystemRoot={folder}"));
+    let name = if cfg!(windows) { "Path" } else { "PATH" };
+    system.into_iter().chain([format!("{name}={}", node.display()), "run".to_owned(), "--port".to_owned(), "0".to_owned()]).collect()
+}
+
+/// What the console was told as errors, without the lines that a test always gets whose words name no `PATH`: Party Quester and the Progression Tracker are files for Node, and no Node is found then. The Debugger is one too, and is off at first, so it says nothing.
 pub fn complaints(errors: &Mutex<String>) -> String {
-    let without = "the plugin party_quester is off: it needs Node 24, and no folder of PATH has a Node. Install it and start LeafPeek again\n";
-    errors.lock().unwrap().replace(without, "")
+    let without = |name: &str| format!("the plugin {name} is off: it needs Node 24, and no folder of PATH has a Node. Install it and start LeafPeek again\n");
+    errors.lock().unwrap().replace(&without("party_quester"), "").replace(&without("progression_tracker"), "")
 }
 
 /// How a test makes a canvas.

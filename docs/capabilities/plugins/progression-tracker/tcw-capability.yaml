@@ -2,7 +2,7 @@ tcw-version: 4.3.0
 name: Track progress in sessions
 Status: Partial
 Gaps: Not yet run for a session on Windows; in Windows pictures the level (but a 7, until
-  its label is checked), EXP, job, and meso and item gains each read. Ended sessions are kept in a file, which nothing shows yet. EXP of
+  its label is checked), EXP, job, and meso and item gains each read. Ended sessions are kept in files, which nothing shows yet. EXP of
   a level-up that cannot be worked out is left out. Items in sessions saved before
   the game's IDs were used keep their counts but lose their IDs. The percentage-only EXP
   bar (from about level 57) is never read, so its EXP is not counted. While the level is not read, a level-up at levels 1 to

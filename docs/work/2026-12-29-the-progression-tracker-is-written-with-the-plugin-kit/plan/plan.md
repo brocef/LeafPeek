@@ -164,7 +164,7 @@ One commit. Half of it would leave a player with two Trackers, or with none.
 ### 7. The whole in a browser and under `leafpeek run`
 
 - **New:** `tests/browser/progression-tracker-in-a-page.test.mjs`, with its page `tests/reader_page/progression-tracker.js`:
-  - the folder of 0.4.0, laid by 0.4.0's own code (`tests/browser/version-04.mjs`): "Resume", the setting of 4 minutes, Resume, End, the list with the old line and the new one, and the same at the next visit;
+  - the folder of 0.4.0, laid by 0.4.0's own code (`tests/browser/version-04.mjs`): "Resume", the setting of 3 minutes, Resume, End, the list with the old line and the new one, and the same at the next visit;
   - a page that is closed during a session, and one in which the plugin's worker is ended: the session comes back paused and lacks at most 10 seconds;
   - another plugin that is turned on and off changes no number, and a message from while the Tracker was off is not counted. These are the two tests of `on_and_off.rs`, with the same pictures from `rust/books/pictures/`.
 - **Changed:** `rust/leafpeek/tests/old_folder.rs` also takes `tests/from_0_4_0/folder/`, beside the folder of 0.3.
@@ -327,7 +327,30 @@ What turned out otherwise than planned, by step.
 - **The gate has a new word, `--times`,** for the times alone.
 - **Windows:** the trial there is not done yet.
 
+**Step 6: the change-over, on the branch `tracker-change-over` from 1 January 2027 on**
+
+It is for review only until the owner has decided on the memory (below). What is otherwise than the step says above:
+
+- **Nothing of the Rust Tracker is deleted yet.** Nothing starts it for a player any more. Its source, its book's player and its tests stay until the owner's yes, and then go in a commit of their own. **Criterion 12 is met by that commit,** and with it come the tables above under "Gone" and "Developers' programs", `PACKAGES` of the web app, `what_they_read.rs` and the two tests of `on_and_off.rs`. Until then the developers' programs and tests that play the Rust version start it by themselves, and `leafpeek.wasm` has it only as it is built for its proofs (`proof`).
+- **The gate has another base.** Until now the version in Rust ran in every run, without a session. Now two plugins that do nothing ask for what the Tracker reads (`asksFor` in `gate-parts.mjs`), in every run for the times. Else the reading of the inventory and of the messages, some 5 ms a picture, would count as the plugin's. Each asks for half of it, so that LeafPeek still makes the text of each state for the Tracker itself. They are left out of the runs that count only the start and of those for the memory. **The numbers of 1 January 2027 above have the old base and are not to be compared with later ones.**
+- **A click counts once the plugin has drawn.** The version in Rust took one as soon as it was on, before it had shown a button. The tests in the browser did that, and wait for the button now. No player can.
+- **The reader's small page names the frames of several versions in one rule** (`tools/reader-page.mjs`): a browser passes over a second `frame-src`, so a test with two versions could start no plugin in the second.
+- **Files that the step did not name:** `tests/reader_page/broken.mjs`, `both-worker.js` (the plugin's files go to LeafPeek in the same step), and `rust/leafpeek/tests/names_in_logs.rs`.
+
+**Step 7: the whole in a browser and under `leafpeek run`, on 1 January 2027**
+
+- **The states in which files can be left** are in `tests/kept-sessions.json`, eleven of them, each with what must be there afterwards. `rust/leafpeek/tests/old_folder.rs` and `tests/browser/progression-tracker-in-a-page.test.mjs` open the same ones, and the folder of 0.4.0 too.
+- **One more than the plan has: a page from before an update.** The site's older files are gone, the Tracker is turned off and on again there, and cannot be loaded. It says so, and the session is there, whole and paused, once the page is loaded anew.
+- **A built Tracker that only throws** was put in the place of the right one: all tests of the page, the one beside a stranger's copy, and the three of `old_folder.rs` notice it, those in a browser within 2 seconds.
+- `rust/leafpeek/tests/zones.rs` is for a Mac and Linux alone, and was changed without having been run there.
+
+**What the review of steps 6 and 7 changed, on 1 January 2027**
+
+- **A session that 0.4.0 left between its End and its line** could come into the list twice: that version wrote `current.json` at the click and the line up to a minute later, with newer values. A line with the same beginning and the same end is its own now, and `current.json` is set aside (spec, section 5). 42,000 evenings by chance held with it, and a session is there twice in 9 of them, where time was taken back. One thing in their judge was wrong before: the line of an ended session can have more in it than the copy that is shown.
+- **The gate's count of the start** had the Tracker in both sides of the difference, so a plugin that starts late was not noticed. With `--plant late` it is now: 579 ms, where 300 are allowed.
+- **The memory counts after the browser has cleared up,** as the owner agreed. As it runs it stands beside it. With `--plant large` a plugin that holds 20 MB is noticed in all three rows.
+- **New in the browser:** a session that runs as LeafPeek's own program breaks. Large files are compared by their checksum.
+
 ## What is left
 
-- **The owner decides on the memory after a long session** (step 5). Step 6 waits for that.
 - **A gain that is told within 2 seconds after Pause is not saved** until the session goes on or ends (spec, the table in section 5). The version in Rust has the same. To mend it, a paused session would be saved once more when an event has changed it.

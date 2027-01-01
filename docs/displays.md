@@ -234,6 +234,8 @@ A display can send:
 | `{"type": "icons", "ids": [2000000, 2000003]}` | "I show these items and have no icon for them": 1 to 500 IDs. A host without icons takes it and does nothing |
 | `{"type": "text_size", "size": 1.2}` | said by an overlay, for the labels that plugins place on the game. The host only remembers it while it runs, and writes it nowhere. With two overlays, the size said last counts. `"size": null` says that an overlay goes: the host forgets the size, and one that stays says its own |
 
+A click on a button that the plugin has not drawn is lost, and nothing says so. Wait until `panel` has it.
+
 A `setting` for an unknown owner or name, with a value its declaration does not allow (`7.0` or `true` for a whole number), or for a
 `local` setting on a host made without `local=True`, raises `ValueError` and changes nothing. So does a `click`, `input` or `page`
 for an unknown plugin, an `id` that is not text or is over 500 letters, a `text` over 200 letters, an `id` or `text` with half a

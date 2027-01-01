@@ -529,13 +529,13 @@ The browser's clock there has steps of 0.1 ms, so smaller numbers are not known.
 | Added to the reader's own work for each picture | 2 ms at 95 of 100 |
 | From the picture to the finished view, more than today | 20 ms at 95 of 100 |
 | Party Quester's own time for each state | 5 ms at 95 of 100 |
-| Memory for one plugin with the item table, the middle of the counts over a run | 45 MB |
-| Memory for four plugins, with their guards | 120 MB |
+| Memory for one plugin with the item table, the middle of the counts over a run; counted after the browser has cleared up, in a browser freshly started; the owner agreed on 1 January 2027 | 45 MB |
+| Memory for four plugins, with their guards, counted in the same way | 120 MB |
 | Reading to the first drawing, more than today, with four plugins | 300 ms |
 
 **Four plugins** are four copies of Party Quester under different names, since no other one is moved by then.
 
-**The memory for one plugin** was 40 MB until 31 December 2026. Measured were 40.7 in the middle of a run. The owner then allowed 45: an empty plugin already takes 34.7, so most of it is the browser's own, and the memory does not go on growing.
+**The memory for one plugin** was 40 MB until 31 December 2026. Measured were 40.7 in the middle of a run. The owner then allowed 45: an empty plugin already takes 34.7, so most of it is the browser's own, and the memory does not go on growing. Until 1 January 2027 the memory was counted as it runs. So a plugin took 47 to 54 MB on Windows, and some 36 after the browser had cleared up: the rest was garbage.
 
 If one fails, the numbers go to the owner with a proposal, before anything else is moved. The limits are chosen so that five looks a second stay possible on a computer three times as slow. The same is measured with the real four before the Market Analyzer's Rust version goes. **1 January 2027:** the time added to the reader's own work has to be looked at then. Four copies of the Debugger added 5.00 ms at 95 of 100 on Windows, where the same version against itself gave 2.40, and 1.5 in the mean, of which 1.36 were the view with four drawings (item 2026-12-29-the-debugger-is-written-with-the-plugin-kit, comment of that day).
 
