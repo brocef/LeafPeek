@@ -50,15 +50,20 @@ export class Seen {
 
   get view() { return this.reader.connection.current().view; }
 
-  /** Settles once `found` gives something of the newest view. The test has a limit of time for all of it (tests/browser/page.mjs). */
+  /** Settles once `found` gives something of the newest view, and fails with what it throws. The test has a limit of time for all of it (tests/browser/page.mjs). */
   until(found) {
     void step(`waits for ${found}`);
-    return new Promise((done) => {
+    return new Promise((done, fails) => {
       const look = () => {
-        const what = found(this.view, this.reader.current());
+        let what, settle = done;
+        try {
+          what = found(this.view, this.reader.current());
+        } catch (error) {
+          [what, settle] = [error, fails];
+        }
         if (!what) return;
         stop.forEach((one) => one());
-        done(what);
+        settle(what);
       };
       const stop = [this.reader.subscribe(look), this.reader.connection.subscribe(look)];
       look();

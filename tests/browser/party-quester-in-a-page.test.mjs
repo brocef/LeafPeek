@@ -62,8 +62,9 @@ test("when LeafPeek breaks while a player's file is loaded, replaced or removed,
 });
 
 test("after a fault of LeafPeek's it runs again, and has the party", { skip }, async (t) => {
+  // `frames`: its own and the Progression Tracker's, and none from before the fault
   const files = { ...filesFor("fault", { file: "breaking-worker.js" }), ...under("1-0", { ...scripts("breaking-worker.js", "breaks.mjs") }) };
-  assert.deepEqual(await played(t, files, folderFor(t), LIMIT), { on: true, problem: "", frames: 1 });
+  assert.deepEqual(await played(t, files, folderFor(t), LIMIT), { on: true, problem: "", frames: 2 });
 });
 
 test("a page that is open while the site gets a new version keeps it running, says why a new start fails, and has it again once it is loaded anew", { skip }, async (t) => {

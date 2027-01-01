@@ -35,7 +35,7 @@ pub enum Row {
     /// New small pictures of items, by which LeafPeek knows them again.
     Pictures,
     /// Settings, sessions and all other files of LeafPeek and its own plugins, whatever their size. What one step changes in two files must lie in one row: else the save could keep one half of it, such as
-    /// that the running session is gone, and hold back the other, that it is in the list of ended ones.
+    /// that the running session is gone, and hold back the other, that it is in the list of ended ones, or that the full list has another name, and not the new one.
     Small,
 }
 

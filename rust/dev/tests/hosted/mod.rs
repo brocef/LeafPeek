@@ -7,15 +7,16 @@ use std::sync::{Arc, Mutex};
 use engine::now::Showing;
 use engine::subscriptions::Subscriptions;
 use engine::view::{Shown, Wakes};
-use files::{Files, Memory};
+use files::{Disk, Files, Memory};
 use host::core::{Host, Options, Reads, Subscribed, locked};
 use host::driven::{InProgram, Speaks};
 use host::given::{Clock, CoreLog};
 use host::held::Shelf;
 use host::joining::{CoreLogs, Places, Prints, Sentences};
-use host::plugins::find;
+use host::plugins::{Manifest, find};
 use plugin::Runner;
 use telling::logs::Moment;
+use tracker::{Outside, Progression};
 use types::Json;
 use web::plugins::{Clocks, made, manifests};
 
@@ -72,6 +73,12 @@ pub struct Played {
     pub files: Arc<Memory>,
 }
 
+/// The Progression Tracker in Rust. No page and no program of LeafPeek's has it any more; until it is deleted these tests still hold it to what it did.
+fn tracker_in_rust(log: &Arc<dyn CoreLog>) -> Vec<Manifest> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek/plugins");
+    find(&Disk, &[folder], Path::new("python"), log).into_iter().filter(|one| one.name == "progression_tracker").map(|one| Manifest { own: true, ..one }).collect()
+}
+
 /// A plugin that sends all that a plugin can send.
 struct Full;
 
@@ -120,7 +127,7 @@ impl Played {
         more_plugins.iter_mut().for_each(|manifest| manifest.own = true);
         let shows = Arc::new(Shows(Mutex::default(), Subscriptions::new(engine::Log::default())));
         let (engine, plugin_logs) = (shows.clone(), logs.clone());
-        let clocks = Clocks { date: Arc::new(|| "2027-01-15T08:00:00+00:00".to_owned()), seconds: Arc::new(|| 1.8e9), web_page: true };
+        let clocks = Clocks { seconds: Arc::new(|| 1.8e9) };
         let drawn = Arc::<Mutex<Vec<(bool, Json)>>>::default();
         let kept = drawn.clone();
         let options = Options {
@@ -128,7 +135,7 @@ impl Played {
             folder: PathBuf::from("/data/host"),
             settings_folder: None,
             home: PathBuf::from("/home"),
-            manifests: [manifests(&core).unwrap(), vec![shows_everything::manifest(&core).unwrap()], more_plugins].concat(),
+            manifests: [manifests(&core).unwrap(), tracker_in_rust(&core), vec![shows_everything::manifest(&core).unwrap()], more_plugins].concat(),
             development: None,
             browser: false,
             local: false,
@@ -145,6 +152,10 @@ impl Played {
                 makes: Box::new(move |manifest, around| {
                     if manifest.name == shows_everything::NAME {
                         return Some(Box::new(Kept(Box::new(Runner::new(ShowsEverything, around)), kept.clone())));
+                    }
+                    if manifest.name == "progression_tracker" {
+                        let date = Arc::new(|| "2027-01-15T08:00:00+00:00".to_owned());
+                        return Some(Box::new(Runner::new(Progression::new(Outside { date, web_page: true }), around)));
                     }
                     Some(made(&manifest.name, around, &clocks).unwrap_or_else(|| Box::new(Full)))
                 }),

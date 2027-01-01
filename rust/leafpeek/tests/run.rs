@@ -33,12 +33,12 @@ fn it_runs_its_plugins_shows_them_on_the_page_and_shuts_down_when_the_page_asks(
     assert_eq!(running, "Running with Market Analyzer, Party Quester, Progression Tracker. Turned off: Debugger. Ctrl+C, or Shut down on the page's Controls, stops it.\n");
     let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
     let begun = Instant::now();
-    // Each plugin is a program of its own, whose first drawing comes when it has started. Party Quester needs Node, and is tried in with_node.rs
+    // Each plugin is a program of its own, whose first drawing comes when it has started. Party Quester and the Progression Tracker need Node, and are tried in with_node.rs and old_folder.rs
     loop {
         let view = view(port);
         let on: Vec<&Json> = view.get("plugins").and_then(Json::list).unwrap().iter().filter(|plugin| plugin.get("on").and_then(Json::truth) == Some(true)).collect();
-        assert!([2, 3].contains(&on.len()), "{}", view.written());
-        if on.len() == 2 && on.iter().all(|plugin| plugin.get("panel").is_some_and(|panel| *panel != Json::Null)) {
+        assert!((1..=3).contains(&on.len()), "{}", view.written());
+        if on.len() == 1 && on.iter().all(|plugin| plugin.get("panel").is_some_and(|panel| *panel != Json::Null)) {
             break;
         }
         assert!(begun.elapsed() < PATIENCE, "a plugin draws nothing: {}\n{}", view.written(), run.errors.lock().unwrap());
@@ -476,7 +476,7 @@ fn collected_data_goes_to_the_data_folder_of_the_settings_and_a_setting_sent_bef
     assert!(settings.contains("screenshots_kept: 900"), "{settings}");
     assert!(elsewhere.0.join("plugin-data/market_analyzer").is_dir() && !elsewhere.0.join("settings").exists());
     assert!(folder.0.join("recordings/old").is_dir() && !folder.0.join("plugin-data").exists(), "nothing that is there moves, and nothing is added");
-    assert_eq!(names(&elsewhere.0.join("logs/plugins")), ["market_analyzer.log", "progression_tracker.log"]);
+    assert_eq!(names(&elsewhere.0.join("logs/plugins")), ["market_analyzer.log"]);
     assert!(!folder.0.join("logs").exists());
     let log = std::fs::read_to_string(elsewhere.0.join("logs/core.log")).unwrap();
     assert!(log.contains("LEAFPEEK_DEVELOPMENT is 'yes'; only 1 turns development mode on"), "{log}");
@@ -900,7 +900,9 @@ fn on_a_disk_that_knows_no_locks_no_plugin_that_keeps_data_runs() {
     let run = run_on(&folder.0, &["run", "--port", "0"], Given::default());
     let running = run.lines.recv_timeout(PATIENCE).unwrap();
     assert!(running.starts_with("Running with Market Analyzer, Party Quester, Progression Tracker. "), "{running}");
-    when("a plugin that runs has no folder", || keepers.iter().all(|(name, _)| folder.0.join("plugin-data").join(name).exists()).then_some(())); // made at the first step, which may come after that line; asked to end before it, none starts
+    when("a plugin that runs has no folder", || folder.0.join("plugin-data/market_analyzer").exists().then_some(())); // made at the first step, which may come after that line; asked to end before it, none starts
+    let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    when("the Tracker, which needs Node, is kept off for another reason", || of(port, "progression_tracker").1.contains("it needs Node 24").then_some(()));
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
 }

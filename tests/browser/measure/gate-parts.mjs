@@ -34,8 +34,8 @@ reads: []
 export default (leafpeek) => { leafpeek.draw(() => []); leafpeek.data(() => ({ empty: true })); };`;
 
 /** The button with which a plugin begins what it is there for, of those that do little before. It is pressed in each copy once it is drawn, and a run in which one of them does
- * not go on at the end does not count. The plugin of the same name in LeafPeek's program stays on in every run, also in those without a copy, and nobody presses its button. It asks for the same panels, so the reader reads them in every run. Else
- * the reading of the inventory would count as the plugin's. */
+ * not go on at the end does not count. Such a plugin also runs once more as it is given out, under its own name, in every run for the times, also in those without a copy, and nobody presses its button. It asks for the same panels, so the
+ * reader reads them in every run. Else the reading of the inventory and of the messages, some 5 ms a picture, would count as the plugin's. In the runs for the memory it is left out: all plugins share one process, so it would be in the count. */
 export const BEGINS = { progression_tracker: { button: "Start session", goesOn: ["running", "waits"] } };
 
 /** So many things are told to such a plugin for a long session, of so many kinds: one every 2.5 seconds for 7 hours. */

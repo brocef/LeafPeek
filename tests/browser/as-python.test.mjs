@@ -48,7 +48,7 @@ const plainText = (text) => text.replace(/\bLeafPeek \d+\.\d+\.\d+(-dev)?/g, "Le
 function plainView({ elements, ...view }) {
   assert.ok(elements === undefined || elements === 1, `a view of version ${elements}`);
   const plugins = view.plugins.map(({ from, takes, ...plugin }) => {
-    assert.ok(takes === undefined || (elements && ["debugger", "party_quester"].includes(plugin.name) && Number.isInteger(takes) && takes > 0), `${plugin.name} takes ${takes} ms`);
+    assert.ok(takes === undefined || (elements && ["debugger", "party_quester", "progression_tracker"].includes(plugin.name) && Number.isInteger(takes) && takes > 0), `${plugin.name} takes ${takes} ms`);
     assert.equal(from, elements && "leafpeek", `${plugin.name} comes from ${from}`);
     return plugin;
   });
@@ -73,13 +73,16 @@ function withoutMore(python, rust) {
   return { ...rust, answer: { ...rust.answer, view: { ...rust.answer.view, plugins } } };
 }
 
+/** The Progression Tracker's own files: a session on each line. It writes them without the blanks that Python put between the values, so they are smaller, and what stands in them is looked at once they have ended. */
+const SESSIONS = /^plugin-data\/progression_tracker\/.*\.jsonl?$/;
+
 /** A step without what must differ. */
 function plain({ answer, lines, files }) {
   let its = typeof answer === "string" && /^[{[n"]/.test(answer) ? JSON.parse(answer) : answer;
   if (its?.failed) its = { ...its, failed: its.failed.replace(/^ValueError: /, "") }; // a call at the wrong time: only the worker's own console gets it, and Python names the kind of error first
   if (typeof its?.view === "string") its = { ...its, view: plainView(JSON.parse(its.view)) };
   if (typeof its === "string") its = its.replace(REFUSED_SINCE, REFUSED);
-  return { answer: its, lines: lines.map(([how, line]) => [how, plainText(line)]), files: Object.fromEntries(Object.entries(files).map(([path, { size }]) => [path, /(\.(log|sqlite3)|core\.yaml)$/.test(path) ? 0 : size])) };
+  return { answer: its, lines: lines.map(([how, line]) => [how, plainText(line)]), files: Object.fromEntries(Object.entries(files).map(([path, { size }]) => [path, /(\.(log|sqlite3)|core\.yaml)$/.test(path) || SESSIONS.test(path) ? 0 : size])) };
 }
 
 /** Python refused 9 pictures a second, which Rust takes. So Rust is asked for 99, and what it says to that is put into Python's words. */
@@ -107,7 +110,8 @@ const kept = ({ steps }) => Object.fromEntries(Object.entries(steps.at(-1).files
   const content = Buffer.from(bytes, "base64");
   // A table that only Rust has is left out while it is empty. A row in one is a difference: every shop shown here has a seller that reads
   const rows = () => Object.fromEntries(Object.entries(rowsOf(content)).filter(([name, all]) => all.length || !TABLES_SINCE.includes(name)));
-  return [path, path.endsWith(".sqlite3") ? rows() : plainText(content.toString("utf8")).split("\n")];
+  const sessions = () => content.toString("utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
+  return [path, path.endsWith(".sqlite3") ? rows() : SESSIONS.test(path) ? sessions() : plainText(content.toString("utf8")).split("\n")];
 }));
 
 function theSame({ name, steps: python }, rust) {

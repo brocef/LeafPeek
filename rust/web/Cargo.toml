@@ -30,7 +30,7 @@ miniz_oxide = { workspace = true, optional = true }
 
 [features]
 # What a web page gets: LeafPeek's host with its plugins, called step by step by the page's worker (src/page.rs).
-page = ["dep:files", "dep:host", "dep:market", "dep:plugin", "dep:telling", "dep:tracker"]
+page = ["dep:files", "dep:host", "dep:market", "dep:plugin", "dep:telling"]
 # The single functions, for the comparison with Python's books. Never in what is given out.
 proof = ["dep:engine", "dep:files", "dep:helpers", "dep:look", "dep:market", "dep:miniz_oxide", "dep:overlay", "dep:plugin", "dep:python", "dep:system", "dep:tracker", "market/proof"]
 # One function more, for the test of what is kept in a browser (tests/browser/whole-chain.test.mjs): it changes the files as LeafPeek does. Never in what is given out.

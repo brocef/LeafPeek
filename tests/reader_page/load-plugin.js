@@ -4,7 +4,7 @@
   const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
   const LIMIT = 90_000; // milliseconds, in which the browser loads LeafPeek too
   let savedAt = 0;
-  /** The names of the plugins that were started shut in, in their order. */
+  /** The titles of the plugins that were started shut in, in their order, since a player's file can have the name of LeafPeek's own. */
   const started = [];
   /** Whoever runs a test's file outside of its frame, in the page or in a worker of it, is heard here. */
   let ran = 0;
@@ -18,7 +18,7 @@
     constructor(...given) {
       super(...given);
       this.addEventListener("message", ({ data }) => {
-        if (data?.type === "start_plugin" && data.handed.plugin) started.push(data.handed.plugin.given.name);
+        if (data?.type === "start_plugin" && data.handed.plugin) started.push(/^title: (.*)$/m.exec(data.handed.plugin.given.file)[1]);
         if (data?.type !== "keeping" || data.savedAt === null) return;
         savedAt = data.savedAt;
         saves.dispatchEvent(new Event("saved"));
@@ -99,7 +99,7 @@
       seen.asked = (await question("1.0.0")).textContent;
       await shares(); // from now on LeafPeek starts what it has: first its own, and those from files once its own have drawn
       await shown("that LeafPeek's own plugin has drawn ten times", () => started.length > 0 && document.querySelector(".lp-own")?.textContent.includes("Needs about"));
-      if (ran > 0 || started.includes("progression_tracker") || document.querySelector(".lp-kept")) throw new Error(`Its code ran, or it was loaded, before "Load": ${JSON.stringify({ ran, started })}`);
+      if (ran > 0 || started.includes("My Tracker") || document.querySelector(".lp-kept")) throw new Error(`Its code ran, or it was loaded, before "Load": ${JSON.stringify({ ran, started })}`);
       const pressed = Date.now();
       await press("Load");
       await says("“My Tracker” was loaded.");

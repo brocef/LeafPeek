@@ -21,14 +21,14 @@ use crate::task_folders;
 pub const WORD: &str = "plugin";
 
 /// The name and the plugin.yaml of each that is in this program.
-const OWN: [(&str, &str); 2] = [
-    ("market_analyzer", include_str!("../../../leafpeek/plugins/market_analyzer/plugin.yaml")),
-    ("progression_tracker", include_str!("../../../leafpeek/plugins/progression_tracker/plugin.yaml")),
-];
+const OWN: [(&str, &str); 1] = [("market_analyzer", include_str!("../../../leafpeek/plugins/market_analyzer/plugin.yaml"))];
 
 /// The name and the file of each that is written with the plugin kit. Only its manifest is taken from here: Node reads the file itself, in the copy of the repository.
-const WITH_THE_KIT: [(&str, &str); 2] =
-    [("debugger", include_str!("../../../plugins/built/debugger.js")), ("party_quester", include_str!("../../../plugins/built/party_quester.js"))];
+const WITH_THE_KIT: [(&str, &str); 3] = [
+    ("debugger", include_str!("../../../plugins/built/debugger.js")),
+    ("party_quester", include_str!("../../../plugins/built/party_quester.js")),
+    ("progression_tracker", include_str!("../../../plugins/built/progression_tracker.js")),
+];
 
 /// The plugin of development mode, which nobody else has.
 const DEVELOPMENT: (&str, &str) = ("development", include_str!("../../../leafpeek/devtools/development/plugin.yaml"));
@@ -114,11 +114,10 @@ pub fn serve(name: &str, version: &str, around: &Around) -> i32 {
 
 /// Is the plugin of this name until the host says goodbye. Gives the exit code.
 fn speak_as(name: &str, around: &Around) -> i32 {
-    let (now, date) = (around.now.clone(), around.now.clone());
+    let now = around.now.clone();
     let time = move || now().seconds;
     match name {
         "market_analyzer" => speak(market::analyzer::Analyzer::new(Rc::new(time)), around),
-        "progression_tracker" => speak(tracker::Progression::new(tracker::Outside { date: Arc::new(move || date().iso()), web_page: false }), around),
         "development" => {
             let first = RandomState::new().hash_one(name) >> 16; // so far below the largest number that it can count up
             speak(Development::new(first as i64), around)
@@ -194,7 +193,7 @@ mod tests {
             ("debugger", "../../plugins/debugger"),
             ("market_analyzer", "../market/src"),
             ("party_quester", "../../plugins/party_quester"),
-            ("progression_tracker", "../tracker/src"),
+            ("progression_tracker", "../../plugins/progression_tracker"),
             ("development", "../development/src"),
         ];
         assert!(OWN.iter().chain(&WITH_THE_KIT).chain([&DEVELOPMENT]).all(|(name, _)| sources.iter().any(|(its, _)| its == name)));

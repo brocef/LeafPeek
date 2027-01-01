@@ -159,7 +159,7 @@ fn manifests(folder: &Path, log: &Log) -> Vec<Manifest> {
     }
     let ours = [repository().join("leafpeek/plugins"), repository().join("leafpeek/devtools")];
     let mut all = find(&Disk, &ours, Path::new("python"), log);
-    all.retain(|one| one.name != "debugger"); // its folder is still there, and it is no part of the program
+    all.retain(|one| !["debugger", "progression_tracker"].contains(&one.name.as_str())); // their folders are still there, and they are no part of the program
     all.iter_mut().for_each(|one| one.own = true);
     all.extend(find(&Disk, &[folder.join("more")], Path::new("python"), log));
     for one in &all {
@@ -351,7 +351,7 @@ fn no_log_keeps_other_players_names_shop_titles_or_chat() {
     driven.stop();
 
     let there = below(&folder.0.join("logs"));
-    assert_eq!((plugins, there.len()), (9, 10), "{there:?}");
+    assert_eq!((plugins, there.len()), (8, 9), "{there:?}");
     for path in there {
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(!text.is_empty() && names_in(&text).is_empty(), "{} names {:?}:\n{text}", path.display(), names_in(&text));

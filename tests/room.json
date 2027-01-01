@@ -12,6 +12,7 @@
     ["settings/core.yaml", "small"],
     ["settings/plugins/market_analyzer.yaml", "small"],
     ["plugin-data/progression_tracker/sessions.jsonl", "small"],
+    ["plugin-data/progression_tracker/sessions-1.jsonl", "small"],
     ["plugin-data/progression_tracker/current.json", "small"],
     ["plugin-data/market_analyzer/scans.sqlite3", "databases"],
     ["plugin-data/market_analyzer/scans-damaged-2.sqlite3", "databases"],

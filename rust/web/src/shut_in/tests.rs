@@ -931,6 +931,7 @@ fn what_waits_for_a_busy_plugin_and_an_answer_about_a_file_both_arrive() {
 /// The page's worker hands them over with those of LeafPeek's (`web/library/src/reader/plugins/own.ts`).
 const PARTY_QUESTER: &str = include_str!("../../../../plugins/built/party_quester.js");
 const DEBUGGER: &str = include_str!("../../../../plugins/built/debugger.js");
+const TRACKER: &str = include_str!("../../../../plugins/built/progression_tracker.js");
 
 /// Each plugin in the view's order: its name, its title and where it comes from.
 fn listed(played: &Played) -> Vec<[String; 3]> {
@@ -946,8 +947,8 @@ fn own(name: &str, title: &str) -> [String; 3] {
 /// Whoever looks at the page or the overlay sees LeafPeek's plugins as before, in the same order, with one sign for all.
 #[test]
 fn an_own_plugin_that_is_a_file_stands_among_the_others_and_is_no_stranger() {
-    let played = Played::with(&[DEBUGGER.to_owned(), PARTY_QUESTER.to_owned(), file("other", "")], 2, false);
-    assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1)], "the Debugger is off at first");
+    let played = Played::with(&[DEBUGGER.to_owned(), PARTY_QUESTER.to_owned(), TRACKER.to_owned(), file("other", "")], 3, false);
+    assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1), ("progression_tracker".to_owned(), 2)], "the Debugger is off at first");
     let others = ["other", "Title of other", "file"].map(str::to_owned);
     assert_eq!(
         listed(&played),
@@ -969,13 +970,13 @@ fn a_plugin_from_a_file_starts_once_ours_has_drawn_be_it_nothing() {
     assert_eq!(starts(&played.step()), [("other".to_owned(), 2)]);
 }
 
-/// It keeps none yet. When it does, they lie where those of LeafPeek's other plugins do.
+/// Where 0.4.0 had them, whose plugins were all in this program: a player's sessions are there.
 #[test]
 fn an_own_plugin_that_is_a_file_has_its_files_in_its_own_folder() {
-    let played = Played::with(&[PARTY_QUESTER.to_owned()], 1, false);
-    assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1)]);
+    let played = Played::with(&[TRACKER.to_owned()], 1, false);
+    assert_eq!(starts(&played.step()), [("progression_tracker".to_owned(), 1)]);
     assert_eq!(played.refuses(&wanted("write", "a.txt", Some(4)), b"kept"), "");
-    assert_eq!(played.files.read(Path::new("/leafpeek-data/plugin-data/party_quester/a.txt")).unwrap(), b"kept");
+    assert_eq!(played.files.read(Path::new("/leafpeek-data/plugin-data/progression_tracker/a.txt")).unwrap(), b"kept");
 }
 
 #[test]
@@ -990,15 +991,7 @@ fn a_file_with_the_name_of_an_own_plugin_takes_its_place() {
     let file = started.plugins.iter().find_map(|one| one.get("file")?.whole());
     assert_eq!(file, Some(2), "the stranger's");
     let stranger = |name: &str, title: &str| [name, title, "file"].map(str::to_owned);
-    assert_eq!(
-        listed(&played),
-        [
-            stranger("debugger", "Debugger"),
-            own("market_analyzer", "Market Analyzer"),
-            stranger("party_quester", "Party Quester"),
-            own("progression_tracker", "Progression Tracker")
-        ]
-    );
+    assert_eq!(listed(&played), [stranger("debugger", "Debugger"), own("market_analyzer", "Market Analyzer"), stranger("party_quester", "Party Quester")]);
 }
 
 /// `web/library/test/reader/plugins.test.ts` asks the same of the reader's side.

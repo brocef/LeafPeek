@@ -5,36 +5,11 @@
 
 mod common;
 
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 use std::sync::atomic::Ordering;
 
-use common::{Folder, PATIENCE, Run, asked, run, when};
+use common::{Folder, PATIENCE, Run, asked, node, run, when, with_node as words};
 use types::Json;
-
-/// The folder of the first Node on this computer's PATH that is new enough.
-fn node() -> Option<PathBuf> {
-    let name = if cfg!(windows) { "node.exe" } else { "node" };
-    let is_new = |folder: &PathBuf| {
-        let said = Command::new(folder.join(name)).arg("--version").output().ok()?;
-        String::from_utf8(said.stdout).ok()?.trim().strip_prefix('v')?.split('.').next()?.parse::<u32>().ok().filter(|major| *major >= 24)
-    };
-    let found = std::env::split_paths(&std::env::var_os("PATH")?).filter(|folder| folder.join(name).is_file()).find(|folder| is_new(folder).is_some());
-    if found.is_none() {
-        // Written past the test program, which shows what is printed only of a test that fails. `cargo dev test` looks for these words
-        let line = format!("LOOKED AT NOTHING: {}, since no folder of PATH has Node 24\n", std::thread::current().name().unwrap_or("a test"));
-        std::io::stderr().write_all(line.as_bytes()).unwrap();
-    }
-    found
-}
-
-/// The words of a run in which this is the only folder with programs. Windows' own part of the environment goes along, without which Node does not start.
-fn words(node: &Path) -> Vec<String> {
-    let system = std::env::var("SystemRoot").map(|folder| format!("SystemRoot={folder}"));
-    let name = if cfg!(windows) { "Path" } else { "PATH" };
-    system.into_iter().chain([format!("{name}={}", node.display()), "run".to_owned(), "--port".to_owned(), "0".to_owned()]).collect()
-}
 
 fn plugin(folder: &Folder, file: &str, name: &str, code: &str) {
     let text = format!("/* leafpeek-plugin\nname: {name}\ntitle: The {name}\nversion: 1.0.0\nkit: 1\nevents: [game_window_found]\nreads: []\ntables: [items]\n*/\n{code}");
@@ -178,10 +153,10 @@ fn without_node_leafpeek_s_own_plugin_that_is_a_file_is_off_and_the_others_run()
     assert!(asked(port, "POST /send", r#"{"type": "turn", "plugin": "debugger", "on": true}"#).0.contains("204"));
     let its = when("the Debugger says nothing", || shown(port, "debugger").map(|its| said(&its)).filter(|(_, problem)| !problem.is_empty()));
     assert_eq!(its, (Some(false), why.replace("Party Quester", "Debugger")));
-    for name in ["market_analyzer", "progression_tracker"] {
-        let its = when("another plugin draws nothing", || shown(port, name).filter(|its| its.get("panel").is_some_and(|panel| *panel != Json::Null)));
-        assert_eq!((its.get("on"), its.get("problem").and_then(Json::text)), (Some(&Json::Bool(true)), Some("")), "{name}");
-    }
+    let its = when("the Progression Tracker stays on", || shown(port, "progression_tracker").map(|its| said(&its)).filter(|(on, _)| *on == Some(false)));
+    assert_eq!(its, (Some(false), why.replace("Party Quester", "Progression Tracker")));
+    let its = when("another plugin draws nothing", || shown(port, "market_analyzer").filter(|its| its.get("panel").is_some_and(|panel| *panel != Json::Null)));
+    assert_eq!(said(&its), (Some(true), String::new()));
     ended(run);
 }
 

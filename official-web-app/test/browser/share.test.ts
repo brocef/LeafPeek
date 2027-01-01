@@ -45,7 +45,7 @@ const RESTARTED = "LeafPeek had a fault and has started again by itself: what it
 const PLUGINS = ["Debugger", "Market Analyzer", "Party Quester", "Progression Tracker"];
 
 /** The reader's files in the order in which they are loaded. */
-const LOADS = ["worker.js", "leafpeek.wasm", "own-debugger.js", "own-party_quester.js"], ITSELF = "leafpeek.wasm", LOADING = "LeafPeek is loading.";
+const LOADS = ["worker.js", "leafpeek.wasm", "own-debugger.js", "own-party_quester.js", "own-progression_tracker.js"], ITSELF = "leafpeek.wasm", LOADING = "LeafPeek is loading.";
 
 const skipped = whySkipped();
 let folder: string;
@@ -124,7 +124,7 @@ const running = (page: Page) => page.evaluate(() => window.stand.running());
 const calls = (page: Page) => page.evaluate(() => window.stand.calls);
 const askedReader = () => front.asked.map(({ what }) => what).filter((what) => what.includes("/reader/"));
 /** What the reader needs before it reads. */
-const TO_READ = ["leafpeek.wasm", "own-debugger.js", "own-party_quester.js", "worker.js"];
+const TO_READ = ["leafpeek.wasm", "own-debugger.js", "own-party_quester.js", "own-progression_tracker.js", "worker.js"];
 /** The frame's page, for each plugin that is shut in and starts. The reader asks for it first to see whether it is there, and then the frame loads it. */
 const ITS_FRAME = ["plugin-frame.html", "plugin-frame.html"];
 /** What it loads when the first plugin that is shut in starts, which none does during the check. */

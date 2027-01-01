@@ -136,7 +136,7 @@ async function first() {
   const reader = made(versions[0]);
   const { empty } = (await until(reader, ({ stage, keeping }) => stage === "ready" && keeping.state === "on" && { ...keeping }));
   await share(reader);
-  await until(reader, (_, view) => view?.values?.level?.value === 41 && plugin(view, "progression_tracker")?.on);
+  await until(reader, (_, view) => view?.values?.level?.value === 41 && plugin(view, "progression_tracker")?.panel?.length > 0);
   await reader.connection.send({ type: "click", plugin: "progression_tracker", id: "Start session" });
   await until(reader, (_, view) => JSON.stringify(plugin(view, "progression_tracker")).includes("Pause"));
   const taken = await set(reader, 14);
@@ -163,7 +163,7 @@ async function second() {
   let reader = made(versions[1]); // of another version, and from another address
   await ready(reader);
   await share(reader);
-  await until(reader, (_, view) => view?.values?.level && plugin(view, "progression_tracker")?.on);
+  await until(reader, (_, view) => view?.values?.level && plugin(view, "progression_tracker")?.panel?.length > 0);
   const view = reader.connection.current().view;
   Object.assign(seen, { days: days(view), empty: reader.current().keeping.empty, session: JSON.stringify(plugin(view, "progression_tracker")).includes("Resume") });
 

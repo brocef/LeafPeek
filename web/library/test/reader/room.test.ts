@@ -59,9 +59,9 @@ describe("when several things grow at once", () => {
 });
 
 describe("what belongs together is of one moment", () => {
-  it("a session that ends: its line is in the list and its own file gone, however long the list is and however full the records", () => {
-    const LIST = "plugin-data/progression_tracker/sessions.jsonl";
-    expect(what({ [DB]: 185 * MB + 4096, [LIST]: 1_000_300 }, { [DB]: 185 * MB, [LIST]: 999_900, [SESSION]: 400 })).toEqual({ full: false, files: { [DB]: 185 * MB, [LIST]: 1_000_300 }, heldBack: [{ what: "databases", plugin: "market_analyzer" }] });
+  it("a session that ends: its line is in the list and its own file gone, also when the full list got a number with it, and however full the records", () => {
+    const LIST = "plugin-data/progression_tracker/sessions.jsonl", FULL = "plugin-data/progression_tracker/sessions-1.jsonl";
+    expect(what({ [DB]: 185 * MB + 4096, [FULL]: 999_900, [LIST]: 400 }, { [DB]: 185 * MB, [LIST]: 999_900, [SESSION]: 400 })).toEqual({ full: false, files: { [DB]: 185 * MB, [FULL]: 999_900, [LIST]: 400 }, heldBack: [{ what: "databases", plugin: "market_analyzer" }] });
   });
 
   it("a database and the files that SQLite lays beside it, while the plugin's small files go on", () => {

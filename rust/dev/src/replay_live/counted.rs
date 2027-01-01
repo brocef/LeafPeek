@@ -1,7 +1,7 @@
 //! What a run recorded and counted, as numbers: the events that something is made from, the sessions, and the visits to shops. Two runs are held against each other.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use market::db::Db;
 use types::{Event, Json};
@@ -29,6 +29,17 @@ pub const KINDS: [&str; 18] = [
     "item_gained",
 ];
 
+/// The Progression Tracker's list of ended sessions, and those that it moved when they were full: `sessions-1.jsonl` and so on.
+fn lists_of_sessions(folder: &Path) -> Vec<PathBuf> {
+    let is_one = |name: &str| {
+        name.strip_prefix("sessions")
+            .and_then(|rest| rest.strip_suffix(".jsonl"))
+            .is_some_and(|number| number.is_empty() || number.strip_prefix('-').is_some_and(|number| !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit())))
+    };
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    entries.filter(|entry| entry.file_name().to_str().is_some_and(is_one)).map(|entry| entry.path()).collect()
+}
+
 /// How many of each there are, by a name of LeafPeek's own.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Counted(BTreeMap<String, i64>);
@@ -44,9 +55,11 @@ impl Counted {
 
     /// What the plugins and LeafPeek itself wrote into the run's folder.
     pub fn folder(&mut self, folder: &Path) -> Result<(), String> {
-        let sessions = std::fs::read_to_string(folder.join("plugin-data/progression_tracker/sessions.jsonl")).unwrap_or_default();
-        for line in sessions.lines() {
-            self.session(&Json::parse(line).map_err(|_| "the run's sessions cannot be read".to_owned())?);
+        for list in lists_of_sessions(&folder.join("plugin-data/progression_tracker")) {
+            let unread = "the run's sessions cannot be read";
+            for line in std::fs::read_to_string(list).map_err(|_| unread.to_owned())?.lines() {
+                self.session(&Json::parse(line).map_err(|_| unread.to_owned())?);
+            }
         }
         let market = folder.join("plugin-data/market_analyzer/scans.sqlite3");
         if market.is_file() {
@@ -116,6 +129,20 @@ mod tests {
         let told = compared(&counted, &counted);
         assert!(told.contains("sessions 2") && told.contains("items 14") && told.contains("EXP 24") && told.contains("mesos 80"), "{told}");
         assert!(!told.contains("Potion"));
+        Ok(())
+    }
+
+    #[test]
+    fn the_lists_that_were_full_count_too_and_nothing_else_does() -> Result<(), String> {
+        let folder = super::super::Folder::new(super::super::Print(std::sync::Arc::new(|_| ())))?;
+        for name in ["sessions.jsonl", "sessions-1.jsonl", "sessions-12.jsonl", "sessions-.jsonl", "sessions-1a.jsonl", "sessions-old.jsonl", "sessions.jsonl.new", "current.json"]
+        {
+            std::fs::write(folder.0.join(name), "").map_err(|why| why.to_string())?;
+        }
+        let mut names: Vec<String> = lists_of_sessions(&folder.0).iter().filter_map(|list| Some(list.file_name()?.to_str()?.to_owned())).collect();
+        names.sort();
+        assert_eq!(names, ["sessions-1.jsonl", "sessions-12.jsonl", "sessions.jsonl"]);
+        assert!(lists_of_sessions(&folder.0.join("none")).is_empty());
         Ok(())
     }
 }
