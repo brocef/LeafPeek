@@ -4,6 +4,7 @@
 mod databases;
 mod loaded;
 mod slow_start;
+mod started_anew;
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -401,7 +402,7 @@ fn alone_with(clock: Clock, writes: Option<Arc<dyn PluginLog>>) -> (ShutIn, Arc<
     let files = Arc::new(Memory::new(|| 0.0));
     let room = Arc::new(AllRoom::new(files.clone(), Path::new("/")));
     let loaded = Arc::new(Loaded::new(files.clone(), Path::new("/"), room.clone(), NAMES_OF_OTHERS, Vec::new()));
-    let shut_in = ShutIn::new([(("one".to_owned(), false), 0)].into(), loaded, files, room, clock.clone());
+    let shut_in = ShutIn::new([(("one".to_owned(), false), 0)].into(), loaded, files, room, clock.clone(), Arc::new(|moment| moment.to_string()));
     let start = Start {
         manifest: &manifest,
         data_folder: Path::new("/data"),
@@ -413,6 +414,7 @@ fn alone_with(clock: Clock, writes: Option<Arc<dyn PluginLog>>) -> (ShutIn, Arc<
         pictures_from: None,
         development: false,
         hide: None,
+        was_anew: false,
         core_log: log,
         clock,
     };

@@ -1,12 +1,13 @@
 //! Plugins that do not run in the host's own program though the host starts no programs, and that answer later: those that a web page shuts in
 //! (`rust/web/src/shut_in.rs`). Here is what the reader for a page asks of whoever speaks to them.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use types::Json;
 
 use super::InProgram;
-use crate::plugins::{Manifest, Run, Start, Starts};
+use crate::plugins::{GaveUp, Manifest, Run, Start, Starts};
 
 /// Starts plugins outside of this program and speaks to them. **The view waits a moment for their drawings,** so that it shows what belongs to the picture that was
 /// just read. How long is kept by the page's worker, since nothing here can wait.
@@ -50,6 +51,14 @@ impl Starts for Either {
 
     fn end_at_once(&self, name: &str) {
         self.outside.end_at_once(name);
+    }
+
+    fn gave_up(&self, folder: &Path) -> Option<GaveUp> {
+        self.outside.gave_up(folder)
+    }
+
+    fn has_seen(&self, folder: &Path) {
+        self.outside.has_seen(folder);
     }
 
     fn barred(&self, manifest: &Manifest) -> Option<String> {

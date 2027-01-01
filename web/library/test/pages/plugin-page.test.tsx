@@ -60,6 +60,23 @@ describe("a plugin that has no room for a file", () => {
   });
 });
 
+describe("a plugin whose last records were lost for want of room", () => {
+  it("says since when, until the player has said that they have seen it", () => {
+    const { connection } = page([], NAME, { not_kept: { since: 1_798_000_000 } });
+    expect(document.querySelector(".lp-banner")?.textContent).toMatch(/There was no room\. What came in after \d{4}-\d\d-\d\d \d\d:\d\d was not kept\. OK$/);
+    screen.getByRole("button", { name: "OK" }).click();
+    expect(connection.sent).toEqual([{ type: "seen", plugin: NAME }]);
+    expect(screen.queryByText(/There was no room/)).not.toBeNull(); // LeafPeek says when it goes
+    act(() => connection.set(view({ plugins: [pluginEntry(NAME)] })));
+    expect(screen.queryByText(/There was no room/)).toBeNull();
+  });
+
+  it("says that nothing was kept where nothing ever was", () => {
+    page([], NAME, { not_kept: { since: null } });
+    expect(screen.queryByText(/^There was no room\. Nothing that came in was kept\./)).not.toBeNull();
+  });
+});
+
 describe("a plugin that opens many records", () => {
   const WORDS = "It is still starting. With many records this can take up to a minute.", NOTHING = "Nothing to show here.";
   it.each([["file"], ["leafpeek"]])("says so in the place of its empty panel until it is ready, and not as a problem: %s", (from) => {

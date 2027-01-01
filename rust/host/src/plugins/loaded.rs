@@ -34,6 +34,8 @@ const COPY: &str = "copy";
 const TITLE: &str = "title";
 /// What the player agreed to that it gets, as a list of the words of `Look::new`.
 const AGREED: &str = "agreed";
+/// What it gave up of its database, which `rust/web/src/shut_in.rs` writes beside its folder of files.
+const NOT_KEPT: &str = "data.not-kept.json";
 /// Files that a plugin which was just loaded must have room for: its own, what was agreed to, its settings, and one that it keeps.
 const AT_LEAST: u64 = 4;
 /// Letters of a file's name in a plugin's folder.
@@ -574,7 +576,7 @@ impl Loaded {
                 self.empty(&self.data(name)).map_err(failed)?;
             }
             let title = self.kept(name).ok().map(|kept| kept.title);
-            for file in [PLUGIN, COPY, AGREED].map(|file| self.of(name).join(file)).iter().filter(|path| self.files.is_file(path)) {
+            for file in [PLUGIN, COPY, AGREED, NOT_KEPT].map(|file| self.of(name).join(file)).iter().filter(|path| self.files.is_file(path)) {
                 self.files.remove(file).map_err(failed)?;
             }
             if let Some(title) = title.filter(|_| self.knows(name)) {

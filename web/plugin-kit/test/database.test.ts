@@ -378,7 +378,7 @@ describe.runIf(store).each(ENDS)("a database %s", (where, isThere, why, made) =>
     end.place.gaveUp = async (name) => { told.push(name); await gaveUp(name); };
     try {
       expect(await failing(() => db.close())).toEqual(["full", "database.close: made-up.sqlite3 is closed, and its last changes are lost: there was no room for them"]);
-      expect([kit.log.length, told]).toEqual([2, []]);
+      expect([kit.log.length, told]).toEqual([2, [DB]]); // at once, since the plugin may end now
       const next = await kit.databases.databases.open(DB);
       expect([numbersIn(next), told]).toEqual([[1], [DB]]);
       next.change("delete from a");
@@ -390,6 +390,74 @@ describe.runIf(store).each(ENDS)("a database %s", (where, isThere, why, made) =>
       end.place.gaveUp = gaveUp;
     }
   });
+
+  its("where LeafPeek could not be told of it at the close, the next open tells it, and only once", async () => {
+    const { kit, db } = await withoutRoom(), told: string[] = [], { gaveUp } = end.place;
+    end.place.gaveUp = async () => { throw new Error("lost"); };
+    try {
+      expect(await kindOf(() => db.close())).toBe("full");
+      end.place.gaveUp = async (name) => void told.push(name);
+      await (await kit.databases.databases.open(DB)).close();
+      await (await kit.databases.databases.open(DB)).close();
+      expect(told).toEqual([DB]);
+    } finally {
+      end.place.gaveUp = gaveUp;
+    }
+  });
+
+  its("after a question that took much memory LeafPeek is asked for a new start, once everything is kept and no `whole` is open", async () => {
+    const LARGE = "with recursive m(x) as (select 1 union all select x + 1 from m limit 250000) select count(y) as n from (select hex(zeroblob(150)) || x as y from m order by y desc limit -1 offset 1)";
+    const { startAnew } = end.place, log: string[] = [];
+    let will = true;
+    end.place.startAnew = async (name) => { log.push(name); return will; };
+    try {
+      const kit = kitAt(end), db = await kit.databases.databases.open(DB);
+      db.run("create table a (b)");
+      await db.saved();
+      db.ask("select count(*) as n from a");
+      await settled(kit);
+      expect(log).toEqual([]); // a small one
+      db.change("insert into a values (1)");
+      db.whole(() => { db.ask(LARGE); });
+      await settled(kit);
+      expect(log).toEqual([]); // a change is not kept yet
+      await db.saved();
+      await settled(kit);
+      expect(log).toEqual([DB]);
+      db.ask("select 1 as n");
+      await settled(kit);
+      expect(log).toEqual([DB]); // it is told already
+      db.change("insert into a values (2)"); // takes the wish back
+      await settled(kit);
+      expect(log).toEqual([DB]);
+      will = false;
+      await db.saved();
+      await settled(kit);
+      expect(log).toEqual([DB, DB]);
+      db.change("insert into a values (3)");
+      await db.saved();
+      db.ask(LARGE);
+      await settled(kit);
+      expect(log).toEqual([DB, DB]); // LeafPeek has done it before, and does so once
+      await db.close();
+    } finally {
+      end.place.startAnew = startAnew;
+    }
+  }, 60_000);
+
+  its("a question within a `whole` that changes nothing asks for a new start when the whole is over", async () => {
+    const LARGE = "with recursive m(x) as (select 1 union all select x + 1 from m limit 250000) select count(y) as n from (select hex(zeroblob(150)) || x as y from m order by y desc limit -1 offset 1)";
+    const { startAnew } = end.place, log: string[] = [], kit = kitAt(end);
+    end.place.startAnew = async () => { log.push("asked"); return true; };
+    try {
+      const db = await kit.databases.databases.open(DB);
+      db.whole(() => { db.ask(LARGE); log.push("within"); });
+      await settled(kit);
+      expect(log).toEqual(["within", "asked"]);
+    } finally {
+      end.place.startAnew = startAnew;
+    }
+  }, 60_000);
 
   its("a change that has no room asks whether there is some by now", async () => {
     await roomFor(300_000);

@@ -2,7 +2,6 @@
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 use super::*;
-use host::plugins::GaveUp;
 
 const PART: usize = 4096;
 pub const DB: &str = "scans.sqlite3";
@@ -36,7 +35,7 @@ impl Hands<'_> {
 }
 
 /// These parts of a file: how many, their numbers, and then their bytes.
-fn piece(new: &[u8], numbers: &[usize]) -> Vec<u8> {
+pub fn piece(new: &[u8], numbers: &[usize]) -> Vec<u8> {
     let number = |number: &usize| (*number as u32).to_le_bytes();
     let parts = numbers.iter().flat_map(|part| new.get(part * PART..new.len().min((part + 1) * PART)).unwrap_or_default().to_vec());
     number(&numbers.len()).into_iter().chain(numbers.iter().flat_map(number)).chain(parts).collect()
@@ -589,30 +588,104 @@ fn a_database_that_is_taken_is_no_longer_said_to_have_no_room() {
     assert!(!played.has_no_room("one"));
 }
 
-#[test]
-fn what_a_plugin_gave_up_is_told_with_the_time_of_the_last_hand_over_that_was_taken() {
+/// Plugins that keep a database, with the clock of their files. The first `ours` come with LeafPeek.
+fn keeping(names: &[&str], ours: i64) -> (Played, Arc<Mutex<f64>>) {
     let time = Arc::new(Mutex::new(1000.0));
     let clock = time.clone();
-    let files = Arc::new(Memory::new(move || *locked(&clock)));
-    let played = Played::among(files, NAMES_OF_OTHERS, &[file("one", ""), file("two", "")], 0, false);
+    let plugins: Vec<String> = names.iter().map(|name| file(name, "database: true\n")).collect();
+    let played = Played::among(Arc::new(Memory::new(move || *locked(&clock))), NAMES_OF_OTHERS, &plugins, ours, false);
     played.step();
-    let gave_up = |channel: i64| played.run(channel).gave_up();
+    (played, time)
+}
+
+/// What its page says that was not kept: null where nothing is known to be kept, and the seconds since 1970 after which it is missing.
+fn not_kept(played: &Played, name: &str) -> Option<Json> {
+    played.step();
+    played.time_is_over();
+    played.entry(name).get("not_kept").map(|one| one.get("since").unwrap().clone())
+}
+
+#[test]
+fn what_a_plugin_gave_up_is_told_until_the_player_has_seen_it_with_the_time_of_the_last_hand_over_that_was_taken() {
+    let (played, time) = keeping(&["one", "two"], 2);
     let gives_up = |channel| played.wants(channel, &wanted("gave_up", DB, None), b"").0.written();
-    assert_eq!(gave_up(1), None);
+    assert_eq!(not_kept(&played, "one"), None);
     played.changed(1, 1, None, &database(2, 1), &all(2));
     *locked(&time) = 5000.0;
     assert_eq!(why(&played.changes(1, 2, None, &database(2, 2), &all(2))), "another version");
-    assert_eq!((gave_up(1), gives_up(1).as_str()), (None, "{}"));
-    let first = Some(GaveUp { file: DB.to_owned(), since: Some(1000.0) });
-    assert_eq!((gave_up(1), gave_up(2)), (first.clone(), None));
+    assert_eq!((not_kept(&played, "one"), gives_up(1).as_str()), (None, "{}"));
+    let first = Some(Json::Fraction(1.0));
+    assert_eq!((not_kept(&played, "one"), not_kept(&played, "two")), (first.clone(), None));
+    assert!(
+        played.log("plugins/one").contains("LeafPeek: There was no room for scans.sqlite3. What came in after 1970-01-01T00:00:01+00:00 was not kept."),
+        "{}",
+        played.log("plugins/one")
+    );
     // What was given up first stays: nobody has seen it yet
     let version = whole(&played.stands(1, DB, None), "version");
     played.changed(1, 3, version, &database(2, 3), &all(2));
     gives_up(1);
-    assert_eq!(gave_up(1), first);
+    assert_eq!(not_kept(&played, "one"), first);
     // And where nothing was ever kept there is no time
     gives_up(2);
-    assert_eq!(gave_up(2), Some(GaveUp { file: DB.to_owned(), since: None }));
+    assert_eq!(not_kept(&played, "two"), Some(Json::Null));
+    // It goes once the player has seen it, for that plugin alone, and the next one is told again
+    played.sends(r#"{"type": "seen", "plugin": "one"}"#);
+    assert_eq!((not_kept(&played, "one"), not_kept(&played, "two")), (None, Some(Json::Null)));
+    gives_up(1);
+    assert_eq!(not_kept(&played, "one"), Some(Json::Fraction(5.0)));
+}
+
+#[test]
+fn what_had_no_room_when_a_plugin_ends_is_told_however_it_ends_and_also_by_the_next_leafpeek() {
+    let big = || {
+        let mut bytes = database(2, 1);
+        bytes.resize(5_000_000 / PART * PART, 2);
+        bytes
+    };
+    for how in ["bye", "gone", "late", "room"] {
+        let (played, _) = keeping(&["one"], 0);
+        let version = played.changed(1, 1, None, &database(2, 1), &all(2));
+        played.says(1, READY);
+        // Another file of its own takes the room
+        played.wants(1, &wanted("write", "other.txt", Some(900_000)), &[b'x'; 900_000]);
+        let new = big();
+        let hands = Hands { name: DB, number: 2, version: Some(version), size: new.len(), parts: new.len() / PART };
+        let refused = played.hands(1, &hands, 0, &new, &[0]);
+        assert_eq!((why(&refused), not_kept(&played, "one")), ("no room", None), "{how}");
+        match how {
+            "gone" => _ = played.gone(1, "ended", "its worker broke", &[]),
+            "room" => {
+                // There is room again, and it is handed over after all
+                played.changed(1, 3, Some(version), &database(2, 3), &all(2));
+                played.turns("one", false);
+                played.says(1, r#"{"type":"bye"}"#);
+            }
+            _ => {
+                played.turns("one", false);
+                if how == "bye" {
+                    played.says(1, r#"{"type":"bye"}"#);
+                } else {
+                    played.later(3.0);
+                    played.step();
+                }
+            }
+        }
+        let should = if how == "room" { None } else { Some(Json::Fraction(1.0)) };
+        assert_eq!(not_kept(&played, "one"), should, "{how}");
+        let next = Played::among(played.files.clone(), NAMES_OF_OTHERS, &[file("one", "database: true\n")], 0, false);
+        assert_eq!(not_kept(&next, "one"), should, "{how}, after the page was loaded again");
+    }
+}
+
+#[test]
+fn a_change_that_the_plugin_took_back_itself_is_no_loss_at_its_end() {
+    let (played, _) = keeping(&["one"], 0);
+    played.changed(1, 1, None, &database(2, 1), &all(2));
+    played.stands(1, DB, Some(6_000_000)); // its `change` had no room, and failed
+    assert!(played.has_no_room("one"));
+    played.gone(1, "ended", "its worker broke", &[]);
+    assert_eq!(not_kept(&played, "one"), None);
 }
 
 #[test]

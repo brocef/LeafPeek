@@ -243,6 +243,9 @@ impl Host {
         if whole && plugin.no_room() {
             found.set("no_room", true);
         }
+        if let Some(gave_up) = plugin.gave_up().filter(|_| whole) {
+            found.set("not_kept", Object::new().with("since", gave_up.since.map(|moment| moment / 1000.0)));
+        }
         if whole && plugin.still_starting() {
             found.set("starting", true);
         }

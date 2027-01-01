@@ -27,6 +27,8 @@ pub struct Start<'a> {
     /// Whether LeafPeek runs in development mode.
     pub development: bool,
     pub hide: Option<Hide>,
+    /// Whether it was started anew already to give back memory (`Run::wants_anew`). That is done once.
+    pub was_anew: bool,
     /// The core's log.
     pub core_log: Log,
     pub clock: Clock,
@@ -61,6 +63,12 @@ pub trait Starts: Send + Sync {
     }
     /// Ends every run of the plugin from a file with this name that is still there, also one that was told goodbye and saves. Nothing that it wrote comes into its folder from here on.
     fn end_at_once(&self, _name: &str) {}
+    /// What the plugin whose files lie in this folder gave up of its database, until the player has seen it. It outlasts the plugin's runs. The first time stays, since that reaches back the furthest.
+    fn gave_up(&self, _folder: &Path) -> Option<GaveUp> {
+        None
+    }
+    /// The player has seen it.
+    fn has_seen(&self, _folder: &Path) {}
     /// Why this plugin may not run here at all, however often it is turned on. The words follow "… is off: ". None too while that is not known.
     fn barred(&self, _: &Manifest) -> Option<String> {
         None
@@ -118,9 +126,9 @@ pub trait Run: Send + Sync {
     fn no_room(&self) -> bool {
         false
     }
-    /// What it gave up of its database, where it said so. The first time stays, since that reaches back the furthest.
-    fn gave_up(&self) -> Option<GaveUp> {
-        None
+    /// Whether it wants to be started anew, to give back the memory that a large change or question took. Only once it is ready, and not while a change of its database is handed over.
+    fn wants_anew(&self) -> bool {
+        false
     }
     /// Milliseconds from a state to its drawing, over the last ones, where that is measured and once there were enough.
     fn takes(&self) -> Option<u32> {

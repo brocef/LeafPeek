@@ -51,6 +51,8 @@ export interface DatabasePlace {
   stands(name: string, wants?: number): Promise<Stands>;
   /** The plugin goes back to the file as it lies there, without the changes for which there was no room. The player is told. */
   gaveUp(name: string): Promise<void>;
+  /** SQLite has taken much memory, and everything that was changed is kept. Gives whether LeafPeek ends the plugin for that and starts it anew. Where it does not, it never will in this run. */
+  startAnew(name: string): Promise<boolean>;
   /** Calls it so many milliseconds later. */
   after(does: () => void, milliseconds: number): void;
 }

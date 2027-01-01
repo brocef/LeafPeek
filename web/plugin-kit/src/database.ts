@@ -10,6 +10,8 @@ import type { Databases, ForDatabases } from "./no-databases.js";
 import type { Database, DatabaseError, DatabaseProblem, NoPromise, PluginDatabases } from "./own-database.js";
 import type { FileError } from "./own-files.js";
 
+/** Bytes that SQLite's program has beyond the size of the file, after which a new start of the plugin is worth it. */
+const TOO_MUCH = 100_000_000;
 /** After these SQLite may have taken back a whole by itself. */
 const TAKES_BACK: readonly DatabaseProblem[] = ["full", "too long", "too much"];
 const isPromise = (given: unknown): given is PromiseLike<unknown> => typeof (given as { then?: unknown } | null | undefined)?.then === "function";
@@ -92,14 +94,17 @@ export class DatabasesOfPlugin implements Databases {
 
   async #opens(current: Current, place: DatabasePlace): Promise<Database> {
     const { name } = current, { files: { files, inTurn }, now } = this.#of;
-    if (this.#gaveUp.has(name)) {
-      // Only the player's notice hangs on it, and not the database
-      await inTurn(() => place.gaveUp(name)).then(() => this.#gaveUp.delete(name), () => undefined);
-    }
+    if (this.#gaveUp.has(name)) await this.#tellsGaveUp(name, place);
     lookForJournals(name, await files.list());
     const lies = await inTurn(() => place.read(name));
     this.#module ??= moduleOf(await place.program());
     return this.#database(current, place, lies, opened(this.#module, lies, now));
+  }
+
+  /** Only the player's notice hangs on it, and not the database. Where it fails, the next `open` tells it. */
+  async #tellsGaveUp(name: string, place: DatabasePlace): Promise<void> {
+    this.#gaveUp.add(name);
+    await this.#of.files.inTurn(() => place.gaveUp(name)).then(() => this.#gaveUp.delete(name), () => undefined);
   }
 
   #database(current: Current, place: DatabasePlace, { version, mayBecome }: Lies, program: Program): Database {
@@ -115,9 +120,18 @@ export class DatabasesOfPlugin implements Databases {
       if (this.#current === current) this.#current = null;
     };
     const saving = new Saving({
-      name, program, version, mayBecome, next: () => (this.#number += 1), log, over: ends,
+      name, program, version, mayBecome, next: () => (this.#number += 1), log, over: ends, allKept: () => looksAtMemory(),
       place: { after: (call, milliseconds) => place.after(call, milliseconds), change: (piece) => inTurn(() => place.change(piece)), stands: (its, wants) => inTurn(() => place.stands(its, wants)) },
     });
+
+    /** Whether LeafPeek was told that the plugin has too much memory, since the last change: each hand-over takes that back. "never": it has started it anew before, and does so once. */
+    let told: "no" | "yes" | "never" = "no";
+    /** What a large change or question took stays with SQLite's program for as long as the plugin runs. So LeafPeek is asked to start it anew, once everything is kept. */
+    function looksAtMemory(): void {
+      if (told !== "no" || over || whole || program.memory <= TOO_MUCH || saving.hasUnsaved || program.memory - program.size <= TOO_MUCH) return;
+      told = "yes";
+      inTurn(() => place.startAnew(name)).then((will) => { if (!will) told = "never"; }, () => { if (told === "yes") told = "no"; });
+    }
 
     /** An error anew each time, so that its trace leads to the call that failed. */
     const fails = (from: string, { kind, message, cause }: DatabaseError): DatabaseError => databaseError(kind, `database.${from}: ${message}`, cause);
@@ -139,15 +153,22 @@ export class DatabasesOfPlugin implements Databases {
         if (said.kind === "full" && !saving.isFull) void saving.wantsRoom();
         if (whole && TAKES_BACK.includes(said.kind)) whole.back = said;
         throw fails(from, said);
+      } finally {
+        looksAtMemory();
       }
     }
+
+    const changed = (): void => {
+      if (told === "yes") told = "no";
+      saving.changed();
+    };
 
     /** The same for what changes something. */
     const changes = <Given>(from: string, call: () => Given): Given => does(from, () => {
       if (saving.isFull) throw databaseError("full", "");
       const given = call();
       if (whole) whole.changes = true;
-      else saving.changed();
+      else changed();
       return given;
     });
     const notWithin = (from: string): void => {
@@ -184,7 +205,8 @@ export class DatabasesOfPlugin implements Databases {
         if (!over) does(from, () => program.takeBack());
         throw error;
       }
-      if (its.changes) saving.changed();
+      if (its.changes) changed();
+      else looksAtMemory();
       return gave;
     }
 
@@ -200,14 +222,14 @@ export class DatabasesOfPlugin implements Databases {
       } catch (error) {
         const why = error as DatabaseError;
         if (why.kind !== "over") log(`leafpeek.database: ${name} was closed, and its last changes are lost: ${why.kind === "full" ? "there was no room for them" : "LeafPeek could not take them"}`);
-        if (why.kind === "full") gaveUp.add(name);
+        if (why.kind === "full") await tellsGaveUp();
         throw fails("close", databaseError(why.kind, why.kind === "over" ? why.message : `${name} is closed, and its last changes are lost: ${why.kind === "full" ? "there was no room for them" : "LeafPeek could not take them"}`, why.cause));
       } finally {
         saving.end(over);
         ends(over);
       }
     }
-    const gaveUp = this.#gaveUp;
+    const tellsGaveUp = (): Promise<void> => this.#tellsGaveUp(name, place);
     const closes = (): Promise<void> => (closing ??= close());
     current.close = closes;
 

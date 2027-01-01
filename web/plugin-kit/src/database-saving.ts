@@ -28,6 +28,8 @@ export interface Saves {
   /** The number of the next hand-over of this run. */
   next(): number;
   log(line: string): void;
+  /** LeafPeek has all that was changed by now. */
+  allKept(): void;
   /** Nothing can be done with this database any more. */
   over(error: DatabaseError): void;
 }
@@ -213,6 +215,7 @@ export class Saving {
     const told = this.#waits.filter((one) => one.made <= made);
     this.#waits = this.#waits.filter((one) => one.made > made);
     for (const { kept } of told) kept();
+    if (!this.hasUnsaved) this.#of.allKept();
     return true;
   }
 

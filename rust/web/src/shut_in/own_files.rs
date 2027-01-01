@@ -24,9 +24,12 @@ use database::{Databases, is_database, is_kept_for_databases};
 
 /// Bytes of one file. `rust.ts` hands over no more either.
 const LARGEST: usize = room::LARGEST as usize;
-/// Bytes that a plugin's files may have together, and how many files there may be. The guard goes by the first too.
+/// Bytes that a plugin's files may have together, and how many files there may be.
 pub const ROOM: usize = room::EACH.bytes as usize;
 const MOST: usize = room::EACH.files as usize;
+
+/// The same for one of LeafPeek's own that keeps a database, which has a room of its own beside the small files. The guard goes by one of the two: three times as much may come within 10 seconds.
+pub const ROOM_WITH_A_DATABASE: usize = ROOM + room::Row::Databases.most().bytes as usize;
 
 /// Why nothing came of it, in the words by which the kit knows it.
 type Refused = &'static str;
@@ -42,11 +45,13 @@ pub struct Came {
     pub settled: Option<String>,
     /// The changes of a database that the plugin gives up.
     pub gave_up: Option<GaveUp>,
+    /// Whether the plugin wants to be started anew now: by its own word, until it hands over a change. None for all else.
+    pub wants_anew: Option<bool>,
 }
 
 impl Came {
     fn told(told: Object) -> Self {
-        Self { told: told.into(), read: None, lacks: None, settled: None, gave_up: None }
+        Self { told: told.into(), read: None, lacks: None, settled: None, gave_up: None, wants_anew: None }
     }
 }
 
@@ -54,6 +59,8 @@ impl Came {
 pub struct Lacks {
     pub name: String,
     size: usize,
+    /// It is a database, and a hand-over was refused over it: unlike a change that the plugin itself took back, this one was made, and is lost if the plugin ends now.
+    pub is_made: bool,
 }
 
 /// One plugin's folder.
@@ -62,6 +69,8 @@ pub struct Folder {
     pub path: PathBuf,
     /// What all of LeafPeek has.
     pub room: Arc<Room>,
+    /// Whether the plugin was started anew already, which is done once.
+    pub was_anew: bool,
     databases: Mutex<Databases>,
 }
 
@@ -75,15 +84,15 @@ fn looked_at(name: Option<&Json>) -> Result<&str, Refused> {
 
 impl Folder {
     pub fn new(files: Arc<Memory>, path: PathBuf, room: Arc<Room>) -> Self {
-        Self { files, path, room, databases: Mutex::default() }
+        Self { files, path, room, was_anew: false, databases: Mutex::default() }
     }
 
     /// `bytes`: what came beside the text.
     pub fn does(&self, text: &[u8], bytes: &[u8]) -> Came {
-        match Json::parse_bytes(text).map_err(|_| FAILED).and_then(|wanted| self.done(&wanted, bytes)) {
-            Ok(came) => came,
-            Err(why) => self.refused(text, why),
-        }
+        let wanted = Json::parse_bytes(text).map_err(|_| FAILED);
+        let changes = wanted.as_ref().is_ok_and(|wanted| wanted.get("does").and_then(Json::text) == Some("change"));
+        let came = wanted.and_then(|wanted| self.done(&wanted, bytes)).unwrap_or_else(|why| self.refused(text, why));
+        if changes { Came { wants_anew: Some(false), ..came } } else { came }
     }
 
     /// The guard has bytes for which there may be no room, and asks before it hands them over. None: they may come.
@@ -112,7 +121,7 @@ impl Folder {
         let bytes = wanted.get(if does == "change" { "size" } else { "bytes" })?.whole()?;
         let (name, bytes) = (wanted.get("name")?.text()?, usize::try_from(bytes).ok()?);
         let before = if does == "append" { self.there().iter().find(|file| file.path == name).map_or(0, |file| file.size as usize) } else { 0 };
-        Some(Lacks { name: name.to_owned(), size: before + bytes })
+        Some(Lacks { name: name.to_owned(), size: before + bytes, is_made: does == "change" })
     }
 
     /// Whether that file has room by now.
@@ -149,6 +158,10 @@ impl Folder {
         match does {
             "change" => return self.change(wanted, Some(bytes)),
             "stands" => return self.stands(Self::of_database(wanted.get("name"))?, wanted),
+            "start_anew" => {
+                Self::of_database(wanted.get("name"))?;
+                return Ok(Came { wants_anew: Some(true), ..Came::told(Object::new().with("will", !self.was_anew)) });
+            }
             "gave_up" => return Ok(self.gave_up(Self::of_database(wanted.get("name"))?)),
             _ => {}
         }

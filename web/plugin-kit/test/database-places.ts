@@ -110,6 +110,7 @@ export function inTheReader(): End & { touch(name: string): Promise<void>; anew(
         return { version, mayBecome, ...(taken && { taken }) };
       },
       gaveUp: async (name) => void (await database("gave_up", { name })),
+      startAnew: async (name) => (await ask({ type: "file", does: "start_anew", name })).told.will,
     },
     write: async (name, bytes) => void (await ask({ test: "write", name }, bytes)),
     remove: async (name) => void (await ask({ test: "remove", name })),
@@ -144,6 +145,7 @@ export function kitAt(end: End, { now = () => 1_800_000_000_000, change, stands,
     change: (piece) => (change ? change(piece, () => end.place.change(piece)) : end.place.change(piece)),
     stands: (name, wants) => (stands ?? end.place.stands)(name, wants),
     gaveUp: (name) => end.place.gaveUp(name),
+    startAnew: (name) => end.place.startAnew(name),
   };
   let databases: DatabasesOfPlugin | undefined;
   const files = filesIn(end.folder, (name) => databases!.isOpen(name));

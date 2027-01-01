@@ -44,14 +44,14 @@
 // e2cc42af4ad97a3ddfafc143f0ab843f0bdf2db288ac4c58f2d813dd84fa8680 web/plugin-kit/src/place.ts
 // ac1150ebc1fbf561eae28e7fcfec94d1f33e31471f7d0af3a900d0808f5993cb web/plugin-kit/src/room.ts
 // 6a33eabd2abc7b383c19c1f6d293345a7ce031601af4c4527fe936b2a1c1f5f6 web/plugin-kit/src/settings.ts
-// a5c130dadb15ff999037e34ac11ba8a81461ad2c12ae7a6f427cc051ba4312ed web/plugin-kit/src/shut-in/files.ts
+// f0c7de545f34637d0a52c13d5b2e6249aa17a2b20bffdc18568ea488253748fc web/plugin-kit/src/shut-in/files.ts
 // 8e096bbb5c490299f3d144fa47184e5f2a6c05d85e315dafd2d7bbacdf211655 web/plugin-kit/src/shut-in/kit-script.ts
 // 4490c9db5d228959eeeaa0a234ab1fa2f047862517b06442bd6ef642886bf136 web/plugin-kit/src/shut-in/log.ts
 // 6b847d3117ffb040f62b67c35dce98e282a0c7c2d9f60320a8b132931d3e8721 web/plugin-kit/src/shut-in/take-away.ts
-// 26605d3b27ce7cc066b652fa904c808f460c5237a605749131598902a91cbd18 web/plugin-kit/src/shut-in/worker.ts
+// 9de8c58654db9fd2b41a4d28d46afb5c1c39caf1ae06b4c2a492d9ed2d9063e6 web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// cd4993e5ff2f9c941e4bc4b3cc64d1b07bf4201d7d157271532dc894726e395c the rest of this file
+// c5c6dffb95ce270dd9d323b97dbed4646eee3de256f4e3a00c727a7990a9b480 the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
@@ -4944,32 +4944,106 @@
 			this.#wake();
 		}
 		folder = async (wanted) => {
-			const bytes = "bytes" in wanted ? wanted.bytes.buffer : void 0, cost = costOf(bytes?.byteLength ?? 0);
-			if (!await this.#hasRoomFor(cost)) {
+			const came = await this.#asks(messageOf(wanted), "bytes" in wanted ? wanted.bytes.buffer : void 0);
+			if (!came) {
 				this.#way.log(`leafpeek.files.${wanted.does} was given up, and nothing has changed: LeafPeek ends, and the plugin has saved as much as LeafPeek takes in 10 seconds`);
 				return { refused: "at the end" };
 			}
+			const { refused, there, files } = came.told;
+			return {
+				refused,
+				bytes: there === false || !came.read ? null : new Uint8Array(came.read),
+				files
+			};
+		};
+		/** Where the plugin's databases lie, which LeafPeek has too. The kit asks for one thing at a time, files included (`inTurn`).
+		* @param program SQLite's */
+		databases(program) {
+			/** An error is for the kit alone, which says by itself what came of it. */
+			const asks = async (message, bytes) => {
+				const came = await this.#asks(message, bytes);
+				if (!came) throw new Error("there is no time left for it");
+				if (came.told.refused !== void 0) throw new Error(`LeafPeek refused it: ${came.told.refused}`);
+				return came;
+			};
+			return {
+				program: async () => new Uint8Array(program),
+				async read(name) {
+					const { told, read } = await asks({
+						type: "file",
+						does: "read",
+						name
+					});
+					return {
+						bytes: told.there && read ? new Uint8Array(read) : null,
+						version: told.version ?? null,
+						mayBecome: told.may_become
+					};
+				},
+				change: async ({ bytes, ...piece }) => {
+					const came = await this.#asks({
+						type: "file",
+						does: "change",
+						...piece,
+						bytes: bytes.length
+					}, bytes.buffer);
+					if (!came) return { refused: "at the end" };
+					const { refused, version, may_become: mayBecome } = came.told;
+					return {
+						...refused !== void 0 && { refused },
+						...version !== void 0 && { version },
+						...mayBecome !== void 0 && { mayBecome }
+					};
+				},
+				async stands(name, wants) {
+					const { version = null, may_become: mayBecome, taken } = (await asks({
+						type: "file",
+						does: "stands",
+						name,
+						...wants !== void 0 && { wants }
+					})).told;
+					return {
+						version,
+						mayBecome,
+						...taken && { taken }
+					};
+				},
+				gaveUp: async (name) => void await asks({
+					type: "file",
+					does: "gave_up",
+					name
+				}),
+				startAnew: async (name) => (await asks({
+					type: "file",
+					does: "start_anew",
+					name
+				})).told.will === true,
+				after: (does, milliseconds) => this.#way.after(does, milliseconds)
+			};
+		}
+		/** One thing that LeafPeek is asked for, and what it answers. The bytes are gone here afterwards. null where the plugin ends and there is no time left for it: then nothing was asked. */
+		async #asks(message, bytes) {
+			const cost = costOf(bytes?.byteLength ?? 0);
+			if (!await this.#hasRoomFor(cost)) return null;
 			const { file, bytes: read } = await new Promise((settle) => {
 				this.#answer = settle;
-				this.#way.send(messageOf(wanted), bytes);
+				this.#way.send(message, bytes);
 			});
 			this.#lately.push({
 				at: this.#way.now(),
 				cost
 			});
-			const { refused, there, files } = JSON.parse(file);
 			return {
-				refused,
-				bytes: there === false || !read ? null : new Uint8Array(read),
-				files
+				told: JSON.parse(file),
+				read
 			};
-		};
+		}
 		/** A plugin that hands over too much in a while is ended. So that nobody is ended for saving often, the kit waits. False when the plugin ends before there is room. */
 		async #hasRoomFor(cost) {
-			const { now, after, room } = this.#way;
+			const { now, after, room, keptBack = KEPT_BACK } = this.#way;
 			for (;;) {
 				this.#lately = this.#lately.filter(({ at }) => at > now() - 1e4 - MORE);
-				const [first] = this.#lately, most = 3 * room - (this.#ends === 1e400 ? KEPT_BACK : 0);
+				const [first] = this.#lately, most = 3 * room - (this.#ends === 1e400 ? keptBack : 0);
 				if (!first || this.#lately.reduce((sum, one) => sum + one.cost, cost) <= most) return true;
 				const next = first.at + 1e4 + MORE + 1;
 				if (next > this.#ends) return false;
@@ -5082,7 +5156,7 @@
 		const post = scope.postMessage.bind(scope), now = performance.now.bind(performance), databases = databasesIn(scope);
 		const send = (message) => post(JSON.stringify(message));
 		const waiting = [];
-		let name = "", plugin, running, manifest, tables, files, over = false;
+		let name = "", plugin, running, manifest, tables, files, store, over = false;
 		/** A page shows a plugin's log nowhere. So whoever writes the plugin finds it in the browser's own tools too. With `%s` no sign in a line counts as one of the console's.
 		* The plugin goes on, or is ended, whether the console takes it or not. */
 		const shows = (line, to = "log") => {
@@ -5136,7 +5210,7 @@
 					manifest,
 					tables,
 					files: files.folder,
-					databases: databases?.(),
+					databases: databases && store && databases(files.databases(store)),
 					log: log.write
 				});
 				if (running.starting) running.starting.then(() => {
@@ -5179,7 +5253,7 @@
 			if (files) return files.answered(data);
 			const given = data;
 			name = given.name;
-			manifest = given.manifest;
+			({manifest, store} = given);
 			tables = Object.fromEntries(Object.entries(given.tables).map(([file, bytes]) => [file, new TextDecoder().decode(bytes)]));
 			files = new FilesOfLeafPeek({
 				send(message, bytes) {
@@ -5189,7 +5263,8 @@
 				now,
 				after: (does, milliseconds) => void setTimeout.call(scope, does, milliseconds),
 				room: given.room,
-				log: log.write
+				log: log.write,
+				...store && { keptBack: given.room }
 			});
 			const address = URL.createObjectURL(new Blob([given.file, `\n//# sourceURL=${given.name}.js`], { type: "text/javascript" }));
 			load(address).then((file) => {

@@ -211,14 +211,18 @@ impl Folder {
         if let Some(taken) = locked(&self.databases).taken.get(name) {
             told.set("taken", Object::new().with("number", taken.number as i64).with("version", taken.version as i64));
         }
-        let lacks = wants.map(|size| Lacks { name: name.to_owned(), size }).filter(|lacks| !self.has_room_now(lacks));
+        let lacks = wants.map(|size| Lacks { name: name.to_owned(), size, is_made: false }).filter(|lacks| !self.has_room_now(lacks));
         Ok(Came { lacks, ..Came::told(told) })
     }
 
     /// The plugin goes back to what was kept last, without what came in since.
     pub(super) fn gave_up(&self, name: &str) -> Came {
-        let since = self.file(name).map(|file| file.changed);
-        Came { gave_up: Some(GaveUp { file: name.to_owned(), since }), ..Came::told(Object::new()) }
+        Came { gave_up: Some(self.without_the_last(name)), ..Came::told(Object::new()) }
+    }
+
+    /// The database as it was kept last is all that there is.
+    pub fn without_the_last(&self, name: &str) -> GaveUp {
+        GaveUp { file: name.to_owned(), since: self.file(name).map(|file| file.changed) }
     }
 
     /// A name as `looked_at` has it, of a database.

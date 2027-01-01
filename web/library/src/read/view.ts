@@ -1,6 +1,6 @@
 // The view's keys the pages need, read leniently as `read` reads a plugin's panel (docs/displays.md, "The view and the
 // messages"): a key that is missing or of the wrong type gives its empty value, and nothing makes it throw.
-import { b, BIGGEST, dicts, isDict, n, s, whole, within, type Dict, type Json } from "./basics.js";
+import { b, BIGGEST, dicts, isDict, n, s, time, whole, within, type Dict, type Json } from "./basics.js";
 import { read } from "./read.js";
 import { sourceOf, type Source } from "./source.js";
 import { TONES, type ReadPart, type Tone } from "./types.js";
@@ -46,6 +46,8 @@ export interface ViewPlugin {
   started_again: number;
   /** It wanted to keep a file for which there is no room, neither its own nor LeafPeek's. */
   no_room: boolean;
+  /** Its database had no room for what came in after this moment (UTC seconds since 1970, and null where nothing was ever kept), and that is lost. The view says so until it gets `{"type": "seen", "plugin": …}`. Null where nothing is missing. */
+  not_kept: { since: number | null } | null;
   /** It keeps a database, and has not begun for some seconds since it opens that. No problem. False also from a host that does not say it. */
   starting: boolean;
   /** No game is shared, and its page is of use all the same: LeafPeek shows what is kept, and runs only such plugins (a reader with `looking`). False in every other view. */
@@ -169,6 +171,10 @@ function dict(value: Json): Dict {
 
 const again = (count: Json): number => (within(count, BIGGEST) && Number.isInteger(count) && count > 0 ? count : 0);
 
+function notKept(said: Json): ViewPlugin["not_kept"] {
+  return isDict(said) ? { since: time(said.since) } : null;
+}
+
 function plugin(entry: Dict, view: Dict): ViewPlugin | null {
   const name = s(entry.name);
   if (name === null) return null;
@@ -176,7 +182,7 @@ function plugin(entry: Dict, view: Dict): ViewPlugin | null {
   const explains = new Set(Array.isArray(entry.explains) ? entry.explains : []);
   const excerpt = explains.size === 0 || !Array.isArray(entry.panel) ? panel : read({ ...entry, panel: entry.panel.filter((_, at) => !explains.has(at)) }).panel;
   return {
-    name, title: s(entry.title) ?? name, from: sourceOf(entry, view), on: b(entry.on), problem: s(entry.problem) ?? "", started_again: again(entry.started_again), no_room: b(entry.no_room), starting: b(entry.starting), without_game: b(entry.without_game), takes: again(entry.takes) || null, own_page: b(entry.own_page),
+    name, title: s(entry.title) ?? name, from: sourceOf(entry, view), on: b(entry.on), problem: s(entry.problem) ?? "", started_again: again(entry.started_again), no_room: b(entry.no_room), not_kept: notKept(entry.not_kept), starting: b(entry.starting), without_game: b(entry.without_game), takes: again(entry.takes) || null, own_page: b(entry.own_page),
     settings: dict(entry.settings), entry, panel, excerpt, web_panel, overview,
   };
 }

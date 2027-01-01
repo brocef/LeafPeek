@@ -42,7 +42,7 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
   const post = scope.postMessage.bind(scope), now = performance.now.bind(performance), databases = databasesIn(scope);
   const send = (message: FromPlugin): void => post(JSON.stringify(message));
   const waiting: string[] = [];
-  let name = "", plugin: Plugin | undefined, running: Running | undefined, manifest: Given["manifest"], tables: TableTexts, files: FilesOfLeafPeek | undefined, over = false;
+  let name = "", plugin: Plugin | undefined, running: Running | undefined, manifest: Given["manifest"], tables: TableTexts, files: FilesOfLeafPeek | undefined, store: ArrayBuffer | undefined, over = false;
   /** A page shows a plugin's log nowhere. So whoever writes the plugin finds it in the browser's own tools too. With `%s` no sign in a line counts as one of the console's.
    * The plugin goes on, or is ended, whether the console takes it or not. */
   const shows = (line: string, to: "log" | "error" = "log"): void => {
@@ -80,7 +80,7 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
   function take(text: string): void {
     const message = JSON.parse(text) as ToPlugin;
     if (!running) {
-      running = new Running(plugin!, message as Hello, { where: "page", clock: COMPUTERS_CLOCK, manifest, tables, files: files!.folder, databases: databases?.(), log: log.write });
+      running = new Running(plugin!, message as Hello, { where: "page", clock: COMPUTERS_CLOCK, manifest, tables, files: files!.folder, databases: databases && store && databases(files!.databases(store)), log: log.write });
       if (running.starting) void running.starting.then(() => { begins(); takeAll(); }, fail);
       else begins();
       return;
@@ -122,7 +122,7 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
     if (files) return files.answered(data as FileAnswer);
     const given = data as Given;
     name = given.name;
-    manifest = given.manifest;
+    ({ manifest, store } = given);
     tables = Object.fromEntries(Object.entries(given.tables).map(([file, bytes]) => [file, new TextDecoder().decode(bytes)]));
     files = new FilesOfLeafPeek({
       send(message, bytes) {
@@ -130,6 +130,7 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
         if (bytes) post(bytes, [bytes]);
       },
       now, after: (does, milliseconds) => void setTimeout.call(scope, does, milliseconds), room: given.room, log: log.write,
+      ...(store && { keptBack: given.room }), // the last changes of a database can be all of it
     });
     // The browser names the file so in the trace of an error, and not by an address that says nothing
     const address = URL.createObjectURL(new Blob([given.file, `\n//# sourceURL=${given.name}.js`], { type: "text/javascript" }));

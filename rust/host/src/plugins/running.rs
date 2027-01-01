@@ -11,7 +11,7 @@ use types::{Json, Object};
 
 use super::blame::{End, Ended, Past, REST, Stands, Then, Whose, Why, judge};
 use super::flag::Flag;
-use super::{Drawing, Loaded, Manifest, NAMES_OF_OTHERS, NamesOfOthers, OPENS_WITHIN, PART, Portion, Run, Start, Starts, VERSION, locked, shown_titles, threads};
+use super::{Drawing, GaveUp, Loaded, Manifest, NAMES_OF_OTHERS, NamesOfOthers, OPENS_WITHIN, PART, Portion, Run, Start, Starts, VERSION, locked, shown_titles, threads};
 use crate::core::as_json;
 use crate::given::{Clock, Hide, Level, Log, PluginLog, say};
 use crate::settings::{ADDED, Value};
@@ -45,6 +45,8 @@ const TRY_AGAIN_AT_MOST: f64 = 160.0;
 const STEADY: f64 = 10.0;
 /// At LeafPeek's start, seconds that plugins from files wait at most until LeafPeek's own have drawn.
 const OURS_FIRST: f64 = 5.0;
+/// What both logs say of a plugin that gives back memory (`Running::starts_anew`).
+const ANEW: &str = "started anew, to give back memory after a large change or question";
 /// Seconds for which LeafPeek's line about a run's end waits for the end of that run's output.
 const OUTPUT_WAIT: f64 = 1.0;
 
@@ -232,6 +234,8 @@ struct State {
     given_up: bool,
     /// Runs that were told goodbye and have not ended yet.
     ending: usize,
+    /// It was started anew to give back memory. Also over the player's turning it off and on: a plugin whose large question comes again and again would else never come to rest.
+    was_anew: bool,
 }
 
 /// What is wrong with a plugin, so that its run is over.
@@ -291,6 +295,7 @@ impl Running {
             refused: false,
             given_up: false,
             ending: 0,
+            was_anew: false,
         };
         let names = match whose {
             Whose::File => given.loaded.as_ref().map_or(NAMES_OF_OTHERS, |loaded| loaded.names_for(&manifest)),
@@ -388,6 +393,16 @@ impl Running {
     /// Whether it wanted to keep a file for which there is no room.
     pub fn no_room(&self) -> bool {
         self.process().is_some_and(|process| process.no_room())
+    }
+
+    /// What came in and was never kept, for want of room, until the player has seen it.
+    pub fn gave_up(&self) -> Option<GaveUp> {
+        if self.manifest.keeps_a_database() { self.given.starts.gave_up(&self.folder) } else { None }
+    }
+
+    /// The player has seen that.
+    pub fn has_seen(&self) {
+        self.given.starts.has_seen(&self.folder);
     }
 
     /// Whether it keeps a database and has not begun for a while: it opens its records. That is no problem. Where the browser does not seem to start it, the page says that (`shown_problem`).
@@ -783,7 +798,8 @@ impl Running {
             }
             state.events.clone()
         };
-        let news = events.filter(|_| process.waiting() <= MOST_WAITING).map(|events| events.poll()).unwrap_or_default();
+        let polls = process.waiting() <= MOST_WAITING;
+        let news = events.filter(|_| polls).map(|events| events.poll()).unwrap_or_default();
         for News { kind, mut message } in news {
             if kind == "subscription_closed" {
                 return Some(Trouble { how: End::Itself, at: now, why: "is too slow for its events".to_owned(), told: Some("was too slow for its events".to_owned()) });
@@ -799,6 +815,10 @@ impl Running {
                 continue;
             }
             process.send(&Object::new().with("type", "event").with("event", message).into());
+        }
+        if polls && !begins && process.wants_anew() && !std::mem::replace(&mut locked(&self.state).was_anew, true) {
+            self.starts_anew();
+            return None;
         }
         process.stepped(now);
         if self.shows() {
@@ -819,6 +839,15 @@ impl Running {
         None
     }
 
+    /// Ends its run as if the player turned it off, and lets the next one start by itself once that has saved. It is no crash, and nothing counts it. Every event so far was passed on just before, and what comes from here on waits for the
+    /// next run.
+    fn starts_anew(&self) {
+        self.tell(Level::Info, format!("is {ANEW}"));
+        self.say(vec![ANEW.to_owned()], None);
+        self.let_end();
+        self.listens();
+    }
+
     fn start(&self, now: f64) -> Result<Arc<dyn Run>, String> {
         if locked(&self.state).events.is_none() {
             // Before its program is started, so that what comes meanwhile waits for it
@@ -830,6 +859,7 @@ impl Running {
         }
         let collector = self.collector();
         let (tasks, this) = (collector.map(|collector| collector.folder()), self.this.clone());
+        let was_anew = locked(&self.state).was_anew; // read within the call below, the lock would be held until the plugin has started
         let process = self.given.starts.start(Start {
             manifest: &self.manifest,
             data_folder: &self.folder,
@@ -848,6 +878,7 @@ impl Running {
             pictures_from: collector.and_then(|collector| collector.pictures_from()),
             development: self.given.collector.is_some(), // what saves reports is there in development mode alone
             hide: self.given.hide.clone(),
+            was_anew,
             core_log: self.given.log.clone(),
             clock: self.given.clock.clone(),
         })?;

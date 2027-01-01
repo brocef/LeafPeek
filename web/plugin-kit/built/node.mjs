@@ -10,9 +10,9 @@
 // 8c83d143ab6099ff5500e2a9445a505946c2fc1dc65e8deccf18e537810e4aba web/plugin-kit/src/console.ts
 // e5322a6387c010d1137b99ba075297015c5f3a30c1ffb4300351b9e9e6070d75 web/plugin-kit/src/database-error.ts
 // 48849066b9eb55ede85987681e5df5935683bde0afb1a43fc0b17bdb70fa4002 web/plugin-kit/src/database-opening.ts
-// ee01e9ccc35f10de40c09705c4bec6fe8fa9fc10cce7aca4c3753417f03538ea web/plugin-kit/src/database-program.ts
-// 8423a11583680b10b5e7616f3f5e135bcbdd25c07b8e3355b3c872a156b1d1d8 web/plugin-kit/src/database-saving.ts
-// addeb1f0277e6b5c567a904a31eef22950e86ea7e8bebf1ecf78bce83f1a8784 web/plugin-kit/src/database.ts
+// 1ed4655fc97e942e3939f87a1f7298ab9227ec6e1d37d3aca43be4e36a8d3e75 web/plugin-kit/src/database-program.ts
+// f5bd42642637073c541003e43f4d77d960e148565ebfc3d14c97218a72596b95 web/plugin-kit/src/database-saving.ts
+// 34faca2ee76fe0502a060954e8a540b6c0b18fec34afb5a91bf250b1b8270960 web/plugin-kit/src/database.ts
 // 9de99af92fb9a0b2c137794633e29b51ea8564877dbfcb69a40fc111d474dca8 web/plugin-kit/src/described.ts
 // 4427d354d7f85b087f08caa9c558e1377fbab9c8f19e5d65b71a78effa29d3ac web/plugin-kit/src/equipment.ts
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
@@ -52,7 +52,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// 8a02be74101d9cd9bbf0acc881aae902d9760bade94af5463f646145eb8337fe the rest of this file
+// 864e5cc0564f4c3e48bbb53a5399022f8fbb1ed55889ce169e570c45ec53844d the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -268,6 +268,10 @@ var Program = class {
 	/** Lets the copy go, and with it its memory, which can have some 400 MB. Whoever still has this object keeps none of it. */
 	letGo() {
 		this.#exports = void 0;
+	}
+	/** Bytes of memory that it has taken. It never gives any back. */
+	get memory() {
+		return this.#exports?.memory.buffer.byteLength ?? 0;
 	}
 	/** One call, with what stands in the room. The answer holds until the next one. */
 	call(what, given = /* @__PURE__ */ new Uint8Array()) {
@@ -584,6 +588,7 @@ var Saving = class {
 		const told = this.#waits.filter((one) => one.made <= made);
 		this.#waits = this.#waits.filter((one) => one.made > made);
 		for (const { kept } of told) kept();
+		if (!this.hasUnsaved) this.#of.allKept();
 		return true;
 	}
 	#somebodyElse() {
@@ -1302,6 +1307,8 @@ function filesIn(folder, isOpen = () => false) {
 	};
 }
 // src/database.ts
+/** Bytes that SQLite's program has beyond the size of the file, after which a new start of the plugin is worth it. */
+var TOO_MUCH = 1e8;
 /** After these SQLite may have taken back a whole by itself. */
 var TAKES_BACK = [
 	"full",
@@ -1367,11 +1374,16 @@ var DatabasesOfPlugin = class {
 	}
 	async #opens(current, place) {
 		const { name } = current, { files: { files, inTurn }, now } = this.#of;
-		if (this.#gaveUp.has(name)) await inTurn(() => place.gaveUp(name)).then(() => this.#gaveUp.delete(name), () => void 0);
+		if (this.#gaveUp.has(name)) await this.#tellsGaveUp(name, place);
 		lookForJournals(name, await files.list());
 		const lies = await inTurn(() => place.read(name));
 		this.#module ??= moduleOf(await place.program());
 		return this.#database(current, place, lies, opened(this.#module, lies, now));
+	}
+	/** Only the player's notice hangs on it, and not the database. Where it fails, the next `open` tells it. */
+	async #tellsGaveUp(name, place) {
+		this.#gaveUp.add(name);
+		await this.#of.files.inTurn(() => place.gaveUp(name)).then(() => this.#gaveUp.delete(name), () => void 0);
 	}
 	#database(current, place, { version, mayBecome }, program) {
 		const { name } = current, { files: { inTurn }, log } = this.#of;
@@ -1393,12 +1405,25 @@ var DatabasesOfPlugin = class {
 			next: () => this.#number += 1,
 			log,
 			over: ends,
+			allKept: () => looksAtMemory(),
 			place: {
 				after: (call, milliseconds) => place.after(call, milliseconds),
 				change: (piece) => inTurn(() => place.change(piece)),
 				stands: (its, wants) => inTurn(() => place.stands(its, wants))
 			}
 		});
+		/** Whether LeafPeek was told that the plugin has too much memory, since the last change: each hand-over takes that back. "never": it has started it anew before, and does so once. */
+		let told = "no";
+		/** What a large change or question took stays with SQLite's program for as long as the plugin runs. So LeafPeek is asked to start it anew, once everything is kept. */
+		function looksAtMemory() {
+			if (told !== "no" || over || whole || program.memory <= TOO_MUCH || saving.hasUnsaved || program.memory - program.size <= TOO_MUCH) return;
+			told = "yes";
+			inTurn(() => place.startAnew(name)).then((will) => {
+				if (!will) told = "never";
+			}, () => {
+				if (told === "yes") told = "no";
+			});
+		}
 		/** An error anew each time, so that its trace leads to the call that failed. */
 		const fails = (from, { kind, message, cause }) => databaseError(kind, `database.${from}: ${message}`, cause);
 		/** Calls the program for the plugin. */
@@ -1418,14 +1443,20 @@ var DatabasesOfPlugin = class {
 				if (said.kind === "full" && !saving.isFull) saving.wantsRoom();
 				if (whole && TAKES_BACK.includes(said.kind)) whole.back = said;
 				throw fails(from, said);
+			} finally {
+				looksAtMemory();
 			}
 		}
+		const changed = () => {
+			if (told === "yes") told = "no";
+			saving.changed();
+		};
 		/** The same for what changes something. */
 		const changes = (from, call) => does(from, () => {
 			if (saving.isFull) throw databaseError("full", "");
 			const given = call();
 			if (whole) whole.changes = true;
-			else saving.changed();
+			else changed();
 			return given;
 		});
 		const notWithin = (from) => {
@@ -1463,7 +1494,8 @@ var DatabasesOfPlugin = class {
 				if (!over) does(from, () => program.takeBack());
 				throw error;
 			}
-			if (its.changes) saving.changed();
+			if (its.changes) changed();
+			else looksAtMemory();
 			return gave;
 		}
 		async function close() {
@@ -1478,14 +1510,14 @@ var DatabasesOfPlugin = class {
 			} catch (error) {
 				const why = error;
 				if (why.kind !== "over") log(`leafpeek.database: ${name} was closed, and its last changes are lost: ${why.kind === "full" ? "there was no room for them" : "LeafPeek could not take them"}`);
-				if (why.kind === "full") gaveUp.add(name);
+				if (why.kind === "full") await tellsGaveUp();
 				throw fails("close", databaseError(why.kind, why.kind === "over" ? why.message : `${name} is closed, and its last changes are lost: ${why.kind === "full" ? "there was no room for them" : "LeafPeek could not take them"}`, why.cause));
 			} finally {
 				saving.end(over);
 				ends(over);
 			}
 		}
-		const gaveUp = this.#gaveUp;
+		const tellsGaveUp = () => this.#tellsGaveUp(name, place);
 		const closes = () => closing ??= close();
 		current.close = closes;
 		return own("the database", {

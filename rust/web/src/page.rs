@@ -115,6 +115,7 @@ impl Page {
             return Err("LeafPeek was started before".to_owned());
         }
         let Surroundings { steady, date, ahead, console } = self.around.clone();
+        let ahead_of = ahead.clone();
         let log: Log = Arc::new(ToConsole(console.clone()));
         let now: Arc<dyn Fn() -> Moment + Send + Sync> = {
             let date = date.clone();
@@ -142,8 +143,9 @@ impl Page {
         } else {
             None
         };
+        let moment_text: crate::shut_in::Written = Arc::new(move |moment| Moment { seconds: moment / 1000.0, offset: ahead_of(moment) }.iso());
         let loaded = Arc::new(Loaded::new(self.files.clone(), Path::new(FOLDER), self.room.clone(), self.names, found.own));
-        self.shut_in = Some(Arc::new(ShutIn::new(found.numbers, loaded.clone(), self.files.clone(), self.room.clone(), steady.clone())));
+        self.shut_in = Some(Arc::new(ShutIn::new(found.numbers, loaded.clone(), self.files.clone(), self.room.clone(), steady.clone(), moment_text)));
         self.reader = Some(BrowserReader::new(Within {
             folder: PathBuf::from(FOLDER),
             files: self.files.clone(),

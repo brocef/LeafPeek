@@ -129,6 +129,11 @@ export class Program {
     this.#exports = undefined;
   }
 
+  /** Bytes of memory that it has taken. It never gives any back. */
+  get memory(): number {
+    return this.#exports?.memory.buffer.byteLength ?? 0;
+  }
+
   /** One call, with what stands in the room. The answer holds until the next one. */
   call(what: number, given: Uint8Array = new Uint8Array()): Uint8Array {
     if (!this.#exports) throw databaseError("over", "SQLite's program is gone: it broke, or its database was closed");

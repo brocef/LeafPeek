@@ -22,7 +22,7 @@ pub mod own_files;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
@@ -180,6 +180,13 @@ enum Came {
 
 /// What the page has to do, in its order.
 type ToDo = Arc<Mutex<Vec<Json>>>;
+/// A moment, in milliseconds since 1970, as the logs write it.
+pub type Written = Arc<dyn Fn(f64) -> String + Send + Sync>;
+
+/// Where it is kept what a plugin gave up of its database: beside the folder of its files, which the plugin itself can change.
+fn not_kept_of(folder: &Path) -> PathBuf {
+    folder.with_extension("not-kept.json")
+}
 
 /// Where a plugin's text is.
 enum Source {
@@ -199,6 +206,7 @@ pub struct ShutIn {
     /// Who may use how much of it.
     room: Arc<AllRoom>,
     clock: Clock,
+    written: Written,
     runs: Mutex<BTreeMap<i64, Arc<Shut>>>,
     last: Mutex<i64>,
     to_do: ToDo,
@@ -206,9 +214,9 @@ pub struct ShutIn {
 }
 
 impl ShutIn {
-    pub fn new(files: Numbers, loaded: Arc<Loaded>, held: Arc<Memory>, room: Arc<AllRoom>, clock: Clock) -> Self {
+    pub fn new(files: Numbers, loaded: Arc<Loaded>, held: Arc<Memory>, room: Arc<AllRoom>, clock: Clock, written: Written) -> Self {
         let view = Mutex::new(View { waits: Waits::No, may_come_again: true });
-        Self { files, loaded, held, room, clock, runs: Mutex::default(), last: Mutex::new(0), to_do: ToDo::default(), view }
+        Self { files, loaded, held, room, clock, written, runs: Mutex::default(), last: Mutex::new(0), to_do: ToDo::default(), view }
     }
 
     /// None for a plugin that is in this program.
@@ -339,14 +347,16 @@ impl Starts for ShutIn {
             its.set("database", true);
         }
         let tables = manifest.package.iter().flat_map(|package| &package.tables).map(String::as_str).collect();
-        let own_files = own_files::Folder::new(self.held.clone(), start.data_folder.to_path_buf(), self.room.clone());
+        let mut own_files = own_files::Folder::new(self.held.clone(), start.data_folder.to_path_buf(), self.room.clone());
+        own_files.was_anew = start.was_anew;
+        let room = if manifest.own && manifest.keeps_a_database() { own_files::ROOM_WITH_A_DATABASE } else { own_files::ROOM };
         let asks = asks
             .with("start", channel)
             .with(file.0, file.1)
             .with("name", manifest.name.as_str())
             .with("manifest", its)
             .with("tables", list(tables))
-            .with("room", own_files::ROOM as i64)
+            .with("room", room as i64)
             .with("most", own_files.most() as i64);
         locked(&self.to_do).push(asks.into());
         (start.started)();
@@ -358,7 +368,9 @@ impl Starts for ShutIn {
             keeps_a_database: manifest.keeps_a_database(),
             files: own_files,
             lacks: Mutex::new(None),
-            gave_up: Mutex::new(None),
+            not_taken: Mutex::new(None),
+            wants_anew: Mutex::new(false),
+            written: self.written.clone(),
             intake: Intake::new(manifest, start.on_collect, start.hide, start.core_log, start.clock.clone()),
             log: Mutex::new(start.log),
             room: Mutex::new(Room::new()),
@@ -382,6 +394,21 @@ impl Starts for ShutIn {
     fn end_at_once(&self, name: &str) {
         self.all().iter().filter(|run| !run.own && run.name == name).for_each(|run| run.finish("was ended: it was removed"));
         self.forget_the_ended();
+    }
+
+    fn gave_up(&self, folder: &Path) -> Option<GaveUp> {
+        let path = not_kept_of(folder);
+        let bytes = if self.held.is_file(&path) { self.held.read(&path).ok()? } else { return None };
+        let found = Json::parse_bytes(&bytes).ok()?;
+        Some(GaveUp { file: found.get("file")?.text()?.to_owned(), since: found.get("since").and_then(Json::number) })
+    }
+
+    fn has_seen(&self, folder: &Path) {
+        let path = not_kept_of(folder);
+        if self.held.is_file(&path) {
+            let removed = self.held.remove(&path);
+            debug_assert!(removed.is_ok(), "{removed:?}");
+        }
     }
 
     fn barred(&self, manifest: &Manifest) -> Option<String> {
@@ -522,8 +549,11 @@ struct Shut {
     files: own_files::Folder,
     /// The last file for which there was no room, until there is.
     lacks: Mutex<Option<own_files::Lacks>>,
-    /// What it gave up of its database, the first time.
-    gave_up: Mutex<Option<GaveUp>>,
+    /// The name of its database for whose last changes there was no room. If the plugin ends before they are taken, they are lost.
+    not_taken: Mutex<Option<String>>,
+    /// It wants to be started anew, and has begun no hand-over since.
+    wants_anew: Mutex<bool>,
+    written: Written,
     intake: Intake,
     /// None once the run is silenced, and where there is no log.
     log: Mutex<Option<Arc<dyn PluginLog>>>,
@@ -613,9 +643,19 @@ impl Shut {
     }
 
     fn answers(&self, came: own_files::Came) {
-        let own_files::Came { told, read, lacks, settled, gave_up } = came;
+        let own_files::Came { told, read, lacks, settled, gave_up, wants_anew } = came;
+        if let Some(wants) = wants_anew {
+            *locked(&self.wants_anew) = wants;
+        }
         if let Some(gave_up) = gave_up {
-            locked(&self.gave_up).get_or_insert(gave_up);
+            locked(&self.not_taken).take_if(|name| *name == gave_up.file);
+            locked(&self.lacks).take_if(|lacked| lacked.name == gave_up.file);
+            self.was_not_kept(&gave_up);
+        }
+        if let Some(lacks) = lacks.as_ref().filter(|lacks| lacks.is_made) {
+            *locked(&self.not_taken) = Some(lacks.name.clone());
+        } else if settled.is_some() {
+            locked(&self.not_taken).take_if(|name| Some(&*name) == settled.as_ref());
         }
         if lacks.is_some() {
             *locked(&self.lacks) = lacks;
@@ -628,6 +668,22 @@ impl Shut {
             answer.set("size", size as i64);
         }
         locked(&self.to_do).push(answer.into());
+    }
+
+    /// There was no room for what came into its database lately, and nobody has it any more. It is written into a file, so that the player learns of it after the plugin's end and after LeafPeek's.
+    fn was_not_kept(&self, gave_up: &GaveUp) {
+        let path = not_kept_of(&self.files.path);
+        if !self.files.files.is_file(&path) {
+            let text = Json::from(Object::new().with("file", gave_up.file.as_str()).with("since", gave_up.since)).written();
+            let above = path.parent().map_or(Ok(()), |folder| self.files.files.make_folders(folder));
+            let written = above.and_then(|()| self.files.files.write(&path, text.as_bytes()));
+            debug_assert!(written.is_ok(), "{written:?}"); // it lies in memory, where only a folder of this name could be in the way
+        }
+        let log = locked(&self.log).clone();
+        if let Some(log) = log {
+            let after = gave_up.since.map_or_else(|| "What came in".to_owned(), |since| format!("What came in after {}", (self.written)(since)));
+            log.line(&format!("LeafPeek: There was no room for {}. {after} was not kept.", gave_up.file), false, false);
+        }
     }
 
     /// Its guard lives. When the plugin itself still owes an answer, that counts against it. A state that it takes and never draws for is such an answer too: the next state waits for that, so the plugin
@@ -793,6 +849,10 @@ impl Shut {
     fn over(&self, how: &str) {
         self.tell_left_out(); // before the host's own words on the end
         self.files.let_go();
+        let not_taken = locked(&self.not_taken).take();
+        if let Some(name) = not_taken {
+            self.was_not_kept(&self.files.without_the_last(&name));
+        }
         let afterwards = {
             let mut state = locked(&self.state);
             state.over.get_or_insert_with(|| how.to_owned());
@@ -852,8 +912,8 @@ impl Run for Shut {
         locked(&self.lacks).is_some()
     }
 
-    fn gave_up(&self) -> Option<GaveUp> {
-        locked(&self.gave_up).clone()
+    fn wants_anew(&self) -> bool {
+        *locked(&self.wants_anew) && !self.files.was_anew && self.has_begun()
     }
 
     fn takes(&self) -> Option<u32> {
