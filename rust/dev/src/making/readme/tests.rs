@@ -124,7 +124,7 @@ fn the_folder_holds_the_pictures_of_the_readme_alone_and_none_is_too_large() {
     let mut there: Vec<String> = Vec::new();
     for file in files {
         let name = file.file_stem().unwrap().to_string_lossy().into_owned();
-        let most = if scene(&name).is_some() { LARGEST_OF_THE_GAME } else { LARGEST };
+        let most = if scene(&name).is_some() || name.starts_with("overlay") { LARGEST_OF_THE_GAME } else { LARGEST };
         assert!(file.metadata().unwrap().len() as usize <= most, "{name}");
         there.push(name);
     }

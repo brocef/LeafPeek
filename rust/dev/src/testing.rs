@@ -32,7 +32,7 @@ const IN_TYPESCRIPT: [(&str, &str); 5] = [
     ("debugger-pictures.jsonl.gz", "plugins/test/debugger-book.test.ts"),
     ("debugger.jsonl", "plugins/test/debugger-book.test.ts"),
     ("quester.jsonl", "plugins/test/books.test.ts"),
-    ("tracker-played.jsonl.gz", "plugins/test/books.test.ts"),
+    ("tracker-played.jsonl.gz", "plugins/test/trackers-book.ts"),
     ("tracker.jsonl", "plugins/test/progression-tracker-bag.test.ts"),
 ];
 

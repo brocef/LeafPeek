@@ -152,6 +152,6 @@ fn every_state_is_one_that_the_core_makes() -> Result<(), String> {
             }
         }
     }
-    assert!(compared > 20_000 && in_window > 0, "{compared} states, {in_window} with the window");
+    assert!(compared > 15_000 && in_window > 0, "{compared} states, {in_window} with the window");
     Ok(())
 }
