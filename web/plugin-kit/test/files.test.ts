@@ -291,7 +291,7 @@ describe("on a disk", () => {
 
   test.skipIf(!links)("a folder that is a link to nothing, such as to a disk that is not there, is refused and not taken for an empty one", async () => {
     const folder = onADisk(), elsewhere = join(folder, "..", "elsewhere"), { files } = filesIn(onDisk(disk, folder, never));
-    fs.symlinkSync(elsewhere, folder);
+    fs.symlinkSync(elsewhere, folder, "junction"); // Windows has to be told that it leads to a folder while there is none. Other systems pass this over
     for (const does of [() => files.read("a.txt"), () => files.list(), () => files.write("a.txt", "x"), () => files.remove("a.txt")]) {
       await expect(does()).rejects.toThrow(/^leafpeek\.files: the plugin's folder is a link to nothing\. Nothing has changed$/);
       expect(await reasonOf(does())).toBe("failed");
