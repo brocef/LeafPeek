@@ -41,11 +41,24 @@ class Screen {
   isOpen = false;
   isShop = false;
   arrives = true;
+  /** What LeafPeek said as the pictures stopped, if it said anything. */
+  stopped: "capture" | "window" | null = null;
+  /** When the last picture was due. */
+  before: number;
 
   /**
    * @param kind "quiet": nobody does much, so that a single change says that the player is there. "unread": nothing is read from the pictures
    */
-  constructor(readonly chance: Chance, public time: number, readonly kind: "usual" | "quiet" | "unread") {}
+  constructor(readonly chance: Chance, public time: number, readonly kind: "usual" | "quiet" | "unread") {
+    this.before = time;
+  }
+
+  /** LeafPeek tells that no pictures come, or that they come again, at a time between the last picture and this one. */
+  #tells(what: "capture" | "window", again: boolean): ToPlugin {
+    const time = this.before + this.chance.next() * (this.time - this.before);
+    if (what === "window") return again ? event("game_window_found", {}, time) : event("game_window_lost", {}, time);
+    return again ? event("capture_resumed", { reason: "minimized" }, time) : event("capture_paused", { reason: "minimized" }, time);
+  }
 
   /** Something happens between two pictures. Gives what LeafPeek tells of it. */
   happens(): ToPlugin[] {
@@ -61,7 +74,11 @@ class Screen {
     if (chance.percent(8)) this.isCovered = !this.isCovered;
     if (chance.percent(12)) this.isOpen = !this.isOpen;
     if (chance.percent(3)) this.isShop = !this.isShop;
-    if (chance.percent(4)) this.arrives = !this.arrives;
+    if (chance.percent(4)) {
+      this.arrives = !this.arrives;
+      if (!this.arrives) this.stopped = chance.of(["capture", "window", null]);
+      if (this.stopped) told.push(this.#tells(this.stopped, this.arrives));
+    }
     if (chance.percent(6)) this.hp = chance.of([20, 35, 50]);
     if (chance.percent(10)) {
       const thing = chance.of(this.bag), count = chance.of([1, 1, 1, 4]);
@@ -76,11 +93,20 @@ class Screen {
       this.exp += 7;
       if (chance.percent(90)) told.push(event("exp_progress", { amount: 7, across_gap: false }, this.time + chance.of([-0.2, 0, 0.1])));
     }
+    if (chance.percent(5)) told.push(event("mesos_gained", { amount: chance.of([10, 25]) }, this.time + chance.of([-0.2, 0, 0.1])));
+    if (chance.percent(3)) {
+      // A death, whose loss is known at once or only later. Or EXP that was lost in another way
+      const time = this.time + chance.of([-0.2, 0]), death = chance.of(["died", "death_updated", null] as const);
+      this.exp -= 3;
+      told.push(event("exp_progress", { amount: -3, across_gap: false }, time));
+      if (death) told.push(event(death, { exp_lost: 3 }, time));
+    }
     if (chance.percent(1)) told.push(event("stint_started", {}, this.time));
     return told;
   }
 
   picture(): ToPlugin {
+    this.before = this.time;
     const { time, arrives } = this, at = arrives ? time : time - 1, given = { time, picture_time: arrives ? time : null, new_picture_time: arrives ? time : null };
     if (this.kind === "unread") return state({}, given);
     const slots = Array.from({ length: 30 }, (_, place): Slot => (this.bag[place] ? { ...EMPTY, name: this.bag[place][0], count: this.bag[place][1], empty: false } : EMPTY));
@@ -99,13 +125,17 @@ class Screen {
 /** An evening in which so much comes between the click on Start and its effect. `waits`: whether the folder answers only after all of it. Gives what the new session has then, and at its end. */
 async function evening(seed: number, { waits }: { waits: boolean }): Promise<unknown> {
   const chance = new Chance(seed), player = await ended(), screen = new Screen(chance, player.time, chance.of(["usual", "usual", "usual", "quiet", "unread"]));
+  if (!waits) player.answers = () => "done";
   await player.hand(screen.picture());
-  player.time = screen.time += 1;
-  screen.isCovered = chance.percent(50);
-  await player.hand(screen.picture());
+  // After 2 seconds the Tracker begins to save by itself, so that the click can come before that or while it goes on
+  for (let times = chance.of([1, 1, 4, 12]); times > 0; times -= 1) {
+    player.time = screen.time += 1;
+    for (const message of screen.happens()) await player.hand(message);
+    if (times === 1) screen.isCovered = chance.percent(50);
+    await player.hand(screen.picture());
+  }
   await player.hand(away(true, 1));
   await player.clicks("Start session");
-  if (!waits) await player.letsAll();
   const found: unknown[] = [], apart = chance.of([0.2, 0.2, 1, 3]), many = 30 + Math.floor(chance.next() * 400);
   for (let times = 0; times < many + 60; times += 1) {
     if (times === many) await player.letsAll();
@@ -126,21 +156,22 @@ describe("while the folder gives no answer", () => {
     for (let seed = 1; seed <= 150; seed += 1) expect(await evening(seed, { waits: true }), `evening ${seed}`).toEqual(await evening(seed, { waits: false }));
   }, 120_000);
 
-  /** A new session of which the first minutes are told: what it has after them, with a folder that answers only then, and with one that answers at once. */
-  async function both(tells: (player: Player, began: number) => Promise<void>): Promise<unknown[]> {
+  /** A new session of which the first minutes are told: what it has after them, with a folder that answers only then, and with one that answers at once. `before`: what comes between End and the click on Start. */
+  async function both(tells: (player: Player, began: number) => Promise<void>, before = async (player: Player): Promise<void> => player.after(1)): Promise<unknown[]> {
     const found: unknown[] = [];
     for (const waits of [true, false]) {
       const player = await ended();
+      if (!waits) player.answers = () => "done";
       await player.hand(away(true, 1));
-      await player.after(1);
+      await before(player);
       await player.clicks("Start session");
-      if (!waits) await player.letsAll();
+      expect(player.waitsFor).toBe(waits ? "write current.json" : null);
       await tells(player, player.time);
       await player.letsAll();
       player.answers = () => "done";
       await player.after(1.5);
       await player.after(0); // the data are those of the drawing before, as in the book
-      found.push([player.shown!.status, player.shown!.seconds, player.shown!.exp]);
+      found.push(player.shown);
     }
     return found;
   }
@@ -153,19 +184,20 @@ describe("while the folder gives no answer", () => {
       await until(player, began + 61);
       await player.gains(5, began + 60.5);
     });
-    expect(found).toEqual([["running", 2, 5], ["running", 2, 5]]);
+    expect(found[0]).toEqual(found[1]);
+    expect(found[0]).toMatchObject({ status: "running", seconds: 2, exp: 5 });
   });
 
   test.each([
-    ["the switch is turned off", away(false, 1), ["waits", 0, 0]],
-    ["the minutes become more", away(true, 5), ["waits", 0, 0]],
-  ])("the settings of then hold for what came before %s", async (_, after, expected) => {
+    ["the switch is turned off", away(false, 1)],
+    ["the minutes become more", away(true, 5)],
+  ])("the settings of then hold for what came before %s", async (_, after) => {
     const found = await both(async (player, began) => {
       await until(player, began + 70); // away since the click
       await player.hand(after);
     });
     expect(found[0]).toEqual(found[1]);
-    if (after.type === "settings" && after.settings.pause_when_away) expect(found[0]).toEqual(expected);
+    if (after.type === "settings" && after.settings.pause_when_away) expect(found[0]).toMatchObject({ status: "waits", seconds: 0, exp: 0 });
   });
 
   test.each([
@@ -187,11 +219,81 @@ describe("while the folder gives no answer", () => {
     expect(found[0]).toEqual(found[1]);
   });
 
+  // Each kind by itself, so that one that is lost or counted twice is named
+  const died = (time: number): ToPlugin[] => [event("exp_progress", { amount: -3, across_gap: false }, time), event("died", { exp_lost: 3 }, time)];
+  const updated = (time: number): ToPlugin[] => [event("died", { exp_lost: null }, time - 1), event("exp_progress", { amount: -3, across_gap: false }, time), event("death_updated", { exp_lost: 3 }, time)];
+  test.each([
+    ["mesos", (time: number) => [event("mesos_gained", { amount: 10 }, time)], { mesos: 10, seconds: 21 }],
+    ["a death", died, { exp: 0, exp_lost: 3, seconds: 21 }],
+    ["a death whose loss is known later", updated, { exp: 0, exp_lost: 3, seconds: 21 }],
+    ["pictures that stop and come again", (time: number) => [event("capture_paused", { reason: "minimized" }, time), event("capture_resumed", { reason: "minimized" }, time + 10)], { seconds: 11 }],
+    ["a game window that goes and comes again", (time: number) => [event("game_window_lost", {}, time), event("game_window_found", {}, time + 10)], { seconds: 11 }],
+  ])("events that came while the click waited count once: %s", async (_, events, expected) => {
+    const found = await both(async (player, began) => {
+      for (const message of events(began + 5)) await player.hand(message);
+      player.time = began + 19.8;
+      await player.after(0);
+    });
+    expect(found[0]).toEqual(found[1]);
+    expect(found[0]).toMatchObject({ status: "running", exp: 0, exp_lost: 0, mesos: 0, ...expected });
+  });
+
+  /** Hands over what is on the screen so many seconds later. */
+  const shows = async (player: Player, screen: Screen, seconds: number): Promise<void> => {
+    player.time = screen.time += seconds;
+    await player.hand(screen.picture());
+  };
+
+  /** Like `both`, with a click on Start after the Tracker has begun to save by itself, and a change on the screen since then. */
+  async function changed(change: (screen: Screen) => void, tells: (player: Player, screen: Screen) => Promise<void>): Promise<unknown[]> {
+    let screen: Screen;
+    return both(async (player) => tells(player, screen), async (player) => {
+      screen = new Screen(new Chance(1), player.time, "usual");
+      await shows(player, screen, 3);
+      change(screen);
+      await shows(player, screen, 1);
+    });
+  }
+
+  test("a click while the Tracker saves by itself takes the EXP of that moment: what was gained since it was covered is not all of the new session", async () => {
+    const found = await changed((screen) => { screen.isCovered = true; }, async (player, screen) => {
+      await shows(player, screen, 1);
+      await player.gains(7);
+      await shows(player, screen, 1);
+      await player.gains(5);
+    });
+    expect(found[0]).toEqual(found[1]);
+    expect(found[0]).toMatchObject({ status: "running", exp: 5 });
+  });
+
+  test("and whether pictures came then: where none did, the player's absence is counted from the first one", async () => {
+    const found = await changed((screen) => { screen.arrives = false; }, async (player, screen) => {
+      for (let times = 0; times < 70; times += 1) await shows(player, screen, 1); // longer than the minute after which the player counts as away
+      screen.arrives = true;
+      for (let times = 0; times < 10; times += 1) await shows(player, screen, 1);
+    });
+    expect(found[0]).toEqual(found[1]);
+    expect(found[0]).toMatchObject({ status: "running", seconds: 10 });
+  });
+
+  test("the picture at the click is the first of the new session: what the inventory has more soon after it was gained in the session", async () => {
+    const found = await changed((screen) => { screen.isOpen = true; }, async (player, screen) => {
+      // What was there before is known after a little more than 2 seconds of pictures, and a change once two show it. Were the picture at the click lost, this one would come a second too early
+      for (let times = 0; times < 2; times += 1) await shows(player, screen, 1);
+      screen.bag[0]![1] += 1;
+      for (let times = 0; times < 5; times += 1) await shows(player, screen, 1);
+    });
+    expect(found[0]).toEqual(found[1]);
+    expect(found[0]).toMatchObject({ items: [{ name: "Leaf", count: 1 }] });
+  });
+
   /** A quarter of an hour, five states in a second, comes while nothing is answered. Gives the times of the pictures that the next session then got, and the times of all. */
   async function given(clicks: boolean, isAnswered: boolean): Promise<{ player: Player; got: number[]; all: number[] }> {
     const player = await ended(), all: number[] = [];
-    if (clicks) await player.clicks("Start session");
-    else await player.after(3);
+    if (clicks) {
+      await player.clicks("Start session");
+      all.push(player.time); // the kit draws the last state again at a click
+    } else await player.after(3);
     const takes = vi.spyOn(Session.prototype, "expRead"), screen = new Screen(new Chance(1), player.time, "usual");
     screen.arrives = true;
     const got = vi.spyOn(Session.prototype, "picture"), none = vi.spyOn(Session.prototype, "noPicture");
@@ -207,7 +309,7 @@ describe("while the folder gives no answer", () => {
 
   test.each([["a click waits", true], ["none does", false]])("every state is given to the session in its order, when %s", async (_, clicks) => {
     const { got, all } = await given(clicks, true);
-    expect(got.filter((time) => all.includes(time))).toEqual(all);
+    expect(got).toEqual(all);
   });
 
   test("with a use that never gets an answer the click goes on waiting, the player reads why, and the ended session stays", async () => {
