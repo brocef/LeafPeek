@@ -261,6 +261,22 @@ test("without a plugin that keeps a database nobody loads what databases need, a
   });
 });
 
+test("with all files that plugins from files may have, what one gave up is told after a reload too, until the player has seen it", { skip: skip || without(WHOLE_CHROMIUM) }, async (t) => {
+  const LOSES = does(`let db = await database.open("rows.sqlite3"); db.run("create table if not exists made (id integer primary key, filling text)"); const all = () => db.ask("select count(*) as n from made")[0].n; told.before = all();
+    if (told.before === 0) { db.change("${ROWS}", [100]); await db.saved(); told.files = (await files.list()).length; db.change("${ROWS}", [2000]); for (const name of ["a", "b", "c", "d"]) await files.write(name + ".txt", "x".repeat(1000000));
+      told.kind = await db.close().then(() => "closed", ({ kind }) => kind); }`);
+  const NOTE = "loaded/loses/data.not-kept.json", laid = Object.fromEntries(Array.from({ length: 198 }, (_, n) => [`loaded/loses/data/${["a", "b", "c", "d"][n] ?? n}.txt`, "/laid"]));
+  const its = { ...reader().files, ...scripts("shut-in-worker.js", "breaks.mjs"), ...filesOf("lib/"), "loses.js": withDatabase("loses", LOSES), "plugins.json": '{"ours": [], "files": ["loses.js"]}' };
+  its["plugin-database.js"] = `${script("plugin-database-around.js")}\n${its["plugin-database.js"]}`;
+  const { first, second } = await played(t, { "index.html": pageWith("/plugin-database.js", '<body><script src="/tells.js"></script>'), ...scripts("plugin-database.js"), ...filesOf("lib/"), laid: "a", "what.json": JSON.stringify({ laid, waits: ["loses"], sees: [], loses: "loses" }),
+    ...Object.fromEntries(Object.entries(its).map(([one, data]) => [`reader/1-0/${one}`, data])) }, folderFor(t), 120, { start: WHOLE_CHROMIUM.start(WHOLE_CHROMIUM.program) });
+  const { data: { loses } } = first;
+  assert.deepEqual([loses.failed, loses.files, loses.kind], [undefined, 199, "full"]); // and its settings are the 200th
+  assert.ok(typeof first.notKept.since === "number" && first.kept.every((copy) => NOTE in copy), JSON.stringify(first.kept));
+  assert.deepEqual([second.data.loses.failed, second.data.loses.before, second.notKept], [undefined, 100, first.notKept]);
+  assert.ok(second.kept.every((copy) => "loaded/loses/data/rows.sqlite3" in copy && !(NOTE in copy)), JSON.stringify(second.kept));
+});
+
 test("one visit more in a store of 120 MB writes less than 1 MB into the browser's storage", { skip: skip || without(WHOLE_CHROMIUM) }, async (t) => {
   const LARGE = does(`const { now } = setTimeout.around, began = now(), db = await database.open("large.sqlite3"); told.open = now() - began; told.size = db.size; db.run("create table if not exists visits (id integer primary key, world text, filling text)");
     if (told.size === 0) { while (db.size < 120000000) { db.change("with recursive m(x) as (select 1 union all select x + 1 from m limit 30000) insert into visits (world, filling) select 'Windia', hex(randomblob(150)) from m"); await db.saved(); } }

@@ -679,6 +679,34 @@ fn what_had_no_room_when_a_plugin_ends_is_told_however_it_ends_and_also_by_the_n
 }
 
 #[test]
+fn the_note_of_what_was_given_up_is_leafpeek_s_alone_and_never_grows() {
+    for (ours, its, top) in [(0, ITS, "loaded/one/data.not-kept.json"), (1, "plugin-data/one", "plugin-data/one.not-kept.json")] {
+        let (played, time) = keeping(&["one"], ours);
+        played.changed(1, 1, None, &database(2, 1), &all(2));
+        let note = || played.files.read(Path::new("/leafpeek-data").join(top).as_path()).unwrap();
+        played.wants(1, &wanted("gave_up", DB, None), b"");
+        let before = note();
+        assert!(before.len() < 300, "{}", before.len());
+        // Neither by more that is given up, later or of another name
+        *locked(&time) = 1e9;
+        for name in [DB, &format!("{}.sqlite3", "a".repeat(92))] {
+            played.wants(1, &wanted("gave_up", name, None), b"");
+        }
+        // Nor by the plugin: with a folder no name is one, and without one the file lies among its own
+        let (_, name) = top.rsplit_once('/').unwrap();
+        for path in [format!("../{name}"), format!("/leafpeek-data/{top}"), top.to_owned(), format!("..\\\\{name}")] {
+            for (does, bytes) in [("write", Some(3)), ("append", Some(3)), ("remove", None)] {
+                let given: &[u8] = if bytes.is_some() { b"abc" } else { b"" };
+                assert_eq!(why(&played.wants(1, &wanted(does, &path, bytes), given).0), "no name", "{does} {path}");
+            }
+        }
+        assert_eq!(why(&played.wants(1, &wanted("write", name, Some(3)), b"abc").0), "");
+        assert_eq!(played.files.read(Path::new("/leafpeek-data").join(its).join(name).as_path()).unwrap(), b"abc");
+        assert!(note() == before);
+    }
+}
+
+#[test]
 fn a_change_that_the_plugin_took_back_itself_is_no_loss_at_its_end() {
     let (played, _) = keeping(&["one"], 0);
     played.changed(1, 1, None, &database(2, 1), &all(2));

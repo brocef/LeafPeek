@@ -20,7 +20,7 @@
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // 8f598794921c96cd41768e0d090d2ef355bc147ce9401f21cfcca07958878adb web/library/src/reader/plugins/watch.ts
 // 186133be94440f7191c676d8172ba137c33a3c586678d11539efd7665d62ec39 web/library/src/reader/reading.ts
-// aa97edd0eb3379d6a27d465fe80d6353574ecb006b0bad1142913d59f847c923 web/library/src/reader/room.ts
+// e637ddb01b01ddee8a3d997e4c06118a33889dfd3e74ded9e7f78f09c14d02b7 web/library/src/reader/room.ts
 // 60de946c1c053a517da68e68cfc8912704ba3a359f965489f84d7d81a8034dae web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // 561bc1ff629b172ac1cb1c02e835c1c5a7a136ceac1627c4e007d24cde224d91 web/library/src/reader/store.ts
@@ -29,7 +29,7 @@
 // 584049e03fd04221fcdfdc34013f5a2cc5a1627e486fb135d3069ce6ddc00596 web/local-app/reader/development/results.ts
 // 2fd6a400a01ee1f630af924d1316b448ed7ca00d77606561ba8f7e89a889d1ed web/local-app/reader/development/worker.ts
 // 4ddce95ca1c7e2b869667852748a0a61d38029360704f835d8638c1c3218cc0f web/local-app/reader/worker.config.ts
-// 62b653c989fa78378a09b170ac2fc8f3262750c7265cd89b2a35652cae8d3862 the rest of this file
+// 6f9c4c5c3176cdac46616b95347ff948ec7b41e92396fefafe24b2f0eca00774 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -561,7 +561,7 @@ async function heldElsewhere(part, locks = browsersLocks()) {
 // ../library/src/reader/room.ts
 /** The rows of the order. The first gives up room first. Those of LeafPeek's own may grow only as long as all of LeafPeek's own files stay within their numbers, as if there were no plugin from a file. */
 var ROWS = {
-	/** What plugins from files have, their code too. It may grow only as long as **all** files, LeafPeek's own among them, stay within these numbers, and theirs within `FROM_FILES`. */
+	/** What plugins from files have, their code too, but for LeafPeek's note of what one could not keep. It may grow only as long as **all** files, LeafPeek's own among them, stay within these numbers, and theirs within `FROM_FILES`. */
 	"from files": {
 		bytes: 18e7,
 		files: 1800
@@ -599,11 +599,14 @@ var LOGS = "logs/";
 var isKept = (path) => !path.startsWith(LOGS);
 /** The sum of LeafPeek's own files, by which its rows are measured. */
 var ownOf = (files) => sumOf([...files].filter(([path]) => rowOf(path) !== "from files").map(([, size]) => size));
+/** What LeafPeek notes of a plugin from a file: since when nothing of its database was kept (rust/web/src/shut_in.rs). It is LeafPeek's own and stands by itself. Held back with all that the plugin has, it would be missing just where it
+* is needed: when there is no room. */
+var NOT_KEPT = /^loaded\/[^/]+\/data\.not-kept\.json$/;
 var DATABASE = /\.sqlite3(-journal|-wal|-shm)?$/;
 var PICTURE = /^items\/.+\.png$/;
 var LIST_OF_PICTURES = "items/seen.json";
 function rowOf(path) {
-	if (path.startsWith("loaded/")) return "from files";
+	if (path.startsWith("loaded/") && !NOT_KEPT.test(path)) return "from files";
 	if (DATABASE.test(path)) return "databases";
 	return PICTURE.test(path) ? "pictures" : "small";
 }

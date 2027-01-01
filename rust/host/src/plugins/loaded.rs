@@ -22,7 +22,7 @@ use types::ui::check::is_plugin_name;
 use types::{Json, Object};
 
 use super::names_of_others::may_keep_names;
-use super::room::{EACH, LARGEST, LOADED, Most, Room};
+use super::room::{EACH, LARGEST, LOADED, Most, NOT_KEPT, Room};
 use super::{Manifest, NamesOfOthers, of_file, one_apart};
 
 const PLUGIN: &str = "plugin.js";
@@ -34,8 +34,6 @@ const COPY: &str = "copy";
 const TITLE: &str = "title";
 /// What the player agreed to that it gets, as a list of the words of `Look::new`.
 const AGREED: &str = "agreed";
-/// What it gave up of its database, which `rust/web/src/shut_in.rs` writes beside its folder of files.
-const NOT_KEPT: &str = "data.not-kept.json";
 /// Files that a plugin which was just loaded must have room for: its own, what was agreed to, its settings, and one that it keeps.
 const AT_LEAST: u64 = 4;
 /// Letters of a file's name in a plugin's folder.
