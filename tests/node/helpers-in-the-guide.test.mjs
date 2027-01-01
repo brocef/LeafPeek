@@ -69,6 +69,15 @@ test("the rows of a player's shop", () => {
   assert.deepEqual(drawings.slice(4).map(texts), [["page 1 of 1", "1: covered", "2: Red Potion"], [], []]);
 });
 
+test("a copy for a picture between two looks", () => {
+  const [first, second, misread] = [row("Leaf", 0), row("Red Potion", 1), row("Blue Potion", 1)];
+  const areas = { player_shop: { x: 0, y: 0, width: 900, height: 900, reason: "", scale: 1 } };
+  const now = (time, rows, look) => ({ ...at(time, { player_shop: shop(rows) }, { areas }), type: "now", look });
+  // The second row is misread between two looks, and the mouse covers both in the next one
+  const drawings = shown("A copy for a picture between two looks", [now(1, [first, second], true), now(1.1, [first, misread], false), now(1.2, [null, second], true), now(1.3, [null, null], false)]);
+  assert.deepEqual(drawings.map(texts), [["Leaf", "Red Potion"], ["Leaf", "Blue Potion"], ["Leaf", "Red Potion"], ["Leaf", "Red Potion"]]);
+});
+
 test("any other list under the mouse", () => {
   const slot = (name, count) => ({ name, count, id: null, empty: false, place: null, covered: name === null ? true : null, could_be: [] });
   const inventory = (...slots) => ({ inventory: { tab: "use", slots, mesos: null }, inventory_part: "whole" });
