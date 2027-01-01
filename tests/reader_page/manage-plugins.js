@@ -28,16 +28,22 @@
     watching.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
     look();
   });
-  /** All that was done until now is on the disk. */
-  const saved = () => {
-    const from = Date.now();
-    return new Promise((done, fail) => {
+  /** All that was done until now is on the disk. LeafPeek saves only when something has changed, and what came before may be saved already; so the Debugger is turned on or off, and the save that begins after that is waited
+   * for. A game has to be shared, for its switch. */
+  const saved = async () => {
+    goes("#/plugin/debugger");
+    const its = await shown("the Debugger's switch", () => document.querySelector("h1")?.textContent === "Debugger" && document.querySelector("main button[role=switch]:enabled"));
+    const from = Date.now(); // before the press: what it changes can be saved before the page hears of it
+    its.click();
+    await new Promise((done, fail) => {
       const late = setTimeout(() => fail(new Error("LeafPeek saved nothing")), LIMIT);
-      saves.addEventListener("saved", () => {
+      const look = () => {
         if (savedAt < from) return;
         clearTimeout(late);
         done();
-      });
+      };
+      saves.addEventListener("saved", look);
+      look();
     });
   };
   const main = () => document.querySelector("main")?.textContent ?? "";
