@@ -5,14 +5,13 @@
 
 | Book | Code | Planted | Noticed | Not noticed | Never asked for |
 |---|---|---|---|---|---|
-| Tracker | all of `rust/tracker/src` | 736 | 618 | 116 | 2 |
+| Tracker | all of its version in Rust, which was deleted on 1 January 2027 | 736 | 618 | 116 | 2 |
 | Market | `to_sell.rs`, `looks.rs`, `analyzer/to_sell.rs`, `analyzer/window_name.rs`, `analyzer/known.rs`, `store/unnamed.rs` | 211 | 166 | 45 | 0 |
 | Market | `page.rs`, `analyzer.rs`, `analyzer/labels.rs` | 269 | 161 | 95 | 13 |
 
-The compiler refused 4 more in the first two and 14 in the third. Again, from `rust/`:
+The compiler refused 4 more in the first two and 14 in the third. Those of the Market Analyzer again, from `rust/`:
 
 ```sh
-cargo dev faults --package tracker --book played:tracker-played.jsonl.gz
 cargo dev faults to_sell looks analyzer/to_sell analyzer/window_name analyzer/known store/unnamed --package market --book played:market-played.jsonl.gz
 cargo dev faults page analyzer analyzer/labels --package market --book played:market-played.jsonl.gz
 ```

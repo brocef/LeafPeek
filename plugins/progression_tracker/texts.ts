@@ -1,4 +1,4 @@
-// How the Tracker writes numbers and lengths of time. The rules are those of rust/tracker/src/texts.rs: a half goes to the even neighbour, where toFixed and Math.round go elsewhere.
+// How the Tracker writes numbers and lengths of time. The rules are those of rust/tracker/src/texts.rs (there until commit 04d1a1ab4): a half goes to the even neighbour, where toFixed and Math.round go elsewhere.
 
 /** To the nearest whole number, and halves to the even one. Never -0. */
 export function rounded(number: number): number {

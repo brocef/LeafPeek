@@ -132,7 +132,7 @@ which Git ignores. `npm test` does so first.
 - **What a plugin may use** is held by `tests/node/plugins-use-the-kit.test.mjs`: it takes from its own folder and from `@leafpeek/plugin-kit`, and from nothing else, and knows no name of the browser or of Node. Its folder holds `plugin.yaml` and files in TypeScript (`.ts`) alone. While a plugin is being written its manifest is called `plugin.waiting.yaml`: the tests look at it, and nothing builds it or hands it to a player.
   The test is an early warning for who writes a plugin; what really shuts a plugin in is its frame in the browser.
 - **Its answers** are held to its book in `rust/books/`, in `plugins/test/`. `npm test` runs both.
-- **Party Quester, the Debugger and the Progression Tracker are there.** The Market Analyzer is still in `rust/`. So are the older versions of the other two, which nothing starts for a player any more, until they are deleted.
+- **Party Quester, the Debugger and the Progression Tracker are there.** The Market Analyzer is still in `rust/`.
 - **In a web page** the reader's worker loads them beside `leafpeek.wasm` (`web/library/src/reader/plugins/own.ts` has their names) and shuts each in. A test fails when that list and `plugins/built/` differ.
 - **In `leafpeek run`** Node starts them, so without Node 24 on `PATH` such a plugin is off and its page says so. `rust/leafpeek/src/own_plugins.rs` has their names too. A change of one is there after `npm run build:plugins` and a new build of LeafPeek, which holds each one's manifest.
 
@@ -225,13 +225,14 @@ LeafPeek was written in Python up to version 0.3. The files in `rust/books/` hol
   Python answered.
 - **When a whole part changes so much** that most of its cases are on such a list, write what still matters as tests and delete that book, in a commit of its own.
 
-**Three books are not Python's.** Two of them: `tracker-played.jsonl.gz` and `market-played.jsonl.gz` hold what the Progression Tracker and the Market Analyzer of the Rust version answer, message by message as the host
-sends them, with the files and the database rows that change. They are for a version of these plugins in another language, which must answer the same. `rust/dev/src/played/mod.rs` describes their form.
+**Three books are not Python's.** `market-played.jsonl.gz` holds what the Market Analyzer answers, message by message as the host sends them, with the database rows that change. It is for a version of this plugin in another
+language, which must answer the same. `rust/dev/src/played/mod.rs` describes its form.
+`tracker-played.jsonl.gz` has the same form, and holds what the Progression Tracker answered while it was written in Rust, with the files that changed. Nothing writes it anew. `npm test` plays it (`plugins/test/books.test.ts`), and a new case is a test in `plugins/test/`.
 The third, `debugger-pictures.jsonl.gz`, holds what the Debugger drew from pictures between two looks while it was written in Rust. Nothing writes it anew. `npm test` plays it (`plugins/test/debugger-book.test.ts`), and a new case is a test in `plugins/test/debugger.test.ts`.
 
-- `cargo dev test` plays them again. When a plugin is to answer otherwise, look at each difference (`cargo dev played rust/books/tracker-played.jsonl.gz --show`), then write the book anew with
-  `cargo dev write-played tracker` or `market`, and commit it with the change.
-- A new situation goes into `rust/dev/src/played/tracker/` or `market/`, and the book is written anew.
+- `cargo dev test` plays the Market Analyzer's again. When it is to answer otherwise, look at each difference (`cargo dev played rust/books/market-played.jsonl.gz --show`), then write the book anew with
+  `cargo dev write-played`, and commit it with the change.
+- A new situation goes into `rust/dev/src/played/market/`, and the book is written anew.
 - `rust/books/faults-played.md` says which planted faults they notice, and why not the others.
 
 ### Before a commit
@@ -251,7 +252,8 @@ folder you are in, so in a Git worktree nothing else is needed. A `leafpeek-dev`
 
 ### Web tests
 
-After changing anything under `web/`, also run the web tests at the repository's root:
+After changing anything under `web/` or `plugins/`, also run the web tests at the repository's root. Run them too after changing what a reader says of a part that does not read (its reasons in `rust/reader/`, and
+`leafpeek/reasons.yaml`): only there is it noticed that the Debugger has no words for a new one.
 
 ```sh
 npm test

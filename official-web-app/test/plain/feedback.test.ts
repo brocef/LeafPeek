@@ -1,7 +1,7 @@
 // What goes along with a reported problem: only fields of the list, and no character's name.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { detailsOf, FONT_SETS, JOBS, LIMITS, PACKAGES, PARTS, readDetails, REASONS, readWords, type Source } from "../../shared/feedback.ts";
+import { detailsOf, EARLIER_PACKAGES, FONT_SETS, JOBS, LIMITS, PACKAGES, PARTS, readDetails, REASONS, readWords, type Source } from "../../shared/feedback.ts";
 
 const REPOSITORY = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, REPOSITORY), "utf8");
@@ -211,6 +211,11 @@ describe("the lists are those of LeafPeek", () => {
   it("the packages in Rust", () => {
     const packages = readdirSync(new URL("rust/", REPOSITORY), { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync(new URL(`rust/${entry.name}/Cargo.toml`, REPOSITORY)));
     expect(packages.map(({ name }) => name).sort()).toEqual([...PACKAGES].sort());
+  });
+  it("a report from a version that had other packages keeps its places", () => {
+    expect(EARLIER_PACKAGES.filter((name) => (PACKAGES as readonly string[]).includes(name))).toEqual([]);
+    const places = EARLIER_PACKAGES.map((name) => `${name}/src/lib.rs:12`);
+    expect(readDetails({ places })).toEqual({ format: 1, places });
   });
   it("each file in Rust can be named as a place", () => {
     const files = PACKAGES.flatMap((name) => readdirSync(new URL(`rust/${name}/src/`, REPOSITORY), { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".rs")).map((file) => `${name}/src/${file.replaceAll("\\", "/")}`));

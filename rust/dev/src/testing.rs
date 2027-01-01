@@ -28,17 +28,19 @@ leafpeek-dev test --books
 const TIMING: &str = "timing_";
 
 /// The books of plugins that are written in TypeScript, each with the test that plays it: `npm test` runs that one.
-const IN_TYPESCRIPT: [(&str, &str); 3] = [
+const IN_TYPESCRIPT: [(&str, &str); 5] = [
     ("debugger-pictures.jsonl.gz", "plugins/test/debugger-book.test.ts"),
     ("debugger.jsonl", "plugins/test/debugger-book.test.ts"),
     ("quester.jsonl", "plugins/test/books.test.ts"),
+    ("tracker-played.jsonl.gz", "plugins/test/trackers-book.ts"),
+    ("tracker.jsonl", "plugins/test/progression-tracker-bag.test.ts"),
 ];
 
 /// The test program that compares books, for whoever runs `cargo test` alone. It is left out where all books are compared anyway.
 const OF_BOOKS: &str = "program_books";
 
 /// Each answer book in `rust/books/`, with the command that compares it and the folder below the repository in which its pictures lie, if it has any.
-const BOOKS: [(&str, &str, Option<&str>); 40] = [
+const BOOKS: [(&str, &str, Option<&str>); 38] = [
     ("before-play.jsonl", "functions", None),
     ("commands.jsonl.gz", "commands", Some("")),
     ("cutting.jsonl.gz", "cutting", None),
@@ -74,8 +76,6 @@ const BOOKS: [(&str, &str, Option<&str>); 40] = [
     ("server.jsonl", "server", None),
     ("settings.jsonl.gz", "host-books", None),
     ("showable.jsonl", "showable", Some("rust/books/showable")),
-    ("tracker-played.jsonl.gz", "played", None),
-    ("tracker.jsonl", "functions", None),
     ("tracker.jsonl", "through-overlay", None),
     ("windows.jsonl.gz", "windows", None),
     ("words.jsonl", "words", None),

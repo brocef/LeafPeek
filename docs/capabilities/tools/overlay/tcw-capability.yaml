@@ -1,6 +1,7 @@
 tcw-version: 4.3.0
 name: See on top of the game what is being read
 Status: Partial
-Gaps: On a Mac, no other LeafPeek program can take pictures at the same time.
+Gaps: On a Mac, no other LeafPeek program can take pictures at the same time. In leafpeek
+  run the Debugger needs Node 24.
 Subject:
 - leafpeek.taxonomy/diagnostics

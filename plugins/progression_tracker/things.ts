@@ -1,4 +1,4 @@
-// The items of a session: what the messages told and what the inventory showed. After rust/tracker/src/things.rs.
+// The items of a session: what the messages told and what the inventory showed. After rust/tracker/src/things.rs (there until commit 04d1a1ab4).
 import type { LeafPeek, State } from "@leafpeek/plugin-kit";
 import type { KeptItem, KeptPart } from "./kept.js";
 import { Looks, TABS, bagOf, newBags } from "./looks.js";

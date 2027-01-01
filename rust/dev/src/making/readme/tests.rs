@@ -111,8 +111,6 @@ fn the_made_window_is_read_whole_and_only_invented_names_are_kept() {
     }
     let panel = |name: &str| plugins.iter().find(|plugin| plugin.get("name").and_then(Json::text) == Some(name)).unwrap().get("panel").unwrap().written();
     assert!(panel("market_analyzer").contains("ShopSeven's shop: 2 good and 2 bad deals"), "{}", panel("market_analyzer"));
-    let hunt = panel("progression_tracker");
-    assert!(["EXP gained              6,900\"", "mesos                   2,760\"", "15 \\u00d7 Leather"].iter().all(|text| hunt.contains(text)), "{hunt}");
 }
 
 #[test]
@@ -126,16 +124,24 @@ fn the_folder_holds_the_pictures_of_the_readme_alone_and_none_is_too_large() {
     let mut there: Vec<String> = Vec::new();
     for file in files {
         let name = file.file_stem().unwrap().to_string_lossy().into_owned();
-        let most = if scene(&name).is_some() { LARGEST_OF_THE_GAME } else { LARGEST };
+        let most = if scene(&name).is_some() || name.starts_with("overlay") { LARGEST_OF_THE_GAME } else { LARGEST };
         assert!(file.metadata().unwrap().len() as usize <= most, "{name}");
         there.push(name);
     }
     there.sort();
-    let mut ours = IN_README.map(str::to_owned).to_vec();
-    ours.sort();
+    let mut ours: Vec<&str> = MADE.into_iter().chain(STAY).collect();
+    ours.sort_unstable();
     assert_eq!(there, shown);
     assert_eq!(there, ours);
-    assert!(ours.iter().all(|name| names().contains(&name.as_str())));
+    assert!(MADE.iter().all(|name| names().contains(name)));
+}
+
+#[test]
+fn a_picture_that_shows_plugins_which_cannot_be_started_is_not_written_over() {
+    assert_eq!(may_be_replaced(&MADE), Ok(()));
+    for name in STAY {
+        assert!(may_be_replaced(&[MADE[0], name]).unwrap_err().starts_with(&format!("{name} shows plugins")));
+    }
 }
 
 #[test]

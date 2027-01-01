@@ -1,5 +1,5 @@
-//! The books of evenings that a plugin of the Rust version played: `tracker-played.jsonl.gz` and `market-played.jsonl.gz`. A plugin that takes the place of one, in
-//! whatever language, has to answer the same.
+//! The book of evenings that the Market Analyzer played, `market-played.jsonl.gz`. A plugin that takes its place, in whatever language, has to answer the same. The Progression Tracker's,
+//! `tracker-played.jsonl.gz`, has the same form: its Rust version wrote it, nothing writes it anew, and `npm test` plays it (`plugins/test/books.test.ts`).
 //!
 //! **Form:** gzip, UTF-8, a JSON object in each line. The first has `book`, `format`, `leafpeek`, the version that gave the answers, and how many `runs` and
 //! `messages` follow, so that a book that was cut off is no book. Each other line is one message of a run, in their order:
@@ -25,17 +25,16 @@
 //! `.jsonl` the value of each line, in the database its rows, and in any other file the bytes. Where a file cannot be written or opened, the notice ends with the
 //! system's own words ("Is a directory"). Another system says it otherwise, and a plugin in another language need not have them.
 //!
-//! **What is given** is what a host sends: `seen` makes each state and event by the engine's own rules. The runs of the older book of the Tracker are the
-//! exception (`tracker::earlier`): they are those of Python's tests, some of which no host would send.
+//! **What is given** is what a host sends: `seen` makes each state and event by the engine's own rules. The runs of the older book of the Tracker, with
+//! which its book begins, are the exception: they are those of Python's tests, some of which no host would send.
 //!
-//! `leafpeek-dev write-played` writes them. What is played is in `tracker` and `market`.
+//! `leafpeek-dev write-played` writes the Market Analyzer's. What is played is in `market`.
 
 pub mod form;
 mod market;
 mod messages;
 mod playing;
 mod seen;
-mod tracker;
 
 use std::path::Path;
 
@@ -47,9 +46,9 @@ use crate::{gzip, side_by_side};
 use playing::{Became, Beside, Of, Playing};
 
 const FORMAT: i64 = 1;
-pub const HELP: &str = "leafpeek-dev write-played [tracker | market]
-    Plays the made-up evenings of the Progression Tracker and the Market Analyzer, and writes their books in rust/books anew. Only for when they are to answer otherwise.
-leafpeek-dev write-played <tracker | market> --tries <first> <last> <file.jsonl.gz>
+pub const HELP: &str = "leafpeek-dev write-played
+    Plays the made-up evenings of the Market Analyzer, and writes their book in rust/books anew. Only for when it is to answer otherwise.
+leafpeek-dev write-played --tries <first> <last> <file.jsonl.gz>
     Writes a book of the runs that these numbers make by chance, to find one that notices a planted fault. Its number then goes into `KEPT` (dev/src/played/).";
 
 /// Whether what is clicked, searched or turned has to be in the last drawing. The plugin passes over what is not, so such a message plays nothing.
@@ -92,13 +91,11 @@ fn has_id(drawing: &Json, id: &str) -> bool {
 #[derive(Debug, Clone)]
 struct Run {
     name: String,
-    web: bool,
     steps: Vec<Step>,
 }
 
 fn runs(of: Of) -> Result<Vec<Run>, String> {
     match of {
-        Of::Tracker => tracker::runs(),
         Of::Market => market::runs(),
     }
 }
@@ -113,8 +110,8 @@ fn is_state(message: &Json) -> bool {
 }
 
 /// The run's lines, each with its end.
-fn played(of: Of, run: &Run) -> Result<String, String> {
-    let mut playing = Playing::new(of, run.web)?;
+fn played(run: &Run) -> Result<String, String> {
+    let mut playing = Playing::new()?;
     let (mut state, mut answer, mut lines) = (Json::Null, Json::Null, String::new());
     for (number, step) in run.steps.iter().enumerate() {
         let wrong = |why: String| format!("{}, message {}: {why}", run.name, number + 1);
@@ -127,10 +124,9 @@ fn played(of: Of, run: &Run) -> Result<String, String> {
         let became = playing.tell(&step.beside, &step.message).map_err(wrong)?;
         let mut line = Object::new().with("run", run.name.as_str());
         if number == 0 {
-            line.set("web", run.web);
+            line.set("web", false); // whether it runs in a web page, which only the Progression Tracker asks
         }
-        let Beside { date, clock, laid } = &step.beside;
-        date.iter().for_each(|date| line.set("date", date.as_str()));
+        let Beside { clock, laid } = &step.beside;
         clock.iter().for_each(|clock| line.set("clock", *clock));
         if !laid.is_empty() {
             line.set("laid", laid.clone());
@@ -144,9 +140,6 @@ fn played(of: Of, run: &Run) -> Result<String, String> {
         line.set("answer", if became.answer.is_null() { Json::Null } else { form::change(&answer, &became.answer) });
         if !became.answer.is_null() {
             answer = became.answer;
-        }
-        if !became.files.is_empty() {
-            line.set("files", became.files);
         }
         became.database.into_iter().for_each(|database| line.set("database", database));
         if !became.log.is_empty() {
@@ -168,42 +161,27 @@ fn book_of(of: Of, leafpeek: &str, runs: &[Run]) -> Result<String, String> {
             return Err(format!("two runs are called \"{}\"", run.name));
         }
     }
-    let lines = side_by_side::answers(runs, at_once(), |run| played(of, run)).into_iter().collect::<Result<String, _>>()?;
+    let lines = side_by_side::answers(runs, at_once(), played).into_iter().collect::<Result<String, _>>()?;
     let messages = lines.lines().count() as i64;
     let head = Object::new().with("book", of.book()).with("format", FORMAT).with("leafpeek", leafpeek).with("runs", runs.len() as i64).with("messages", messages);
     Ok(Json::from(head).written() + "\n" + &lines)
 }
 
-/// "tracker" or "market".
-fn named(word: &str) -> Option<Of> {
-    Of::ALL.into_iter().find(|of| of.book().strip_prefix("plugin ") == Some(word))
-}
-
 /// `leafpeek-dev write-played`.
 pub fn write(words: &[String]) -> Result<bool, String> {
-    if let [of, tries, first, last, file] = words
+    if let [tries, first, last, file] = words
         && tries == "--tries"
     {
         let number = |word: &String| word.parse::<u64>().map_err(|_| HELP.to_owned());
-        let of = named(of).ok_or(HELP)?;
-        let run = |number| match of {
-            Of::Tracker => tracker::chance::of(number),
-            Of::Market => Some(market::by_chance(number)),
-        };
-        let runs: Vec<Run> = (number(first)?..=number(last)?).filter_map(run).collect();
-        std::fs::write(file, gzip::packed_text(&book_of(of, env!("CARGO_PKG_VERSION"), &runs)?)).map_err(|error| files::said(&error, Path::new(file)))?;
+        let runs: Vec<Run> = (number(first)?..=number(last)?).map(market::by_chance).collect();
+        std::fs::write(file, gzip::packed_text(&book_of(Of::Market, env!("CARGO_PKG_VERSION"), &runs)?)).map_err(|error| files::said(&error, Path::new(file)))?;
         return Ok(true);
     }
-    let wanted: Vec<Of> = match words {
-        [] => Of::ALL.to_vec(),
-        [one] => named(one).into_iter().collect(),
-        _ => Vec::new(),
-    };
-    if wanted.is_empty() {
+    if !words.is_empty() {
         return Err(HELP.to_owned());
     }
     let top = Repository::own().map_err(|refusal| format!("write-played: {refusal}"))?.top().to_owned();
-    for of in wanted {
+    for of in Of::ALL {
         let text = book(of, env!("CARGO_PKG_VERSION"))?;
         let (packed, file) = (gzip::packed_text(&text), top.join("rust/books").join(of.file()));
         std::fs::write(&file, &packed).map_err(|error| files::said(&error, &file))?;
@@ -230,6 +208,9 @@ fn opened(text: &str) -> Result<(Of, Vec<Line>), String> {
     let mut lines = text.lines();
     let head = Json::parse(lines.next().unwrap_or_default())?;
     let book = head.get("book").and_then(Json::text).unwrap_or_default();
+    if book == "plugin tracker" {
+        return Err("the Progression Tracker's book is played by `npm test` (plugins/test/books.test.ts), since the Tracker is written in TypeScript".to_owned());
+    }
     let of = Of::ALL.into_iter().find(|of| of.book() == book && head.get("format").and_then(Json::whole) == Some(FORMAT));
     let of = of.ok_or(format!("this is no book of played evenings of format {FORMAT}"))?;
     let lines = (2..).zip(lines).map(|(number, line)| Ok((number, Json::parse(line).map_err(|why| format!("line {number}: {why}"))?)));
@@ -258,26 +239,10 @@ fn by_run(lines: &[Line]) -> Result<Vec<(&str, &[Line])>, String> {
     .collect()
 }
 
-/// A changed file by what counts of it: the values in `.json` and `.jsonl`, unless they are damaged.
-fn by_what_counts(name: &str, what: &Json) -> Json {
-    let values = match (what.text(), name.rsplit_once('.')) {
-        (Some(text), Some((_, "json"))) => Json::parse(text).ok(),
-        (Some(text), Some((_, "jsonl"))) => text.lines().map(|line| Json::parse(line).ok()).collect(),
-        _ => None,
-    };
-    values.map_or_else(|| what.clone(), |values| Object::new().with("values", values).into())
-}
-
-fn files_by_what_counts(files: &Json) -> Json {
-    let Some(files) = files.object() else { return Json::Null };
-    Json::Object(files.iter().map(|(name, what)| (name, by_what_counts(name, what))).collect())
-}
-
 /// The first line of a run that is answered otherwise now, and what differs; None when all is as in the book.
-fn differs(of: Of, run: &[Line]) -> Result<Option<String>, String> {
+fn differs(run: &[Line]) -> Result<Option<String>, String> {
     const WHO: (&str, &str) = ("book", "now");
-    let web = run.first().and_then(|(_, line)| line.get("web")?.truth()).ok_or("the run's first line lacks web")?;
-    let mut playing = Playing::new(of, web)?;
+    let mut playing = Playing::new()?;
     let (mut state, mut answer) = (Json::Null, Json::Null);
     for (number, line) in run {
         let (Some(given), Some(expected)) = (line.get("given"), line.get("answer")) else {
@@ -293,22 +258,16 @@ fn differs(of: Of, run: &[Line]) -> Result<Option<String>, String> {
             answer = changed(&answer, expected).map_err(|why| format!("line {number}: {why}"))?;
             answer.clone()
         };
-        let beside = Beside {
-            date: line.get("date").and_then(Json::text).map(str::to_owned),
-            clock: line.get("clock").and_then(Json::number),
-            laid: line.get("laid").and_then(Json::object).cloned().unwrap_or_default(),
-        };
-        let Became { answer: now, files, database, log } = match playing.tell(&beside, &given) {
+        let beside = Beside { clock: line.get("clock").and_then(Json::number), laid: line.get("laid").and_then(Json::object).cloned().unwrap_or_default() };
+        let Became { answer: now, database, log } = match playing.tell(&beside, &given) {
             Ok(became) => became,
             Err(why) => return Ok(Some(format!("line {number}: could not be asked: {why}"))),
         };
         let none = || Json::Null;
-        let files = if files.is_empty() { none() } else { files.into() };
         let log = if log.is_empty() { none() } else { log.into_iter().map(Json::from).collect() };
-        let parts = [("answer", expected, now), ("files", none(), files), ("database", none(), database.unwrap_or_default()), ("log", none(), log)];
+        let parts = [("answer", expected, now), ("database", none(), database.unwrap_or_default()), ("log", none(), log)];
         for (name, expected, now) in parts {
             let expected = if name == "answer" { expected } else { line.get(name).cloned().unwrap_or_default() };
-            let (expected, now) = if name == "files" { (files_by_what_counts(&expected), files_by_what_counts(&now)) } else { (expected, now) };
             if let Some(why) = difference(WHO, &plain(&expected, false), &plain(&now, false), name) {
                 return Ok(Some(format!("line {number}: {why}")));
             }
@@ -327,7 +286,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         if first && is_found.load(std::sync::atomic::Ordering::Relaxed) {
             return Ok(None);
         }
-        let found = differs(of, run);
+        let found = differs(run);
         if matches!(found, Ok(Some(_))) {
             is_found.store(true, std::sync::atomic::Ordering::Relaxed);
         }

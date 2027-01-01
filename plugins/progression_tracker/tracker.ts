@@ -1,4 +1,4 @@
-// The course of a session: the clicks, what of a state changes it, and when it is saved. After rust/tracker/src/tracker.rs. What it draws is in panel.ts and card.ts.
+// The course of a session: the clicks, what of a state changes it, and when it is saved. After rust/tracker/src/tracker.rs (there until commit 04d1a1ab4). What it draws is in panel.ts and card.ts.
 import type { Event, LeafPeek, Reading, State } from "@leafpeek/plugin-kit";
 import type { KeptSession } from "./kept.js";
 import { type Ends, bagOf, ends } from "./looks.js";
