@@ -1,5 +1,7 @@
 # The Python tests of the Progression Tracker, and what stands for each in Rust
 
+Since January 2027 players have the Tracker in `plugins/progression_tracker/`, written in TypeScript. Its tests are in `plugins/test/`; it answers the book `tracker-played.jsonl.gz` like the version in Rust that is described here.
+
 `python tools/answers_tracker.py tests <file>` runs the tests in `tests/test_progression_*.py` and writes down what each does with a `Bag`, a `Looks` or a
 `Tracker`, as sequences that Rust plays again. The book `rust/books/tracker.jsonl` keeps a choice of them. On 27 December 2026 Rust gave the
 same answers as Python for all: 753 sequences of the counting rule alone and 525 of the whole plugin, of 419 test functions. No sequence had to be left out because Python itself failed at it.

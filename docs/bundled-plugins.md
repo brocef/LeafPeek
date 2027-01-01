@@ -42,6 +42,14 @@ What the rows say, once a tab was seen:
 
 If you never show the inventory, everything is as before: `20 × Horny Mushroom Cap`, from the messages alone.
 
+**Your sessions are kept** in the Tracker's folder, `plugin-data/progression_tracker`:
+
+- `current.json` has the session that is not finished, and is written every 10 seconds. After a restart that session is paused, and `Resume` goes on with it. One that cannot be read is set aside, never deleted.
+- `sessions.jsonl` has the finished ones, one on each line. Once it would grow beyond 1 MB it is renamed to `sessions-1.jsonl`, the next time to `sessions-2.jsonl`, and a new `sessions.jsonl` begins. So the highest number is the newest of the older lists.
+- When something cannot be saved, the card says so and why.
+
+In `leafpeek run` the Tracker needs [Node 24](plugins.md#with-the-kit), and is off without it.
+
 ## Market Analyzer
 
 Records what player shops sell and for how much. Beside a row of another player's shop it shows how far the price is from
