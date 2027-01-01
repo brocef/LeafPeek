@@ -1,0 +1,4 @@
+schema: 1
+revisions:
+  leafpeek.capabilities/plugins/load-from-file: b1ab6367f42cdca1
+  leafpeek.capabilities/host/isolation: 8eb5664436b8c919
