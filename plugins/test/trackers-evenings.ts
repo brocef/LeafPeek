@@ -87,7 +87,8 @@ export async function evening(seed: number, met: Met): Promise<void> {
 
   /** Of 100 uses so many are refused, each by itself. */
   let flaky = 0;
-  let wasRefused = false;
+  /** Whether the last answer to a save of current.json was no, and the same of the last try to add a line. A refusal excuses only what the spec's table names for that use: nothing is excused by a copy that cannot be removed. */
+  let [saveRefused, lineMissing] = [false, false];
   /** What lay in current.json when LeafPeek started, if its session is in the list too. */
   let found: Saved | null = null;
   /** A session that was shown again although it was in the list, and how many lines it had there. */
@@ -98,15 +99,16 @@ export async function evening(seed: number, met: Met): Promise<void> {
     const use = player.waitsFor!;
     if (refusedNow(use) || (use !== "read current.json" && chance.percent(flaky))) {
       met.refused += 1;
-      wasRefused = true;
+      if (use === "write current.json") saveRefused = true;
       // A session without an end is shown when sessions.jsonl cannot be read, and a list that became full is passed over
       if (found && (/^read sessions-\d/.test(use) || (!found.ended && /^(read sessions|list$)/.test(use)))) twice.add(found.started);
       steps.push(`  ${use}: refused`);
       await player.settle(chance.of(REASONS));
-      if (KEEPS_THE_LINE.includes(use)) lineRefused = true;
+      if (KEEPS_THE_LINE.includes(use)) lineRefused = lineMissing = true;
     } else {
       steps.push(`  ${use}`);
-      if (use === "write current.json") lastSave = time;
+      if (use === "write current.json") [lastSave, saveRefused] = [time, false];
+      if (use === "append sessions.jsonl") lineMissing = false;
       await player.settle("done");
     }
     looksAtTheDisk();
@@ -142,8 +144,7 @@ export async function evening(seed: number, met: Met): Promise<void> {
     found = isThere ? left : null;
     cameBack = left && !left.ended ? { started: left.started, lines: its.length } : null;
     steps.push("LeafPeek starts");
-    const refusals = met.refused; // where sessions.jsonl cannot be read, a session with its end waits on the panel
-    [gained, shown, clicked, lineRefused] = [[], null, null, false];
+    [gained, shown, clicked, lineRefused, saveRefused, lineMissing] = [[], null, null, false, false, false];
     player = await Player.starts(disk, { time, answers: null });
     await settles();
     if (!player.drawing) await player.after(0);
@@ -154,7 +155,8 @@ export async function evening(seed: number, met: Met): Promise<void> {
       met.back += 1;
     }
     if (now) {
-      holds(now.started === left?.started && now.exp === left.exp && (!isThere || twice.has(now.started) || (left.ended !== undefined && met.refused > refusals)), `what is shown is not what was kept: ${JSON.stringify(now)}`);
+      // Where sessions.jsonl cannot be read, a session with its end waits on the panel
+      holds(now.started === left?.started && now.exp === left.exp && (!isThere || twice.has(now.started) || (left.ended !== undefined && lineRefused)), `what is shown is not what was kept: ${JSON.stringify(now)}`);
       known.set(now.started, { exp: now.exp, late: 0, sincePause: 0, runs: [] });
     }
     shown = now?.started ?? null;
@@ -235,21 +237,22 @@ export async function evening(seed: number, met: Met): Promise<void> {
   async function ends(): Promise<void> {
     met.ends += 1;
     const use = player.waitsFor, done = use !== null && !refusedNow(use) && chance.percent(50), now = player.shown;
+    // One thing is done after the other: the first save of a new session waits while the copy of the one before is still being taken away
+    const saves = use === "write current.json" || (use !== null && disk.current !== null);
     steps.push(`LeafPeek ends${use ? ` at ${use}, which is ${done ? "" : "not "}done` : ""}`);
     await player.killed({ done });
     looksAtTheDisk();
     if (now && disk.current?.started !== now.started && line(now.started).length === 0) {
       met.lost += 1;
-      // Only where saves were refused or late, or within 10 seconds of the click that began it
-      holds(use !== null || refused.size > 0 || wasRefused || time - (known.get(now.started)?.runs[0]?.[0] ?? -Infinity) <= 10, `${now.started} is lost, and every save had worked`);
+      // Only where the last save was refused or is still under way, or within 10 seconds of the click that began it
+      holds(saves || saveRefused || time - (known.get(now.started)?.runs[0]?.[0] ?? -Infinity) <= 10, `${now.started} is lost, and every save had worked`);
     }
-    if (now?.status === "running" && use === null && refused.size === 0 && !wasRefused) holds(time - Math.max(lastSave, known.get(now.started)?.runs.at(-1)?.[0] ?? 0) <= 10 + 12, "the last save is too long ago");
-    wasRefused = false;
+    if (now?.status === "running" && use === null && !saveRefused) holds(time - Math.max(lastSave, known.get(now.started)?.runs.at(-1)?.[0] ?? 0) <= 10 + 12, "the last save is too long ago");
   }
 
   async function saysGoodbye(): Promise<void> {
     met.goodbyes += 1;
-    const now = player.shown, [refusals, isCut] = [met.refused, chance.percent(20)];
+    const now = player.shown, isCut = chance.percent(20);
     steps.push("goodbye");
     const { over } = await player.goodbye();
     while (player.waitsFor && !(isCut && chance.percent(40))) await answers();
@@ -261,10 +264,10 @@ export async function evening(seed: number, met: Met): Promise<void> {
     }
     await over;
     looksAtTheDisk();
-    if (!now || met.refused > refusals) return;
-    // Nothing was refused, so nothing is lost. A click on Start that had taken effect has begun another one
-    const saved = [...line(now.started), ...(disk.current?.started === now.started ? [disk.current] : [])].at(-1), its = known.get(now.started)!;
-    holds(saved !== undefined && saved.exp >= its.exp - its.sincePause && saved.exp <= its.exp + its.late, `after the goodbye ${now.started} is there with ${saved?.exp} EXP, and it gained ${its.exp}`);
+    // Lost is only what was neither saved nor added: of a session that goes on, since the last save, and of an ended one only where both were refused. A click on Start that had taken effect has begun another one
+    if (!now || (saveRefused && (now.status !== "ended" || lineMissing))) return;
+    const its = known.get(now.started)!, saved = [...line(now.started), ...(disk.current?.started === now.started ? [disk.current] : [])].map(({ exp }) => exp);
+    holds(saved.some((exp) => exp >= its.exp - its.sincePause && exp <= its.exp + its.late), `after the goodbye ${now.started} is there with ${saved.join(" and ") || "no"} EXP, and it gained ${its.exp}`);
   }
 
   await starts();
@@ -276,7 +279,6 @@ export async function evening(seed: number, met: Met): Promise<void> {
       if (chance.percent(60)) refused.add(chance.of(KINDS));
       if (chance.percent(20)) refused.add(chance.of(KINDS));
     }
-    if (refused.size > 0) wasRefused = true;
     // A moment that else is rare: the line is there, and current.json still is
     const does = player.waitsFor === "remove current.json" && chance.percent(25) ? 95 : chance.next() * 100;
     if (does < 30) await after(chance.of([0.5, 1, 2.5, 5, 11]));

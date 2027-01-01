@@ -1,8 +1,10 @@
-// What comes while the Progression Tracker saves an ended session: a folder that does not answer for long neither fills the memory nor changes what the next session counts.
+// What comes while the Progression Tracker saves an ended session: a folder that does not answer for long changes nothing of what the next session counts.
 import { readFileSync } from "node:fs";
 import type { Area, Slot } from "@leafpeek/plugin-kit";
 import { type ToPlugin, event, state } from "@leafpeek/plugin-kit/testing";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import type { KeptSession } from "../progression_tracker/kept.js";
+import { Saving } from "../progression_tracker/saving.js";
 import { Session } from "../progression_tracker/session.js";
 import { Chance } from "./trackers-evenings.js";
 import { Disk, Player } from "./trackers-files.js";
@@ -11,6 +13,8 @@ const area = (reason = ""): Area => ({ x: 10, y: 50, width: 190, height: 280, re
 const EMPTY: Slot = { name: null, count: null, id: null, empty: true, place: null, covered: null, could_be: [] };
 
 afterEach(() => { vi.restoreAllMocks(); });
+
+const away = (isOn: boolean, minutes: number): ToPlugin => ({ type: "settings", settings: { pause_when_away: isOn, away_after_minutes: minutes } });
 
 /** A plugin whose first session has just ended. Each use of a file waits for the test from now on. */
 async function ended(): Promise<Player> {
@@ -99,7 +103,7 @@ async function evening(seed: number, { waits }: { waits: boolean }): Promise<unk
   player.time = screen.time += 1;
   screen.isCovered = chance.percent(50);
   await player.hand(screen.picture());
-  await player.hand({ type: "settings", settings: { pause_when_away: true, away_after_minutes: 1 } } as ToPlugin);
+  await player.hand(away(true, 1));
   await player.clicks("Start session");
   if (!waits) await player.letsAll();
   const found: unknown[] = [], apart = chance.of([0.2, 0.2, 1, 3]), many = 30 + Math.floor(chance.next() * 400);
@@ -108,6 +112,8 @@ async function evening(seed: number, { waits }: { waits: boolean }): Promise<unk
     if (times >= many && player.answers === null) player.answers = () => "done";
     player.time = screen.time += chance.percent(2) ? 8 : apart;
     for (const message of screen.happens()) await player.hand(message);
+    // The player turns the switch or changes the minutes, also while the click waits
+    if (chance.percent(2)) await player.hand(away(chance.percent(70), chance.of([1, 1, 2])));
     await player.hand(screen.picture());
     // Things of which as many came stand in the order in which a drawing first counted them, and while the click waited nothing was drawn of them
     if (times > many + 1) found.push({ ...player.shown, items: [...player.shown!.items as { name: string }[]].sort((one, other) => (one.name < other.name ? -1 : 1)) });
@@ -120,39 +126,150 @@ describe("while the folder gives no answer", () => {
     for (let seed = 1; seed <= 150; seed += 1) expect(await evening(seed, { waits: true }), `evening ${seed}`).toEqual(await evening(seed, { waits: false }));
   }, 120_000);
 
-  /** So many states of a quarter of an hour, five in a second, are given to the new session. */
-  async function given(before: (player: Player) => Promise<void>, after: (player: Player) => Promise<void>): Promise<number> {
-    const player = await ended(), takes = vi.spyOn(Session.prototype, "expRead");
-    await before(player);
-    const screen = new Screen(new Chance(1), player.time, "usual");
-    for (let times = 0; times < 4500; times += 1) {
-      player.time = screen.time += 0.2;
-      await player.hand(screen.picture());
+  /** A new session of which the first minutes are told: what it has after them, with a folder that answers only then, and with one that answers at once. */
+  async function both(tells: (player: Player, began: number) => Promise<void>): Promise<unknown[]> {
+    const found: unknown[] = [];
+    for (const waits of [true, false]) {
+      const player = await ended();
+      await player.hand(away(true, 1));
+      await player.after(1);
+      await player.clicks("Start session");
+      if (!waits) await player.letsAll();
+      await tells(player, player.time);
+      await player.letsAll();
+      player.answers = () => "done";
+      await player.after(1.5);
+      await player.after(0); // the data are those of the drawing before, as in the book
+      found.push([player.shown!.status, player.shown!.seconds, player.shown!.exp]);
     }
-    await after(player);
-    takes.mockClear();
-    await player.letsAll();
-    return takes.mock.calls.length;
+    return found;
   }
+  const until = async (player: Player, time: number): Promise<void> => { while (player.time < time) await player.after(1); };
 
-  test("states that say nothing new do not pile up, whether a click waits or not", async () => {
-    const start = async (player: Player): Promise<void> => player.clicks("Start session"), nothing = async (): Promise<void> => undefined;
-    expect(await given(start, nothing)).toBeLessThan(300);
-    expect(await given(async (player) => player.after(3), nothing)).toBeLessThan(300);
+  test("a gain that is told late is from after the picture in which the player was found to be away, and so they were", async () => {
+    // Silent from the click on, away after 60 seconds: the picture of the 60th second shows it. Without that picture the next one would, and the gain would seem to be from before it
+    const found = await both(async (player, began) => {
+      await player.after(4);
+      await until(player, began + 61);
+      await player.gains(5, began + 60.5);
+    });
+    expect(found).toEqual([["running", 2, 5], ["running", 2, 5]]);
   });
 
-  test("the first state after a click is the new session's own, also when it says what the one before the click said", async () => {
-    const player = await ended();
-    await player.clicks("Clear");
-    await player.after(1);
-    await player.after(1);
-    await player.clicks("Start session");
-    const clicked = player.time;
-    await player.after(1);
-    await player.after(1);
-    const takes = vi.spyOn(Session.prototype, "picture");
-    await player.letsAll();
-    expect(takes.mock.calls).toEqual([[clicked], [clicked + 2]]); // after a click LeafPeek has the last state drawn once more
+  test.each([
+    ["the switch is turned off", away(false, 1), ["waits", 0, 0]],
+    ["the minutes become more", away(true, 5), ["waits", 0, 0]],
+  ])("the settings of then hold for what came before %s", async (_, after, expected) => {
+    const found = await both(async (player, began) => {
+      await until(player, began + 70); // away since the click
+      await player.hand(after);
+    });
+    expect(found[0]).toEqual(found[1]);
+    if (after.type === "settings" && after.settings.pause_when_away) expect(found[0]).toEqual(expected);
+  });
+
+  test.each([
+    ["turned on", away(false, 1), away(true, 1)],
+    ["turned off and on", away(true, 1), away(false, 1)],
+    ["fewer", away(true, 5), away(true, 1)],
+  ])("and for the time in which they were others: %s", async (_, first, second) => {
+    const found = await both(async (player, began) => {
+      await player.hand(first);
+      await until(player, began + 90);
+      await player.gains(5);
+      await until(player, began + 100);
+      await player.hand(second);
+      await until(player, began + 130);
+      await player.gains(7);
+      await until(player, began + 131);
+      await player.hand(away(true, 1));
+    });
+    expect(found[0]).toEqual(found[1]);
+  });
+
+  /** A quarter of an hour, five states in a second, comes while nothing is answered. Gives the times of the pictures that the next session then got, and the times of all. */
+  async function given(clicks: boolean, isAnswered: boolean): Promise<{ player: Player; got: number[]; all: number[] }> {
+    const player = await ended(), all: number[] = [];
+    if (clicks) await player.clicks("Start session");
+    else await player.after(3);
+    const takes = vi.spyOn(Session.prototype, "expRead"), screen = new Screen(new Chance(1), player.time, "usual");
+    screen.arrives = true;
+    const got = vi.spyOn(Session.prototype, "picture"), none = vi.spyOn(Session.prototype, "noPicture");
+    for (let times = 0; times < 4500; times += 1) {
+      player.time = screen.time += 0.2;
+      all.push(player.time);
+      await player.hand(screen.picture());
+    }
+    expect([takes, got, none].map((one) => one.mock.calls.length)).toEqual([0, 0, 0]);
+    if (isAnswered) await player.letsAll();
+    return { player, got: [...got.mock.calls].map(([time]) => time), all };
+  }
+
+  test.each([["a click waits", true], ["none does", false]])("every state is given to the session in its order, when %s", async (_, clicks) => {
+    const { got, all } = await given(clicks, true);
+    expect(got.filter((time) => all.includes(time))).toEqual(all);
+  });
+
+  test("with a use that never gets an answer the click goes on waiting, the player reads why, and the ended session stays", async () => {
+    // Neither the kit nor the Tracker gives such a use up, so nothing bounds what waits then. LeafPeek answers each, or hands out no more states (docs/browser-reader.md)
+    const { player, got } = await given(true, false);
+    expect(got).toEqual([]);
+    expect([player.waitsFor, player.shown!.status, player.shown!.exp, player.panel.includes("saving the last session…")]).toEqual(["write current.json", "ended", 10, true]);
+  });
+});
+
+describe("the saves of a session that goes on, while the folder gives no answer", () => {
+  const kept = (exp: number): KeptSession => ({ started: "2026-12-10T10:00:00+00:00", seconds: 60, exp, exp_lost: 0, mesos: 0, items: [] });
+
+  /** A `Saving` whose folder answers only when the test says so, and what it was asked for. */
+  function slow() {
+    const asked: string[] = [], waiting: (() => void)[] = [], disk = new Disk();
+    const comes = <Result>(use: string, result: Result): Promise<Result> => {
+      asked.push(use);
+      return new Promise((over) => { waiting.push(() => over(result)); });
+    };
+    const files = {
+      read: async (name: string) => comes(`read ${name}`, null), readBytes: async (name: string) => comes(`read ${name}`, null), list: async () => comes("list", []),
+      write: async (name: string, text: string) => comes(`write ${name} ${(JSON.parse(text) as KeptSession).exp}`, undefined),
+      append: async (name: string, text: string) => comes(`append ${name} ${(JSON.parse(text) as KeptSession).exp}`, undefined),
+      move: async (name: string) => comes(`move ${name}`, undefined), remove: async (name: string) => comes(`remove ${name}`, undefined),
+    };
+    const turn = (): Promise<void> => new Promise((over) => { setImmediate(over); });
+    return { saving: new Saving(files as ConstructorParameters<typeof Saving>[0], () => undefined), asked, disk, turn, async answers(): Promise<void> {
+      await turn();
+      for (let next = waiting.shift(); next; next = waiting.shift()) {
+        next();
+        await turn();
+      }
+    } };
+  }
+
+  test("only one of them waits beside the one under way, and it writes the newest", async () => {
+    const { saving, asked, answers, turn } = slow();
+    saving.keep(kept(1));
+    await turn();
+    saving.keep(kept(2));
+    const waits = vi.spyOn(Promise.prototype, "then");
+    for (let exp = 3; exp <= 1000; exp += 1) saving.keep(kept(exp));
+    const added = waits.mock.calls.length;
+    waits.mockRestore();
+    expect(added).toBe(0);
+    await answers();
+    expect(asked).toEqual(["write current.json 1", "write current.json 1000"]);
+    saving.keep(kept(1001));
+    await answers();
+    expect(asked.at(-1)).toBe("write current.json 1001");
+  });
+
+  test("none of them is written over the end of its session, and one that comes after that is written after it", async () => {
+    const { saving, asked, answers, turn } = slow();
+    saving.keep(kept(1));
+    await turn();
+    saving.keep(kept(2)); // waits, and is older than the end
+    void saving.putAway({ ...kept(3), ended: "2026-12-10T10:01:00+00:00" });
+    saving.keep(kept(4));
+    await answers();
+    expect(asked).toEqual(["write current.json 1", "write current.json 3", "read sessions.jsonl", "append sessions.jsonl 3", "remove current.json", "write current.json 4"]);
   });
 });
 

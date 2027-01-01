@@ -127,6 +127,7 @@ pub fn restless(number: u64) -> Run {
                     one.pictures(3, 0.5);
                 }
             }
+            88..=90 => one.begins_with_other_settings(&mut chance),
             _ => one.picture(chance.of(&[0.25, 0.5, 1.0, 3.0, 9.0, 31.0]).unwrap_or(1.0)),
         }
     }
@@ -259,5 +260,23 @@ impl Evening {
         self.pictures(6, 0.5);
         self.writing.click_if_drawn(if chance.percent(85) { "Start session" } else { "Clear" });
         self.picture(0.25);
+    }
+
+    /// The player turns the switch or changes the minutes just after a click on Start, with a silence before and after that. The plugin of the kit may still be saving the session before.
+    fn begins_with_other_settings(&mut self, chance: &mut Chance) {
+        self.writing.click_if_drawn("End");
+        self.writing.click_if_drawn("Finish");
+        self.pictures(6, 0.5);
+        self.writing.click_if_drawn("Start session");
+        for _ in 0..2 + chance.below(3) {
+            let apart = chance.of(&[1.0, 2.0, 4.5]).unwrap_or(1.0);
+            let silence = chance.of(&[10.0, 59.0, 61.0, 125.0]).unwrap_or(61.0);
+            self.pictures((silence / apart) as usize, apart);
+            if chance.percent(40) {
+                self.fight(1 + chance.below(300) as i64, false);
+            }
+            self.writing.message(send::settings(settings(chance.percent(70), 1 + chance.below(2) as i64)));
+        }
+        self.picture(1.0);
     }
 }

@@ -33,8 +33,8 @@ export class Saving {
   #keeps = true;
   /** Is kept once all that was begun is done. One thing is done after the other. */
   #last: Promise<unknown> = Promise.resolve();
-  /** The newest text for current.json, whose writing has not begun. */
-  #newest: string | null = null;
+  /** The save of current.json that has not begun, with the newest text for it. So only one waits, however long a file gives no answer. */
+  #waiting: { text: string | null } | null = null;
   #owes = false;
   /** What is to be done with a current.json whose session is in the list. One that was only taken for the same by its length is never removed. */
   #copy: "remove" | "move" | null = null;
@@ -146,11 +146,16 @@ export class Saving {
   /** Writes the session that goes on, so that a crash does not lose it. It takes the place of one that still waits. */
   keep(session: KeptSession): void {
     if (!this.#keeps) return;
-    this.#newest = JSON.stringify(session);
+    const text = JSON.stringify(session);
+    if (this.#waiting) {
+      this.#waiting.text = text;
+      return;
+    }
+    const save: { text: string | null } = this.#waiting = { text };
     void this.#inTurn(async () => {
-      const text = this.#newest;
-      this.#newest = null;
-      if (text === null) return; // a write that waited before this one took it, or the session is put away by now
+      const { text } = save;
+      if (text === null) return; // the session was put away meanwhile
+      this.#waiting = null;
       try {
         await this.#files.write(CURRENT, text);
       } catch (error) {
@@ -166,10 +171,11 @@ export class Saving {
   /**
    * Puts an ended session away. Gives whether its line is in the list now. If not, nothing is lost, and it can be tried again: each time from the beginning, since a message that came late can have changed the session.
    *
-   * Nothing may be given to `keep` until this is over.
+   * What is given to `keep` before this is over is written after it.
    */
   putAway(ended: KeptSession): Promise<boolean> {
-    this.#newest = null; // this one is newer
+    if (this.#waiting) this.#waiting.text = null; // this one is newer
+    this.#waiting = null;
     return this.#inTurn(async () => {
       try {
         if (!this.#found) await this.#writeTheEnd(ended);
