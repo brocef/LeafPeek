@@ -37,12 +37,13 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 ### 2. The reader takes changed parts
 
 - **Changed:**
-  - `rust/files/src/memory.rs` and `memory/pieces.rs`: `change_parts(path, change)`. It looks at everything first and gets its memory before the lock. It compares only the parts it was given, and gives one a new number only when its bytes differ. What is being gathered is kept for each caller apart, and not in the one place that `take` has.
+  - `rust/files/src/memory.rs` and `memory/pieces.rs`: `change_parts(path, change)`. It gets its memory before the lock. Version and room are looked at under the same lock as the putting in, since another change can come between; a look before it only saves work. It compares only the parts it was given, and gives one a new number only when its bytes differ. What is being gathered is kept for each caller apart, and not in the one place that `take` has.
   - `rust/host/src/plugins/room.rs`: LeafPeek's own databases go by their row alone; how large a database may become.
   - `rust/web/src/shut_in/own_files.rs`: three things.
     - The message `change`, in pieces. Name, version, size, room and the number of parts are looked at with the first piece, before memory is taken, and in `asked` too, for a piece that the guard holds back. With the last piece all of it, with the header.
     - The question `stands`: version, size, how large it may become, and of the last hand-over that was taken its number and the version after it. With a wanted size it also notes that the plugin lacks room.
     - The version in the answer of `read`.
+    - That a plugin gave up changes, and since when (S6, point 7).
   - `rust/web/src/shut_in.rs`: what a plugin had gathered goes with its end.
   - **The rules for names that end in `.sqlite3`, on both sides at once:** `own_files.rs`, `web/plugin-kit/src/files.ts` and `tests/plugin-files.json`, which holds both to the same cases. `write` and `append` refuse such a name. `move` leaves the ending as it is. The kit's built files go with it.
   - `tests/room.json`: cases of a database beside small files, for own plugins and for those from files, and of one that was put aside.
@@ -62,12 +63,12 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 - **Changed:**
   - `rust/host/src/plugins/package.rs`, `web/plugin-kit/src/declared.ts` and `tests/plugin-manifests.json`: `database`, true or false.
   - `rust/host/src/plugins/loaded.rs`: the word `database` in what the player agrees to. `web/library/src/pages/plugin-words.ts`: its sentence, in a group of its own, "It keeps".
-  - `rust/web/src/shut_in.rs`: 60 answers of the guard in place of 10 (`HANGS_AFTER`) until such a plugin is ready. `rust/host/src/plugins/running.rs`: the log names the right number of seconds.
+  - `rust/web/src/shut_in.rs`: 60 answers of the guard in place of 10 (`HANGS_AFTER`) until such a plugin is ready. `rust/host/src/plugins/running.rs`: the log names the right number of seconds. `rust/host/src/plugins/blame.rs`: an end while it opens its records counts like `End::Sent` (S5).
   - `rust/host/src/core/view.rs`, `web/library/src/read/view.ts`, `web/library/src/pages/PluginPage.tsx` and `Overview.tsx`: that such a plugin is still starting, after 3 seconds, with S5's sentence in the place of the empty panel.
   - `web/library/src/reader/plugins/keeps-apart.ts`: no in WebKit, whatever the look at the storage finds (S2).
 - **Tests:**
   - `rust/host/tests/loaded.rs`: an update that begins to ask waits for the player's word (C10).
-  - `rust/web/src/shut_in/tests.rs`, with answers of the guard and a clock that the test sets, and no waiting: ready after 30, ended after 60, without the line ended after 10, and ended after 10 once it was ready (C21).
+  - `rust/web/src/shut_in/tests.rs`, with answers of the guard and a clock that the test sets, and no waiting: ready after 30, ended after 60, without the line ended after 10, and ended after 10 once it was ready (C21). Ended after 60 again and again: it stays off, and the player's word starts it anew (C20).
   - `rust/host/tests/` and the tests of both pages: the word that it is still starting comes after 3 seconds, goes when the plugin is ready, and never comes for a plugin without the line (C21).
   - `web/library/test/reader/plugins.test.ts`: a look that finds all shut, with each browser's description of itself (C23).
   - `tests/browser/plugin-apart.test.mjs`: the same answer in the three browsers themselves. There it also shows that a worker gets the description that S2 assumes. If it does not, the step stops and the lead decides. The test says at that place what has to be measured before WebKit's no may go.
@@ -108,7 +109,7 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 - **Tests that change on purpose:** "WebAssembly from bytes" (`tests/reader_page/ways-out.js:56`, for `plugin-ways-out.test.mjs` here and in `official-web-app/test/browser/`); the policies in `tests/node/plugin-files.test.mjs`, `tests/node/reader-page.test.mjs`, `official-web-app/test/plain/reader-files.test.ts` and `official-web-app/test/container/compose.test.ts`.
 - **New:** `tests/browser/plugin-goes-wrong.test.mjs` gets an endless loop in WebAssembly in a plugin from a file, which is ended like one in JavaScript. And `tests/browser/plugin-database.test.mjs`: the cases of C2 and C1 in three browsers; an end after the first and after the last piece (C3); the random changes with a reload (C4); the bytes that the storage gets (C5); the files of C6; full (C8); no end and too much (C9); a plugin from a file over a reload, and one without the line (C10); **a plugin that is turned off during the check, and the file afterwards (C20)**; the reader's program broken right after it took a hand-over (C19); **two plugins that save when there is room for one, and what the page says (C22)**; a page without such a plugin does not load the program (C14).
 - **Also run:** all of `npm run test:browser`, and nothing skipped. `plugin-ways-out` in three browsers is C11. `npm test` and `npm run test:full` in `official-web-app/`, after `npm run library`.
-- **During the check** is found without waiting: the test gives the plugin a store whose check is long, and turns the plugin off when the kit has asked for the file and before the plugin is ready.
+- **During the check** is found without waiting: the test gives the plugin a store whose check is long, and turns the plugin off when the kit has said that the check has begun. For that the kit tells the reader so in a message of its own, which also the page's word can use. The same once more with the 60 seconds over, by the guard's answers: no byte of the file differs, and nothing was handed over (C20).
 - **A first look at the time:** opening 120 MB and one hand-over, on the Mac and in Chrome on the Windows PC. An opening above 5 seconds stops the step, and the lead decides.
 
 ### 7. Measured in the browsers

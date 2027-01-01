@@ -257,7 +257,7 @@ In this order. Nothing is written until all of it is right.
 
 **What a player sees meanwhile.** LeafPeek reads and the other plugins draw. When the plugin has not begun after 3 seconds, its page and its card say in the place of the empty panel: "It is still starting. With many records this can take up to a minute." It is no problem and has no red mark.
 
-**When the 60 seconds are over,** the plugin is ended and started again like any other that hangs, and its page says so. The file is as it was. The same holds when the plugin is turned off or the page closes during the check.
+**When the 60 seconds are over,** the plugin is ended, and its page says so. The file is as it was. **It does not start again without end:** one of LeafPeek's own that hangs is started again each time today, and a check that always needs longer would take a whole core for ever. So an end in this way counts like one for what a plugin sent (`End::Sent`, `rust/host/src/plugins/blame.rs`): after as many within the same time the plugin stays off. Its page then says: "Its records could not be opened in time. They are kept as they are." The player can turn it on again, and that begins anew. The same holds when the plugin is turned off or the page closes during the check.
 
 In WebKit the check would go on for a while after such an end. It does end by itself, since it looks at each page a set number of times.
 
@@ -288,6 +288,7 @@ In WebKit the check would go on for a while after such an end. It does end by it
 4. The page tells the player that the plugin has no room (`no_room`, as for its small files).
 5. Every 10 seconds, and with each `saved()`, the kit asks whether there is room by now. If so, it hands over, and changes are taken again.
 6. **The plugin's own way out** is `close()` and `open()`. It then has the database as the reader last took it, without the changes since. In that one it can delete, and use what that frees.
+7. **The player is told what is missing.** When the kit opens a database again and changes were not handed over, it tells the reader, and the plugin's page says until the player has seen it: "There was no room. What came in after <time> was not kept." The time is that of the last hand-over that was taken. The log has the same line.
 
 The guide for authors says so: who must know that something is kept waits for `saved()` and looks at its error.
 
@@ -349,9 +350,9 @@ Limits: opening 120 MB within 2 seconds; a hand-over of one visit within 50 ms i
 17. **From one moment:** in a hand-over of more than 1 MB a part that has not left yet, and one that has, are changed after the first piece. The reader's file is then the database of the moment of the copy, byte for byte, and after the next hand-over that of the later moment.
 18. **A lost answer:** a hand-over is taken, and the kit gets an error in place of the answer. The next one is taken, and both changes are there. The same when it was not taken. When somebody else changed the file meanwhile, the database closes with `"over"`, and the file is as that one left it.
 19. **The reader's program breaks** right after it took a hand-over: the plugin runs again and has the rows.
-20. **Ended during the check:** a plugin that is turned off while its database is checked, and one whose 60 seconds are over, leave the file byte for byte as it was. Nothing of them was handed over.
+20. **Ended during the check:** a plugin that is turned off while its database is checked, and one whose 60 seconds are over, leave the file byte for byte as it was. Nothing of them was handed over. One whose time is over again and again stays off after the number that `End::Sent` has, its page says why, and turned on again by the player it starts anew.
 21. **A slow start:** a plugin with a database that is ready after 30 seconds is not ended, and its page says from the third second on that it is still starting. One without a database is ended after 10 seconds as before.
-22. **Room for one:** two plugins change their databases when there is room for one. One hand-over is taken. The other's `saved()` fails with `"full"`, its next change gives `"full"`, and its page says that it has no room. After `close()` and `open()` it has the rows of its last hand-over that was taken, and a deletion and an insert work. When room comes instead, the changes are handed over by themselves.
+22. **Room for one:** two plugins change their databases when there is room for one. One hand-over is taken. The other's `saved()` fails with `"full"`, its next change gives `"full"`, and its page says that it has no room. After `close()` and `open()` it has the rows of its last hand-over that was taken, and a deletion and an insert work, and its page says since when nothing was kept. When room comes instead, the changes are handed over by themselves.
 23. **WebKit:** `keepsPluginsApart` says no there also when its look at the storage finds all of it shut.
 24. **Broken text and links:** a store with a world that is no valid text is mended by the two statements of section 1. A row that refers to a missing one is taken, since foreign keys are off.
 25. **Loops:** three runs in each browser, with a plain loop, one that writes, and one of long `memory.fill` calls, stand in the item before the policy changes. In Chromium and Firefox each has ended within 45 seconds.
