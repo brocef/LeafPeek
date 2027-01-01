@@ -513,7 +513,7 @@ fn the_view_that_is_made_for_drawing_lacks_only_what_the_overlay_does_not_read()
         for message in [r#"{"type": "turn", "plugin": "full", "on": true}"#, r#"{"type": "setting", "owner": "full", "name": "size", "value": 7}"#] {
             played.host.send(&Json::parse(message).unwrap()).unwrap();
         }
-        for name in [shows_everything::NAME, "market_analyzer", "progression_tracker"] {
+        for name in [shows_everything::NAME, "market_analyzer"] {
             let turn = format!(r#"{{"type": "turn", "plugin": "{name}", "on": {all_on}}}"#);
             played.host.send(&Json::parse(&turn).unwrap()).unwrap();
         }
@@ -532,7 +532,7 @@ fn the_view_that_is_made_for_drawing_lacks_only_what_the_overlay_does_not_read()
             assert_eq!(texts.contains(text), is_drawn, "{text}");
         }
         let names: Vec<_> = whole[0].get("plugins").and_then(Json::list).unwrap().iter().filter_map(|one| one.get("name")?.text()).collect();
-        assert_eq!(BTreeSet::from_iter(names), BTreeSet::from(["full", "market_analyzer", "progression_tracker", shows_everything::NAME]));
+        assert_eq!(BTreeSet::from_iter(names), BTreeSet::from(["full", "market_analyzer", shows_everything::NAME]));
     }
     let all: BTreeSet<String> = NOT_DRAWN.iter().map(|name| (*name).to_owned()).chain(NOT_DRAWN_OF_A_PLUGIN.iter().map(|name| format!("a plugin's {name}"))).collect();
     assert_eq!(filled, all, "each name that is left out has to have something in it here, or this proves nothing of it");

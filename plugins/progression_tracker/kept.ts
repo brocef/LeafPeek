@@ -1,4 +1,4 @@
-// What a kept session has to look like, so that one that cannot be used is refused when it is read, and does not fail at a later drawing. The rules are those of rust/tracker/src/kept.rs.
+// What a kept session has to look like, so that one that cannot be used is refused when it is read, and does not fail at a later drawing. The rules are those of rust/tracker/src/kept.rs (there until commit 04d1a1ab4).
 //
 // JSON.parse makes one number of 5 and 5.0, so a whole number that is written with .0 is taken here, where Rust refuses it. And it cannot tell whole numbers above 2^53 apart, so these are refused here. LeafPeek writes neither.
 

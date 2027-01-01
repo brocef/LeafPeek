@@ -275,17 +275,5 @@ pub fn rename(pixels: &mut Pixels, owner: &str, shop: Option<(At, &str, &str)>) 
     shop.map_or(Ok(()), |(at, title, seller)| names_on_shop(pixels, at, title, seller))
 }
 
-/// The same picture with other EXP on its status bar, and one message or none in the place of its own.
-pub fn at_exp(kept: &Pixels, exp: i64, needed: i64, message: Option<&str>) -> Result<Pixels, String> {
-    let (mut pixels, bar) = (kept.clone(), bar_of(kept).ok_or("the picture of the hunt has no status bar")?);
-    exp_on(&mut pixels, bar, exp, needed)?;
-    let (top, left) = begins(bar, MESSAGES)?;
-    fill(&mut pixels, top..top + MESSAGES.3, left..left + MESSAGES.2, [60; 3]);
-    if let Some(message) = message {
-        message_on(&mut pixels, bar, message)?;
-    }
-    Ok(pixels)
-}
-
 // A line of text has as many rows as what is drawn behind it
 const _: () = assert!(ROWS == BEHIND_SELLER.len() && ROWS == BEHIND_NAME.len());

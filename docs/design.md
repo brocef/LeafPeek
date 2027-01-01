@@ -1120,7 +1120,7 @@ So far the item descriptions, the rows of a player's shop and the status bar (on
 - **A row that something covers, and a map's name that is not in LeafPeek's list, are said on the page only.** The item details cover rows whenever the player opens them. The name may be of a map that the
   list lacks, or have a letter misread, as with Ellinia on Windows: so the sentence says "as read", and never that LeafPeek does not know the map.
 
-**The Debugger shows every one of them** (2026-12-24, `rust/debugger/src/unread.rs`), in each picture as it is:
+**The Debugger shows every one of them** (2026-12-24, `plugins/debugger/unread.ts`), in each picture as it is:
 
 - **An outline at its place and a line beside it,** in the drawing group of its reader: the part, the reason and how far the reading came in plain words, then the reader's own words in brackets, as in
   `a. line 3 (Weapon Def.) of 5 found: label read, value not [stat value_unread]`. An agent finds the code by them.
@@ -1129,7 +1129,7 @@ So far the item descriptions, the rows of a player's shop and the status bar (on
 - **No line lies over the item details, over another text of the Debugger (such as HP, or a row's number) or beyond the picture.** The lines of the details stand right of them, else left, else below or above. Those of a shop's rows are placed after them: left of its window, else right.
   Letters join a line to its part where the two are not level.
 - **Without room a line is shortened before it changes sides:** first the reader's own words go, then its age, then what did read. A line of item details that must be cut has the names of its stats left out first, since its reason stands at its end. Only when no line with its reason fits on either side does the short word stand alone, as in `3. covered`. Where not even that fits, a row has its number alone, and another part its letter; and where these would lie over something too, the outline stands alone. The panel has the whole line. A place that was past the list's end, and of which nothing reads now, says so in each shorter form, down to `3. no item?`.
-  The same holds at every text size. A plugin cannot measure a text, so the Debugger counts each letter's width (`LETTERS` in `rust/debugger/src/geometry.rs`): never less than is drawn on the Mac, and at most about a seventh more.
+  The same holds at every text size. A plugin cannot measure a text, so the Debugger counts each letter's width (`WIDTHS` in `plugins/debugger/geometry.ts`): never less than is drawn on the Mac, and at most about a seventh more.
 - **A row that is remembered** stays violet, and its line says how old it is. It adds `page perhaps left since` where the helper says `left` (8.4).
 - **Only in `descriptions` does the fact `box` say which item a part is of.** For any other reader it is a fact like the others. No fact breaks the drawing: a place farther than 20,000 pixels from 0, and what would make the drawing too large for the host,
   is left out, and the panel says how many. It also says of how many places perhaps no outline can be seen, being outside the picture as far as is known, or of size 0.
@@ -2568,7 +2568,8 @@ recordings and debug pictures by itself, and `font_set`, which chooses the lette
 (section 9). The core's `data_folder` setting can put the data folder (what is collected) somewhere
 other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keeps the settings, `overlay.json` and the player's own
 plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
-The plugins that come with LeafPeek are the Debugger, the Progression Tracker, the Market Analyzer and Party Quester.
+The plugins that come with LeafPeek are the Debugger, the Progression Tracker, the Market Analyzer and Party Quester. The Market Analyzer is written in Rust (`rust/market/`), and since 1 January 2027
+the other three in TypeScript alone (`plugins/`).
 
 **One LeafPeek for each data folder.** Two would write into the same sessions and records. So LeafPeek holds the file `running.lock` in the folder while it runs, and a second one with the same folder says so and ends.
 
@@ -2761,12 +2762,12 @@ Work item `2026-12-26-party-quester-the-player-s-own-count`.
 **The Progression Tracker counts items from the messages and from the inventory** (decided by the owner, 2026-12-24). The messages miss many gains, most of all in a party; the bag misses none but does not say how
 they came. While the inventory is closed each message counts at once. A tab in sight sets its items right, up or down.
 
-- **The rule** is `rust/tracker/src/bag/mod.rs`, one `Bag` for each of equip, use and etc. It knows no clock, no panel and no file. Each look at a tab is compared with the first one. For what is only
+- **The rule** is `plugins/progression_tracker/bag/index.ts`, one `Bag` for each of equip, use and etc. It knows no clock, no panel and no file. Each look at a tab is compared with the first one. For what is only
   collected the rise in the bag is the count. In the use tab the larger of the messages and the rise was gained, and what is missing then was used or is gone.
 - **What was thrown down and picked up again** is no gain: a message within 3 minutes after as many were seen to go, whatever came between. In etc and equip the whole tab has the last word: what was told beyond its rise was
   only picked up. In the use tab arrows, throwing stars and potions go several at a time and arrows drop by the bundle.
   So there only a stack counts of which more left between two pictures than anybody uses in that time (10 a second), and only a message of as many. Else what was told is always a gain.
-- **A look** needs each of the 30 places read alike in two pictures in a row. `looks.rs` gives it each new picture once.
+- **A look** needs each of the 30 places read alike in two pictures in a row. `looks.ts` gives it each new picture once.
 - **A tab of more than 30 places** is compared as a whole when its top and its end were read within 10 seconds and fit in just one way, with 3 different names in common. How far down the end lies is then kept for the session.
   The two are not joined when something was moved or landed between their readings. Else each part is compared with itself alone, and can only raise a count. What the parts had found before the tab was first whole stays counted.
 - **What ends the comparing:** a shop, the Pause button, a restart and another character. What was found stays.
@@ -4163,7 +4164,7 @@ LeafPeek/
     engine/                # accepted values, stints, events, learned items, and the loop
     helpers/               # level-ups, EXP progress, deaths, gains, rates, covered parts of a list
     plugin/                # what a plugin builds on
-    debugger/  market/  tracker/   # the bundled plugins that are written in Rust
+    market/                # the Market Analyzer, the one bundled plugin that is still written in Rust. The others are in plugins/
     development/           # the Development plugin, for the developers' program alone
     files/  yaml/          # files on the disk or, in a browser, in memory; settings files
     look/                  # the look's values, made from leafpeek/look/look.json
@@ -4198,7 +4199,7 @@ LeafPeek/
   docs/
 ```
 
-**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the three plugins in Rust know neither a disk nor a system, so that they run in a browser; only `mac`, `windows`, `mac-dev` and `windows-dev` call the system. `around`, `screen` and `link` use neither `host` nor `engine`, so that the overlay is a program without them. `overlay-program` may use `around`, `screen`, `link`, `overlay`, `look`, `picture`, `files`, `python`, `system`, `telling`, `types`, `yaml` (to build `telling`), and `mac` or `windows`; a test compares.
+**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and `market` know neither a disk nor a system, so that they run in a browser; only `mac`, `windows`, `mac-dev` and `windows-dev` call the system. `around`, `screen` and `link` use neither `host` nor `engine`, so that the overlay is a program without them. `overlay-program` may use `around`, `screen`, `link`, `overlay`, `look`, `picture`, `files`, `python`, `system`, `telling`, `types`, `yaml` (to build `telling`), and `mac` or `windows`; a test compares.
 
 **Packages from outside** are those in `rust/approved.toml`, each with its reason, and no others: `leafpeek check-rules rust/` fails on any other. The owner approves each before it is added. Their exact versions are in
 `rust/Cargo.lock`, and their licences go out with the overlay, for the packages that it holds. Whoever only plays needs none of this, and no Rust.

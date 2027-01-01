@@ -351,6 +351,12 @@ It is for review only until the owner has decided on the memory (below). What is
 - **The memory counts after the browser has cleared up,** as the owner agreed. As it runs it stands beside it. With `--plant large` a plugin that holds 20 MB is noticed in all three rows.
 - **New in the browser:** a session that runs as LeafPeek's own program breaks. Large files are compared by their checksum.
 
+**The deletion, on 1 January 2027**
+
+- **The Tracker in Rust went in a commit of its own** on the branch `old-plugins-go`, after the Debugger's. A comment of that day names each test that went and what looks for the same now.
+- **Six pictures of the README are not made anew** (`STAY` in `rust/dev/src/making/readme/mod.rs`): they show the Tracker, the Debugger or Party Quester, which the command could start only in Rust.
+- **A report from an older version** may still name a place in the package `tracker` (`EARLIER_PACKAGES` in `official-web-app/shared/feedback.ts`).
+
 ## What is left
 
 - **A gain that is told within 2 seconds after Pause is not saved** until the session goes on or ends (spec, the table in section 5). The version in Rust has the same. To mend it, a paused session would be saved once more when an event has changed it.

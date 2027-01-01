@@ -1,4 +1,4 @@
-// What the Tracker's panel shows. After rust/tracker/src/panel.rs.
+// What the Tracker's panel shows. After rust/tracker/src/panel.rs (there until commit 04d1a1ab4).
 import type { DrawnPart, State } from "@leafpeek/plugin-kit";
 import { type Seen, seen } from "./looks.js";
 import type { Session } from "./session.js";

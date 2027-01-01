@@ -13,7 +13,7 @@ import { gunzipSync } from "node:zlib";
 import { pixelsOf } from "./pixels.mjs";
 import { Stop, TREE, asked } from "./program-parts.mjs";
 
-const BOOKS = ["made.jsonl", "panels.jsonl", "functions.jsonl", "descriptions.jsonl", "inventory.jsonl", "messages.jsonl", "before-play.jsonl", "player-shop.jsonl", "helpers.jsonl", "ground.jsonl", "tracker.jsonl", "engine.jsonl.gz",
+const BOOKS = ["made.jsonl", "panels.jsonl", "functions.jsonl", "descriptions.jsonl", "inventory.jsonl", "messages.jsonl", "before-play.jsonl", "player-shop.jsonl", "helpers.jsonl", "ground.jsonl", "engine.jsonl.gz",
   "overlay.jsonl.gz"];
 /** Functions that no page has. The samples for learning letters are written by a second thread, which a page has none of; it keeps no samples. */
 const NOT_THERE = new Set(["engine_samples"]);

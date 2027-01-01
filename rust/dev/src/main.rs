@@ -50,8 +50,6 @@ mod rules;
 mod screens;
 mod server;
 mod showable;
-#[cfg(test)]
-mod shows_everything;
 mod side_by_side;
 #[cfg(test)]
 mod strips;
@@ -103,7 +101,7 @@ leafpeek-dev cutting <book.jsonl.gz> [--show] [--first]
 leafpeek-dev development <book.jsonl.gz> [--show] [--first]
     The same for the book of the Development plugin.
 leafpeek-dev played <book.jsonl.gz> [--show] [--first]
-    Plays the evenings of a book again that the Progression Tracker or the Market Analyzer of the Rust version played (`write-played`), and compares every answer.
+    Plays the evenings of a book again that the Market Analyzer played (`write-played`), and compares every answer.
 leafpeek-dev ground <book.jsonl> [--show] [--first]
     The same for the book of what a plugin draws.
 leafpeek-dev server <book.jsonl> [--show] [--first]
@@ -136,7 +134,7 @@ leafpeek-dev check-drawing [--drawn] [group]...
 leafpeek-dev check-view
     Checks each line of the input as the overlay checks a view. It writes a line for each: {}, or why the view or a drawing in it is refused.
 leafpeek-dev plugin <name>
-    A plugin as a program of its own, as any host starts it: debugger, market_analyzer or progression_tracker.
+    A plugin as a program of its own, as any host starts it: market_analyzer.
 leafpeek-dev host-process <folder> [the words of `leafpeek host-process`]
     One player's host with those plugins, which the book host-process starts.
 leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]

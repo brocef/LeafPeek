@@ -1,4 +1,4 @@
-// What was gained while a session ran. After rust/tracker/src/session.rs. The items are in things.ts. Times are LeafPeek's own, as in an event.
+// What was gained while a session ran. After rust/tracker/src/session.rs (there until commit 04d1a1ab4). The items are in things.ts. Times are LeafPeek's own, as in an event.
 import type { Event, LeafPeek, Presence, RateTracker, Reading, Silence, State, Stretches } from "@leafpeek/plugin-kit";
 import type { KeptSession } from "./kept.js";
 import { rounded } from "./texts.js";

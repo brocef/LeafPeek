@@ -160,7 +160,7 @@ impl Folder {
     /// With these files in it; null is a folder.
     fn with(files: Vec<(&str, &Json)>, links: Vec<(&str, &Json)>) -> io::Result<Self> {
         static NUMBER: AtomicU64 = AtomicU64::new(0);
-        let made = std::env::temp_dir().join(format!("leafpeek-dev-{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed)));
+        let made = std::env::temp_dir().join(format!("leafpeek-dev-server-{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(&made)?;
         let made = Self(made.canonicalize()?);
         for (name, content) in files {
