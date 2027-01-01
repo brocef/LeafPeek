@@ -54,13 +54,13 @@ test(`${REPORTS} reports while ${PACE} pictures a second are read`, { skip: noLi
 
   const read = ({ steps }) => steps.filter(({ reads }) => reads), pace = (run) => read(run).length / (run.lasted / 1000), took = (steps) => steps.map((step) => step.took);
   const usual = took(read(what.without)), beside = took(read(what.withThem).filter(({ takes }) => !takes)), taking = took(what.withThem.steps.filter(({ takes }) => takes)), middle = median(usual);
-  const say = (line) => t.diagnostic(line), { sent } = what.withThem, longest = Math.max(...taking) - middle + Math.max(...sent), [paceWithout, paceWith] = [pace(what.without), pace(what.withThem)];
+  const say = (line) => t.diagnostic(line), { sent } = what.withThem, most = Math.max(...took(what.withThem.steps)), longest = most - middle + Math.max(...sent), [paceWithout, paceWith] = [pace(what.without), pace(what.withThem)];
   say(`${process.platform} ${release()}, ${cpus()[0].model.trim()}, ${cpus().length} cores; ${WHOLE_CHROMIUM.program}`);
   say(`without reports, ${usual.length} pictures in ${(what.without.lasted / 1000).toFixed(0)} s: ${paceWithout.toFixed(2)} a second; a step: middle ${ms(middle)}, 95 of 100 ${ms(of100(usual, 95))}, longest ${ms(Math.max(...usual))}`);
   say(`with ${REPORTS} reports, in ${(what.withThem.lasted / 1000).toFixed(0)} s: ${paceWith.toFixed(2)} a second; a step that takes no picture: middle ${ms(median(beside))}, 95 of 100 ${ms(of100(beside, 95))}, longest ${ms(Math.max(...beside))}`);
   say(`a step that takes the picture: middle ${ms(median(taking))}, longest ${ms(Math.max(...taking))}`);
   say(`handing the picture to the browser, in a later step: middle ${ms(median(sent))}, longest ${ms(Math.max(...sent))}`);
-  say(`the two longest together are ${ms(longest)} longer than a step without reports (limit ${LONGER} ms: ${longest <= LONGER ? "kept" : "NOT KEPT"})`);
+  say(`the longest step of all while reports were saved, ${ms(most)}, and the longest handing over together are ${ms(longest)} longer than a step without reports (limit ${LONGER} ms: ${longest <= LONGER ? "kept" : "NOT KEPT"})`);
   assert.deepEqual([taking.length, sent.length], [REPORTS, REPORTS]);
   assert.equal(readdirSync(join(data, "reports")).length, REPORTS);
   assert.ok(longest <= LONGER, `${ms(longest)} longer`);

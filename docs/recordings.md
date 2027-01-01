@@ -125,12 +125,11 @@ pictures)?` with **Yes, Discard** and **Keep**; Yes, Discard moves the task's ne
 data folder, where it no longer counts, and shows `Discarding <name>…` until LeafPeek answers. If LeafPeek does not answer in time (30 seconds for a capture or for a
 recording to start, the task's longest time, then as long again and at least 2 minutes more, for a running recording, 60
 seconds for a discard), the panel stops waiting, shows a red line beginning `No answer from LeafPeek` with what to check, and
-gives its buttons back; an answer that comes later is still shown and counted. An answer meant for an earlier run of the
-plugin is shown, and ends a wait of the current run only when it is for the same task (and, for a recording or discard, the
-same result); a report's ends one only while a report is being saved. LeafPeek never deletes a result.
+gives its buttons back; an answer that comes later is still shown and counted. Each request of the panel has a
+number, and only an answer with that number ends its wait, so one meant for an earlier request or an earlier run of the plugin
+is shown and ends no wait. LeafPeek never deletes a result.
 A row such as `Results with no task file: 2 folders in the data folder (leafpeek recording task-folders lists them)` counts the
-result folders left behind by finished tasks; it is worked out when the plugin starts, so it changes only when the plugin is
-turned off and on.
+result folders left behind by finished tasks; it is worked out when the plugin starts and again after each answer.
 
 **Use a task or a guide?** A collection guide (`guides/`, `cargo dev collect`) is for labelled frames for templates and tests: it
 runs in a terminal, takes the pictures itself, and samples and pre-labels them. A task is for anything one work item needs from
@@ -224,16 +223,19 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
      `null` when the request was refused for it). A complete line holds `time`, `event` `complete`, `task`, `folder` (the task's
      results folder), `count` and `amount`. A report line (below, "Reports") holds exactly `time`, `event` `report`, `about`
      (the kind reported, such as `level`), `status` (`saved`, `failed` or `refused`), `name` (the report's, `""` when refused),
-     `folder` (the report's absolute path when that folder exists afterwards, otherwise `""`; never cut) and `text` (what the
-     panel was told, at most 300 letters). A discard line holds exactly `time`, `event` `discard`, `task`, `status`
+     `folder` (the report's absolute path when that folder exists afterwards, otherwise `""`; never cut), `text` (what the
+     panel was told, at most 300 letters) and `pictures` (`exact` or `browser`). A discard line holds exactly `time`, `event` `discard`, `task`, `status`
      (`discarded`, `failed` or `refused`), `name` (the result asked for), `folder` (its new absolute path,
      `.../tasks/<task>/discarded/<name>`, when it was moved, otherwise `""`), `text` (what the panel was told, at most 300
      letters, never a path), `count` (the task's results after it) and `amount` (as the panel sent it; `null` when refused for
      it). A capture or recording of a task asked for while a discard of that task is being done is refused, and a discard is
      refused while a result of its task is still being written, so no saved or failed result line comes between a discard's
-     checks and its line. No line holds a player's name or a picture. Within one LeafPeek (only one runs on a
-     computer), every line is whole, and a task's result line and its complete line are never parted by another line; nothing
-     is promised between two programs writing at once. On Windows lines end in CRLF (`\r\n`): readers strip line ends.
+     checks and its line. No line holds a player's name or a picture. Every line is whole, and a task's result line
+     and its complete line are never parted by another line.
+   - **Only one program collects into a data folder,** `leafpeek run` or the local site's keeper, since two could give two results
+     the same number. It holds `tasks/collecting.lock` there. A second one saves nothing and adds no line, and its panel says
+     that another LeafPeek collects into this folder. Once the first has ended, turn the plugin of the second off and on again.
+   - On Windows lines end in CRLF (`\r\n`): readers strip line ends.
    - **On each line**, with `task` naming `tasks/<task>.yaml`, whose `work` names the work item:
      - `result` `saved`: check the result (`leafpeek recording moments <folder>`), follow "After each recording" for
        it, and note in the work item (`tcw work comment`) the result's name and what it shows.

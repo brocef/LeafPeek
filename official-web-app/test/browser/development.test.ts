@@ -78,6 +78,15 @@ async function says(page: Page, words: string | RegExp, timeout = LIMIT): Promis
     throw new Error(`${error.message}\n${page.url()} shows:\n${await page.locator("body").innerText()}`);
   });
 }
+/** Has the overlay join, and shares the game again. */
+async function sharesBeside(page: Page, dev: Dev, overlay: OverlayProgram): Promise<void> {
+  await page.goto(overlay.address);
+  await button(page, "Connect the overlay").click();
+  await page.getByText(/^Joined\. The overlay is connected/).first().waitFor();
+  await page.goto(`${dev.home}/`);
+  await page.reload(); // the address differs only behind the #, which loads nothing
+  await shares(page);
+}
 const pluginsOf = (page: Page) => page.evaluate(() => window.stand.view?.plugins.map(({ name }) => name) ?? []);
 const events = (data: string) => readFileSync(join(data, "tasks", "events.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
 
@@ -115,6 +124,7 @@ const keptOf = (page: Page, wanted: Buffer[], plant = false) => page.evaluate(as
     if (typeof one === "string") pieces.push(new TextEncoder().encode(one));
     else if (one instanceof ArrayBuffer) pieces.push(new Uint8Array(one));
     else if (ArrayBuffer.isView(one)) pieces.push(new Uint8Array(one.buffer, one.byteOffset, one.byteLength));
+    else if (one instanceof Blob) throw new Error("LeafPeek keeps no Blob, and this search looks into none");
     else if (one instanceof Map) for (const [key, value] of one) [key, value].forEach(takes);
     else if (one && typeof one === "object") Object.values(one).forEach(takes);
   };
@@ -165,7 +175,10 @@ it.skipIf(skipped)("a report and captures are saved as the game was shared, an a
   await button(page, "Unrecognized element").click();
   await button(page, "Item").click();
   await says(page, /^saved report-item-/);
-  const [report] = readdirSync(join(data, "reports")), folder = join(data, "reports", report!), png = isTheGame(folder);
+  const [report, ...more] = readdirSync(join(data, "reports"));
+  expect(more).toEqual([]);
+  await says(page, new RegExp(`^saved ${report}: `));
+  const folder = join(data, "reports", report!), png = isTheGame(folder);
   const readings = readFileSync(join(folder, "readings.json"), "utf8"), its = JSON.parse(readings);
   expect([its.about, its.pictures, its.pictures_from, its.picture, its.values.level.value]).toEqual(["item", "browser", "mac", { width: 2560, height: 1440 }, 41]);
   expect(events(data)).toMatchObject([{ event: "report", status: "saved", name: report }]);
@@ -176,8 +189,9 @@ it.skipIf(skipped)("a report and captures are saved as the game was shared, an a
   await context.route("**/development-results", async (route) => {
     const sent = route.request().postDataBuffer();
     if (!sent?.includes('"kind": "capture"')) return route.continue();
+    const mine = held[captures++]; // before the site answers, so that the two cannot change places
     const answer = await route.fetch();
-    await held[captures++]?.promise;
+    await mine?.promise;
     return route.fulfill({ response: answer });
   });
   await button(page, "Capture").click();
@@ -204,17 +218,13 @@ it.skipIf(skipped)("a report and captures are saved as the game was shared, an a
   expect(size(after) - size(before)).toBeLessThan(png.length / 20);
 
   // Over the game it is the same panel
-  await page.goto(overlay.address);
-  await button(page, "Connect the overlay").click();
-  await page.getByText(/^Joined\. The overlay is connected/).first().waitFor();
-  await page.goto(`${dev.home}/`);
-  await page.reload(); // the address differs only behind the #, which loads nothing
-  await shares(page);
+  await sharesBeside(page, dev, overlay);
   await overlay.until((heard) => heard.some(({ type, view }) => type === "view" && JSON.stringify(view).includes("(Capture x3) A shop: 1 of 3")));
 
   // What must not stay anywhere: a row of the picture, plain in both orders and as the saved file has it packed, the readings, and the run's secret
   const { data: pixels, width, height } = pixelsOf(png), row = [...Array(200).keys()].map((x) => 4 * (width * (height / 2) + width / 2 + x));
   const secret = await (await fetch(`${dev.home}/reader/${latestIn(made, true)}/development-results`, { headers: { "sec-fetch-site": "same-origin" } })).text();
+  expect(secret).toMatch(/^[0-9a-f]{64}$/);
   const secrets = [Buffer.from(row.flatMap((at) => [pixels[at]!, pixels[at + 1]!, pixels[at + 2]!])), Buffer.from(row.flatMap((at) => [pixels[at + 2]!, pixels[at + 1]!, pixels[at]!])), Buffer.from(row.flatMap((at) => [...pixels.subarray(at, at + 4)])),
     png.subarray(png.length >> 1, (png.length >> 1) + 200), Buffer.from(readings.slice(readings.indexOf('"values"'), readings.indexOf('"values"') + 200)), Buffer.from(secret)];
   const kept = await keptOf(page, secrets);
@@ -232,8 +242,12 @@ it.skipIf(skipped)("a report and captures are saved as the game was shared, an a
 }, 240_000);
 
 it.skipIf(skipped)("with --plain there is no such panel", async () => {
-  const { data, page } = await begins("--plain");
+  const { dev, data, page, overlay } = await begins("--plain");
   await expect.poll(() => pluginsOf(page), { timeout: LIMIT }).toContain("market_analyzer");
   expect(await pluginsOf(page)).not.toContain("development");
+  await sharesBeside(page, dev, overlay);
+  const views = () => overlay.heard.filter(({ type }) => type === "view").map(({ view }) => JSON.stringify(view));
+  await overlay.until(() => views().some((view) => view.includes("market_analyzer")));
+  expect(views().filter((view) => view.includes("development"))).toEqual([]);
   expect(existsSync(data)).toBe(false);
 }, 120_000);

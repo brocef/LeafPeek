@@ -6,10 +6,11 @@ let steps = [], step = null, sent = [];
 
 /** What the worker does without a pause is one step, which ends where the browser can give it something else. */
 const over = new MessageChannel();
-over.port1.onmessage = () => {
-  steps.push({ ...step, took: now() - step.from });
+const closes = () => {
+  if (step) steps.push({ ...step, took: now() - step.from });
   step = null;
 };
+over.port1.onmessage = closes;
 function within(name, real) {
   return (...given) => {
     if (!step) {
@@ -40,6 +41,7 @@ globalThis.fetch = (address, how) => {
 
 /** Gives what was done since it was last asked. */
 channel.onmessage = () => {
+  closes(); // the browser can give it this question before the step's own message
   channel.postMessage({ steps, sent });
   [steps, sent] = [[], []];
 };

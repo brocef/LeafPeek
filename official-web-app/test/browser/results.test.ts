@@ -33,12 +33,12 @@ afterAll(async () => {
   if (home) rmSync(home, { recursive: true, force: true });
 });
 
-/** It, with a folder for LeafPeek's data that no other test has. The variable from outside names another one, which has to stay as it is. */
+/** It, with folders for LeafPeek's data and its task files that no other test has. The variable from outside names another one, which has to stay as it is. */
 async function starts(...how: string[]): Promise<Dev & { data: string; outside: string }> {
-  const folder = mkdtempSync(join(home, "one-")), [data, outside] = [join(folder, "data"), join(folder, "outside")] as const;
-  mkdirSync(outside);
+  const folder = mkdtempSync(join(home, "one-")), [data, tasks, outside] = [join(folder, "data"), join(folder, "tasks"), join(folder, "outside")] as const;
+  for (const made of [tasks, outside]) mkdirSync(made);
   const dev = await startDev({ ...OF_CARGO, LEAFPEEK_DATA: outside, LEAFPEEK_DATABASE: database.address, SUPABASE_URL: inject("auth"), SUPABASE_SECRET_KEY: DEVELOPMENT_KEY!, DISCORD_CLIENT_ID: BESIDE.DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET: BESIDE.DISCORD_CLIENT_SECRET },
-    { [`reader/${VERSION}/worker.js`]: "the one for development", [`reader/${FOR_PLAYERS}/worker.js`]: "the one for players" }, ...how.map((one) => (one === "DATA" ? data : one)));
+    { [`reader/${VERSION}/worker.js`]: "the one for development", [`reader/${FOR_PLAYERS}/worker.js`]: "the one for players" }, ...how.flatMap((one) => (one === "DATA" ? [data, tasks] : [one])));
   return { ...dev, data, outside };
 }
 
