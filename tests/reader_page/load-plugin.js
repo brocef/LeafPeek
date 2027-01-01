@@ -91,8 +91,8 @@
       void step("the question");
       await chooses("mine.js");
       seen.asked = (await question("1.0.0")).textContent;
-      await shares(); // from now on LeafPeek starts what it has
-      await shown("LeafPeek's own plugin that is shut in", () => started.length > 0);
+      await shares(); // from now on LeafPeek starts what it has: first its own, and those from files once its own have drawn
+      await shown("that LeafPeek's own plugin has drawn ten times", () => started.length > 0 && document.querySelector(".lp-own")?.textContent.includes("Needs about"));
       if (ran > 0 || started.includes("progression_tracker") || document.querySelector(".lp-kept")) throw new Error(`Its code ran, or it was loaded, before "Load": ${JSON.stringify({ ran, started })}`);
       const pressed = Date.now();
       await press("Load");

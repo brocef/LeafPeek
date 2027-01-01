@@ -473,7 +473,7 @@ A small step of its own beside 7a, found in the review of 4d. Built on 31 Decemb
 | Criterion | The tests that show it |
 |---|---|
 | 4 | `plugin-goes-wrong.test.mjs`, with plugins that are really loaded: "fills its memory, six times" (started again both from "Manage plugins" and from the plugin's own page), "ends that lie apart", and two with a stand-in that gives its place back. All the pauses and times: `rust/host/tests/blame.rs` |
-| 13 | `load-plugin.test.mjs`, "the whole way": only what is new is asked at an update. Before "Load" the page has seen no start of the plugin and heard no sign of its code, while LeafPeek was starting its own. After "Load" the start is seen, and at the end the same file is run in the page on purpose, and its sign is heard |
+| 13 | `load-plugin.test.mjs`, "the whole way": only what is new is asked at an update. Before "Load" the page has seen no start of the plugin and heard no sign of its code, by the time at which one of LeafPeek's own had drawn ten times, which is when one from a file would have started too. After "Load" the start is seen, and at the end the same file is run in the page on purpose, and its sign is heard |
 | 16 | `tests/node/example-plugins.test.mjs` and `helpers-in-the-guide.test.mjs` run every example in JavaScript of `docs/plugins.md` |
 | 17 | `room.test.mjs`: the greedy plugin beside 10 MB and 175 MB, and the folders with 199 MB and with 1,995 files, in both of which a plugin is not let in and the words say what is missing |
 | 19 | `load-plugin.test.mjs`, "of two tabs": two real tabs. `plugin-files.test.mjs`: what a plugin saves at its very end is there for the next reader too |
