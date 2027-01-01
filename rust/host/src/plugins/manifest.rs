@@ -72,6 +72,13 @@ impl Manifest {
         data.value(data.root, "every_picture").map(|said| data.get(said)) == Some(&Item::Bool(true))
     }
 
+    /// Whether its page is of use without a shared game: LeafPeek's own whose plugin.yaml says `without_game: true`. Only such a one runs in a host that
+    /// looks at what is kept (`Plugins::look`). Whatever a plugin from a file says of itself, it is none.
+    pub fn without_game(&self) -> bool {
+        let data = &self.settings.0;
+        self.own && data.value(data.root, "without_game").map(|said| data.get(said)) == Some(&Item::Bool(true))
+    }
+
     /// Whether its manifest says `database: true`. Only a plugin that is one file can have one.
     pub fn keeps_a_database(&self) -> bool {
         self.package.as_ref().is_some_and(|package| package.database)

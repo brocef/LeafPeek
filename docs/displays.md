@@ -316,6 +316,7 @@ Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. 
 - **Addresses:** `route` says which page is drawn, `go` is called when the player chooses another, and `href` writes a link's address.
 - **When a game first has to be shared,** let the connection's state be `not_shared` until one is. Every page then says that no game is shared, and nothing looks
   wrong. `howToShare` is what you want to stand there: a button, or a sentence.
+  If the connection has a view beside that state, `App` draws the page of each plugin whose entry has `without_game: true`, with `howToShare` above it, and lists only these plugins in the sidebar. Of all else in the view nothing is drawn. So gives it a reader that looks (["Without a game"](#without-a-game)).
 - **For a page of your own beside the sidebar,** give `route={null}` and the page as `App`'s children. It is drawn whatever the connection does. Put the link to it into `foot`.
   The classes `lp-page-head` (around the `h1`), `lp-card`, `lp-card-title`, `lp-card-text` and `lp-button` give it LeafPeek's look.
 - **What your app itself has to say,** such as that a new version of it is out, goes into `notices`, a list of texts with a tone:
@@ -484,6 +485,13 @@ async function share() {                                         // called in th
 
 - **Checking first:** `new BrowserReader(address, { checking: true })` reads the game and starts no plugin until `reader.begin()`, so that the player can first see in the view whether the game is read well. `begin()` may come while the reader still loads. It throws for a reader
   that was not made with `checking`, has begun already, or no longer runs. A later share of the same reader is not checked again.
+- <a id="without-a-game"></a>**Without a game:** `new BrowserReader(address, { keep: "<part>", looking: true })` opens what the browser keeps for a player and shows it, for a page on which no game is shared. Of LeafPeek's plugins only those run that are of use without one, today the Market Analyzer.
+  - **Its connection goes on saying `not_shared`,** now with a view, in which the entries of these plugins have `without_game: true`. Any other reader leaves the key out. `App` draws their pages.
+  - **It takes no share:** `read()` stops it and refuses, and `begin()` throws. `looking` together with `checking` or `waits` is refused as well.
+  - **The other plugins do not run,** and nobody can turn them on or change their settings meanwhile. No plugin from a file runs, and none can be loaded or removed.
+  - **When the player then shares the game,** make a second reader with `{ checking: true, keep: "<part>", waits: true }`, hand it the share, call its `take()`, and `finish()` at the one that looks. Show the player what `finish()` says when it is not null, as in the next points.
+  - **It has the part like any other reader,** and needs as much memory: over 800 MB with the most records that are kept. So begin it at a press and not by yourself.
+  - **If your app gives the player a plugin from a file in the place of the Market Analyzer,** offer no such button: that one does not run here either, and the player would see no plugin at all.
 - **One reader for each player:** with `new BrowserReader(address, { keep: "<part>" })` no two readers of a browser that name the same part run at once, in whatever tabs. The part is a name of your site's for one player: always the same for
   the same player, and another one for every other. The reader asks for it first, and loads LeafPeek once it has it. `current().keeping.state` is `opening`, `on` once the reader has it, or `elsewhere` when another reader has kept it for 5 seconds; this one then stays in line.
   A reader lets its part go only at its end, not when a share ends. What it keeps is stored under that name.

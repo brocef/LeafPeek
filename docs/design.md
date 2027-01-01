@@ -3475,7 +3475,9 @@ host's `/view` (50 ms after each answer; 200 once every answer was the same for 
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
 eleven panels and the view's `areas` keys that stand for each, checked by a test in Rust against the built-in readers.
 **An app in which a game first has to be shared** (decided 2026-12-22): its connection says `not_shared`, and `App` draws the whole shell with a sentence on each page. An
-empty view would have said that pictures are awaited. `App` also draws a page of the app's own, given as its children with no route, so that such an app needs no second
+empty view would have said that pictures are awaited. One kind of page is drawn all the same (decided 2026-12-31): that of a plugin whose entry in the view says `without_game`, as the Market Analyzer's does, so that a
+player can look up a price with the game closed. Only a reader made with `looking` gives such a view. It opens what the browser keeps, takes no share, and holds back every plugin but LeafPeek's own that say `without_game: true` in
+their manifest. It is a reader of its own, and not the one that later reads the game: a plugin that ran already would get the pictures of the check, and record a shop before the player has pressed Start. `App` also draws a page of the app's own, given as its children with no route, so that such an app needs no second
 sidebar. The local app uses neither ([displays.md](displays.md) says how).
 `web/next-check/`, a Next.js application of one page, proves Next.js builds a page that imports the library
 (`npm run check:next`). Playing needs no Node, and neither do the tests in Rust, but for those that start a plugin's file. The narrowest window the pages are meant for is 700 px wide

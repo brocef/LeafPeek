@@ -1,0 +1,6 @@
+schema: 1
+revisions:
+  leafpeek.capabilities/apps/reader-in-browser: 64691b7fb17adb12
+  leafpeek.capabilities/official-web-app/plugin-pages: 63e05335b6661972
+  leafpeek.capabilities/official-web-app/share-screen: 699ea76d4f9e2b32
+  leafpeek.capabilities/plugins/market-analyzer: a30554c7f0c0190a
