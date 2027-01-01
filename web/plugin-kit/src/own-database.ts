@@ -39,7 +39,8 @@ export interface Database {
    * One statement that changes something: all of it is done, or nothing when it fails. `changed`: how many rows, without those that a trigger changed. So it is 0 for a view whose trigger does the work.
    *
    * `last`: after an `insert` the number of the last new row. It is null where `changed` is 0, as by `insert or ignore` of a row that is there, and where the number is above Number.MAX_SAFE_INTEGER. After a statement that
-   * added no row but changed others it says nothing: SQLite then names a row from before. So do not go by it after `update`, `delete` and `on conflict … do update`.
+   * added no row but changed others it says nothing: SQLite then names a row from before. So do not go by it after `update`, `delete` and `on conflict … do update`, nor with a table
+   * `without rowid`, whose rows have no such number.
    */
   change(sql: string, values?: readonly DatabaseValue[]): { changed: number; last: number | null };
   /** One or more statements without values, such as those that make the tables. All of them are done, or none. */
