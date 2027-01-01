@@ -217,7 +217,7 @@ A page cannot see that a worker that it ended still runs, and no call ends it fo
 
 The first is cheap and true in both browsers. The new start of the reader by itself helps in neither.
 
-**What `REST` says today is wrong,** and so are the sentences that rest on it: "up to 40 seconds more", "the old one is gone by then" and "one plugin never keeps more than one core busy" (`rust/host/src/plugins/blame.rs:19`, `docs/browser-reader.md`, `docs/design.md`, the parent's sections 2 and 7). They came from a sort of 30 million numbers. This item does not change them yet.
+**What `REST` says today is wrong,** and so are the sentences that rest on it: "up to 40 seconds more", "the old one is gone by then" and "one plugin never keeps more than one core busy" (`rust/host/src/plugins/blame.rs:19`, `docs/browser-reader.md`, `docs/design.md`, the parent's sections 2 and 7). They came from a sort of 30 million numbers. This item does not change them yet. *(Put right on 1 January 2027 by `2027-01-01-a-plugin-from-a-file-that-does-not-stop-…`, which also built the first two of the three above. Its words are: "If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough.")*
 
 #### What holds for both ways
 
@@ -387,7 +387,7 @@ The reader could do without its copy if it only passed the parts on. Then a faul
 ### 7. A statement that does not end, and too much memory
 
 - **5 seconds for each statement** of the plugin's, well below the 10 after which it counts as hanging. Only the kit's own check at opening has no limit (section 5). SQLite itself asks the clock while it works. With a limit of 50 ms a check ended after 51 and the making of an index after 158 (tried).
-- **What the clock does not see** is a single step of SQLite's that takes long, such as a `like` with many `%` on a long text. So a pattern has 100 letters at most, and a text 1 MB. What still slips through is a hang like any other: the plugin is ended and started again.
+- **What the clock does not see** is a single step of SQLite's that takes long, such as a `like` with many `%` on a long text. So a pattern has 100 letters at most, and a text 1 MB. What still slips through is a hang like any other: the plugin is ended and started again. *(Since 1 January 2027 one from a file is off at once.)*
 - **384 MB for SQLite's program,** fixed when it is built. A sort that needed more gave "out of memory", and the next question was answered (tried). Above that comes the browser's own limit, which ends every plugin at once.
 - **16 MB for one answer.** Without that limit an answer that was too large broke the program for good (tried). So the layer counts while it writes the answer.
 - **The guard's budget.** A plugin may hand over three times its room in 10 seconds (`TIMES_ITS_ROOM`, `web/library/src/reader/plugins/allowed.ts`). For a database its room is the database's. Each piece has to be answered before the next, so what waits between the two stays small.

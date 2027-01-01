@@ -183,7 +183,10 @@ These times are from a Mac that was busy with other work. On the same Mac with l
 
 **What this does not stop:**
 
-- A plugin can keep the processor busy and fill the memory. In Chromium one that was ended inside a single long call of the browser's own, such as sorting 30 million numbers, kept a processor core busy for another 20 to 40 seconds.
+- A plugin can keep the processor busy and fill the memory. The browser may go on working on it after LeafPeek has ended it, and no page can see that.
+  - **Most loops had ended soon:** in Chromium after 2 to 13 seconds, and a sort of 30 million numbers after 40 at most.
+  - **Calls that are made to last went on for more than 60 seconds** in Chromium and in Firefox, each keeping a processor core busy (measured on 1 January 2027 by `tests/browser/measure/loops.mjs`). It gets nothing to see by that.
+  - **Loading the page anew does not end them.** Closing the tab does, within 1 to 5 seconds. In Firefox all tabs of the site have to be closed.
 - It can draw wrong numbers.
 - With the browser's developer tools open, the browser itself may fetch an address that a script names for them (`sourceMappingURL`). This was not tried.
 
@@ -281,15 +284,18 @@ All that LeafPeek keeps for one player in a browser has a limit. Four rows say w
 |---|---|---|
 | An error in one of its functions | is written into its log, and it goes on | the same |
 | An error while it starts | off, and its page says why | the same |
-| It hangs: it owes a drawing, and its guard has answered 10 questions meanwhile, one second apart | started again; nobody else is blamed | started again after 45 seconds |
+| It hangs: it owes a drawing, and its guard has answered 10 questions meanwhile, one second apart | started again; nobody else is blamed | off at once |
 | It keeps a database and is not ready after 60 such answers ([below](#a-plugin-with-a-database-has-longer-to-start)) | started again; off at the fifth time in a row | started again after 45 seconds; off at the third time in a row |
 | It ended, and its guard with it | started again | off |
-| Its guard ended it for what it sent | started again; off at the fifth time in 10 minutes | started again after 45 seconds |
-| Any other end | see the pauses below | off at the third in 10 minutes |
+| Its guard ended it for what it sent | started again; off at the fifth time in 10 minutes | started again after 45 seconds; off at the third end in 10 minutes |
+| Any other end | started again; see the pauses below | the same as in the row above, and counted with it |
 
 - **All plugins share one process of the browser,** so one that fills its memory ends every other. Nobody can see which one it was. When one of LeafPeek's own ends with its guard while a plugin from a file runs, those from files are stopped first and stay off until the player starts them again. LeafPeek's own come back at once.
 - **LeafPeek's own wait before a new start:** not at all after the first end, then 5, 15, 30 and 60 seconds, and 60 from there on. After five minutes without an end this begins anew. While a plugin from a file runs, and for a minute after it stopped, they wait for nothing after such an end and the pause does not grow.
-- **The 45 seconds hold whatever the player does.** Turning a plugin from a file off and on, or loading it again, does not start it earlier when a run of it was ended, or did not end by itself within the 2 seconds that it has to save.
+- **One from a file that hangs is off at the first time** (since 1 January 2027), since each new run could leave the browser one more thing to work on. Its page says: "… did not answer, and was turned off. If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough." The last two sentences also stand there when it is off for what it sent, for other ends, or since its database was not ready. One in the place of LeafPeek's own gives the place back: the notice stands for 10 seconds, and "Manage plugins" keeps the words.
+- **Time asleep or frozen is not counted.** The 10 seconds are 10 answers of its guard, and a question counts only when the reader asked it on time. So a plugin that is ended right after a sleep had owed its answer for 10 seconds awake.
+- **A good plugin that needs more than 10 seconds** while LeafPeek is awake is turned off all the same: [plugins.md](plugins.md#when-something-goes-wrong) says how an author avoids that.
+- **The 45 seconds** give the browser time to be done with the old run, which mostly is enough and is no promise. Turning a plugin from a file off and on, or loading it again, does not start it earlier when a run of it was ended, or did not end by itself within the 2 seconds that it has to save. They are kept in memory alone, so after a new load of the page the player can start it at once.
 - **A new run gets** the events that came in the pause, and what your page handed the plugin last.
 - **An end counts from the plugin's last answer,** not from when it was noticed.
 - **A plugin's page says how often it was started again,** and its log says why each time.
@@ -322,7 +328,7 @@ A plugin whose manifest says `database: true` opens its records before it is rea
 - **From the third second on** the view has `starting: true` for it. "Manage plugins" says "Is still starting." in place of "Runs." Its page and its card on the Overview then say in the place of the empty panel: "It is still starting. With many records this can take up to a minute." It is no problem. It is left out while the browser does not seem to start the frame, since the page says that then.
 - **When the time is over** it is ended, and its page says that it was not ready after 60 seconds. Such ends are counted in a row, also for LeafPeek's own: a check that always needs longer would else keep a processor core busy for ever. The clock has no part in it, since on a busy computer the guard answers late and one try can take many minutes. The count ends when the plugin was ready once, or when the player turns it on.
 - **While it is tried again,** its page keeps the sentence that it was not ready, and no longer says when it starts again.
-- **Once it is off for that,** its page says: "Its records could not be opened in time. They are kept as they are." The player can turn it on again, and then it is counted anew.
+- **Once it is off for that,** its page says: "Its records could not be opened in time. They are kept as they are." For one from a file it adds: "If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough." The player can turn it on again, and then it is counted anew.
 
 What a page hears of a frame, measured on a Mac on 2026-12-31 by `node tests/browser/measure/frame-starts.mjs`, five times each, in milliseconds after it was made. "Ready" came only from the frames that ran, and within 6 milliseconds of `load`.
 
