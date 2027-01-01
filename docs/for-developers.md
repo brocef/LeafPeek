@@ -41,6 +41,8 @@ Begin nothing new on it.
 
 **From version 0.4 on LeafPeek is written in Rust, and is no Python package any more.** Whoever used `import leafpeek` can stay with version 0.3 (`git checkout v0.3.0`), or take one of the ways below, which work from Python too.
 
+**If you have a clone with version 0.3 in it, `git pull` removes that version from your folder,** since `main` has no Python any more. `git fetch --tags` and then `git checkout v0.3.0` bring it back, and keep a folder on it from the start. The last state of the Python code is at the tag `last-python`.
+
 - **The program `leafpeek`:** build it with `cargo build --release -p leafpeek` in `rust/` ([CONTRIBUTING.md](../CONTRIBUTING.md#setting-up)). It is not given out. On Linux nobody has tried it yet. [What it does](#leafpeek-on-your-own-computer) is below.
 - **The web library, `@leafpeek/web`:** with Node 24, in LeafPeek's folder:
 

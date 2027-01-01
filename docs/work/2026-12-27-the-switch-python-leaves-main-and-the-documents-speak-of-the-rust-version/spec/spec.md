@@ -375,3 +375,17 @@ The branch `rust-next-switch-docs` is split in two, neither joined yet. The seco
 7. Each check in "Checks without Python" is written, or its row says why it goes. Every Python test function is on a list in `rust/books/`.
 8. The tag `last-python` can be set up from its own lists and passes its tests.
 9. The site's `npm test` and `test:full` pass without a `.py` file, and the documents pass the check of C5.
+
+## Added 31 December 2026: how it went otherwise than above
+
+Written after the work, from the comments, the merges and the repository.
+
+- **Part C came at once, not after four weeks.** The owner said on 28 December that nobody uses LeafPeek yet, and on 29 December yes to Python's removal and to the tag. It was merged on 30 December (d94293e47), together with other work.
+- **There is no 0.4.1.** Step C7's tag, release and site were not done with this merge. They belong to the next release, which the owner decides.
+- **Plugins in Python:** there are none of friends, so the kit went without a successor in Python.
+- **The words on `git pull`** that the README and the notes of 0.4.0 were to carry went into neither. Since 31 December `docs/for-developers.md`, "Getting it", says what a pull does to a clone with 0.3, and the way back.
+- **Criterion 2** asks for gap 6, which was dropped (see the table of gaps).
+- **More records changed** than the three named under "Capability changes": four more spoke of Python, and two terms of the taxonomy. `capabilities.yaml` has them all.
+
+**What the usual headings of a spec would hold.** Problem and goals: the head of this page and "The biggest gaps". Non-goals: moving the folder `leafpeek/`, a new kit for Python, changing a book. Risks: what only Python could answer is gone from `main` (the tag and the kept packages are the way to ask again); and fewer protections in the
+tests on Windows, listed in `resources/lines-for-agents-md.md`.

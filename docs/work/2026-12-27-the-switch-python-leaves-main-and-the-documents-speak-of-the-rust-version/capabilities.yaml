@@ -1,0 +1,16 @@
+new: []
+changed:
+  - leafpeek.capabilities/apps/displays
+  - leafpeek.capabilities/apps/drive-host
+  - leafpeek.capabilities/host/isolation
+  - leafpeek.capabilities/host/process
+  - leafpeek.capabilities/tools/browser-reader-files
+  - leafpeek.capabilities/tools/check-rules
+  - leafpeek.capabilities/tools/writes-stay-in-own-tree
+removed: []
+taxonomy:
+  new: []
+  changed:
+    - leafpeek.taxonomy/embedding-application
+    - leafpeek.taxonomy/engine-embedding
+  removed: []
