@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { playCase } from "../../../tests/plugin-database.mjs";
 import type { Piece } from "../src/database-place.js";
@@ -19,6 +21,18 @@ interface Case { what: string; room?: number; clock?: "runs"; steps: object[] }
 const { cases }: { cases: Case[] } = JSON.parse(readFileSync(new URL("../../../tests/plugin-database.json", import.meta.url), "utf8"));
 const OLD = readFileSync(new URL("../../../tests/from_0_4_0/folder/plugin-data/market_analyzer/scans.sqlite3", import.meta.url));
 const DB = "made-up.sqlite3";
+/** A database that Node's own SQLite makes, and in which a table calls a function that the kit's does not have. */
+const UNKNOWN_FUNCTION = ((): Buffer => {
+  const folder = mkdtempSync(join(tmpdir(), "leafpeek-kit-database-")), file = join(folder, "made.sqlite3");
+  try {
+    const database = new DatabaseSync(file);
+    database.exec("create table a (b text check (json_valid(b)))");
+    database.close();
+    return readFileSync(file);
+  } finally {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
+  }
+})();
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 /** What fails, in its kind and its sentence. */
@@ -35,6 +49,9 @@ async function numbersAt(end: End, name = DB): Promise<unknown[]> {
 }
 /** Kept once all that began is done. Nothing in these tests waits for a clock. */
 const settled = async (kit: ReturnType<typeof kitAt>): Promise<void> => { for (let round = 0; round < 3; round += 1) await kit.files.done(); };
+
+/** So many turns that everything that waits for nobody has gone on. */
+const settledTurns = async (): Promise<void> => { for (let turn = 0; turn < 5; turn += 1) await new Promise((goes) => setImmediate(goes)); };
 
 let reader: ReturnType<typeof inTheReader> | undefined;
 beforeAll(() => {
@@ -104,6 +121,10 @@ describe.runIf(store).each(ENDS)("a database %s", (where, isThere, why, made) =>
     ["one with a page too many", "damaged", Buffer.concat([OLD, Buffer.alloc(4096)])],
     ["one with a wrong page", "damaged", changed((file) => file.fill(0x5a, 4096, 8192))],
     ["one that is changed through a second file", "journal", changed((file) => file.fill(2, 18, 20))],
+    ["one that says so in its first byte for it alone", "journal", changed((file) => file.fill(2, 18, 19))],
+    ["one that says so in its second byte for it alone", "journal", changed((file) => file.fill(2, 19, 20))],
+    ["one of a newer format", "not usable", changed((file) => file.writeUInt32BE(5, 44))],
+    ["one with a function that SQLite does not have here", "not usable", UNKNOWN_FUNCTION],
     ["one with a journal", "journal", OLD, "-journal"],
     ["one with a WAL", "journal", OLD, "-wal"],
   ];
@@ -180,6 +201,38 @@ describe.runIf(store).each(ENDS)("a database %s", (where, isThere, why, made) =>
     db.change("insert into a values (2)");
     await db.saved();
     expect(await numbersAt(end)).toEqual([0, 1, 2]);
+  });
+
+  its("`close` while an older hand-over is being refused fails only when the next one is refused too", async () => {
+    let refuses = false, closed: Promise<void> | undefined;
+    const kit = kitAt(end, { change: async (_, hands) => {
+      if (!refuses) return hands();
+      refuses = false;
+      closed = db.close(); // it comes while this answer is on its way
+      return { refused: "failed" };
+    } });
+    const db = await kit.databases.databases.open(DB);
+    db.run("create table a (b)");
+    await db.saved();
+    refuses = true;
+    db.change("insert into a values (1)");
+    expect(await kindOf(() => db.saved())).toBe("not saved");
+    await closed;
+    expect(await numbersAt(end)).toEqual([1]);
+  });
+
+  its("after one that was taken a new failure stands in the log again", async () => {
+    let refuses = false;
+    const kit = kitAt(end, { change: async (_, hands) => (refuses ? { refused: "failed" } : hands()) }), db = await kit.databases.databases.open(DB);
+    db.run("create table a (b)");
+    for (let time = 1; time <= 2; time += 1) {
+      refuses = true;
+      db.change("insert into a values (?)", [time]);
+      for (let again = 0; again < 2; again += 1) expect(await kindOf(() => db.saved())).toBe("not saved");
+      expect(kit.log.length).toBe(time);
+      refuses = false;
+      await db.saved();
+    }
   });
 
   its("as long as nobody says what became of a hand-over, nothing else is handed over", async () => {
@@ -274,6 +327,51 @@ describe.runIf(store).each(ENDS)("a database %s", (where, isThere, why, made) =>
     expect(await numbersAt(end)).toEqual([1, 2, 3]);
   });
 
+  its("somebody else who changes the file while there is no room is seen at once, and not only when there is some", async () => {
+    const { kit, db } = await withoutRoom();
+    await end.write(DB, OLD);
+    await end.write("more.txt", new Uint8Array((await end.place.stands(DB)).mayBecome - OLD.length));
+    expect([await kindOf(() => db.saved()), await kindOf(() => db.close()), kit.log.length]).toEqual(["over", "over", 2]);
+    expect(Buffer.from((await end.look(DB))!).equals(OLD)).toBe(true);
+  });
+
+  its("too many files are want of room too, and LeafPeek is told how much is wanted", async () => {
+    const asked: unknown[] = [];
+    let refused: string | null = "too many";
+    const kit = kitAt(end, { change: async (_, hands) => (refused ? { refused } : hands()), stands: async (name, wants) => { asked.push(wants); return { ...(await end.place.stands(name, wants)), ...(refused && { mayBecome: 0 }) }; } });
+    const db = await kit.databases.databases.open(DB);
+    db.run("create table a (b)");
+    expect([await kindOf(() => db.saved()), asked]).toEqual(["full", [8192]]);
+    refused = null;
+    await db.saved();
+    db.change("insert into a values (1)");
+    await db.close();
+    expect(await numbersAt(end)).toEqual([1]);
+  });
+
+  its("after a hand-over `most` is what LeafPeek says then", async () => {
+    await roomFor(300_000);
+    const db = await kitAt(end).databases.databases.open(DB);
+    db.run("create table a (b)");
+    await end.write("others.txt", new Uint8Array(100_000));
+    expect(db.most).toBe(300_000);
+    await db.saved();
+    expect(db.most).toBe(200_000);
+  });
+
+  its("`close` called twice at once closes once, and both wait for it", async () => {
+    let goes = (): void => undefined;
+    const held = new Promise<void>((over) => { goes = over; }), done: string[] = [], kit = kitAt(end, { async change(_, hands) { await held; return hands(); } });
+    const db = await kit.databases.databases.open(DB);
+    db.run("create table a (b); insert into a values (1)");
+    const both = ["first", "second"].map((which) => db.close().then(() => void done.push(which)));
+    await settledTurns();
+    expect(done).toEqual([]);
+    goes();
+    await Promise.all(both);
+    expect([done.length, await numbersAt(end)]).toEqual([2, [1]]);
+  });
+
   its("without room the plugin's own way out is to close and open: then it has what was taken last, and may delete", async () => {
     const { kit, db } = await withoutRoom(), told: string[] = [], { gaveUp } = end.place;
     end.place.gaveUp = async (name) => { told.push(name); await gaveUp(name); };
@@ -358,13 +456,64 @@ describe.runIf(store)("a database", () => {
     const { db } = await opened();
     expect(db.whole(() => db.change("insert into a values (1)").last)).toBe(1);
     let begun = false;
-    expect(await failing(() => db.whole(async () => { begun = true; db.change("insert into a values (2)"); }))).toEqual(["refused", expect.stringContaining("a whole waits for nothing")]);
+    // @ts-expect-error the types refuse it too
+    expect(await failing(() => db.whole(async () => { begun = true; db.change("insert into a values (2)"); }))).toEqual(["refused", "database.whole: the function is async, and a whole waits for nothing. So it did not even begin. Wait for what you need before you call `whole`"]);
     expect(begun).toBe(false);
+    // @ts-expect-error the types refuse it too
     expect(await kindOf(() => db.whole(() => { db.change("insert into a values (3)"); return Promise.reject(new Error("nobody hears it")); }))).toBe("refused");
     expect(() => db.whole(() => { db.change("insert into a values (4)"); throw new Error("the plugin's own"); })).toThrow("the plugin's own");
     db.whole(() => { db.change("insert into a values (5)"); try { db.run("insert into nothing values (1)"); } catch { /* it goes on */ } });
     expect(numbersIn(db)).toEqual([1, 5]);
     expect(await kindOf(() => db.whole(5 as never))).toBe("refused");
+  });
+
+  test("of a function that gives a promise the error says what was taken back, and what is kept change by change", async () => {
+    const { db } = await opened();
+    let goes = (): void => undefined;
+    const waits = new Promise<void>((over) => { goes = over; });
+    let over: Promise<void> | undefined;
+    const save = async (): Promise<void> => { db.change("insert into a values (1)"); await waits; db.change("insert into a values (2)"); };
+    // @ts-expect-error the types refuse it too
+    expect(await failing(() => db.whole(() => (over = save())))).toEqual(["refused", expect.stringContaining("What it had changed by then was taken back. What it changes after an `await` is kept, each change by itself")]);
+    goes();
+    await over;
+    expect(numbersIn(db)).toEqual([2]);
+  });
+
+  /** Only looked at by the compiler. */
+  test("the types of a whole take every function that gives no promise", async () => {
+    const { db } = await opened();
+    const any = (): any => 1, never = (): never => { throw new Error("mine"); }, perhaps = (): number | undefined => 1;
+    const given: [any, number | undefined, { n: number }] = [db.whole(any), db.whole(perhaps), db.whole(() => ({ n: 1 }))];
+    expect(given).toEqual([1, 1, { n: 1 }]);
+    expect(() => db.whole(never)).toThrow("mine");
+    db.whole(() => undefined);
+    // @ts-expect-error one that gives a promise only sometimes
+    db.whole((): number | Promise<number> => 1);
+  });
+
+  test("once it is closed nobody keeps SQLite's memory, also when the plugin keeps the old object", async () => {
+    const { WebAssembly } = globalThis as any, { Instance } = WebAssembly, memories: WeakRef<object>[] = [];
+    WebAssembly.Instance = function (...given: unknown[]) { const made = new Instance(...given); memories.push(new WeakRef(made.exports.memory)); return made; };
+    const kept: Database[] = [], ends = [
+      async (db: Database) => db.close(),
+      async (db: Database, end: End) => { await end.write(DB, OLD); expect(await kindOf(() => db.saved())).toBe("over"); },
+    ];
+    try {
+      for (const closes of ends) {
+        const { end, db } = await opened();
+        await closes(db, end);
+        kept.push(db);
+      }
+    } finally {
+      WebAssembly.Instance = Instance;
+    }
+    setFlagsFromString("--expose-gc");
+    const collect = runInNewContext("gc") as () => void;
+    for (let round = 0; round < 5; round += 1) { await settledTurns(); collect(); }
+    expect(memories.map((one) => one.deref() === undefined)).toEqual([true, true]);
+    expect(await failing(() => kept[0]!.ask("select 1"))).toEqual(["over", "database.ask: made-up.sqlite3 was closed. leafpeek.database.open opens it again"]);
+    expect(await kindOf(() => kept[1]!.size)).toBe("over");
   });
 
   test("`saved` and `close` within a whole are refused, and change nothing of it", async () => {
@@ -440,7 +589,7 @@ describe.runIf(store)("a database", () => {
     breaks = true;
     expect(() => program.ask("select 1 as a", [])).toThrow("SQLite's program broke, and nothing more can be asked of it");
     [breaks, asked] = [false, 0];
-    for (const does of [() => program.ask("select 1 as a", []), () => program.change("insert into a values (1)", []), () => program.run("select 1"), () => program.begin(), () => program.takeBack(), () => program.look(), () => program.taken(), () => program.notTaken(), () => program.size]) expect(does).toThrow("SQLite's program broke before");
+    for (const does of [() => program.ask("select 1 as a", []), () => program.change("insert into a values (1)", []), () => program.run("select 1"), () => program.begin(), () => program.takeBack(), () => program.look(), () => program.taken(), () => program.notTaken(), () => program.size]) expect(does).toThrow("SQLite's program is gone");
     expect(asked).toBe(0);
   });
 

@@ -10,10 +10,10 @@
 // b5061d66275f8323df7d7dc44cda9a5cfd04799e7e66ae7ddc933b6201e6f110 web/plugin-kit/src/clocks.ts
 // 6b8ea9c1ccf779dd3cf54ac1e03ee472bc35e6a48e6821c04ee96303977b49d8 web/plugin-kit/src/computers-clock.ts
 // 8c83d143ab6099ff5500e2a9445a505946c2fc1dc65e8deccf18e537810e4aba web/plugin-kit/src/console.ts
-// 6f8ff9ac266c18ee48e9cdcf75c6c4263324959b78a9f4807009b1f0c2e21656 web/plugin-kit/src/database-opening.ts
-// d6150babcce2ad0f05f778d681fc354373ecf812ae139ab5efb81acec378236a web/plugin-kit/src/database-program.ts
+// 5e6dfc018c9052b9dac244e3bea1a53d7c2f39ff52c2e849a4e810cf0c8a36c7 web/plugin-kit/src/database-opening.ts
+// a36263d23b11c668a22cb1426809e4e916d0f677815043509c96e845c53292df web/plugin-kit/src/database-program.ts
 // 18e486262ae17acb98b378f0ed3a44296cd1f057011d3b8758b2f68d7af076e7 web/plugin-kit/src/database-saving.ts
-// e802e35b85c9bb049c5f8dc244ba61f52825ab2019e0611e0477e2bbb514c195 web/plugin-kit/src/database.ts
+// ab35275d8acadf59ee20359b7b6ff12c2b908df14c567607dde5fcd377c5b57e web/plugin-kit/src/database.ts
 // 9de99af92fb9a0b2c137794633e29b51ea8564877dbfcb69a40fc111d474dca8 web/plugin-kit/src/described.ts
 // 4427d354d7f85b087f08caa9c558e1377fbab9c8f19e5d65b71a78effa29d3ac web/plugin-kit/src/equipment.ts
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
@@ -53,7 +53,7 @@
 // e6d9a151292e864f3de2229624093605cc48d2dabbf885ad67212e67daf45d50 web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// c5be8f181945cea2e493a5f6845fd71c3553c35c528aae7ea5cc0635dd4073fe the rest of this file
+// 6aa173d1433a89f45fb5efc72296081b65952ca534a3521171ff5df193cca1f9 the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
@@ -1993,6 +1993,9 @@
 			if (Number.isInteger(number) && !Number.isSafeInteger(number)) throw databaseError("refused", `${what} is a whole number beyond Number.MAX_SAFE_INTEGER, which JavaScript may have rounded already. Keep it as a text`);
 			return [Uint8Array.of(1), new Uint8Array(Float64Array.of(number).buffer)];
 		}
+		const sort = Object.prototype.toString.call(given);
+		if (sort === "[object Date]") throw databaseError("refused", `${what} is a Date. Keep the number that its getTime() gives, or the text of its toISOString()`);
+		if (sort === "[object ArrayBuffer]" || ArrayBuffer.isView(given)) throw databaseError("refused", `${what} is bytes, which a plugin's database does not take. Keep them as a text, such as one of hexadecimal digits, or in a file of leafpeek.files`);
 		throw databaseError("refused", `${what} is ${kindOf(given)}. A database takes texts, numbers, true, false and null${given === void 0 ? ". Give null for \"nothing\"" : ""}`);
 	}
 	function question(sql, values) {
@@ -2007,7 +2010,7 @@
 	}
 	/** One copy of the program, with one database. Every error of it is a `DatabaseError`, whose sentence does not say yet what was called. */
 	var Program = class {
-		/** Gone once the copy broke: nothing can call it again. */
+		/** Gone once the copy broke or was let go: nothing can call it again. */
 		#exports;
 		#busy = false;
 		/** @param now milliseconds since 1970, for SQL and for how long a statement may take */
@@ -2039,9 +2042,13 @@
 				throw databaseError("over", "SQLite's program broke, and nothing more can be asked of it", error);
 			}
 		}
+		/** Lets the copy go, and with it its memory, which can have some 400 MB. Whoever still has this object keeps none of it. */
+		letGo() {
+			this.#exports = void 0;
+		}
 		/** One call, with what stands in the room. The answer holds until the next one. */
 		call(what, given = /* @__PURE__ */ new Uint8Array()) {
-			if (!this.#exports) throw databaseError("over", "SQLite's program broke before, and nothing more can be asked of it");
+			if (!this.#exports) throw databaseError("over", "SQLite's program is gone: it broke, or its database was closed");
 			if (this.#busy) throw databaseError("refused", "a clock cannot ask the database");
 			this.#busy = true;
 			try {
@@ -2123,11 +2130,13 @@
 	var HEADER = 100;
 	/** What SQLite lays beside a database in which it writes. */
 	var JOURNALS = ["-journal", "-wal"];
-	var damaged = (why, cause) => databaseError("damaged", `the file is no database that can be read: ${why}. It was not opened, and stays as it is. leafpeek.files.move can put it aside, under another name that ends in ".sqlite3"`, cause);
-	var journal = () => databaseError("journal", "version 0.4.0 of LeafPeek was stopped while it wrote this file. Start that version once with this folder; it puts that right. The file was not opened, and stays as it is");
+	var STAYS = "It was not opened, and stays as it is. leafpeek.files.move can put it aside, under another name that ends in \".sqlite3\"";
+	var damaged = (why, cause) => databaseError("damaged", `the file is no database that can be read: ${why}. ${STAYS}`, cause);
+	var notUsable = (why, cause) => databaseError("not usable", `SQLite as it is here cannot use the file, though nothing shows that it is damaged: ${why}. Perhaps a newer SQLite or another program made it. ${STAYS}`, cause);
+	var journal = (why) => databaseError("journal", `${why}. The file was not opened, and stays as it is`);
 	/** Whether there is a journal with something in it. Then the file alone may be half written. */
 	function lookForJournals(name, files) {
-		if (files.some((file) => file.size > 0 && JOURNALS.some((ending) => file.name === name + ending))) throw journal();
+		if (files.some((file) => file.size > 0 && JOURNALS.some((ending) => file.name === name + ending))) throw journal("another program, such as version 0.4.0 of LeafPeek, was stopped while it wrote this file: a journal lies beside it. Start that program once with this folder; it puts that right");
 	}
 	/** What the file's own first bytes say, against what there is. */
 	function lookAtHeader(file) {
@@ -2135,7 +2144,7 @@
 		if (file.length < HEADER || [...FIRST_LINE].some((letter, at) => file[at] !== letter.charCodeAt(0))) throw damaged("it does not begin as one of SQLite does");
 		const two = header.getUint16(16), page = two === 1 ? 65536 : two;
 		if (page < 512 || (page & page - 1) !== 0) throw damaged("the size of its pages is none that SQLite has");
-		if (file[18] === 2 || file[19] === 2) throw journal();
+		if (file[18] === 2 || file[19] === 2) throw journal("another program keeps the changes of this file in a second one (SQLite calls that WAL), which cannot be done here. `pragma journal_mode = delete` in that program puts them into the file");
 		if (file.length % page !== 0) throw damaged("it ends in the middle of a page");
 		const pages = header.getUint32(28);
 		if (pages > 0 && header.getUint32(24) === header.getUint32(92) && pages * page !== file.length) throw damaged(`it has ${file.length / page} pages, and says itself that it has ${pages}`);
@@ -2148,7 +2157,9 @@
 		try {
 			program.open(file, mayBecome);
 		} catch (error) {
-			throw isDatabaseError(error) && error.kind === "damaged" ? damaged(error.message, error) : error;
+			if (isDatabaseError(error) && error.kind === "damaged") throw damaged(error.message, error);
+			if (isDatabaseError(error) && error.kind === "refused") throw notUsable(error.message, error);
+			throw error;
 		}
 		return program;
 	}
@@ -2545,12 +2556,14 @@
 		"too much"
 	];
 	var isPromise$1 = (given) => typeof given?.then === "function";
-	/** What the author is told to do, behind what SQLite says or in its place. */
-	function inWords({ kind, message }, name, { most, isFull }) {
+	/** What the author is told to do, behind what SQLite says or in its place.
+	* @param from what was called */
+	function inWords({ kind, message }, name, { most, isFull }, from, isWithin) {
+		const [back, less] = [isWithin ? " The whole was taken back." : from === "ask" ? "" : " Nothing of it was kept.", from === "ask" ? "Ask for less at once" : "Change fewer rows at once"];
 		switch (kind) {
-			case "full": return isFull ? `${NO_ROOM_LEFT(name)}. close() and a new open() go back to what LeafPeek has, without those changes, and there rows can be deleted` : `there is no room for this: ${name} may have ${most.toLocaleString("en-US")} bytes now. Nothing of it was kept. Delete rows that are no longer needed: the room that this frees is used again`;
-			case "too long": return "the statement took longer than 5 seconds, and was ended. Nothing of it was kept. Ask for less at once, or make an index for it";
-			case "too much": return `${message.replace(/\. Ask for less at once$/, "")}. Nothing of it was kept. Ask for less at once, or change fewer rows at once`;
+			case "full": return isFull ? `${NO_ROOM_LEFT(name)}. close() and a new open() go back to what LeafPeek has, without those changes, and there rows can be deleted` : `there is no room for this: ${name} may have ${most.toLocaleString("en-US")} bytes now.${back} Delete rows that are no longer needed: the room that this frees is used again`;
+			case "too long": return `the statement took longer than 5 seconds, and was ended.${back} ${less}, or make an index for it`;
+			case "too much": return `${message.replace(/\. Ask for less at once$/, "")}.${back} ${less}`;
 			case "over": return `${message}. What LeafPeek had taken before is kept. leafpeek.database.open opens it again`;
 			default: return message;
 		}
@@ -2617,6 +2630,7 @@
 			let closing;
 			const ends = (error) => {
 				over = error;
+				program.letGo();
 				if (this.#current === current) this.#current = null;
 			};
 			const saving = new Saving({
@@ -2643,7 +2657,7 @@
 					return call();
 				} catch (error) {
 					if (!isDatabaseError(error)) throw error;
-					const said = databaseError(error.kind, inWords(error, name, saving), error.cause);
+					const said = databaseError(error.kind, inWords(error, name, saving, from, whole !== null), error.cause);
 					if (said.kind === "over") {
 						log(`leafpeek.database: ${name}: ${said.message}${saving.hasUnsaved ? ". The changes since then are lost" : ""}`);
 						saving.end(said);
@@ -2669,8 +2683,8 @@
 				const from = "whole";
 				notWithin(from);
 				if (typeof given !== "function") throw fails(from, databaseError("refused", "it takes a function: db.whole(() => { … })"));
-				const waits = "the function is async or gives a promise, and a whole waits for nothing: it is over when the function is. Nothing of it was kept. Wait for what you need before you call `whole`";
-				if (Object.prototype.toString.call(given) === "[object AsyncFunction]") throw fails(from, databaseError("refused", waits));
+				const waits = "Wait for what you need before you call `whole`";
+				if (Object.prototype.toString.call(given) === "[object AsyncFunction]") throw fails(from, databaseError("refused", `the function is async, and a whole waits for nothing. So it did not even begin. ${waits}`));
 				does(from, () => program.begin());
 				const its = whole = {
 					back: null,
@@ -2681,7 +2695,7 @@
 					gave = given();
 					if (isPromise$1(gave)) {
 						gave.then(void 0, () => void 0);
-						throw fails(from, databaseError("refused", waits));
+						throw fails(from, databaseError("refused", `the function gives a promise, and a whole waits for nothing: it is over already. What it had changed by then was taken back. What it changes after an \`await\` is kept, each change by itself. ${waits}`));
 					}
 					if (its.back) throw fails(from, its.back);
 				} catch (error) {

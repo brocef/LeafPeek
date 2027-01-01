@@ -13,33 +13,50 @@ export type DatabaseRow = Record<string, string | number | null>;
  * - "full": there is no room for the change, or LeafPeek had none for those before it.
  * - "too long": the statement took over 5 seconds. "too much": it needed too much memory, or its answer is above 16 MB.
  * - "not saved": only from `saved()` and `close()`. LeafPeek could not take the changes.
- * - "damaged", "journal": only from `open()`. The file is no database that can be read, or a program was stopped while it wrote it. It stays as it is.
+ * - "damaged", "journal", "not usable": only from `open()`. The file is no database that can be read; or a part of it lies in a second file, as when a program was stopped while it wrote; or only another SQLite can use it, such as a newer
+ *   one. It stays as it is.
  * - "over": the database was closed, somebody else changed the file, or SQLite's program broke. Open it again.
  */
-export type DatabaseProblem = "damaged" | "journal" | "full" | "not saved" | "too long" | "too much" | "refused" | "over";
+export type DatabaseProblem = "damaged" | "journal" | "not usable" | "full" | "not saved" | "too long" | "too much" | "refused" | "over";
 
 /** What everything of `leafpeek.database` throws. Its `message` is for you, and `kind` is for your plugin to decide by. It is a type alone and no class, so `instanceof` does not work with it. */
 export interface DatabaseError extends Error {
   readonly kind: DatabaseProblem;
 }
 
+/**
+ * What a function for `whole` must not give, in words that the compiler shows: `unknown` takes every function, and no function is this sentence.
+ *
+ * A function that gives a promise goes on after `whole` is over. One of your own that hands another on to `whole` takes it in the same way: `<T>(does: (() => T) & NoPromise<T>) => db.whole(does)`.
+ */
+export type NoPromise<Given> = unknown extends Given ? unknown : [Extract<Given, PromiseLike<unknown>>] extends [never] ? unknown : "whole waits for nothing: its function must not be async or give a promise. Wait for what you need before you call it";
+
 /** An open database. `ask`, `change`, `run` and `whole` answer at once; the others give a promise. */
 export interface Database {
   /** One statement that only reads: an object for each row. `db.ask("select id, world from visits where start > ?", [10])` */
   ask<Row extends object = DatabaseRow>(sql: string, values?: readonly DatabaseValue[]): Row[];
-  /** One statement that changes something: how many rows it changed, and the number of the last new row. That is null where the number is above Number.MAX_SAFE_INTEGER. */
+  /**
+   * One statement that changes something: all of it is done, or nothing when it fails. `changed`: how many rows.
+   *
+   * `last`: after an `insert` the number of the last new row. It is null where nothing was changed, as by `insert or ignore` of a row that is there, and where the number is above Number.MAX_SAFE_INTEGER. After a statement that
+   * added no row but changed others it says nothing: SQLite then names a row from before. So do not go by it after `update`, `delete` and `on conflict … do update`.
+   */
   change(sql: string, values?: readonly DatabaseValue[]): { changed: number; last: number | null };
   /** One or more statements without values, such as those that make the tables. All of them are done, or none. */
   run(sql: string): void;
   /**
-   * All changes that the function makes are kept, or none when it throws. Gives what the function gives. The function cannot be `async`, and no `whole` stands within another.
+   * All changes that the function makes are kept, or none when it throws. Gives what the function gives. The function cannot be `async` or give a promise, since `whole` waits for nothing, and no `whole` stands within another.
    *
    * After "full", "too long" and "too much" all of it is taken back, also where the function caught the error.
    */
-  whole<Given>(does: () => Given): Given;
-  /** Is kept once LeafPeek has all changes made before this call, so that they outlast the plugin. The browser's storage has them about a second later. It fails when LeafPeek did not take them. */
+  whole<Given>(does: (() => Given) & NoPromise<Given>): Given;
+  /**
+   * Is kept once LeafPeek has all changes made before this call, and no later: they then outlast this plugin. It fails when LeafPeek did not take them.
+   *
+   * It does not say that the browser has stored them. LeafPeek does that afterwards, mostly within seconds, and the browser can refuse it. Then the page tells the player. What is not stored yet is lost when the tab is closed.
+   */
   saved(): Promise<void>;
-  /** Hands over what LeafPeek does not have yet, and closes. It closes also when that fails: then the promise fails, and those changes are lost. */
+  /** Hands over what LeafPeek does not have yet, and closes. What it promises is the same as with `saved()`. It closes also when that fails: then the promise fails, and those changes are lost. */
   close(): Promise<void>;
   /** Bytes that it has now. */
   readonly size: number;

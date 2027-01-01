@@ -5,19 +5,21 @@ import { type Module, type Program, databaseError, isDatabaseError, moduleOf } f
 import { NO_ROOM_LEFT, Saving } from "./database-saving.js";
 import { own } from "./fields.js";
 import { type FilesInTurn, sentenceOn, wrongName } from "./files.js";
-import type { Database, DatabaseError, DatabaseProblem, PluginDatabases } from "./own-database.js";
+import type { Database, DatabaseError, DatabaseProblem, NoPromise, PluginDatabases } from "./own-database.js";
 import type { FileError } from "./own-files.js";
 
 /** After these SQLite may have taken back a whole by itself. */
 const TAKES_BACK: readonly DatabaseProblem[] = ["full", "too long", "too much"];
 const isPromise = (given: unknown): given is PromiseLike<unknown> => typeof (given as { then?: unknown } | null | undefined)?.then === "function";
 
-/** What the author is told to do, behind what SQLite says or in its place. */
-function inWords({ kind, message }: DatabaseError, name: string, { most, isFull }: Saving): string {
+/** What the author is told to do, behind what SQLite says or in its place.
+ * @param from what was called */
+function inWords({ kind, message }: DatabaseError, name: string, { most, isFull }: Saving, from: string, isWithin: boolean): string {
+  const [back, less] = [isWithin ? " The whole was taken back." : from === "ask" ? "" : " Nothing of it was kept.", from === "ask" ? "Ask for less at once" : "Change fewer rows at once"];
   switch (kind) {
-    case "full": return isFull ? `${NO_ROOM_LEFT(name)}. close() and a new open() go back to what LeafPeek has, without those changes, and there rows can be deleted` : `there is no room for this: ${name} may have ${most.toLocaleString("en-US")} bytes now. Nothing of it was kept. Delete rows that are no longer needed: the room that this frees is used again`;
-    case "too long": return "the statement took longer than 5 seconds, and was ended. Nothing of it was kept. Ask for less at once, or make an index for it";
-    case "too much": return `${message.replace(/\. Ask for less at once$/, "")}. Nothing of it was kept. Ask for less at once, or change fewer rows at once`;
+    case "full": return isFull ? `${NO_ROOM_LEFT(name)}. close() and a new open() go back to what LeafPeek has, without those changes, and there rows can be deleted` : `there is no room for this: ${name} may have ${most.toLocaleString("en-US")} bytes now.${back} Delete rows that are no longer needed: the room that this frees is used again`;
+    case "too long": return `the statement took longer than 5 seconds, and was ended.${back} ${less}, or make an index for it`;
+    case "too much": return `${message.replace(/\. Ask for less at once$/, "")}.${back} ${less}`;
     case "over": return `${message}. What LeafPeek had taken before is kept. leafpeek.database.open opens it again`;
     default: return message;
   }
@@ -114,6 +116,7 @@ export class DatabasesOfPlugin {
     let closing: Promise<void> | undefined;
     const ends = (error: DatabaseError): void => {
       over = error;
+      program.letGo(); // the plugin may keep what `open` gave it
       if (this.#current === current) this.#current = null;
     };
     const saving = new Saving({
@@ -132,7 +135,7 @@ export class DatabasesOfPlugin {
         return call();
       } catch (error) {
         if (!isDatabaseError(error)) throw error;
-        const said = databaseError(error.kind, inWords(error, name, saving), error.cause);
+        const said = databaseError(error.kind, inWords(error, name, saving, from, whole !== null), error.cause);
         if (said.kind === "over") {
           log(`leafpeek.database: ${name}: ${said.message}${saving.hasUnsaved ? ". The changes since then are lost" : ""}`);
           saving.end(said);
@@ -156,13 +159,13 @@ export class DatabasesOfPlugin {
       if (whole) throw fails(from, databaseError("refused", "this cannot be called within `whole`, whose changes are not kept yet. Call it afterwards"));
     };
 
-    function inWhole<Given>(given: () => Given): Given {
+    function inWhole<Given>(given: (() => Given) & NoPromise<Given>): Given {
       const from = "whole";
       notWithin(from);
       if (typeof given !== "function") throw fails(from, databaseError("refused", "it takes a function: db.whole(() => { … })"));
-      const waits = "the function is async or gives a promise, and a whole waits for nothing: it is over when the function is. Nothing of it was kept. Wait for what you need before you call `whole`";
+      const waits = "Wait for what you need before you call `whole`";
       // What such a function does after its first `await` would be kept change by change. So it does not even begin
-      if (Object.prototype.toString.call(given) === "[object AsyncFunction]") throw fails(from, databaseError("refused", waits));
+      if (Object.prototype.toString.call(given) === "[object AsyncFunction]") throw fails(from, databaseError("refused", `the function is async, and a whole waits for nothing. So it did not even begin. ${waits}`));
       does(from, () => program.begin());
       const its: NonNullable<typeof whole> = whole = { back: null, changes: false };
       let gave: Given;
@@ -170,7 +173,7 @@ export class DatabasesOfPlugin {
         gave = given();
         if (isPromise(gave)) {
           void gave.then(undefined, () => undefined);
-          throw fails(from, databaseError("refused", waits));
+          throw fails(from, databaseError("refused", `the function gives a promise, and a whole waits for nothing: it is over already. What it had changed by then was taken back. What it changes after an \`await\` is kept, each change by itself. ${waits}`));
         }
         if (its.back) throw fails(from, its.back);
       } catch (error) {

@@ -69,6 +69,9 @@ function value(given: unknown, at: number): Uint8Array[] {
     if (Number.isInteger(number) && !Number.isSafeInteger(number)) throw databaseError("refused", `${what} is a whole number beyond Number.MAX_SAFE_INTEGER, which JavaScript may have rounded already. Keep it as a text`);
     return [Uint8Array.of(1), new Uint8Array(Float64Array.of(number).buffer)];
   }
+  const sort = Object.prototype.toString.call(given);
+  if (sort === "[object Date]") throw databaseError("refused", `${what} is a Date. Keep the number that its getTime() gives, or the text of its toISOString()`);
+  if (sort === "[object ArrayBuffer]" || ArrayBuffer.isView(given)) throw databaseError("refused", `${what} is bytes, which a plugin's database does not take. Keep them as a text, such as one of hexadecimal digits, or in a file of leafpeek.files`);
   throw databaseError("refused", `${what} is ${kindOf(given)}. A database takes texts, numbers, true, false and null${given === undefined ? '. Give null for "nothing"' : ""}`);
 }
 
@@ -90,7 +93,7 @@ export interface Look {
 
 /** One copy of the program, with one database. Every error of it is a `DatabaseError`, whose sentence does not say yet what was called. */
 export class Program {
-  /** Gone once the copy broke: nothing can call it again. */
+  /** Gone once the copy broke or was let go: nothing can call it again. */
   #exports: Exports | undefined;
   #busy = false;
 
@@ -125,9 +128,14 @@ export class Program {
     }
   }
 
+  /** Lets the copy go, and with it its memory, which can have some 400 MB. Whoever still has this object keeps none of it. */
+  letGo(): void {
+    this.#exports = undefined;
+  }
+
   /** One call, with what stands in the room. The answer holds until the next one. */
   call(what: number, given: Uint8Array = new Uint8Array()): Uint8Array {
-    if (!this.#exports) throw databaseError("over", "SQLite's program broke before, and nothing more can be asked of it");
+    if (!this.#exports) throw databaseError("over", "SQLite's program is gone: it broke, or its database was closed");
     // SQLite asks for the time in the middle of a call, and the clock could be somebody's own function
     if (this.#busy) throw databaseError("refused", "a clock cannot ask the database");
     this.#busy = true;

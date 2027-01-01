@@ -5,7 +5,7 @@
  * @param steps those of one case
  * @param outside what only the test can do: `write(name, text)` and `read(name)` as somebody else, and `breaks(times)`, by which the next hand-overs do not reach LeafPeek */
 export async function playCase(database, steps, outside) {
-  const wrong = [], special = { NaN: NaN, infinity: Infinity, bytes: new Uint8Array([1]), bigint: 5n, undefined };
+  const wrong = [], special = { NaN: NaN, infinity: Infinity, bytes: new Uint8Array([1]), date: new Date(0), object: {}, bigint: 5n, undefined };
   const given = (value) => (value !== null && typeof value === "object" ? special[value.is] : value);
   const same = (one, other) => Object.is(one, other) || (typeof one === "object" && typeof other === "object" && one !== null && other !== null && Object.keys(one).length === Object.keys(other).length && Object.keys(one).every((name) => Object.hasOwn(other, name) && same(one[name], other[name])));
   let db;
