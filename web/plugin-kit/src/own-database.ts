@@ -13,7 +13,7 @@ export type DatabaseRow = Record<string, string | number | null>;
  * - "full": there is no room for the change, or LeafPeek had none for those before it.
  * - "too long": the statement took over 5 seconds. "too much": it needed too much memory, or its answer is above 16 MB.
  * - "not saved": only from `saved()` and `close()`. LeafPeek could not take the changes.
- * - "damaged", "journal", "not usable": only from `open()`. The file is no database that can be read; or a part of it lies in a second file, as when a program was stopped while it wrote; or only another SQLite can use it, such as a newer
+ * - "damaged", "journal", "not usable": only from `open()`. The file is no database that can be read; or a part of it may lie in a second file, as when a program was stopped while it wrote; or only another SQLite can use it, such as a newer
  *   one. It stays as it is.
  * - "over": the database was closed, somebody else changed the file, or SQLite's program broke. Open it again.
  */
@@ -27,7 +27,7 @@ export interface DatabaseError extends Error {
 /**
  * What a function for `whole` must not give, in words that the compiler shows: `unknown` takes every function, and no function is this sentence.
  *
- * A function that gives a promise goes on after `whole` is over. One of your own that hands another on to `whole` takes it in the same way: `<T>(does: (() => T) & NoPromise<T>) => db.whole(does)`.
+ * A function that gives a promise goes on after `whole` is over. Where its type hides the promise, as `() => void` and `() => any` can, `whole` itself refuses it. One of your own that hands another on to `whole` takes it in the same way: `<T>(does: (() => T) & NoPromise<T>) => db.whole(does)`.
  */
 export type NoPromise<Given> = unknown extends Given ? unknown : [Extract<Given, PromiseLike<unknown>>] extends [never] ? unknown : "whole waits for nothing: its function must not be async or give a promise. Wait for what you need before you call it";
 
@@ -36,9 +36,9 @@ export interface Database {
   /** One statement that only reads: an object for each row. `db.ask("select id, world from visits where start > ?", [10])` */
   ask<Row extends object = DatabaseRow>(sql: string, values?: readonly DatabaseValue[]): Row[];
   /**
-   * One statement that changes something: all of it is done, or nothing when it fails. `changed`: how many rows.
+   * One statement that changes something: all of it is done, or nothing when it fails. `changed`: how many rows, without those that a trigger changed. So it is 0 for a view whose trigger does the work.
    *
-   * `last`: after an `insert` the number of the last new row. It is null where nothing was changed, as by `insert or ignore` of a row that is there, and where the number is above Number.MAX_SAFE_INTEGER. After a statement that
+   * `last`: after an `insert` the number of the last new row. It is null where `changed` is 0, as by `insert or ignore` of a row that is there, and where the number is above Number.MAX_SAFE_INTEGER. After a statement that
    * added no row but changed others it says nothing: SQLite then names a row from before. So do not go by it after `update`, `delete` and `on conflict … do update`.
    */
   change(sql: string, values?: readonly DatabaseValue[]): { changed: number; last: number | null };

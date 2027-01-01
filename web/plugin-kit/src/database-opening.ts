@@ -18,7 +18,7 @@ const journal = (why: string): DatabaseError => databaseError("journal", `${why}
 
 /** Whether there is a journal with something in it. Then the file alone may be half written. */
 export function lookForJournals(name: string, files: readonly FileRecord[]): void {
-  if (files.some((file) => file.size > 0 && JOURNALS.some((ending) => file.name === name + ending))) throw journal("another program, such as version 0.4.0 of LeafPeek, was stopped while it wrote this file: a journal lies beside it. Start that program once with this folder; it puts that right");
+  if (files.some((file) => file.size > 0 && JOURNALS.some((ending) => file.name === name + ending))) throw journal("a journal lies beside this file, so the file alone may be half written: another program, such as version 0.4.0 of LeafPeek, may have been stopped while it wrote. Open it there once more; SQLite then puts it right");
 }
 
 /** What the file's own first bytes say, against what there is. */

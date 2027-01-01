@@ -166,7 +166,7 @@
       { "does": "left", "is": "no database" },
       { "does": "somebody", "writes": "" },
       { "does": "somebody", "name": "made-up.sqlite3-journal", "writes": "x" },
-      { "does": "open", "kind": "journal", "says": "was stopped while it wrote this file" },
+      { "does": "open", "kind": "journal", "says": "a journal lies beside this file, so the file alone may be half written" },
       { "does": "left", "is": "" },
       { "does": "somebody", "name": "made-up.sqlite3-journal", "writes": "" },
       { "does": "open" },

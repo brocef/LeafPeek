@@ -8,7 +8,7 @@
 // b5061d66275f8323df7d7dc44cda9a5cfd04799e7e66ae7ddc933b6201e6f110 web/plugin-kit/src/clocks.ts
 // 6b8ea9c1ccf779dd3cf54ac1e03ee472bc35e6a48e6821c04ee96303977b49d8 web/plugin-kit/src/computers-clock.ts
 // 8c83d143ab6099ff5500e2a9445a505946c2fc1dc65e8deccf18e537810e4aba web/plugin-kit/src/console.ts
-// 5e6dfc018c9052b9dac244e3bea1a53d7c2f39ff52c2e849a4e810cf0c8a36c7 web/plugin-kit/src/database-opening.ts
+// c73d0698fa5c26a246850828b20b0ff8c217f24e4e704eb2a70434d0cd8f7fb0 web/plugin-kit/src/database-opening.ts
 // a36263d23b11c668a22cb1426809e4e916d0f677815043509c96e845c53292df web/plugin-kit/src/database-program.ts
 // 18e486262ae17acb98b378f0ed3a44296cd1f057011d3b8758b2f68d7af076e7 web/plugin-kit/src/database-saving.ts
 // ab35275d8acadf59ee20359b7b6ff12c2b908df14c567607dde5fcd377c5b57e web/plugin-kit/src/database.ts
@@ -50,7 +50,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// da310015daabf048f96a2d7293df3d9aceab5ecf952d8a5a4a08eed1b27580fd the rest of this file
+// 3a082de28fd577fb0eea2968437dc26b026bae81cc7e1c21b1a4e46c82fbfa88 the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -2398,7 +2398,7 @@ var notUsable = (why, cause) => databaseError("not usable", `SQLite as it is her
 var journal = (why) => databaseError("journal", `${why}. The file was not opened, and stays as it is`);
 /** Whether there is a journal with something in it. Then the file alone may be half written. */
 function lookForJournals(name, files) {
-	if (files.some((file) => file.size > 0 && JOURNALS.some((ending) => file.name === name + ending))) throw journal("another program, such as version 0.4.0 of LeafPeek, was stopped while it wrote this file: a journal lies beside it. Start that program once with this folder; it puts that right");
+	if (files.some((file) => file.size > 0 && JOURNALS.some((ending) => file.name === name + ending))) throw journal("a journal lies beside this file, so the file alone may be half written: another program, such as version 0.4.0 of LeafPeek, may have been stopped while it wrote. Open it there once more; SQLite then puts it right");
 }
 /** What the file's own first bytes say, against what there is. */
 function lookAtHeader(file) {

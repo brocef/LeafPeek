@@ -37,13 +37,13 @@ const kind = (wanted) => (error) => error.kind === wanted;
 test("the tests take no program that is older than what it is made from", (t) => {
   const tree = mkdtempSync(join(tmpdir(), "leafpeek-store-"));
   t.after(() => rmSync(tree, { recursive: true, force: true }));
-  for (const name of ["rust/kit-store", "rust/Cargo.toml", "rust/Cargo.lock", "rust/rust-toolchain.toml", "rust/.cargo/config.toml", "tools/build-store.mjs", "tools/build-reader.mjs"]) cpSync(join(TREE, name), join(tree, name), { recursive: true });
+  for (const name of ["rust/kit-store", "rust/Cargo.toml", "rust/Cargo.lock", "rust/rust-toolchain.toml", "rust/.cargo/config.toml", "tools/build-store.mjs", "tools/build-reader.mjs", "tools/program-parts.mjs"]) cpSync(join(TREE, name), join(tree, name), { recursive: true });
   mkdirSync(dirname(join(tree, STORE)), { recursive: true });
   assert.match(notForTests(tree), /^SQLite's program is not there/);
   putStore(new Uint8Array(8), tree);
   assert.equal(notForTests(tree), null);
   const later = new Date(Date.now() + 60_000);
-  for (const name of ["rust/kit-store/src/store.rs", "rust/Cargo.lock"]) {
+  for (const name of ["rust/kit-store/src/store.rs", "rust/kit-store/sqlite-asks.txt", "rust/Cargo.lock"]) {
     utimesSync(join(tree, name), later, later);
     assert.equal(notForTests(tree), `SQLite's program is older than ${name}, so it would show nothing: npm run build:store`);
     utimesSync(join(tree, name), new Date(0), new Date(0));

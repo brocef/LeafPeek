@@ -265,7 +265,7 @@ impl Store {
         })
     }
 
-    /// One statement that gives no rows: all of it is done, or nothing. The answer says how many rows it changed, and the number of the last new one; `null` where it changed none, or where JavaScript could not have that number.
+    /// One statement that gives no rows: all of it is done, or nothing. The answer says how many rows it changed, and the number of the last new one; `null` where that is 0, or where JavaScript could not have that number.
     pub fn change(&mut self, question: &Question<'_>, answer: &mut Answer) -> Answered<()> {
         self.all_or_none(|db| {
             let mut statement = db.prepare(question.sql)?;

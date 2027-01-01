@@ -163,6 +163,9 @@ fn a_change_says_how_many_rows_and_the_last_new_one() {
     assert_eq!(kit.change("create table if not exists c(d)", &[]).unwrap(), (0, None));
     assert_eq!(kit.change("insert or ignore into a(id, b) values (1, 9)", &[]).unwrap(), (0, None), "not the number of another row");
     assert_eq!(kit.change("insert into a(b) select b from a where 0", &[]).unwrap(), (0, None));
+    kit.run("create view v as select b from a; create trigger t instead of insert on v begin insert into a(b) values (new.b); end").unwrap();
+    assert_eq!(kit.change("insert into v values (8)", &[]).unwrap(), (0, None), "SQLite counts no row that a trigger adds");
+    assert_eq!(kit.one("select count(*) from a where b = 8"), json!(1));
     assert_eq!(kit.change("insert into a(id) values (9007199254740992)", &[]).unwrap(), (1, None), "a number that JavaScript does not have");
 }
 

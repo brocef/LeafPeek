@@ -14,7 +14,7 @@ import { Stop, TREE } from "./program-parts.mjs";
 export const STORE = "web/plugin-kit/built/plugin-store.wasm";
 
 /** What the program is made from, as far as it is LeafPeek's own. */
-const SOURCES = ["rust/kit-store/src", "rust/kit-store/build.rs", "rust/kit-store/Cargo.toml", "rust/Cargo.toml", "rust/Cargo.lock", "rust/rust-toolchain.toml", "rust/.cargo/config.toml", "tools/build-store.mjs", "tools/build-reader.mjs"];
+const SOURCES = ["rust/kit-store/src", "rust/kit-store/build.rs", "rust/kit-store/Cargo.toml", "rust/kit-store/sqlite-asks.txt", "rust/Cargo.toml", "rust/Cargo.lock", "rust/rust-toolchain.toml", "rust/.cargo/config.toml", "tools/build-store.mjs", "tools/build-reader.mjs", "tools/program-parts.mjs"];
 
 /** Why no test may use the built program, or null where it may: it is missing, or older than what it is made from. Each build writes it anew, so after one it is never older. */
 export function notForTests(tree = TREE) {
