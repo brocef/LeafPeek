@@ -2,7 +2,7 @@
 
 31 December 2026. "Trial" means the numbers of the trial item (Apple M5 Max, Chromium 159, a made-up store of 121.9 MB). "Tried" means that it was asked of the trial's SQLite program in Node 24 on the same computer while this was written. What is assumed says so.
 
-Changed on the same day after two reviews: sections 1, 2, 4, 5, 6 and 7, and criteria 7, 8, 10 and 17 to 25. Changed on 1 January 2027 after the loops were measured: section 2 has two ways and no choice, and open question 2 waits for an answer. The rest is written for way A of section 2, which also says what way B changes.
+Changed on the same day after two reviews: sections 1, 2, 4, 5, 6 and 7, and criteria 7, 8, 10 and 17 to 25. Changed on 1 January 2027 after the loops were measured: section 2 has two ways and no choice, and open question 2 waits for an answer. Changed once more on that day after the owner's answer on `unsafe`: section 3 and open question 3. And after two reviews of that answer: sections 3, 4, 6, 7 and 8, criteria 26 to 28, and open question 4. And after two reviews of the built program: sections 1, 3, 4, 5, 6, 7 and 8, criteria 4, 26, 28 and 29, and open question 4. The rest is written for way A of section 2, which also says what way B changes.
 
 ## Capability changes
 
@@ -22,7 +22,7 @@ Changed on the same day after two reviews: sections 1, 2, 4, 5, 6 and 7, and cri
 ## Goals
 
 1. A small interface for SQL, the same in the browser, with Node and in tests.
-2. No silent wrong answer and no silent loss.
+2. No silent wrong answer and no silent loss, with one exception that is named: two contents of one part with the same checksum (section 3).
 3. A file that LeafPeek could not read is never written over.
 4. Any plugin can ask for it, LeafPeek's own and a stranger's alike.
 5. A statement that does not end, or wants too much memory, costs that statement and not the plugin.
@@ -72,7 +72,7 @@ await db.saved();
 
 | | In | Out |
 |---|---|---|
-| numbers | a whole one up to `Number.MAX_SAFE_INTEGER` (2^53 - 1), above or below zero, as a whole number; others as `real` | the same; a `real` of any size |
+| numbers | a whole one up to `Number.MAX_SAFE_INTEGER` (2^53 - 1), above or below zero, as a whole number, and -0 as 0; others as `real` | the same; a `real` of any size |
 | text, `null` | yes | yes |
 | `true`, `false` | as 1 and 0 | as 1 and 0 |
 | whole numbers beyond that, NaN, infinity, bytes, `bigint`, text that is no valid UTF-8 | an error | an error |
@@ -88,7 +88,9 @@ The trial's program gave four of these wrongly without a word (tried): bytes as 
 
 So the kit needs no bytes as values for this.
 
-**What SQL may not do:** `attach` and `vacuum`, a transaction of its own (`begin`; `whole` is there), and every `pragma` but `table_info`, `index_list`, `index_info`, `user_version`, `page_count`, `freelist_count` and `quick_check`. Reason: `pragma journal_mode = wal` was accepted, and then no statement worked any more (tried).
+**What SQL may not do:** `attach` and `vacuum`, making a virtual table of any module, a transaction of its own (`begin`; `whole` is there), and every `pragma` but `table_info`, `index_list`, `index_info`, `user_version`, `page_count`, `freelist_count` and `quick_check`. Reason: `pragma journal_mode = wal` was accepted, and then no statement worked any more (tried).
+
+**Temporary tables are allowed and never saved.** They are not in the file, so `saved()` says nothing of them, and they are gone when the database is closed or the plugin ends.
 
 **What the kit sets by itself**
 
@@ -102,7 +104,7 @@ So the kit needs no bytes as values for this.
 
 | `kind` | When | The database afterwards |
 |---|---|---|
-| `"damaged"` | it is no database, is cut off, or a page is wrong | not opened; nothing was changed |
+| `"damaged"` | it is no database, is cut off, a page is wrong, or a statement that made a table, view, index or trigger is no valid UTF-8 (section 5) | not opened; nothing was changed |
 | `"journal"` | a journal lies beside it (section 5) | not opened; nothing was changed |
 | `"full"` | a change has no room, or a hand-over was refused for want of room (section 6) | as before the change; after a refused hand-over see section 6 |
 | `"not saved"` | only from `saved()` and `close()`: the reader could not take the changes, for instance for want of memory | goes on; the changes go with the next hand-over |
@@ -111,7 +113,7 @@ So the kit needs no bytes as values for this.
 | `"refused"` | wrong SQL, a wrong value, something from the lists above, or no `database: true` in the manifest | as before the statement |
 | `"over"` | it was closed, somebody else changed the file, or SQLite's program broke | no statement is taken any more |
 
-An error within `whole` takes back the whole, unless the function catches it. **After `"full"`, `"too long"` and `"too much"` the whole is always taken back,** since SQLite may have ended the transaction by itself. A text in an error never holds a value that the plugin gave, as with the kit's other errors.
+An error within `whole` takes back the whole, unless the function catches it. **After `"full"`, `"too long"` and `"too much"` the whole is always taken back,** since SQLite may have ended the transaction by itself. Whatever the function then still asks for is refused: otherwise those changes would be kept one by one. A text in an error never holds a value that the plugin gave, as with the kit's other errors.
 
 ### 2. Who may have one
 
@@ -230,10 +232,92 @@ The first is cheap and true in both browsers. The new start of the reader by its
 ### 3. The program, and where it runs
 
 - **`rust/kit-store`** is SQLite with a thin layer, from `rusqlite`, built for WebAssembly alone as `plugin-store.wasm`. The trial's has 1.22 MB, 0.45 compressed.
-- **It needs `unsafe`,** for the calls from JavaScript and for SQLite's file layer. So it joins the packages that may have it, in `AGENTS.md` and `rust/dev/tests/repository/rules.rs`. Each use says why it is sound.
+- **`unsafe` stands at one place,** the name of the one function that JavaScript calls. The package follows no address and has no `unsafe` block ("Almost without `unsafe`", below).
 - **In the browser** it lies beside the plugins' other files. The reader loads it only for a plugin that asks, and hands it over as bytes. The plugin's worker makes the program.
 - **With Node** the same file, read from `web/plugin-kit/built/`. It is built and not committed, like `leafpeek.wasm`, since another Clang gives other bytes. Where it is missing, `open` says which command makes it.
-- **The database lies in this program's memory.** SQLite reads and writes it through a file layer that notes each 4 KB part that gets other bytes.
+- **The database lies in this program's memory,** in the files that `rusqlite` brings for a browser. Which parts of 4,096 bytes the reader does not have yet is found by a checksum of each part, before each hand-over.
+- **Each `open` makes a new copy of the program.** The old file goes with the old copy, and so does memory that a large sort once took: WebAssembly never gives back a part of it. But it goes only when the browser clears up, which nobody can ask for. So after a large change the whole plugin is started anew (section 6).
+
+#### Almost without `unsafe`
+
+The owner answered question 3 on 1 January 2027: "It may, but I prefer it not to." So each way was built as real WebAssembly and measured on that day. "Parts" are 4 KB. One visit more changes some 18 of them.
+
+| How the changed parts are found | `unsafe` in our code | One hand-over, 118 MB | 194 MB | Memory, 118 MB | 194 MB |
+|---|---|---|---|---|---|
+| **pages through SQLite's own table `sqlite_dbpage`, a checksum for each part** (chosen) | none | 12 ms | 21 ms | 123 MB | 200 MB |
+| a file layer of our own, by the safe traits of `rsqlite-vfs` | one call, which makes it known to SQLite | 0.04 ms | 0.05 ms | 123 MB | 199 MB |
+| a file layer and all else written by hand, as in the trial | 56 lines | 0.06 ms | 0.03 ms | 122 MB | 198 MB |
+| the file in one piece (`deserialize`, `serialize`), with a checksum for each part or a second copy | none | **out of memory** | **out of memory** | – | – |
+
+Node 24 on the Mac, 30 hand-overs in a run. The chosen way: three runs, the middle one, load 5 to 7, with the checksum XXH64. The others: one run each, load 6 to 7.
+
+**In browsers,** one run each with 30 hand-overs, with the trial's own checksum, which is some 2 ms quicker. In a worker, 118 MB: Chromium 12 ms, Firefox 13, WebKit 11. In Chromium slowed down four times 47.3 ms, and **50.2 at 95 of 100, so not within 50.** That one ran in the page and not in a worker, since the browser's setting slows no worker. All of them measure the look and the copy of the bytes, and not the whole way to the reader.
+
+**Small and large.** With 0.95 MB, more or less what a small plugin has, 0.1 ms and 4.6 MB. The program has 1.28 MB, 0.37 compressed.
+
+- **How it works.** SQLite is built with `-DSQLITE_ENABLE_DBPAGE_VTAB`. Then a table `sqlite_dbpage` has a row for each page. At opening the kit puts the file's pages in by `insert`, and opens the database anew. Before a hand-over it reads all pages by `select`, and compares a checksum of 64 bits for each part with the one that it has. SQLite's own tool `sqlite3_rsync` finds changed pages in the same manner.
+- **The checksums describe what the reader has,** and not what was last looked at. So nothing has to be noted or sent again by a rule of its own.
+  - **A look** gives the size and the numbers of the parts that the reader does not have, and keeps their new checksums aside.
+  - **"Taken"** puts these in. **"Not taken"** drops them, and the next look finds the same parts again, as they are then.
+  - **An error in the middle of a look** changes nothing, since nothing is put in before "taken". The memory that "taken" needs is asked for while looking, so "taken" cannot fail.
+  - **While one look waits for its answer** there is no other.
+- **No look while a transaction is open.** SQLite's table also shows pages that nobody has committed. The program asks SQLite itself (`is_autocommit`) and refuses, whatever the kit's JavaScript believes.
+- **Each look begins by emptying SQLite's cache** (`sqlite3_db_release_memory`). SQLite does not write a page whose content nobody needs any more, such as one that a deletion has emptied, but its cache of 2 MB still has that content. So a look saw another content than `bytes` did after it, and the hand-over was refused though nothing had run in between: in 2 of 32 chosen cases. With the cache empty both see the file itself. It costs nothing that can be measured: with 180 MB on the Mac 17.7 to 18.5 ms at 95 of 100, and 18.8 to 19.2 before.
+- **So the reader's file is SQLite's own in every byte, also in pages that are not used,** from the first change after opening on. Before that change a few bytes of the first page differ (below).
+- **The bytes are fetched after the look,** in pieces of 1 MB at most, before anything else of the plugin runs. The program compares each part that it gives out with its new checksum. If something did change in between, that piece is refused and the hand-over does not take place.
+- **On the Mac it keeps within the limit** of 50 ms in the plugin (section 8). It is dearer than a file layer by some 12 ms for each second in which something changed, with 118 MB.
+  - It looks only after a statement that can change something, so an idle plugin costs nothing.
+  - On a computer ten times slower it would be 0.1 to 0.2 seconds for each such second (reckoned). The Market Analyzer in Rust writes an open visit every 10 seconds, so there it would be one such pause in 10 seconds.
+- **The checksum is XXH64** by Yann Collet, with 0 as its start: a published one of 64 bits, some 40 lines of safe Rust, and no package. Node has it too, inside its `zstd`, so a test can compare. With 118 MB a look takes 12 ms with it and 10.5 with the trial's own, with 194 MB 21 and 17.5. A name that others know is worth that.
+- **What can go wrong: two contents with one checksum.** Then a changed part is not handed over, and nobody notices: the kept file is wrong in that part until it changes again. This is the exception in the goals.
+  - If the checksums of changed parts fall like random numbers, it happens once in 2^64 changed parts. That is what such a checksum is made for, but nobody has proved it, and not for SQLite's pages either.
+  - XXH64 is no protection against contents that are made to collide. A plugin that does so harms only its own records.
+- **Nobody but the kit gets at the pages.**
+  - SQLite's authorizer refuses `sqlite_dbpage` in a plugin's statement.
+  - It is asked when a statement is made, and not each time that it runs. So only the kit's own statements are kept ready for the next time. A plugin's is made anew each time, and never gets one of the kit's, also not in the very same words. That costs some 2 millionths of a second for each question. It is needed for another reason too: a statement that was kept from before a change to its table gives the old names of the columns with the new values.
+  - The authorizer refuses making a virtual table of any module. Otherwise `create virtual table mine using sqlite_dbpage` would read the pages under another name, and stay in the file (tried).
+  - After opening, the setting `SQLITE_DBCONFIG_DEFENSIVE` refuses every write to the pages.
+- **Opening alone changes a few bytes of the first page,** since SQLite counts its writes there. So the checksum of the first part is taken after opening, and those of all others from the file as it came. Until the first change the reader's file differs in these bytes, which mean nothing to SQLite's contents. The first change writes that page again, and so brings it along.
+- **Why not in one piece:** SQLite takes twice the size when such a file has to grow, and needs the old piece until then. 118 MB came to more than the 384 that the program may have, and with 48 MB it took 195.
+- **The number that decides:** above 100 ms at 95 of 100 on the Windows PC, for a look and its bytes with 180 MB, the file layer by `rsqlite-vfs` takes the place of this way. It is measured at the end of step 1, where the change costs one file. That file has some 120 lines and one `unsafe` call, was built and tried too, and nothing outside the package changes. **Measured on 1 January 2027: 33.0, 34.2 and 32.8 ms, so this way stays** (section 8).
+
+**The one place that is left: `#[unsafe(no_mangle)]`** in `rust/kit-store/src/exports.rs`, on one function:
+
+`pub extern "C" fn store(what: u32, bytes: usize) -> usize`
+
+| `what` | It does | It answers |
+|---|---|---|
+| 0 | makes room for so many bytes | where the room is; 0 when there is no memory for it |
+| 1 | tells where the last answer is | where |
+| 2 | tells how long the last answer is | how many bytes |
+| any other | that call, with what stands in the room | how it ended: 0 when all is well, or the number of its `kind` (below) |
+
+| Call | What stands in the room | The answer |
+|---|---|---|
+| 3 begin | the file's size (0: a new database), and how large it may become | – |
+| 4 pages | the next bytes of the file, whole pages, 1,048,576 at most | – |
+| 5 open | – | – |
+| 6 check | – | – (`quick_check`; what it found is the error) |
+| 7 ask | the statement and its values | the columns' names and all values, as JSON |
+| 8 change | the statement and its values | how many rows, and the last new row's number, as JSON |
+| 9 run | the statements | – |
+| 10, 11, 12 | – | – (`whole` begins, is committed, is taken back) |
+| 13 may become | how large the database may become | – |
+| 14 look | – | the size, how many parts, and their numbers. With none, nothing waits for "taken" |
+| 15 parts | from which of them on, and how many, 256 at most | their bytes |
+| 16 taken, 17 not taken | – | – |
+| 18 size | – | the size now, and whether a transaction is open |
+
+**How a call says that it failed.** The number that it gives is the `kind`: 1 `"refused"`, 2 `"full"`, 3 `"too long"`, 4 `"too much"`, 5 `"damaged"`, 6 `"over"`. The answer then has a sentence, or nothing when there was no memory for one. So "out of memory" can be said by every call and needs no memory itself.
+
+**A call within a call** is refused. SQLite asks JavaScript for the time in the middle of a call, and a clock could ask the database something. It gets no room, no answer, and 1 from everything else, and the call around it goes on.
+
+- **Why it is sound.** Rust counts a fixed name as unsafe because two functions of one name would be mixed up. This program has one, and no package in it has another `store`. The function takes two numbers and gives one. Room and answer belong to the program all the time, and Rust follows no address that JavaScript gave. It is the pattern of `rust/web/src/exports.rs`.
+- **No functions from JavaScript of our own.** A block for them would be a second place. The clock comes by the one that SQLite asks for anyway, through the safe `WasmOsCallback` of `sqlite-wasm-rs`. That package and its licence are in `rust/approved.toml` already.
+- **No `unsafe` at all is possible, and not taken.** Rust gives a program's `main` a name by itself. JavaScript can call it again and again, and hand over bytes by the function from which SQLite wants random ones. That ran as fast and had the same size. But it uses two things for what they are not made for, nobody promises that `main` can be called twice, and JavaScript writes into the same memory as before. It would hide the place and not make it safer.
+- **Why not one of the two files that may have it already:** they belong to the reader's program, which would then be built for each plugin's store.
+
+**What the rule looks for** (`rust/dev/tests/repository/rules.rs`). The whole workspace denies Rust's `unsafe_code`, which counts blocks, `unsafe fn`, `unsafe extern` blocks and fixed names (tried). The test finds each `.rs` and `.toml` file that loosens this. **It does not find a package that leaves out `[lints] workspace = true`,** where nothing is denied. Step 1 adds that.
 
 ### 4. Saving
 
@@ -247,12 +331,13 @@ The first is cheap and true in both browsers. The new start of the reader by its
 
 **What goes over comes from one moment**
 
-1. The kit takes the copy when no `whole` is open: the size, the numbers of the changed parts, and their bytes. Nothing else of the plugin runs meanwhile.
-2. With the copy made, these parts no longer count as changed. What changes from then on is noted for the next hand-over, also a part that is in this one and has not left yet.
-3. So what the reader gets is the database as it was at that moment, however many pieces it goes in and whatever the plugin does between them.
-4. If the hand-over is refused, its parts are noted again. The next copy takes them as they are then.
+1. The kit looks when no `whole` is open (section 3), and the program refuses a look within a transaction. It gets the size and the numbers of the changed parts, and right after that their bytes, in pieces of 1 MB at most. Nothing else of the plugin runs meanwhile.
+2. So what the reader gets is the database as it was at that moment, however many pieces it goes in and whatever the plugin does between them.
+3. What changes from then on is found by the next look, also in a part that is in this hand-over and has not left yet. The next look comes after this hand-over was answered.
+4. When the reader has taken it, the kit says "taken" to the program. When it was refused, "not taken". Then the next look finds the same parts again, as they are then, together with all that has changed since.
+5. When fetching the bytes fails, the kit says "not taken" and sends nothing.
 
-The copy costs memory for as long as it is on its way: usually some 0.13 MB, and tens of MB after a new index. It lies beside SQLite's program and not in it.
+The copy costs memory for as long as it is on its way: usually some 0.13 MB, tens of MB after a new index, and as much as the database when all of it is new. The kit's JavaScript holds it. In SQLite's program there is never more of it than one piece.
 
 **How it goes**
 
@@ -297,13 +382,13 @@ Lost are at most the changes of the last second, and with a page that closes tho
 
 | The answer | What the kit does |
 |---|---|
-| the number is that of its last hand-over, and the file still has the version that it had after it | it was taken: the kit goes on from this version, and `saved()` is kept |
-| the number is an earlier one, or there is none, and the file still has the version on which the kit rests | it was not taken: the parts are noted again, and go with the next |
+| the number is that of its last hand-over, and the file still has the version that it had after it | it was taken: the kit says "taken" to the program, goes on from this version, and `saved()` is kept |
+| the number is an earlier one, or there is none, and the file still has the version on which the kit rests | it was not taken: the kit says "not taken" to the program, and the next look finds the parts again |
 | anything else | somebody else changed the file, and it must not be written over: the database closes with `"over"`, and the log says so |
 
-3. **An answer that does not come at all** cannot be told from a late one, and the guard ends a plugin that asks for a second thing before the first is answered. So the kit waits, and notes what changes. An answer stays away for good only when the reader's program has broken. Then LeafPeek ends all plugins, goes on with the files that it has, and starts the plugins again (`anew`, `web/library/src/reader/reading.ts:292`). The plugin opens the file as the reader has it, with a version that holds there.
+3. **An answer that does not come at all** cannot be told from a late one, and the guard ends a plugin that asks for a second thing before the first is answered. So the kit waits, and makes no other look. An answer stays away for good only when the reader's program has broken. Then LeafPeek ends all plugins, goes on with the files that it has, and starts the plugins again (`anew`, `web/library/src/reader/reading.ts:292`). The plugin opens the file as the reader has it, with a version that holds there.
 
-**After a fault in SQLite's program nothing more is handed over.** Its memory may be half written. The plugin gets `"over"` and can open the file again.
+**After a fault in SQLite's program nothing more is handed over.** Its memory may be half written. So after any trap (the error with which WebAssembly ends a call for good), and after an error of JavaScript's own in the middle of a call, the kit never calls that copy of the program again. The program does not say by itself that it broke: it refuses each later call like one within a call. The plugin gets `"over"` and can open the file again.
 
 **With Node** the whole file is written: to a new file, flushed to the disk, then renamed over the old one, as the kit writes its other files (`web/plugin-kit/src/files-on-disk.ts`).
 
@@ -320,6 +405,7 @@ In this order. Nothing is written until all of it is right.
 2. **An empty file** counts as a new database, as in SQLite.
 3. **The length.** SQLite does not see a page too many: with 4 KB of zeros at the end its check said "ok" (tried). So the kit compares the length with the header's number of pages, where the header says that this number is right.
 4. **SQLite's `quick_check`,** each time, as 0.4.0 does (`rust/market/src/store/opening.rs:153`). It found a file cut off in a page and one without its last page (tried).
+5. **The statements that made its tables, views, indexes and triggers** are valid UTF-8, for the names in them. `quick_check` does not look at that, and `rusqlite` ends the whole program at a column whose name is not. The program looks when it opens the file, and answers `"damaged"`. It looks at each statement as a whole, which is simpler than to take the names out. So a file with broken text in a comment, a default value or a trigger there is refused too, though it would do no harm. LeafPeek never made such a file. Broken text in rows is another matter: it can be found and mended (section 1). No statement of a plugin's can make such a name later, since a statement is valid text as a whole.
 
 | With 121.9 MB | |
 |---|---|
@@ -357,13 +443,13 @@ In WebKit the check would go on for a while after such an end. It does end by it
 - A change that does not fit fails with `"full"` and is taken back whole.
 - It fails at once, since a change does not wait. Right after it the kit asks the reader how the file stands. If there is more room by now, the limit grows, and a later try succeeds. If not, the reader notes that the plugin lacks room, and the page tells the player.
 - Reading goes on, and so does deleting. Room that deleting frees is used again (tried: insert refused, 300 visits deleted, insert taken).
-- The file does not become smaller by deleting. `vacuum` would need the file twice.
+- The file does not become smaller by deleting. `vacuum` would need the file twice. Only a file from elsewhere that was made with `auto_vacuum = full` does: it shrinks with each deletion, and its hand-overs are then shorter than the reader's file. The kit makes none, and those of 0.4.0 are none (looked at).
 - A database above the limit opens. It may not grow.
 
 **"Full" before a change is only what was known then.** Another plugin, or LeafPeek itself, can use the room between a change and its hand-over. The change has succeeded by then, and the hand-over is refused. So that nobody misses it:
 
 1. `saved()` fails with `"full"`, and so does `close()`. The log has a line also when the plugin does not look.
-2. Every change after that gives `"full"` at once, a deletion too. The file in the plugin is larger than it may be, and no deletion makes it smaller.
+2. Every change after that gives `"full"` at once, a deletion too. The file in the plugin is larger than it may be, and deleting does not make it smaller (but for the files with `auto_vacuum` above, which are treated alike).
 3. Reading goes on.
 4. The page tells the player that the plugin has no room (`no_room`, as for its small files).
 5. Every 10 seconds, and with each `saved()`, the kit asks whether there is room by now. If so, it hands over, and changes are taken again.
@@ -376,25 +462,92 @@ The guide for authors says so: who must know that something is kept waits for `s
 
 **Memory.** The file is held twice: in the plugin, where SQLite needs it, and in the reader, which saves it.
 
-| With 121.9 MB (trial) | |
-|---|---|
-| the plugin's process, SQLite's 153 MB in it | 214 MB |
-| the reader's copy | 122 MB (reckoned) |
-| the Rust version, for comparison | 490 MB for its program alone |
+**The 45 MB for one plugin do not hold for a plugin with a large database,** and cannot. The owner set them on 31 December 2026 for plugins without one. The parent's spec has 400 MB for the plugin with the store (its section 12), a number that was chosen and not measured. Whether the owner agrees is question 4.
+
+| The database has | SQLite's program | The copy on its way, in JavaScript | The plugin's whole process | The reader's copy |
+|---|---|---|---|---|
+| 1 MB | 5 MB | 0.1 MB | 66 MB | 1 MB |
+| 120 MB | 125 MB | 0.1 MB | 186 MB | 120 MB |
+| 180 MB | 186 MB | 0.1 MB | 247 MB | 180 MB |
+| 118 MB, after a new index on its largest table | 233 MB | 22 MB | 316 MB | 140 MB |
+| 178 MB, all of it new in one change | 187 MB | 178 MB | 426 MB | 178 MB |
+| 118 MB, every row changed at once | 243 MB | 116 MB | 420 MB | 118 MB |
+| 175 MB, every row changed at once | 358 MB | 172 MB | 591 MB | 175 MB |
+| the most that the first two columns can have with 180 MB | 403 MB | 180 MB | 644 MB (reckoned) | 180 MB |
+
+- **Where the numbers come from.**
+  - SQLite's program and the copy: measured in Node with the program of step 1 on 1 January 2027; the first three rows with the trial's, and 120 MB reckoned.
+  - The process: 61 MB more than these two, which is what the first trial had beside SQLite (one run in Chromium). So that column is reckoned.
+  - The reader's copy: the file's size. While a hand-over gathers there, its parts lie beside that.
+  - Step 7 measures them all.
+- **With one visit at a time it is well below 400 MB. After a change to nearly all records it can be above, and stay so.**
+  - The copy goes once the reader has taken it.
+  - What SQLite's program once took stays as long as the plugin runs, since WebAssembly gives no memory back. So after every row of 175 MB has changed, 419 MB stay (358 and 61), and not 247. A large sort does the same, also with a small file.
+  - **So LeafPeek starts such a plugin anew, once** (below). After that it has 247 again. Where that was done already, the 419 stay until the page is closed or the player turns the plugin off and on.
+- **644 MB is no limit that anything enforces.** Only the 403 of SQLite's program is one. The 61 come from that one run.
+- **For comparison:** the Rust version has 490 MB for its program alone.
+
+#### Started anew after a large change
+
+Decided on 1 January 2027: **the reader ends the plugin and starts it once more,** as when the player turns it off and on. Its worker ends, and its memory with it.
+
+**Why not only the database.** This spec first had the kit open the database anew by itself. That was not sound. The file would have to come from the reader, in messages, while `ask` and `change` answer at once. Both programs would stand side by side for a while. And the old one's memory goes only when the browser clears up: in Node it was all still there after ten seconds.
+
+**When.** All of this has to hold:
+
+- the plugin has said that it is ready, so that nothing interrupts what it does to its tables at its start;
+- the reader has taken every change;
+- no `whole` is open;
+- SQLite's program has more than 100 MB beyond the file's size;
+- the plugin has not been started anew for this reason before.
+
+**Who tells whom**
+
+1. **The kit tells the reader,** since only the kit knows how much SQLite's program has. It looks after each hand-over that was taken, and after a statement that made that memory grow. The message is one about files like `stands`: `{"type":"file","does":"start_anew","name":"scans.sqlite3"}`. So it passes the guard as it is.
+2. **The reader notes it with the run and answers at once** whether it will. When the plugin was started anew before, the answer is no, and the kit does not ask again in this run.
+3. **A hand-over that begins before the reader has acted takes the wish back.** The kit tells once more when that one was taken.
+4. **At its next step,** which comes within about a second, the reader passes on the events that wait. It does so only with at most 100 messages on their way to the plugin (`MOST_WAITING`); with more it also leaves the new start for a later step, since the events that still wait would be lost with their subscription. Then it says goodbye to the plugin by the same way as when the player turns it off (`Running::let_end`), and subscribes at once to the events for the next run (`Running::listens`).
+5. **The next run starts by itself** at the first step after the old one has ended: `ShutIn::ready` says no as long as one of that name still runs. So there are never two.
+
+The page's part does not change. It gets the goodbye, the end and the start as it knows them, and removes the old frame with its workers.
+
+**It is no crash.** The plugin stays on, and no setting is written. Nothing is counted in `blame.rs`, and the count "Started again" on its page does not go up. Both logs have a line: "started anew, to give back memory after a large change or question".
+
+**What becomes of what was not saved.** The goodbye comes first. The plugin has its 2 seconds, in which its `end` runs and the kit hands over what has changed since. That is little, since everything was taken a moment before. What the plugin had only in its memory is gone, as at each end.
+
+**What the player sees.** Nothing, or the plugin's page and card empty for a moment, as at its start: up to 2 seconds for the goodbye, and then the opening, 0.5 to 0.8 seconds with a large file on the Mac. After 3 seconds the page says that the plugin is still starting. What a page has handed to the plugin it gets again. A click in that moment is lost. A new version that changes its tables does so at its start, so the player is hardly disturbed.
+
+**One from a file** keeps at most 5 MB, so only a large question brings it there. It is treated alike, with one difference that holds for each of its goodbyes: when it has not ended after 2 seconds and has to be ended, it rests for 45 seconds, and its page says so.
+
+**At most once.** The reader remembers it beside the plugin's run (`Running`), also when the player turns the plugin off and on. So a plugin whose large question comes again and again is started anew once, and then keeps the memory. The count begins anew only where the reader itself makes that place anew: after a fault of LeafPeek's own, which happens a few times at most, and when the player loads another version of the plugin.
+
+**A plugin that says it without reason** only ends itself, once.
+
+**With Node** nothing is started anew. Whoever develops a plugin there can end it.
+
+**Not measured yet:** that the browser gives the memory back at the worker's end. That is assumed, and step 7 measures it.
+
+#### One copy less in the reader
 
 The reader could do without its copy if it only passed the parts on. Then a fault in the plugin would leave nobody with a whole file until the page is loaded again, and two ways of saving would exist. Not now.
 
 ### 7. A statement that does not end, and too much memory
 
-- **5 seconds for each statement** of the plugin's, well below the 10 after which it counts as hanging. Only the kit's own check at opening has no limit (section 5). SQLite itself asks the clock while it works. With a limit of 50 ms a check ended after 51 and the making of an index after 158 (tried).
-- **What the clock does not see** is a single step of SQLite's that takes long, such as a `like` with many `%` on a long text. So a pattern has 100 letters at most, and a text 1 MB. What still slips through is a hang like any other: the plugin is ended and started again. *(Since 1 January 2027 one from a file is off at once.)*
-- **384 MB for SQLite's program,** fixed when it is built. A sort that needed more gave "out of memory", and the next question was answered (tried). Above that comes the browser's own limit, which ends every plugin at once.
-- **16 MB for one answer.** Without that limit an answer that was too large broke the program for good (tried). So the layer counts while it writes the answer.
+- **5 seconds for each statement** of the plugin's, well below the 10 after which it counts as hanging. Only two things of the kit's own have no limit: the check at opening (section 5), and a look at the pages with the fetching of their bytes (section 3), which a limit could only break off and not make shorter. SQLite itself asks the clock while it works. With a limit of 50 ms a check ended after 51 and the making of an index after 158 (tried).
+- **What the clock does not see** is a single step of SQLite's that takes long, such as a `like` with many `%` on a long text, or `instr` with two long texts. So a pattern has 100 letters at most, and a text 1 MB. `instr` has no such limit: with two texts within theirs one step took 50 seconds (tried in the review). What still slips through is a hang like any other: the plugin is ended and started again. *(Since 1 January 2027 one from a file is off at once.)*
+- **384 MB for SQLite's program** (times 1,048,576, so 403 million bytes), fixed when it is built, in `rust/kit-store/build.rs` and for this program alone. A sort that needed more gave "out of memory", and the next question was answered (tried). Above that comes the browser's own limit, which ends every plugin at once.
+- **Asking for memory can fail, and then the call fails and not the program.**
+  - The program's own code asks with `try_reserve` wherever the size depends on the database, a statement or an answer. An ordinary `Vec` ends the whole program when it is refused.
+  - Inside `rusqlite` there are small requests that cannot fail in that way, such as a copy of the statement's text. So SQLite gets a limit of its own (`hard_heap_limit`), and each call first asks whether 1 MB is to be had.
+  - **How the 403 are shared:** 16.8 for that side and for answers, as much as the file may become, and the rest for SQLite, 33.6 at least. So a file never becomes larger than 352 MB, whatever the reader allows: with the whole memory full not even a deletion worked (tried in step 1).
+  - With a file that may become 180 MB, SQLite has at most 206 MB for sorting and for taking back. It is less when the file was allowed more before: SQLite's limit can only be made lower, and is as at the start again once the plugin has closed the database and opened it again. A change that needs more gives `"too much"`.
+  - That makes such an end unlikely and does not rule it out: memory can be there and lie in pieces. Then the plugin gets `"over"`, and what was not handed over is lost.
+- **16 MB for one answer** (16,000,000 bytes). Without that limit an answer that was too large broke the program for good (tried). So the program counts while it writes the answer.
 - **The guard's budget.** A plugin may hand over three times its room in 10 seconds (`TIMES_ITS_ROOM`, `web/library/src/reader/plugins/allowed.ts`). For a database its room is the database's. Each piece has to be answered before the next, so what waits between the two stays small.
 
 ### 8. What an author reads, and what is measured
 
-**`docs/plugins.md`** gets a section "A database": the example above as a plugin in `examples/plugins/` that the tests run, the tables of values and errors, what is lost at an end, what `saved()` says and what not, what to do after `"full"`, that a database is opened while the plugin starts, how broken text is found, and three warnings: `?/2` with a whole number divides as whole numbers; deleting does not make the file smaller; a question for each row is slower than one for all.
+**`docs/plugins.md`** gets a section "A database": the example above as a plugin in `examples/plugins/` that the tests run, the tables of values and errors, what is lost at an end, what `saved()` says and what not, what to do after `"full"`, that a database is opened while the plugin starts, how broken text is found, and three warnings: `?/2` with a whole number divides as whole numbers; deleting does not make the file smaller (but for a file from elsewhere with `auto_vacuum = full`); a question for each row is slower than one for all.
 
 **Measured,** with the computer, its load and the date:
 
@@ -405,7 +558,28 @@ The reader could do without its copy if it only passed the parts on. Then a faul
 | memory of plugin and reader together | yes | no | no | yes | Chrome |
 | a slowed processor (the browser's own setting, 4 times) | yes | no | no | no | no |
 
-Limits: opening 120 MB within 2 seconds; a hand-over of one visit within 50 ms in the plugin and 20 in the reader (95 of 100); the plugin's process below 400 MB. They hold for the Mac. The other numbers are written down. An opening above 5 seconds anywhere is a finding for the lead. So is one above 20 seconds in the slowed browser, a third of the time to start.
+Limits: opening 120 MB within 2 seconds; a hand-over of one visit in 120 MB within 50 ms in the plugin and 20 in the reader (95 of 100); the plugin's process below 400 MB with one visit at a time (question 4); what it takes after the large changes of section 6, and has after it was started anew, is written down beside it. They hold for the Mac. The other numbers are written down.
+
+**One number decides before that,** at the end of step 1: a look with its bytes for one visit more in 180 MB, on the Windows PC, 100 hand-overs in Node 24, which has Chrome's engine. Above 100 ms at 95 of 100 the file layer takes the place of the checksums (section 3). Step 6 looks at it once more in Chrome there.
+
+**It was measured on 1 January 2027, and the way stays.** Windows, AMD Ryzen 7 9800X3D, Node 24.24.0, program 84f23001e8b8, 180 MB, three runs:
+
+| | | | |
+|---|---|---|---|
+| a look with its bytes, 95 of 100 | 33.0 ms | 34.2 ms | 32.8 ms |
+| the middle | 28.8 ms | 29.5 ms | 29.1 ms |
+| opening | 157 ms | 148 ms | 149 ms |
+| the check | 246 ms | 209 ms | 212 ms |
+| the look after a new index | 43.7 ms | 42.9 ms | 48.4 ms |
+
+SQLite's program had 190 MB, and 352 after the new index.
+
+- **That was before each look emptied SQLite's cache** (section 3). On the Mac that made no look slower. On Windows it was not measured again.
+- **It is a fast computer.** So step 7 also measures in a slowed browser.
+
+**What the slowed browser can show.** The browser's setting slows the page and not its workers, so there the page itself does the work. That says how long the work takes on a slower processor, and not how the plugin's worker feels it.
+
+An opening above 5 seconds anywhere is a finding for the lead. So is one above 20 seconds in the slowed browser, a third of the time to start.
 
 "WebKit" is Playwright's, not Safari. Safari itself opens a window, so it is the owner's to try.
 
@@ -414,7 +588,7 @@ Limits: opening 120 MB within 2 seconds; a hand-over of one visit within 50 ms i
 1. **The store of 0.4.0** in `tests/from_0_4_0/` opens in Chromium, Firefox, WebKit and Node, and each table gives the same rows as Node's own `node:sqlite`.
 2. **The same cases in every place.** One file of cases (statement, values, answer or `kind`) is run in Chromium, Firefox, WebKit and Node, with the same outcome. It has every line of the two tables in section 1.
 3. **Ended in the middle:** a worker ended after the first of several pieces leaves the file byte for byte as it was; ended after the last, the new one. Both open. (The parent's criterion 18.)
-4. **Random changes:** after each of 200 random changes from a fixed seed, and after a reload of the page, the reader's file and the one in the browser's storage equal SQLite's own, byte for byte.
+4. **Random changes:** after each of 200 random changes from a fixed seed, and after a reload of the page, the reader's file and the one in the browser's storage equal SQLite's own, byte for byte and also in pages that are not used. The first of the changes comes before the first comparison, since opening alone changes a few bytes of the first page (section 3).
 5. **Only what changed is saved:** one visit more in a store of 120 MB writes less than 1 MB to the browser's storage.
 6. **Not written over:** a text file, one cut off in a page, one without its last page, one with a page too many, one with a journal and one with WAL in its header are each refused with their `kind`, and are byte for byte the same after the plugin has ended.
 7. **Refused hand-overs** change nothing: another version, a part twice, a part beyond the end, a missing new part, a wrong first line, a wrong number of pages, more bytes or parts than announced. A wrong name, another version and a size without room are refused with the first piece, before memory for the whole is taken.
@@ -436,6 +610,10 @@ Limits: opening 120 MB within 2 seconds; a hand-over of one visit within 50 ms i
 23. **WebKit:** `keepsPluginsApart` says no there also when its look at the storage finds all of it shut.
 24. **Broken text and links:** a store with a world that is no valid text is mended by the two statements of section 1. A row that refers to a missing one is taken, since foreign keys are off.
 25. **Loops:** three runs in each browser, with a plain loop, one that writes, and one of long `memory.fill` calls, stand in the item before the policy changes. In Chromium and Firefox each has ended within 45 seconds. **Measured on 1 January 2027, and not met.** The same calls in JavaScript do not meet it either, so the criterion is to be changed or dropped with the choice in section 2. **Changed on 1 January 2027** (section 2, way A): in Chromium and Firefox no loop in WebAssembly goes on longer after its plugin's end than the worst in plain JavaScript does in the same browser.
+26. **Refused, and then something else changes:** a hand-over is refused, then a change in another part is taken. The reader's file equals SQLite's own, byte for byte. The same when the file became shorter after the refusal, and when two hand-overs in a row were refused.
+27. **Nothing uncommitted:** a look while a transaction is open is refused, and after a rollback nothing is handed over.
+28. **The number that decides** (section 8) is measured on the Windows PC before step 5 rests on step 1. **Met on 1 January 2027:** 34.2 ms at most, with a limit of 100.
+29. **Started anew:** after a change or a question that leaves SQLite's program more than 100 MB beyond the file's size, the plugin is ended and runs again by itself, and has all its rows. A row that it changed between its word and the goodbye is there too, as far as the 2 seconds of the goodbye suffice (Risks). It stays on, its page shows no problem and no "Started again", and its log has the line. It does not happen before the plugin is ready, while changes wait to be taken, or a second time.
 
 ## Risks
 
@@ -443,13 +621,20 @@ Limits: opening 120 MB within 2 seconds; a hand-over of one visit within 50 ms i
 - **SQLite in C, inside the plugin's process.** A fault in it reaches no further than the plugin's worker and what it hands over. That the reader takes only a file with the right header says nothing of its pages.
 - **WebKit is known by its name for itself.** A browser that describes itself falsely is taken for another one. One that says it is WebKit loses plugins from files. One that hides it is its user's own doing.
 - **After a refused hand-over a plugin that does not look goes on without saving.** Its log and its page say so, as today when records are full.
-- **Twice the memory** on a computer with little of it. 180 MB mean about 270 in the plugin and 180 in the reader (reckoned). Tried only on large computers so far.
+- **Twice the memory** on a computer with little of it. 180 MB mean about 247 in the plugin and 180 in the reader (reckoned, section 6), and some 590 in the plugin when every row changes at once, of which some 420 stay until the plugin is started anew (section 6). Tried only on large computers so far.
 - **A change to the tables of a large store** hands over much at once: a new index over 120 MB is some tens of MB, gathered in the reader beside the file. The plugin has its copy beside that. If memory does not suffice, the hand-over is refused with `"not saved"` and goes with the next one.
-- **Numbers from a fast Mac.** Windows and the slowed browser are measured in the last steps, late. The step that joins the parts has a first look for that reason.
+- **A large change in the very moment before a plugin is started anew** (section 6) may not go over within the 2 seconds of the goodbye. Then it is lost, as when the player turns the plugin off in that moment. It would have to come within about a second after everything was taken, and after the plugin's start. The guide says that large changes to the tables belong to the start.
+- **Numbers from a fast Mac.** The one that decides on the way in section 3 is measured on Windows at the end of step 1. All others from Windows and the slowed browser come in the last steps, late, and the step that joins the parts has a first look for that reason.
+- **A checksum can miss a change** (section 3). Nothing would notice it.
 - **Two others plan at the same time,** the Progression Tracker and the Debugger. The plan names the shared files.
 
 ## Open questions for the owner
 
 1. **May plugins from files have more than 5 MB for a database?** Suggested: no for now. It is one number (`EACH`), and nobody has asked yet.
 2. **May strangers' plugins run WebAssembly outside Safari?** That follows from section 2, and is more than the trial proposed. **Nothing is assumed any more.** The assumed yes rested on loops that end, and they do not. But JavaScript, which every plugin has, goes on just as long in Chromium and Firefox. Section 2 has both ways side by side. **Assumed by the lead on 1 January 2027, until the owner answers: way A,** any plugin that asks, since way B protects nobody from this and costs a second frame. Step 6 builds way A. What a plugin that does not stop costs a player is an item of its own, `2027-01-01-a-plugin-from-a-file-that-does-not-stop-…`, and the official site waits for that one before it offers plugins from files.
-3. **May `rust/kit-store` have `unsafe`?** It changes a line of `AGENTS.md`. Suggested: yes. SQLite cannot be called without it. Nothing is assumed here: the program is not begun before the answer.
+3. **May `rust/kit-store` have `unsafe`?** **Answered by the owner on 1 January 2027: "It may, but I prefer it not to."** This question said that SQLite cannot be called without it, and that was wrong: `rusqlite` has safe functions for all that is needed. One place is left, the name of the one function that JavaScript calls, in `rust/kit-store/src/exports.rs` (section 3). Step 1 can begin.
+4. **May a plugin with a large database take up to 400 MB in normal play, and about 600 for a moment when nearly all records change?** (14.1 in the owner's list.) The 45 MB of 31 December 2026 cannot hold for it: SQLite needs the whole file in memory (section 6).
+   - **In normal play,** with one visit at a time: about 186 MB with 120 MB of records, and 247 with 180. The reader has the records once more beside that.
+   - **When nearly all records change at once,** such as with a new version that changes the tables: 591 MB with 175 MB of records. Afterwards LeafPeek starts the plugin anew, and it is at 247 again. That happens once in a visit. After a second such change about 420 stay until the page is closed.
+   - All these are reckoned with 61 MB beside SQLite, from one run.
+   - **Assumed yes for building.** The Market Analyzer's change-over waits for the answer.

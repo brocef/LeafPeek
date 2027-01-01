@@ -45,16 +45,46 @@ fn moving_the_mouse_on_a_mac_and_its_other_ways_to_send_input_are_found() {
     assert_eq!(found, (1..).zip(names.map(str::to_owned)).collect::<Vec<_>>());
 }
 
-/// `unsafe` is denied for the whole workspace, and a package can allow it for itself. Only the four that speak with the system may, and the two files that
-/// a web page calls.
+/// The four packages that speak with the system.
+const SYSTEMS: [&str; 4] = ["rust/mac/", "rust/mac-dev/", "rust/windows/", "rust/windows-dev/"];
+/// Of all other packages, the files that JavaScript calls: two for a web page, and one for the plugin kit.
+const CALLED: [&str; 3] = ["rust/web/src/exports.rs", "rust/web/src/page_exports.rs", "rust/kit-store/src/exports.rs"];
+
+/// `unsafe` is denied for the whole workspace, and a package can allow it for itself. Only the four that speak with the system may, and the files that
+/// JavaScript calls.
 #[test]
 fn only_the_systems_packages_have_unsafe_code() {
     let files = crate::tracked(&top(), &["rust"]).into_iter().filter(|name| name.ends_with(".rs") || name.ends_with(".toml"));
-    let elsewhere = files.filter(|name| {
-        !["rust/mac/", "rust/mac-dev/", "rust/windows/", "rust/windows-dev/", "rust/web/src/exports.rs", "rust/web/src/page_exports.rs", "rust/dev/tests/repository/"]
-            .iter()
-            .any(|folder| name.starts_with(folder))
-    });
+    let elsewhere = files.filter(|name| !SYSTEMS.iter().chain(&CALLED).chain(&["rust/dev/tests/repository/"]).any(|folder| name.starts_with(folder)));
     let allowing: Vec<String> = elsewhere.filter(|name| read(&top().join(name)).lines().any(|line| line.contains("unsafe_code") && !line.contains("\"deny\""))).collect();
     assert_eq!(allowing, Vec::<String>::new());
+}
+
+/// Whether a package takes the workspace's rules for its code. Without that nothing is denied in it, and nothing in its files shows that.
+fn takes_the_rules(manifest: &str) -> bool {
+    let mut lines = manifest.lines().map(|line| line.split('#').next().unwrap_or_default().trim()).skip_while(|line| *line != "[lints]").skip(1);
+    lines.by_ref().take_while(|line| !line.starts_with('[')).any(|line| line.split('=').map(str::trim).eq(["workspace", "true"]))
+}
+
+#[test]
+fn every_other_package_takes_the_workspaces_rules() {
+    let packages = crate::tracked(&top(), &["rust"]).into_iter().filter(|name| name.ends_with("/Cargo.toml") && name != "rust/Cargo.toml");
+    let (systems, others): (Vec<String>, Vec<String>) = packages.partition(|name| SYSTEMS.iter().any(|folder| name.starts_with(folder)));
+    assert_eq!(systems.len(), SYSTEMS.len());
+    let without: Vec<String> = others.into_iter().filter(|name| !takes_the_rules(&read(&top().join(name)))).collect();
+    assert_eq!(without, Vec::<String>::new());
+}
+
+#[test]
+fn a_package_without_the_workspaces_rules_is_found() {
+    assert!(takes_the_rules("[package]\nname = \"a\"\n\n[lints]\nworkspace = true\n\n[dependencies]\n"));
+    for without in [
+        "[package]\nname = \"a\"\n",
+        "[lints]\n# workspace = true\n",
+        "[lints]\n\n[dependencies.b]\nworkspace = true\n",
+        "[lints.rust]\nunsafe_code = \"deny\"\n",
+        "[lints]\nworkspace = false\n",
+    ] {
+        assert!(!takes_the_rules(without), "{without}");
+    }
 }

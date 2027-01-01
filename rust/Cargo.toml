@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["around", "dev", "development", "engine", "files", "frames", "helpers", "host", "keeper", "leafpeek", "link", "look", "mac", "mac-dev", "market", "overlay", "overlay-program", "picture", "plugin", "python", "reader", "screen", "server", "system", "telling", "types", "web", "windows", "windows-dev", "yaml"]
+members = ["around", "dev", "development", "engine", "files", "frames", "helpers", "host", "keeper", "kit-store", "leafpeek", "link", "look", "mac", "mac-dev", "market", "overlay", "overlay-program", "picture", "plugin", "python", "reader", "screen", "server", "system", "telling", "types", "web", "windows", "windows-dev", "yaml"]
 
 [workspace.package]
 version = "0.5.0-dev"
@@ -64,6 +64,7 @@ rusqlite = { version = "0.44", features = ["bundled", "serialize"] }
 serde = { version = "1", features = ["derive"] }
 # Python reads every fraction in JSON exactly; without the feature the last digit is off at times
 serde_json = { version = "1", features = ["float_roundtrip"] }
+sqlite-wasm-rs = "0.7"
 # Each package names the parts that it uses itself.
 windows = "0.101"
 
