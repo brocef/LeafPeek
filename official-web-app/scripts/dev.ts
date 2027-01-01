@@ -2,21 +2,28 @@
 // number, and starts Next.js at http://localhost:3000. At its end it stops all three. Another port may be given as an argument, and another folder that
 // holds the settings files and the reader's files. In this folder it makes the reader's files first (reader.ts); in another one it takes those that are there.
 //
+// It is development mode: LeafPeek has the Development plugin, whose reports and captures are saved on this computer (results.ts). With `--plain` it is not, and LeafPeek is as players get it. With another folder for
+// the settings, development mode needs a third argument, the folder in which LeafPeek keeps its data. So no test can write into the developer's own.
+//
 // Settings come from the environment, else from .env.development.local, else from .env.development (settings.ts).
 import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { migrate } from "../database/migrate.ts";
 import { openRun, startSettings } from "../shared/development.ts";
 import { latestIn } from "../shared/reader-files.ts";
+import { RUN } from "../shared/results.ts";
 import { discordSettings } from "../shared/settings.ts";
 import { orStop, StartProblem } from "../shared/start.ts";
 import { makeReader } from "./reader.ts";
+import { openResults } from "./results.ts";
 import { makeLocalFiles, readFiles, refuseOldFiles } from "./settings.ts";
 
 const here = fileURLToPath(new URL("../", import.meta.url));
-const [port = "3000", folder = here] = process.argv.slice(2);
+const { values: { plain }, positionals: [port = "3000", folder = here, data] } = parseArgs({ allowPositionals: true, options: { plain: { type: "boolean", default: false } } });
+const develops = !plain && (folder === here || data !== undefined);
 
 await orStop(() => {
   refuseOldFiles(folder);
@@ -52,8 +59,11 @@ await orStop(async () => {
   await migrate(database);
 });
 
-if (folder === here) makeReader(reader);
-process.env.LEAFPEEK_READER_VERSION = latestIn(reader) ?? "";
+if (folder === here) makeReader(reader, develops);
+process.env.LEAFPEEK_READER_VERSION = latestIn(reader, develops) ?? "";
+delete process.env[RUN]; // only this run can say it
+if (develops) process.env[RUN] = JSON.stringify(openResults(data === undefined ? undefined : resolve(data)));
+else process.stdout.write(`Without development mode${plain ? "" : ": with another folder for the settings it needs one for LeafPeek's data too, as the third argument"}.\n`);
 
 const next = createRequire(import.meta.url).resolve("next/dist/bin/next");
 const program = spawn(process.execPath, [next, "dev", "-H", "localhost", "-p", port], { cwd: here, stdio: "inherit" });

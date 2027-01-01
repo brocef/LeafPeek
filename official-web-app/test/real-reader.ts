@@ -15,7 +15,7 @@ export function whySkipped(): string | null {
  * @param made a folder where they are already, which is copied: `inject("reader")` (build-reader.ts) */
 export function makeRealReader(folder: string, made?: string): string {
   if (made) cpSync(made, folder, { recursive: true });
-  else makeReader(folder);
+  else makeReader(folder, false);
   const version = latestIn(folder);
   if (!version) throw new Error("The reader could not be made. The reason stands above.");
   return version;

@@ -181,6 +181,8 @@ You need git, Node 24.12 or a later 24, Docker, which must run, Rust with a Clan
 3. Run `npm run dev`, and open `http://localhost:3000` in Chrome or Edge. It starts a database and Supabase's sign-in program in Docker, which only your own computer reaches, and stops both when you
    end it. You need no account at Supabase. Each start makes the files of LeafPeek's reader. The first one compiles it, which takes some minutes.
    Without Rust the app starts all the same, and the terminal says what is missing; no game can be shared then.
+   This is **development mode**: LeafPeek has a panel more, whose Report and Capture save pictures of the game on your computer, for work on LeafPeek itself
+   ([LeafPeek's guide](../CONTRIBUTING.md#development-mode-and-collection-tasks)). The terminal says into which folder. To try what players get, run `npm run dev -- --plain`.
 4. Type any name and press "Sign in with this name". The same name is the same account each time.
 5. Press "Share the game", and choose the game's window. The page shows what LeafPeek sees in it. When that is right, press "Start".
 

@@ -44,6 +44,8 @@ node tools/build-reader.mjs
 - **What is made is public.** So the command stops when a file would tell of this computer's folders or its user. `tools/program-parts.mjs` knows what may not be told.
 - **It holds nothing of LeafPeek for development,** the plugin that saves reports and captures. The command looks for its words in every file, and stops when one stands there (`tools/development-words.mjs`). A version for development has the word `development` before its checksum, as in `0.4.0-development-3f2a91c07b4e`.
   `--development` makes one: with the plugin, and with the worker `web/library/reader-development/worker.js`, which sends its requests to the local site. Never give it out.
+  The worker asks the address `development-results`, beside its own files, and only a site that was started for development answers there: with `GET` it gives our own page a secret, and with `POST` it has one request saved. The worker names each request, since a
+  browser sends one again by itself when its connection ends without an answer; the site saves only one of each name.
 - **`worker.js` is not built here.** It is in the repository (`web/library/reader/worker.js`), and `npm run build:reader` makes it anew, with the one for development. So are the scripts for plugins (`web/plugin-kit/built/`, `npm run build:shut-in`).
 
 **The version** is LeafPeek's own with a checksum of the files, such as `0.4.0-3f2a91c07b4e`. So one address never changes what it holds. The same source gives the same version on computers with the same compilers; another Clang can give another version of the same source.

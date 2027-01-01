@@ -51,7 +51,7 @@ cargo run --release -p leafpeek -- run --overlay     # LeafPeek from the source,
 cargo dev                                            # lists the developers' commands
 ```
 
-**To try what players get,** start the official web app on your computer with `npm run dev` in `official-web-app/` ([its guide](official-web-app/docs/development.md) says what it needs, and how to sign in by a name alone), open http://localhost:3000 in Chrome, and start the overlay for it:
+**To try what players get,** start the official web app on your computer with `npm run dev -- --plain` in `official-web-app/` ([its guide](official-web-app/docs/development.md) says what it needs, and how to sign in by a name alone), open http://localhost:3000 in Chrome, and start the overlay for it:
 
 ```sh
 cargo run --release -p leafpeek-overlay-program -- --page http://localhost:3000
@@ -325,6 +325,9 @@ LEAFPEEK_DEVELOPMENT=1 cargo run --release -p leafpeek -- run --overlay
 On Windows: `$env:LEAFPEEK_DEVELOPMENT = "1"; cargo run --release -p leafpeek -- run --overlay`.
 
 `--overlay` puts the Development panel on the game. Without it, the panel is on the web page at http://127.0.0.1:8770.
+
+**In the browser** `npm run dev` in `official-web-app/` is development mode by itself; with `-- --plain` it is not. The panel is on the site, and on the game with the overlay for that site. What it saves goes through a program of
+its own (`rust/keeper/`), which the start builds, into the same data folder as above; the terminal names it. A page can save reports and single captures, and no recordings. It shows no task that needs exact pictures or a recording.
 
 The **Debugger**, which outlines everything that is read, is off at first in development mode too. Turn it on once, with Run on its page or Start in the overlay's
 settings window, and it stays on.

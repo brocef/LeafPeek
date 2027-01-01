@@ -38,6 +38,15 @@ test("the request goes out as it is with the secret of the site's run, and the a
   expect([sent.body === request, new Headers(sent.headers).get("X-LeafPeek-Development")]).toEqual([true, "a secret"]);
 });
 
+test("each request has a name of its own, by which the site knows one that the browser sends again", async () => {
+  site.mockImplementation(withSecret(async () => new Response(SAVED)));
+  const more = resultsTo(ADDRESS);
+  await asks(more, requestOf(CAPTURE));
+  await asks(more, requestOf(CAPTURE));
+  const names = site.mock.calls.flatMap(([, { headers }]) => new Headers(headers).get("X-LeafPeek-Request") ?? []);
+  expect([names.length, new Set(names).size, names.every((name) => /^[\w-]{16,64}$/.test(name))]).toEqual([2, 2, true]);
+});
+
 /** What the site was asked to do, in order: the kinds of the requests that were posted. */
 const posted = () => site.mock.calls.flatMap(([, { body }]) => (body ? [JSON.parse(new TextDecoder().decode((body as ArrayBuffer).slice(4)).replace(/\}\}[^]*$/, "}}")).ask.kind] : []));
 
@@ -73,6 +82,23 @@ test("after a failure the tasks are asked for once, and handed on only when they
   await vi.waitFor(() => expect(site).toHaveBeenCalledTimes(2)); // for the capture, and for the tasks
   await asks(more, requestOf(TASKS));
   expect([came.length, site.mock.calls.length]).toEqual([3, 3]);
+});
+
+test("an answer that the page's program cannot take is not followed by a second one, and the next request goes out", async () => {
+  const tells = vi.spyOn(console, "error").mockImplementation(() => undefined), came: string[] = [], more = resultsTo(ADDRESS);
+  site.mockImplementation(withSecret(async () => new Response(SAVED)));
+  more(requestOf(CAPTURE), (text) => {
+    came.push(text);
+    throw new Error("it broke");
+  });
+  expect(await asks(more, requestOf(CAPTURE))).toBe(SAVED);
+  expect([came, posted(), tells.mock.calls.length]).toEqual([[SAVED], ["capture", "capture"], 1]);
+  tells.mockRestore();
+});
+
+test("an answer without a list of tasks is none to the question for them", async () => {
+  site.mockImplementation(withSecret(async () => new Response('{"answers": [{"type": "tasks", "collects": true}]}')));
+  expect(JSON.parse(await asks(resultsTo(ADDRESS), requestOf(TASKS))).answers[0]).toMatchObject({ collects: false, why: expect.stringContaining("cannot be understood") });
 });
 
 test("a request that never ends is given up, and the next one is sent", async () => {
@@ -117,6 +143,8 @@ test.each<[string, (address: string, how: RequestInit) => Promise<Response>, str
   ["a connection that breaks", withSecret(() => Promise.reject(new TypeError("Failed to fetch"))), "The connection to the local site broke: it may still have been saved."],
   ["an answer that breaks off", withSecret(async () => new Response(new ReadableStream({ start: (into) => into.error(new Error("cut")) }))), "The connection to the local site broke: it may still have been saved."],
   ["bytes that the keeper takes for no request", withSecret(async () => new Response('{"answers": [], "wrong": "the head is no JSON"}')), "Nothing was saved: the head is no JSON."],
+  ["a program that saves which has ended", withSecret(async () => new Response('{"answers": [], "failed": "It has ended."}')), "It has ended."],
+  ["a page in the place of a reason", async () => new Response("<!doctype html>", { status: 404, headers: { "Content-Type": "text/html" } }), "Nothing was saved: the local site refused it (it answered with 404)."],
   ["a page in the place of an answer", withSecret(async () => new Response("<!doctype html>")), "The local site's answer cannot be understood: it may still have been saved."],
   ["a site that fails", withSecret(async () => new Response("The keeper ended.", { status: 500 })), "The local site failed (The keeper ended.): it may still have been saved."],
   ["an answer with no answer in it", withSecret(async () => new Response('{"answers": []}')), "The local site's answer cannot be understood: it may still have been saved."],

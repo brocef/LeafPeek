@@ -36,7 +36,7 @@ function tool(made?: string): string {
 const call = () => JSON.parse(readFileSync(join(home, "call"), "utf8"));
 
 it("the tool is told the folder, and it is said that this can take long", () => {
-  makeReader(folder, tool("v1"));
+  makeReader(folder, false, tool("v1"));
   expect(call()).toEqual(["--to", folder]);
   expect(told).toContain("This can take some minutes.");
   expect(latestIn(folder)).toBe("v1");
@@ -48,22 +48,29 @@ it("the repository has the tool that is run without another", () => {
   expect(existsSync(new URL(path!, new URL("../../scripts/reader.ts", import.meta.url)))).toBe(true);
 });
 
+it("one for development is asked for by its option", () => {
+  makeReader(folder, true, tool("0.1.0-development-0123456789ab"));
+  expect(call()).toEqual(["--development", "--to", folder]);
+  expect(told).toContain("with the Development plugin");
+  expect([latestIn(folder, true), latestIn(folder)]).toEqual(["0.1.0-development-0123456789ab", undefined]);
+});
+
 it("when the tool fails, it says that the app has no reader", () => {
-  makeReader(folder, tool());
+  makeReader(folder, false, tool());
   expect(said).toContain("the reason stands above");
   expect(said).toContain("starts without one");
 });
 
-it("when the tool fails and only a reader for development is there, the app starts without one", () => {
-  makeVersion(folder, "0.1.0-development-0123456789ab", { "worker.js": "x" });
-  makeReader(folder, tool());
+it.each([[false, "0.1.0-development-0123456789ab"], [true, "0.1.0-0123456789ab"]])("when the tool fails and only a reader of the other kind is there, the app starts without one (development: %s)", (development, other) => {
+  makeVersion(folder, other, { "worker.js": "x" });
+  makeReader(folder, development, tool());
   expect(said).toContain("starts without one");
-  expect(latestIn(folder)).toBeUndefined();
+  expect(latestIn(folder, development)).toBeUndefined();
 });
 
 it("when the tool fails, the version that was made before stays, and its name is said", () => {
   makeVersion(folder, "0.1.0-abc", { "worker.js": "x" });
-  makeReader(folder, tool());
+  makeReader(folder, false, tool());
   expect(said).toContain("the reason stands above");
   expect(said).toContain("the one that was made before, 0.1.0-abc.");
   expect(latestIn(folder)).toBe("0.1.0-abc");

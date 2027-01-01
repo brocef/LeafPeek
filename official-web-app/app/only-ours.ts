@@ -4,11 +4,12 @@
 // Node announces each request before it hands it to Next.js (its module diagnostics_channel); `next start` offers no other place that
 // comes before Next.js's own reading.
 import { subscribe } from "node:diagnostics_channel";
-import type { IncomingMessage, Server } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 // A file of Next.js's own that it offers to nobody; its version is written exactly in package.json, and the tests would see it change.
 import { parseAndValidateFlightRouterState } from "next/dist/server/app-render/parse-and-validate-flight-router-state.js";
 import { PICTURES } from "../shared/feedback.ts";
+import { isForResults, letIn, MOST as MOST_RESULTS, runOf } from "../shared/results.ts";
 import { readSettings } from "../shared/settings.ts";
 
 /** Whether Next.js can read the path and the header in which a page of ours says what it shows already. Next.js throws an error where it
@@ -27,8 +28,10 @@ function isReadable(path: string, shown: string | string[] | undefined): boolean
  * writes a line with the address into the log for one of more than 10 MB. The largest form of ours has 60,000 bytes (feedback/route.ts); what
  * Next.js's development tools send is larger. */
 const MOST = 100_000;
-/** The one address that takes more: the picture of a problem (feedback/picture/route.ts). */
-const mostFor = ({ method, url }: IncomingMessage) => (method === "POST" && url?.split("?")[0] === "/feedback/picture" ? PICTURES.bytes : MOST);
+/** Whether it brings what LeafPeek for development wants saved, which `npm run dev` alone takes. Its own rules hold for it (shared/results.ts). */
+const isResult = ({ url }: IncomingMessage) => isForResults(url) && runOf() !== undefined;
+/** The two addresses that take more: the picture of a problem (feedback/picture/route.ts), and that one. */
+const mostFor = (request: IncomingMessage) => (request.method !== "POST" ? MOST : request.url?.split("?")[0] === "/feedback/picture" ? PICTURES.bytes : isResult(request) ? MOST_RESULTS : MOST);
 
 /** Vercel takes no body of more than 4.5 MB, and its papers do not say whether it tells us the length. So there a form may come without one. Which of the two names is set
  * depends on a setting of the project. */
@@ -43,9 +46,9 @@ const isOdd = (request: IncomingMessage) => {
   return method === "TRACE" || isTooLong(request) || !url?.startsWith("/") || !isReadable(url.split("?")[0]!, headers["next-router-state-tree"]) || "next-action" in headers || /multipart\/form-data/i.test(headers["content-type"] ?? "");
 };
 
-/** With LEAFPEEK_NAME_SIGN_IN, anybody who reaches the app can sign in as anybody. So only this computer may, and only by the app's own
+/** With LEAFPEEK_NAME_SIGN_IN, anybody who reaches the app can sign in as anybody; and in development mode the app saves files on this computer. So only this computer may, and only by the app's own
  * address: another site can have its own name lead to this computer (DNS rebinding), and its pages could then read ours. */
-const onlyHere = () => Boolean(process.env.LEAFPEEK_NAME_SIGN_IN);
+const onlyHere = () => Boolean(process.env.LEAFPEEK_NAME_SIGN_IN) || runOf() !== undefined;
 const isThisComputer = (address = "") => /^(127\.|::1$|::ffff:127\.)/.test(address);
 const isOurHost = ({ headers }: IncomingMessage) => headers.host === new URL(readSettings(process.env).address).host;
 
@@ -57,7 +60,7 @@ const seen = new WeakSet<Server>();
 
 export function takeOnlyOurs(): void {
   subscribe("http.server.request.start", (message) => {
-    const { request } = message as { request: IncomingMessage };
+    const { request, response } = message as { request: IncomingMessage; response: ServerResponse };
     // When a connection is cut off while Next.js reads the body for proxy.ts, it writes the error with its stack into the log. It is silent for
     // an error with this code alone, which it takes for a page that does not exist; nobody is there any more to get that answer. Node tells
     // whoever listened first, so the code is there before Next.js looks.
@@ -66,7 +69,9 @@ export function takeOnlyOurs(): void {
     // before a route listens is an error that nobody catches. Node's own passes over it when nobody listens, so it stays.
     const ofNode = request._destroy;
     Object.defineProperty(request, "_destroy", { configurable: true, enumerable: true, get: () => ofNode, set: () => undefined });
-    if (!isOdd(request) && !(onlyHere() && (!isOurHost(request) || isForwarded(request)))) return;
+    const isForeign = onlyHere() && (!isOurHost(request) || isForwarded(request));
+    if (!isForeign && isResult(request)) letIn(request, response);
+    if (!isOdd(request) && !isForeign) return;
     // It becomes a request for a page that does not exist, so it is answered 404. Its body is thrown away by Node.
     request.method = "GET";
     request.url = "/not-ours";

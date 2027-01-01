@@ -265,6 +265,7 @@ impl Panel {
         };
         let mut rows = if told.why.is_none() { self.menu.rows(now, self.due.is_some()) } else { Vec::new() };
         if told.missing {
+            rows.extend(told.why.as_deref().map(|why| said(why).tone("bad")));
             rows.push(said(format!("No tasks folder at {}", told.folder)));
             rows.extend(answer);
             return rows;
@@ -547,6 +548,12 @@ mod tests {
         );
         panel.told(&tasks(&[]));
         assert_eq!(shown(&mut panel, 1.0).last().unwrap(), "No collection tasks.");
+        panel.told(&tasks(&[]).with("missing", true));
+        panel.told(&no_answer("The site is away."));
+        assert_eq!(
+            (shown(&mut panel, 1.0), tone_of(&mut panel, "The site is away.")),
+            (vec!["The site is away.".to_owned(), "No tasks folder at /t".to_owned()], Some("bad".to_owned()))
+        );
     }
 
     #[test]
