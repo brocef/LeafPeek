@@ -448,6 +448,7 @@ A small step of its own beside 7a, found in the review of 4d. Built on 31 Decemb
   - **The title of a plugin in one file** was checked only for its length. It is now held to the same rule as one in a folder, in the core and in the kit.
   - The small page keeps its files now (`keep: "small-page"`), and says so when another tab has them or they are damaged.
   - The whole way in a real browser is `tests/browser/manage-plugins.test.mjs`. Left to 7c: two tabs there, a proof that no code ran before "Load", and the rest of criterion 17.
+  - **Known, and left:** a copy of LeafPeek's own data that the player wanted, that failed at the first start, and that is refused since (too large, no room), is given up without a word by "Load its file again": the plugin then begins empty. LeafPeek's own data stay as they are.
   - **After two reviews of the step:**
     - "Do not load", "Keep it", "Cancel" and Escape do nothing once the loading or the removal goes on, since they would stop nothing.
     - The first file of a name is turned on when the player loads it, whatever its manifest says under `on`. An update stays as the player has it.
