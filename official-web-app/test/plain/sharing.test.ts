@@ -1091,6 +1091,15 @@ describe("what is kept in this browser", () => {
     expect(sharing.current().deleted).toBe(false);
   });
 
+  it("what is known of the other copy reaches the page", async () => {
+    await choose();
+    const known: Keeping["other"][] = [{ savedAt: 5, newest: 9, has: ["a"] }, "did not open", null];
+    for (const other of known) {
+      reader().keeps({ state: "damaged", lost: ["a"], other, files: 2 });
+      expect(sharing.current().keeping).toMatchObject({ state: "damaged", lost: ["a"], other });
+    }
+  });
+
   it.each(["newer", "damaged"] as const)("%s: the player's answer goes to the reader", async (state) => {
     await choose();
     reader().keeps({ state });

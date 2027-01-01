@@ -2,7 +2,7 @@
 // The two are never written at once. Where the copies lie is said in store.ts.
 import type { Into } from "./keeping.js";
 import { type After, answered, PATIENCE, Silent, timer, unlessSilent } from "./silent.js";
-import { type Changed, type Copy, FAR_AHEAD, lengthOf, type List, PART, partsIn, type Store, wholeOf } from "./store.js";
+import { type Changed, type Copy, FAR_AHEAD, lengthOf, type List, type Older, PART, partsIn, type Store, wholeOf } from "./store.js";
 
 const AGAIN = 60_000; // milliseconds until a copy that could not be written is tried again
 const FOR_A_FILE = 30_000; // milliseconds for the next piece of a file, which can be a large file of version 0.4 whole. A save has no limit, since no other write may begin beside it.
@@ -29,12 +29,16 @@ interface Look {
   format: number | undefined;
   /** Each listed file is there with its size, and no other. */
   whole: boolean;
+  /** The list's files with their sizes. */
+  files: ReadonlyMap<string, number>;
 }
 const NOTHING = -2;
 
 export class Pair {
   /** When a copy that could not be written may be written again. */
   private readonly due = new Map<Copy, number>();
+  /** The older copy, from the moment the player has chosen it until a save is made. The damaged one still has the higher count then, and must not be taken when the copies are looked for again. */
+  private chosen: Copy | null = null;
   private told = false;
   private remembered = false;
   private readonly marked: () => Promise<boolean | undefined>;
@@ -82,7 +86,7 @@ export class Pair {
     };
     if (this.copies.length === 1) return get(this.copies[0]);
     const ones = this.copies.map((copy): One => ({ copy, store: null, behind: false })), [first, second] = ones;
-    let one: Look, two: Look, ahead = 0;
+    let one: Look, two: Look, ahead = 0, unseen = false;
     try {
       first.store = await get(first.copy);
       one = await lookAt(first.store, into);
@@ -90,7 +94,9 @@ export class Pair {
         second.store = await get(second.copy);
         two = await lookAt(second.store);
       } catch (error) {
-        if (one.count === NOTHING && !await isMissing(second.copy)) throw error; // the second may hold everything
+        if (second.copy === this.chosen) throw error;
+        unseen = !one.whole && !await isMissing(second.copy);
+        if (unseen && one.count === NOTHING) throw error; // the second may hold everything
         second.store?.close();
         second.store = null;
         two = await lookAt(null);
@@ -112,15 +118,20 @@ export class Pair {
     if (!first.store && !second.store) return null;
     // Without a count in one of two lists only the time is left to tell, though a clock can be set back.
     const byTime = one.count >= 0 && two.count >= 0 && one.uncounted !== two.uncounted;
-    let taken = !first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first;
-    const [its, others] = taken === first ? [one, two] : [two, one];
+    const chosen = ones.find(({ copy, store }) => store && copy === this.chosen);
+    const newest = chosen ?? (!first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first), older = newest === first ? second : first;
+    const [its, others] = newest === first ? [one, two] : [two, one];
     // Only the very save before may take the place of a damaged one. How old another is nobody knows, so then the player is asked (keeping.ts).
     // It may be of a lower format, as after the first save of a new version: each LeafPeek opens older data. But of a newest one with a format that is too new for this LeafPeek nobody here can say that it is damaged.
     const mayStandIn = others.format === its.format || its.format !== undefined && its.format <= this.format && others.format !== undefined && others.format < its.format;
-    if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && mayStandIn) taken = taken === first ? second : first;
+    const helps = !its.whole && others.whole && mayStandIn, taken = helps && !byTime && others.count >= its.count - 1 ? older : newest;
+    const offer: Older | null = helps && taken === newest ? {
+      savedAt: others.savedAt, files: others.files,
+      take: () => { [older.behind, newest.behind, this.chosen] = [false, true, older.copy]; },
+    } : null;
     if (taken !== first) into?.none();
     for (const each of ones) each.behind = each !== taken && !(!byTime && one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
-    return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
+    return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead, unseen ? "did not open" : offer);
   }
 
   /** A page of the version that knew one copy only, which was online from 2026-12-23, deletes the first copy and takes the page's mark. That can stand in a tab for long.
@@ -172,6 +183,7 @@ export class Pair {
       asOneValue: () => store.asOneValue(),
       save: (changed, gone, list) => store.save(changed, gone, list),
       lost: () => store.lost(),
+      other: () => store.other(),
       unread: () => store.unread(),
       behind: () => store.behind(),
       cleared: () => store.cleared(),
@@ -179,7 +191,7 @@ export class Pair {
     };
   }
 
-  private storeOf(ones: readonly One[], count: number): Store {
+  private storeOf(ones: readonly One[], count: number, other: ReturnType<Store["other"]>): Store {
     const there = ones.filter((one): one is One & { store: Store } => one.store !== null);
     const newest = () => there.find((one) => !one.behind)!.store; // one of them always is
     const late = () => there.filter((one) => one.behind && this.clock() >= (this.due.get(one.copy) ?? 0));
@@ -218,8 +230,9 @@ export class Pair {
       read: (path, size, take) => newest().read(path, size, take),
       // One that is behind gets every file whole anyway. If it counted, the good one would get whole files too, for as long as the other refuses.
       asOneValue: () => new Set(there.filter(({ behind }) => !behind).flatMap(({ store }) => [...store.asOneValue()])),
+      other: () => other,
       unread: () => unread,
-      behind: () => late().length > 0,
+      behind: () => this.chosen !== null || late().length > 0, // a choice that no save holds would be asked for again at the next visit
       save: async (changed, gone, list) => {
         const next = { ...list, count: ++count }, failed: One[] = [], done: One[] = [];
         let why: unknown;
@@ -238,6 +251,7 @@ export class Pair {
         }
         // Only now, and not once the first has it: a kill during the second write can damage the first one too, whose files the browser may still be tidying.
         if (done.length === 0) throw why;
+        this.chosen = null; // whoever took it has the highest count now
         for (const [path, { all }] of changed) if (all) unread.delete(path);
         for (const one of done) one.behind = false;
         for (const one of failed) {
@@ -283,7 +297,7 @@ function laidOver(path: string, old: Uint8Array, size: number, parts: ReadonlyMa
 /** Fails when the browser has ended the connection: nobody knows then whether the copy is whole, and an older one must not stand in for it. */
 async function lookAt(store: Store | null, into?: Into): Promise<Look> {
   const list = await store?.list() ?? null, paths = await store?.paths() ?? [];
-  if (list === null) return { count: paths.length === 0 ? NOTHING : -1, uncounted: false, savedAt: 0, format: undefined, whole: false };
+  if (list === null) return { count: paths.length === 0 ? NOTHING : -1, uncounted: false, savedAt: 0, format: undefined, whole: false, files: new Map() };
   const files: unknown = list.files;
   let whole = files instanceof Map && files.size === paths.length;
   for (const path of whole ? paths : []) {
@@ -293,5 +307,5 @@ async function lookAt(store: Store | null, into?: Into): Promise<Look> {
       return false;
     });
   }
-  return { count: list.count ?? 0, uncounted: list.count === undefined, savedAt: list.savedAt, format: list.format, whole };
+  return { count: list.count ?? 0, uncounted: list.count === undefined, savedAt: list.savedAt, format: list.format, whole, files: list.files };
 }

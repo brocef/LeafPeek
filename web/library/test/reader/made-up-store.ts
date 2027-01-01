@@ -66,6 +66,7 @@ export class MadeUpStore implements Store {
     for (const path of gone) for (const form of [this.files, this.parts]) form.delete(path);
     this.held = list;
   });
+  other = () => null;
   unread = () => new Set<string>();
   isBehind = false;
   behind = () => this.isBehind;

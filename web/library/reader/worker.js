@@ -3,10 +3,10 @@
 // 32033e191bf538826a03ae2a771708a30132a6f4cb9ebd2795d1e8ab78e63e0f web/library/src/reader/broke.ts
 // 4b75c36600bf6807584a497713e741e1007fd6ee24d3875853198337b09a6708 web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// 2ee62714927484454b16d1c475e8f63b9c77633def67738e9fa6a20a4fd08826 web/library/src/reader/keeping.ts
+// 7f674920e2bd11f1e1ba2b531a7698e428356b2cc0089adfc5ea58bc96401365 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
-// d710fe362d0f2e7eee2d5773a9eddaaf3587e0afd04f52b2054889f3c294b495 web/library/src/reader/pair.ts
+// bbf8860605663c2af640322cc111d5f78621c7aa0b17797c063ebd9674718819 web/library/src/reader/pair.ts
 // 2cafa3883b5f6123603e1439be2e73dab9e7d04d131740b6169c2cac75bcb342 web/library/src/reader/pixels.ts
 // 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
 // 37abf4e7579d74ba64fc01ba983b282f3aaa915ec61dfd64ab547b419a58977f web/library/src/reader/plugins/between-steps.ts
@@ -23,12 +23,12 @@
 // aa97edd0eb3379d6a27d465fe80d6353574ecb006b0bad1142913d59f847c923 web/library/src/reader/room.ts
 // 743c139d8dfa9d78d564d1707297f062b4e4d49edce3b77c6789624e9560a12c web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
-// 373b193da10f93ae0c6b2cd7720ad34a7374389990bbcad33eaf20135df4a067 web/library/src/reader/store.ts
+// 1733dbb2f377ec5c89e27b72ba552b7a8a0b5bfe502ae85732a6f22f079e9ffa web/library/src/reader/store.ts
 // 27751d2bdef46164a1e2213c01de26867cc494ba26bcc09813a0496431650698 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // 4ddce95ca1c7e2b869667852748a0a61d38029360704f835d8638c1c3218cc0f web/local-app/reader/worker.config.ts
-// c92849828d319998730b9c075537b547eb0a41d90a154d149b2ad1f125497c40 the rest of this file
+// 1030de2cd34f61e74da3066c55a0b8bb3c5e65f48ad8b6ffec78ebd95f27ede4 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -935,6 +935,7 @@ async function storeOf(database) {
 			}
 		}),
 		lost: () => lost,
+		other: () => null,
 		unread: () => /* @__PURE__ */ new Set(),
 		behind: () => false,
 		cleared: async () => void 0,
@@ -947,6 +948,7 @@ var OPENING = {
 	state: "opening",
 	why: null,
 	lost: [],
+	other: null,
 	empty: false,
 	heldBack: [],
 	files: 0,
@@ -1056,10 +1058,12 @@ var Keeping = class {
 		} catch (error) {
 			return stop(notLoaded(error));
 		}
-		const listed = list?.files ?? /* @__PURE__ */ new Map(), whole = /* @__PURE__ */ new Map();
+		let listed = list?.files ?? /* @__PURE__ */ new Map(), whole = /* @__PURE__ */ new Map();
 		if ([...came].some(([path, size]) => listed.get(path) !== size)) none();
-		const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
-		try {
+		const unlisted = () => paths.filter((path) => !listed.has(path)), all = listed.size + unlisted().length;
+		/** Puts each listed file into the folder that did not come yet, and gives those that are not whole or not listed. */
+		const reads = async () => {
+			const lost = unlisted();
 			for (const [path, size] of listed) {
 				if (came.has(path) || await this.loaded(path, size)) {
 					whole.set(path, size);
@@ -1068,15 +1072,40 @@ var Keeping = class {
 				lost.push(path);
 				this.folder.letGo();
 			}
+			return lost;
+		};
+		let lost;
+		try {
+			lost = await reads();
 		} catch (error) {
 			return stop(this.store.lost() === "deleted" ? TAKEN_AWAY : notLoaded(error));
 		}
 		if (lost.length > 0 && this.store.lost() !== "deleted") {
-			if (await this.ask({
+			const other = this.store.other(), older = other === "did not open" ? null : other, has = lost.filter((path) => older?.files.has(path));
+			const told = older && list && has.length > 0 ? {
+				savedAt: older.savedAt,
+				newest: list.savedAt,
+				has
+			} : null;
+			const answer = await this.ask({
 				state: "damaged",
 				lost,
-				files: all
-			}) === "keep nothing") return stop("you chose so");
+				files: all,
+				other: other === "did not open" ? other : told
+			});
+			if (answer === "keep nothing") return stop("you chose so");
+			if (answer === "the older copy" && older) {
+				const unreadable = () => stop(this.store.lost() === "deleted" ? TAKEN_AWAY : notLoaded("the older copy could not be read"));
+				none();
+				older.take();
+				try {
+					[list, paths] = [await this.store.list(), await this.store.paths()];
+					[listed, whole] = [list.files, /* @__PURE__ */ new Map()];
+					if ((await reads()).length > 0) return unreadable();
+				} catch {
+					return unreadable();
+				}
+			}
 		}
 		if (this.store.lost() === "deleted") return stop(TAKEN_AWAY);
 		try {
@@ -1090,6 +1119,7 @@ var Keeping = class {
 		this.say({
 			state: "on",
 			lost: [],
+			other: null,
 			empty: list === null && paths.length === 0,
 			savedAt: list?.savedAt ?? null,
 			...ownOf(whole)
@@ -1113,8 +1143,9 @@ var Keeping = class {
 			return false;
 		});
 	}
-	/** The player's answer, in the states `newer` and `damaged`. */
+	/** The player's answer, in the states `newer` and `damaged`. For an older copy that nobody was told of it is none, and the question stays. */
 	goOn(answer) {
+		if (answer === "the older copy" && (this.told.other === null || this.told.other === "did not open")) return;
 		this.answer?.(answer);
 		this.answer = null;
 	}
@@ -1308,7 +1339,8 @@ var Keeping = class {
 		this.say({
 			state: "off",
 			why,
-			lost: []
+			lost: [],
+			other: null
 		});
 	}
 	say(change) {
@@ -1356,6 +1388,8 @@ var Pair = class {
 	copies;
 	/** When a copy that could not be written may be written again. */
 	due = /* @__PURE__ */ new Map();
+	/** The older copy, from the moment the player has chosen it until a save is made. The damaged one still has the higher count then, and must not be taken when the copies are looked for again. */
+	chosen = null;
 	told = false;
 	remembered = false;
 	marked;
@@ -1404,7 +1438,7 @@ var Pair = class {
 			store: null,
 			behind: false
 		})), [first, second] = ones;
-		let one, two, ahead = 0;
+		let one, two, ahead = 0, unseen = false;
 		try {
 			first.store = await get(first.copy);
 			one = await lookAt(first.store, into);
@@ -1412,7 +1446,9 @@ var Pair = class {
 				second.store = await get(second.copy);
 				two = await lookAt(second.store);
 			} catch (error) {
-				if (one.count === NOTHING && !await isMissing(second.copy)) throw error;
+				if (second.copy === this.chosen) throw error;
+				unseen = !one.whole && !await isMissing(second.copy);
+				if (unseen && one.count === NOTHING) throw error;
 				second.store?.close();
 				second.store = null;
 				two = await lookAt(null);
@@ -1432,13 +1468,24 @@ var Pair = class {
 		if (starts && one.count === NOTHING && two.count === NOTHING) await answered$2(first.copy.forget(), this.after).catch(() => void 0);
 		if (!first.store && !second.store) return null;
 		const byTime = one.count >= 0 && two.count >= 0 && one.uncounted !== two.uncounted;
-		let taken = !first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first;
-		const [its, others] = taken === first ? [one, two] : [two, one];
+		const newest = ones.find(({ copy, store }) => store && copy === this.chosen) ?? (!first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first), older = newest === first ? second : first;
+		const [its, others] = newest === first ? [one, two] : [two, one];
 		const mayStandIn = others.format === its.format || its.format !== void 0 && its.format <= this.format && others.format !== void 0 && others.format < its.format;
-		if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && mayStandIn) taken = taken === first ? second : first;
+		const helps = !its.whole && others.whole && mayStandIn, taken = helps && !byTime && others.count >= its.count - 1 ? older : newest;
+		const offer = helps && taken === newest ? {
+			savedAt: others.savedAt,
+			files: others.files,
+			take: () => {
+				[older.behind, newest.behind, this.chosen] = [
+					false,
+					true,
+					older.copy
+				];
+			}
+		} : null;
 		if (taken !== first) into?.none();
 		for (const each of ones) each.behind = each !== taken && !(!byTime && one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
-		return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
+		return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead, unseen ? "did not open" : offer);
 	}
 	/** A page of the version that knew one copy only, which was online from 2026-12-23, deletes the first copy and takes the page's mark. That can stand in a tab for long.
 	* The mark alone does not tell it from a damage: it reaches the disk only some 5 seconds after a save, so a crash can lose it together with the first copy.
@@ -1488,13 +1535,14 @@ var Pair = class {
 			asOneValue: () => store.asOneValue(),
 			save: (changed, gone, list) => store.save(changed, gone, list),
 			lost: () => store.lost(),
+			other: () => store.other(),
 			unread: () => store.unread(),
 			behind: () => store.behind(),
 			cleared: () => store.cleared(),
 			close: () => store.close()
 		};
 	}
-	storeOf(ones, count) {
+	storeOf(ones, count, other) {
 		const there = ones.filter((one) => one.store !== null);
 		const newest = () => there.find((one) => !one.behind).store;
 		const late = () => there.filter((one) => one.behind && this.clock() >= (this.due.get(one.copy) ?? 0));
@@ -1529,8 +1577,9 @@ var Pair = class {
 			paths: () => newest().paths(),
 			read: (path, size, take) => newest().read(path, size, take),
 			asOneValue: () => new Set(there.filter(({ behind }) => !behind).flatMap(({ store }) => [...store.asOneValue()])),
+			other: () => other,
 			unread: () => unread,
-			behind: () => late().length > 0,
+			behind: () => this.chosen !== null || late().length > 0,
 			save: async (changed, gone, list) => {
 				const next = {
 					...list,
@@ -1548,6 +1597,7 @@ var Pair = class {
 					if (failed.push(one) === 1) why = error;
 				}
 				if (done.length === 0) throw why;
+				this.chosen = null;
 				for (const [path, { all }] of changed) if (all) unread.delete(path);
 				for (const one of done) one.behind = false;
 				for (const one of failed) {
@@ -1599,7 +1649,8 @@ async function lookAt(store, into) {
 		uncounted: false,
 		savedAt: 0,
 		format: void 0,
-		whole: false
+		whole: false,
+		files: /* @__PURE__ */ new Map()
 	};
 	const files = list.files;
 	let whole = files instanceof Map && files.size === paths.length;
@@ -1613,7 +1664,8 @@ async function lookAt(store, into) {
 		uncounted: list.count === void 0,
 		savedAt: list.savedAt,
 		format: list.format,
-		whole
+		whole,
+		files: list.files
 	};
 }
 // ../library/src/reader/pixels.ts

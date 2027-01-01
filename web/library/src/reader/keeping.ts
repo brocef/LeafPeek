@@ -58,7 +58,7 @@ export const MOST_KEPT = ROWS.small;
 /** Bytes of LeafPeek's own files together above which the databases of LeafPeek's own plugins get nothing new. */
 export const MOST_FOR_RECORDS = ROWS.databases.bytes;
 
-export const OPENING: Told = { state: "opening", why: null, lost: [], empty: false, heldBack: [], files: 0, bytes: 0, savedAt: null };
+export const OPENING: Told = { state: "opening", why: null, lost: [], other: null, empty: false, heldBack: [], files: 0, bytes: 0, savedAt: null };
 
 const EVERY = 1000; // milliseconds from the beginning of one save to the next
 const TIMES = 10; // and at least so many times as long as the last one took,
@@ -82,7 +82,7 @@ const TAKEN_AWAY = "the browser has deleted what was kept, or lost it";
 /** When it could not be loaded, which may be over at the next visit. Whether the browser still has what was kept is not known here. */
 const notLoaded = (error: unknown): string => `${words(error).replace(/\.$/, "")}. LeafPeek has changed nothing of what was kept before. Reload the page to try again`;
 
-export type Answer = "without the lost files" | "keep nothing";
+export type Answer = "without the lost files" | "the older copy" | "keep nothing";
 
 export class Keeping {
   private store: Store | null = null;
@@ -159,11 +159,13 @@ export class Keeping {
     } catch (error) {
       return stop(notLoaded(error));
     }
-    const listed = list?.files ?? new Map<string, number>(), whole = new Map<string, number>();
+    let listed = list?.files ?? new Map<string, number>(), whole = new Map<string, number>();
     if ([...came].some(([path, size]) => listed.get(path) !== size)) none(); // they must be files of this very list
     // Of a file that is not listed nobody can say whether it belongs to the others, so it is not taken for good. Without a list that is each of them.
-    const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
-    try {
+    const unlisted = () => paths.filter((path) => !listed.has(path)), all = listed.size + unlisted().length;
+    /** Puts each listed file into the folder that did not come yet, and gives those that are not whole or not listed. */
+    const reads = async (): Promise<string[]> => {
+      const lost = unlisted();
       for (const [path, size] of listed) {
         if (came.has(path) || await this.loaded(path, size)) {
           whole.set(path, size);
@@ -172,12 +174,31 @@ export class Keeping {
         lost.push(path);
         this.folder.letGo();
       }
+      return lost;
+    };
+    let lost: string[];
+    try {
+      lost = await reads();
     } catch (error) {
       return stop(this.store.lost() === "deleted" ? TAKEN_AWAY : notLoaded(error)); // a folder that is there in part must never replace what is kept
     }
     if (lost.length > 0 && this.store.lost() !== "deleted") {
-      const answer = await this.ask({ state: "damaged", lost, files: all });
+      const other = this.store.other(), older = other === "did not open" ? null : other, has = lost.filter((path) => older?.files.has(path));
+      const told = older && list && has.length > 0 ? { savedAt: older.savedAt, newest: list.savedAt, has } : null;
+      const answer = await this.ask({ state: "damaged", lost, files: all, other: other === "did not open" ? other : told });
       if (answer === "keep nothing") return stop("you chose so");
+      if (answer === "the older copy" && older) {
+        const unreadable = () => stop(this.store!.lost() === "deleted" ? TAKEN_AWAY : notLoaded("the older copy could not be read"));
+        none(); // nothing of the two may be mixed
+        older.take();
+        try {
+          [list, paths] = [await this.store.list(), await this.store.paths()];
+          [listed, whole] = [list!.files, new Map()];
+          if ((await reads()).length > 0) return unreadable();
+        } catch {
+          return unreadable();
+        }
+      }
     }
     // Somebody can have deleted it meanwhile, as in a tab of an earlier version that this one takes over from. Then none of it may come back, and the page must not mark it as kept again.
     if (this.store.lost() === "deleted") return stop(TAKEN_AWAY);
@@ -189,7 +210,7 @@ export class Keeping {
     } catch (error) {
       return stop(notLoaded(error));
     }
-    this.say({ state: "on", lost: [], empty: list === null && paths.length === 0, savedAt: list?.savedAt ?? null, ...ownOf(whole) });
+    this.say({ state: "on", lost: [], other: null, empty: list === null && paths.length === 0, savedAt: list?.savedAt ?? null, ...ownOf(whole) });
   }
 
   /** Puts one file into the folder, and says whether it was there whole. One that cannot be read counts as not whole. But this fails when the folder does not take it, and when the browser has ended the
@@ -212,8 +233,9 @@ export class Keeping {
     return whole;
   }
 
-  /** The player's answer, in the states `newer` and `damaged`. */
+  /** The player's answer, in the states `newer` and `damaged`. For an older copy that nobody was told of it is none, and the question stays. */
   goOn(answer: Answer): void {
+    if (answer === "the older copy" && (this.told.other === null || this.told.other === "did not open")) return;
     this.answer?.(answer);
     this.answer = null;
   }
@@ -385,7 +407,7 @@ export class Keeping {
   private stop(why: string): void {
     this.clearing = this.store?.cleared() ?? this.clearing;
     this.close();
-    this.say({ state: "off", why, lost: [] });
+    this.say({ state: "off", why, lost: [], other: null });
   }
 
   private say(change: Partial<Told>): void {

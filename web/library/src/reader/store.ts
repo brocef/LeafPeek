@@ -35,6 +35,16 @@ export interface Changed {
   all: boolean;
 }
 
+/** A whole copy that is older than the damaged one that the store reads. */
+export interface Older {
+  /** When it was saved, in milliseconds since 1970. */
+  savedAt: number;
+  /** The size of each of its files. */
+  files: ReadonlyMap<string, number>;
+  /** From now on the store reads this copy, and its next save goes into the damaged one first, whole. Nothing is written yet. */
+  take(): void;
+}
+
 export interface Store {
   /** Null when nothing was ever saved. */
   list(): Promise<List | null>;
@@ -50,9 +60,11 @@ export interface Store {
   /** Why nothing can be read or saved through this one any more, or null. `deleted`: somebody deletes the database. `closed`: the browser ended the connection, because it deleted the data, or
    * because one write of its own failed. Then the data are still there, and `findStore` tells the two apart. */
   lost(): "deleted" | "closed" | null;
+  /** What is known of the other copy while the one that the store reads is damaged. `did not open`: it may be whole, and nobody could look. */
+  other(): Older | "did not open" | null;
   /** Files that the good copy could not give for the one that is behind. A save needs all parts of these, also of one that has not changed: that mends the good copy, and then the other one can be made whole. */
   unread(): ReadonlySet<string>;
-  /** One of its copies lacks something, and a save would bring it there now, also one without a change. */
+  /** One of its copies lacks something, and a save would bring it there now, also one without a change. So too from `take()` until a save is made. */
   behind(): boolean;
   /** Settled when nothing is being deleted any more. After `lost()` has said `deleted` that can take a moment, since the other copy goes too, and a worker that ends would cut it off. */
   cleared(): Promise<void>;
@@ -394,6 +406,7 @@ async function storeOf(database: IDBDatabase): Promise<Store> {
       }
     }),
     lost: () => lost,
+    other: () => null,
     unread: () => new Set(),
     behind: () => false,
     cleared: async () => undefined,

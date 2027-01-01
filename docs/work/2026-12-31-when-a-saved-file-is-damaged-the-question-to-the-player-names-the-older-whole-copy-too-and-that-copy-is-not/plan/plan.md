@@ -36,7 +36,7 @@ Each step leaves a tree whose tests pass. Nothing under `web/library/src/share/`
   - `Look` also keeps the list's files. After line 120 `both` works out the offer: the taken copy is the damaged newest, the other is whole, and `mayStandIn` holds. `byTime` does not matter.
   - In the `catch` at line 92: `"did not open"`, if the first copy is not whole and `isMissing` says no.
   - `take()` sets `behind`: false for the older copy, true for the damaged. So `newest()` reads the older one, and the next save writes the damaged one whole and first. The count stays the higher of the two.
-  - `take()` also sets `chosen`, a field of `Pair`. While it is set, `both` takes that copy if it is there, and fails if it does not open. A save that one copy took clears it.
+  - `take()` also sets `chosen`, a field of `Pair`. While it is set, `both` takes that copy if it is there, and fails if it does not open. A save that one copy took clears it. Until then `behind()` says yes. (Added while building: if the damaged copy does not open again after the choice, nothing else asks for a save, and the next visit would ask the player once more.)
 - `web/library/src/reader/messages.ts`: `other` in `Keeping`, and the third answer in `go_on`.
 - `keeping.ts`
   - `Answer` gets `"the older copy"`. `OPENING` and the states `on` and `off` have `other: null`.
@@ -50,7 +50,9 @@ Each step leaves a tree whose tests pass. Nothing under `web/library/src/share/`
 
 **Planted faults:** `take()` leaves the damaged copy as not behind; the folder is not emptied; a damaged copy is offered; one without a lost file is offered; `goOn` passes the answer on while nothing is offered; `chosen` is not looked at; `chosen` is never cleared; the second copy that did not open is not told; it is told in a browser that refuses buckets.
 
-**Done when:** as in step 1. Then `npm run build:app` at the root, and its files are committed.
+- **Moved here from steps 3 and 4 while building,** since the type checks ask for the new field at once: `other: null` in the made-up states of `web/local-app/test/strip.test.ts` and `official-web-app/test/made-up-reader.ts`, and `#keeping` of the site's `sharing.ts` hands `other` on, with its test.
+
+**Done when:** as in step 1. Then `npm run build:app` at the root, and its files are committed. (So too after step 1, since `rust/dev/tests/repository/built.rs` holds the built worker to its sources.)
 
 ## 3. The words and the small page
 
