@@ -183,7 +183,7 @@ function Manage({ plugins, listed }: { plugins: PluginsFromFiles; listed: readon
             <h2 className="lp-card-title">From files</h2>
             {list.plugins.length === 0 ? <p className="lp-card-text">You have loaded none.</p> : (
               <ul className="lp-kept">
-                {list.plugins.map((plugin) => <Kept key={plugin.name} plugin={plugin} theOwn={list.own.find(({ name }) => name === plugin.name)} page={isListed(plugin.name)} waits={waits || (stage.at === "looked" && stage.loading)} plugins={plugins} again={loading.again(plugin.name)}
+                {list.plugins.map((plugin) => <Kept key={plugin.name} plugin={plugin} theOwn={list.own.find(({ name }) => name === plugin.name)} page={isListed(plugin.name)} waits={waits || stage.at === "looking" || (stage.at === "looked" && stage.loading)} plugins={plugins} again={loading.again(plugin.name)}
                   done={(words, removed) => {
                     if (removed) loading.forget(plugin.name);
                     tell(words);

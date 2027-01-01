@@ -193,6 +193,15 @@ describe("files that come and go", () => {
     expect(screen.queryByRole("region", { name: /^Load this/ })).toBeNull();
   });
 
+  it("no button of the list can be pressed while a file is looked at, since one that is read again can be loaded right after", async () => {
+    const { plugins, choose } = await shown({ plugins: [keptOf()] });
+    const remove = () => screen.getByRole<HTMLButtonElement>("button", { name: "Remove…" }).disabled;
+    await choose();
+    expect(remove()).toBe(true);
+    await plugins.looked();
+    expect(remove()).toBe(false);
+  });
+
   it("a question stays open when a game is shared", async () => {
     const connection = new FakeConnection(null, "not_shared"), { plugins, choose } = await shown({}, connection);
     await choose();
