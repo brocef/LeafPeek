@@ -6,7 +6,7 @@
     "taken": ["a.b", "list.json", "current-damaged-2.json", "scans.sqlite3-old", "sqlite3.json", "sessions.jsonl", "0.x", "a.tar.gz", "console.log", "com10.txt", "a.con", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"],
     "no name": ["", ".", "..", "../x.json", "..\\x.json", "a/b.json", "a\\b.json", "/a.json", "\\a.json", "c:a.json", "c:\\a.json", "a.json:stream", "list", ".json", "list.", "a..json", "a.json.", "a.json ", " a.json", "a b.json", "a.json\n", "a\u0000.json", "\u0000", "List.json", "list.JSON", "\u00e9.json", "\u212a.json", "a\u202e.json", "%2e%2e/x.json", "~a.json", "a.json~", "-a.json", "_a.json", "a*.json", "a?.json", "a|b.json", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"],
     "name of Windows": ["con.json", "nul.txt", "prn.a", "aux.b.c", "com1.json", "lpt9.json"],
-    "a database": ["scans.sqlite3", "scans-damaged-2.sqlite3", "a.json.sqlite3", "0.sqlite3"]
+    "a database": ["scans.sqlite3", "scans-damaged-2.sqlite3", "a.json.sqlite3", "0.sqlite3", "scans.sqlite3-journal", "scans.sqlite3-wal", "scans.sqlite3-shm"]
   },
   "runs": [
     {
@@ -72,6 +72,10 @@
         {"does": "move", "name": "a.json", "to": "a.sqlite3", "came": "a database"},
         {"does": "move", "name": "scans.sqlite3", "to": "scans.json", "came": "a database"},
         {"does": "move", "name": "scans.sqlite3", "to": "scans.sqlite3-old", "came": "a database"},
+        {"does": "write", "name": "scans.sqlite3-journal", "size": 0, "came": "a database"},
+        {"does": "append", "name": "scans.sqlite3-wal", "size": 1, "came": "a database"},
+        {"does": "move", "name": "a.json", "to": "a.sqlite3-shm", "came": "a database"},
+        {"does": "move", "name": "scans.sqlite3", "to": "scans.sqlite3-journal", "came": "a database"},
         {"does": "move", "name": "none.sqlite3", "to": "other.sqlite3", "came": "not there"},
         {"does": "move", "name": "scans.sqlite3", "to": "scans-damaged.sqlite3", "came": true},
         {"does": "read", "name": "scans-damaged.sqlite3", "came": 8192},
@@ -79,6 +83,19 @@
         {"does": "remove", "name": "scans-damaged.sqlite3", "came": true}
       ],
       "left": {"a.json": 5}
+    },
+    {
+      "what": "what SQLite has left beside a database is listed, read and removed, and nothing is written into it",
+      "there": {"scans.sqlite3": 4096, "scans.sqlite3-journal": 512},
+      "steps": [
+        {"does": "write", "name": "scans.sqlite3-journal", "size": 1, "came": "a database"},
+        {"does": "append", "name": "scans.sqlite3-journal", "size": 1, "came": "a database"},
+        {"does": "move", "name": "scans.sqlite3-journal", "to": "scans.sqlite3-wal", "came": "a database"},
+        {"does": "read", "name": "scans.sqlite3-journal", "came": 512},
+        {"does": "list", "came": [{"name": "scans.sqlite3", "size": 4096}, {"name": "scans.sqlite3-journal", "size": 512}]},
+        {"does": "remove", "name": "scans.sqlite3-journal", "came": true}
+      ],
+      "left": {"scans.sqlite3": 4096}
     },
     {
       "what": "a database counts among the 5 MB",

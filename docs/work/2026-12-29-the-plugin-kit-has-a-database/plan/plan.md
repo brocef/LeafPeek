@@ -83,6 +83,7 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 - **Only the last answer of a hand-over, `stands` and `read` say how large the database may become.** After a refusal the kit asks `stands`.
 - **Pages of every size that SQLite has are taken,** not only those of 4,096 bytes.
 - **A word more for `leafpeek.files`:** `"a database"`, for a write to such a name and for a move that would change the ending. `docs/plugins.md` has a sentence on it already, since it holds from now on.
+- **Names that end in `.sqlite3-journal`, `.sqlite3-wal` and `.sqlite3-shm` are refused too,** for `write`, `append` and the target of `move`. They go by the row of databases, so a small file with such a name got around the 5 MB and 200 files of LeafPeek's own plugins. `read` and `remove` take them: step 5 looks for a journal.
 - **`gave_up` is kept with the run** (`Run::gave_up`), and the first time stays. The reader takes the time from the file, and not from the plugin.
 
 **Left for later steps**

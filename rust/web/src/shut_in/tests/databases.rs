@@ -314,6 +314,50 @@ fn what_cannot_be_is_refused_with_the_first_piece_before_anything_gathers() {
     assert!(played.kept_of(ITS).unwrap() == database(4, 1));
 }
 
+/// Such names go by their row alone, so a small file with one would get around the plugin's 5 MB and 200 files.
+#[test]
+fn no_file_of_leafpeek_s_own_plugin_is_written_beside_a_database() {
+    let played = running_with(&["own"], 1);
+    assert_eq!(played.refuses_of(1, "write", "a.json", 1), "");
+    for ending in ["journal", "wal", "shm"] {
+        let name = format!("scans.sqlite3-{ending}");
+        for does in ["write", "append"] {
+            assert_eq!(played.refuses_of(1, does, &name, 1), "a database", "{does} {name}");
+        }
+        let moves = Object::new().with("type", "file").with("does", "move").with("name", "a.json").with("to", name.as_str());
+        assert_eq!(why(&played.wants(1, &Json::from(moves).written(), b"").0), "a database", "{name}");
+        let asked = played.call(vec!["room_asked".into(), 1.into(), wanted("write", &name, Some(1)).into()]);
+        assert!(asked.contains("a database"), "{asked}");
+        assert!(played.files.read(&path("plugin-data/own", &name)).is_err());
+    }
+}
+
+/// The room is looked at under the lock under which the parts go in. Here another file comes right before it.
+#[test]
+fn room_that_goes_at_the_last_moment_is_seen() {
+    let files = Arc::<std::sync::OnceLock<Arc<Memory>>>::default();
+    let comes = Arc::new(Mutex::new(false));
+    let (its, due) = (files.clone(), comes.clone());
+    let held = Arc::new(Memory::new(move || {
+        if std::mem::take(&mut *locked(&due)) {
+            its.get().unwrap().write(Path::new(STORE), &vec![0; 180_000_000 - 20_000]).unwrap();
+        }
+        0.0
+    }));
+    assert!(files.set(held.clone()).is_ok());
+    let played = Played::among(held, NAMES_OF_OTHERS, &[file("one", "")], 0, false);
+    played.step();
+    played.files.make_folders(Path::new(STORE).parent().unwrap()).unwrap();
+    let old = database(2, 1);
+    let version = played.changed(1, 1, None, &old, &all(2));
+    let new = database(12, 2);
+    let hands = Hands { name: DB, number: 2, version: Some(version), size: new.len(), parts: 12 };
+    assert_eq!(why(&played.hands(1, &hands, 0, &new, &[0, 1])), "");
+    *locked(&comes) = true;
+    assert_eq!(why(&played.hands(1, &hands, 2, &new, &(2..12).collect::<Vec<_>>())), "no room");
+    assert!(!*locked(&comes) && played.kept_of(ITS).unwrap() == old);
+}
+
 /// Each of these comes as the second piece of a hand-over that began well, and ends it.
 #[test]
 fn a_piece_that_is_not_what_was_announced_ends_the_hand_over_and_changes_nothing() {
@@ -377,6 +421,27 @@ fn a_piece_that_is_not_what_was_announced_ends_the_hand_over_and_changes_nothing
     // And as it should be
     played.hands(1, &hands, 0, &new, &[0, 1]);
     assert_eq!(why(&played.wants(1, &hands.text(2, right.len()), &right).0), "");
+}
+
+#[test]
+fn a_change_with_a_name_that_is_refused_ends_the_hand_over_too() {
+    let played = running(&["one"]);
+    let new = database(4, 2);
+    let right = Hands { name: DB, number: 1, version: None, size: new.len(), parts: 4 };
+    for (name, refused) in [("scans.json", "no database"), ("../scans.sqlite3", "no name"), ("con.sqlite3", "name of Windows")] {
+        let wrong = Hands { name, ..right.clone() };
+        for asks in [false, true] {
+            played.hands(1, &right, 0, &new, &[0, 1]);
+            assert!(played.gathered(1) > 0);
+            if asks {
+                let asked = played.call(vec!["room_asked".into(), 1.into(), wrong.text(2, 100).into()]);
+                assert!(asked.contains(refused), "{asked}");
+            } else {
+                assert_eq!(why(&played.hands(1, &wrong, 2, &new, &[2, 3])), refused);
+            }
+            assert_eq!(played.gathered(1), 0, "{name} {asks}");
+        }
+    }
 }
 
 #[test]
@@ -564,6 +629,8 @@ fn a_piece_that_the_guard_holds_back_may_come_when_it_follows() {
     assert!(!asks(2, 100), "none has begun");
     played.hands(1, &hands, 0, &new, &[0, 1]);
     assert!(asks(2, 100) && played.gathered(1) > 0);
+    assert!(asks(0, 100) && played.gathered(1) == 0, "the memory of the one before is there for the one that begins");
+    played.hands(1, &hands, 0, &new, &[0, 1]);
     played.hands(1, &hands, 2, &new, &[2, 3]);
     assert!(played.kept_of(ITS).unwrap() == new);
 }

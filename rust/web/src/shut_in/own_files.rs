@@ -5,7 +5,8 @@
 //!
 //! A name is one word without a folder, so whatever a plugin asks for lies in its own folder.
 //!
-//! **A name that ends in `.sqlite3` is a database's** (`own_files/database.rs`). It is not written like a small file, and no other file gets such a name, since the name says which room a file counts in.
+//! **A name that ends in `.sqlite3` is a database's** (`own_files/database.rs`). It is not written like a small file, and no other file gets such a name, since the name says which room a file counts in. The same holds for the names
+//! of what SQLite lays beside one, such as `scans.sqlite3-journal`.
 
 mod database;
 
@@ -19,7 +20,7 @@ use host::plugins::room::{self, Room};
 use host::plugins::{GaveUp, is_of_windows};
 use types::{Json, Object};
 
-use database::{Databases, is_database};
+use database::{Databases, is_database, is_kept_for_databases};
 
 /// Bytes of one file. `rust.ts` hands over no more either.
 const LARGEST: usize = room::LARGEST as usize;
@@ -90,10 +91,10 @@ impl Folder {
         let looked = Json::parse_bytes(text).map_err(|_| FAILED).and_then(|wanted| {
             let does = wanted.get("does").and_then(Json::text);
             if does == Some("change") {
-                return self.change(Self::of_database(wanted.get("name"))?, &wanted, None).map(drop);
+                return self.change(&wanted, None).map(drop);
             }
             let name = looked_at(wanted.get("name"))?;
-            if is_database(name) {
+            if is_kept_for_databases(name) {
                 return Err("a database");
             }
             self.has_room(name, does == Some("append"), wanted.get("bytes").and_then(Json::whole), None)
@@ -123,7 +124,7 @@ impl Folder {
     pub fn most(&self) -> usize {
         let there = self.among_the_small(self.there());
         let sum: usize = there.iter().map(|file| file.size as usize).sum();
-        let largest = there.iter().filter(|file| !is_database(&file.path)).map(|file| file.size as usize).max().unwrap_or_default();
+        let largest = there.iter().filter(|file| !is_kept_for_databases(&file.path)).map(|file| file.size as usize).max().unwrap_or_default();
         let left = ROOM.saturating_sub(sum).min(usize::try_from(self.room.left(&self.path)).unwrap_or(usize::MAX));
         left.saturating_add(largest).min(LARGEST)
     }
@@ -145,13 +146,11 @@ impl Folder {
             let one = |file: Found| Json::from(Object::new().with("name", file.path).with("size", file.size as i64));
             return told(Object::new().with("files", self.there().into_iter().filter(|file| is_file_name(&file.path)).map(one).collect::<Json>()), None);
         }
-        if matches!(does, "change" | "stands" | "gave_up") {
-            let name = Self::of_database(wanted.get("name"))?;
-            return match does {
-                "change" => self.change(name, wanted, Some(bytes)),
-                "stands" => self.stands(name, wanted),
-                _ => Ok(self.gave_up(name)),
-            };
+        match does {
+            "change" => return self.change(wanted, Some(bytes)),
+            "stands" => return self.stands(Self::of_database(wanted.get("name"))?, wanted),
+            "gave_up" => return Ok(self.gave_up(Self::of_database(wanted.get("name"))?)),
+            _ => {}
         }
         let name = looked_at(wanted.get("name"))?;
         let path = self.path.join(name);
@@ -169,7 +168,7 @@ impl Folder {
                 }
                 return Ok(Came { read: file.map(|file| (path, file.size as usize)), ..Came::told(told) });
             }
-            "write" | "append" if is_database(name) => return Err("a database"),
+            "write" | "append" if is_kept_for_databases(name) => return Err("a database"),
             "write" | "append" => {
                 self.has_room(name, does == "append", wanted.get("bytes").and_then(Json::whole), Some(bytes.len()))?;
                 self.files.make_folders(&self.path).map_err(failed)?;
@@ -178,7 +177,8 @@ impl Folder {
             }
             "move" => {
                 settled = looked_at(wanted.get("to"))?;
-                if is_database(name) != is_database(settled) {
+                // A database may get another one's name. Nothing else gets a name that is kept for them, and a database keeps its ending
+                if is_database(name) != is_kept_for_databases(settled) || is_database(name) != is_database(settled) {
                     return Err("a database");
                 }
                 let to = self.path.join(settled);

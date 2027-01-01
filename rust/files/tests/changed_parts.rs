@@ -147,6 +147,22 @@ fn a_file_that_was_not_there_is_made_and_an_empty_one_is_there() {
 }
 
 #[test]
+fn a_file_has_the_time_of_its_last_change() {
+    let time = std::sync::Arc::new(std::sync::Mutex::new(7.0));
+    let clock = time.clone();
+    let files = Memory::new(move || *clock.lock().unwrap());
+    files.make_folders(Path::new("/data")).unwrap();
+    let changed = || files.walk(Path::new("/data"))[0].changed;
+    let mut new = bytes(2 * PART);
+    put(&files, &new, &[0, 1]).unwrap();
+    assert_eq!(changed(), 7.0);
+    *time.lock().unwrap() = 9.0;
+    new[PART] ^= 1;
+    put(&files, &new, &[1]).unwrap();
+    assert_eq!(changed(), 9.0);
+}
+
+#[test]
 fn what_is_refused_leaves_the_file_as_it_was() {
     let (old, mut new) = (bytes(20 * PART), bytes(23 * PART));
     new[3 * PART] ^= 1;

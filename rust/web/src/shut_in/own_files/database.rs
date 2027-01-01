@@ -24,6 +24,12 @@ pub fn is_database(name: &str) -> bool {
     name.ends_with(ENDING)
 }
 
+/// Whether no small file may have this name: a database's, or that of what SQLite lays beside one. All of them go by the row of databases (`Row::of` in the host), so a small file with such a name would get around
+/// the limits of small files.
+pub fn is_kept_for_databases(name: &str) -> bool {
+    ["", "-journal", "-wal", "-shm"].iter().any(|beside| name.strip_suffix(beside).is_some_and(is_database))
+}
+
 /// What the text before each piece says of the whole hand-over.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct HandOver {
@@ -120,13 +126,13 @@ impl Folder {
         Object::new().with("may_become", self.may_become(name) as i64)
     }
 
-    /// One piece of a hand-over. Without bytes the guard holds them back and asks first.
-    pub(super) fn change(&self, name: &str, wanted: &Json, bytes: Option<&[u8]>) -> Result<Came, Refused> {
-        let taken = self.takes_piece(name, wanted, bytes);
+    /// One piece of a hand-over. Without bytes the guard holds them back and asks first. Whatever it is refused for, also its name, ends the hand-over.
+    pub(super) fn change(&self, wanted: &Json, bytes: Option<&[u8]>) -> Result<Came, Refused> {
+        let taken = Self::of_database(wanted.get("name")).and_then(|name| Ok((name, self.takes_piece(name, wanted, bytes)?)));
         if taken.is_err() {
             self.let_go();
         }
-        let Some(version) = taken? else { return Ok(Came::told(Object::new())) };
+        let (name, Some(version)) = taken? else { return Ok(Came::told(Object::new())) };
         Ok(Came { settled: Some(name.to_owned()), ..Came::told(self.told(name).with("version", version as i64)) })
     }
 
