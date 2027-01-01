@@ -17,7 +17,6 @@ pub mod newer;
 pub mod overlay;
 mod player_shop;
 pub mod screens;
-pub mod tracker;
 
 use std::cell::Cell;
 
@@ -84,13 +83,12 @@ pub fn compare(line: &str) -> Result<Compared, String> {
     if let Some(found) = compare_json(line).or_else(|| market::compare(line)) {
         return found;
     }
-    let text = line;
     let line: Value = serde_json::from_str(line).map_err(|error| error.to_string())?;
     let (Some(function), Some(arguments), Some(python)) = (line.get("function").and_then(Value::as_str), line.get("arguments").and_then(Value::as_object), line.get("answer"))
     else {
         return Err("the line lacks function, arguments or answer".to_string());
     };
-    let mut answer = if function.starts_with("tracker") { tracker::answer(function, text) } else { answer(function, arguments) };
+    let mut answer = answer(function, arguments);
     if let Ok(answer) = &mut answer {
         newer::without_newer(answer);
     }

@@ -9,7 +9,7 @@ use engine::{CaptureReason, GameWindow, Log};
 use picture::LetterSet;
 use reader::analysis::ALL;
 use system::{Rect, Size};
-use types::{Accepted, ChannelWindow, Data, Event, Reading, Snapshot, Value};
+use types::{Accepted, ChannelWindow, Event, Reading, Snapshot, Value};
 
 /// The game's window in every run.
 pub const SIZE: (u32, u32) = (1366, 768);
@@ -100,11 +100,6 @@ impl Core {
             let since = at.channel.and(at.since);
             self.game.make("whereabouts_changed", time, false, [("server", at.server.clone().into()), ("channel", at.channel.into()), ("since", since.into())])
         })
-    }
-
-    /// An event of a picture of which no state was sent: a host that is slower than the pictures sends the newest state alone, and every event.
-    pub fn told(&mut self, kind: &'static str, time: f64, data: Vec<(&'static str, Data)>) -> Event {
-        self.game.make(kind, time, true, data)
     }
 
     /// Follows `Engine::values`.

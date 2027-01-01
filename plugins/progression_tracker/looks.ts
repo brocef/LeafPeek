@@ -1,4 +1,4 @@
-// Gives what the game's pictures show of the inventory to the counting rule (bag/), each picture once. After rust/tracker/src/looks.rs.
+// Gives what the game's pictures show of the inventory to the counting rule (bag/), each picture once. After rust/tracker/src/looks.rs (there until commit 04d1a1ab4).
 import type { LeafPeek, State } from "@leafpeek/plugin-kit";
 import { Bag, type Part, type Place } from "./bag/index.js";
 import { END, SLOTS, TOP } from "./bag/places.js";

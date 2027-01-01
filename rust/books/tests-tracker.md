@@ -1,6 +1,6 @@
-# The Python tests of the Progression Tracker, and what stands for each in Rust
+# The Python tests of the Progression Tracker, and what stands for each now
 
-Since January 2027 players have the Tracker in `plugins/progression_tracker/`, written in TypeScript. Its tests are in `plugins/test/`; it answers the book `tracker-played.jsonl.gz` like the version in Rust that is described here.
+Since January 2027 players have the Tracker in `plugins/progression_tracker/`, written in TypeScript. Its tests are in `plugins/test/`; it answers the book `tracker-played.jsonl.gz` like the version in Rust that is described here, which was deleted on 1 January 2027.
 
 `python tools/answers_tracker.py tests <file>` runs the tests in `tests/test_progression_*.py` and writes down what each does with a `Bag`, a `Looks` or a
 `Tracker`, as sequences that Rust plays again. The book `rust/books/tracker.jsonl` keeps a choice of them. On 27 December 2026 Rust gave the
@@ -11,28 +11,28 @@ The 91 sequences of the whole plugin, and more, are also in `tracker-played.json
 
 What follows is what a sequence does not cover.
 
-| Test | In Rust |
+| Test | Where |
 |---|---|
-| `test_progression_bag.py`: `test_the_running_sums_of_messages_are_the_sums` | Written again in `rust/tracker/src/bag/told.rs` |
-| `test_progression_tracker.py`: `test_an_event_the_state_at_the_click_already_held_does_not_use_up_the_old_exp` | Written again in `rust/tracker/src/session.rs` |
+| `test_progression_bag.py`: `test_the_running_sums_of_messages_are_the_sums` | Written again in `plugins/test/progression-tracker-bag.test.ts` |
+| `test_progression_tracker.py`: `test_an_event_the_state_at_the_click_already_held_does_not_use_up_the_old_exp` | Written again in `plugins/test/progression-tracker.test.ts` |
 | `test_a_negative_length_is_saved_as_0_and_read_as_0` | Recorded, and in the book by hand: "a kept session of -1.5 seconds" and "a length below 0" |
-| `test_a_kept_session_that_is_not_utf8_is_set_aside_and_not_written_over` | Recorded with a text in place of the bytes; written again with the bytes in `rust/tracker/tests/files.rs` |
-| `test_a_kept_session_that_cannot_be_moved_aside_is_not_written_over`, `test_a_kept_session_that_cannot_be_opened_is_not_written_over` | Recorded without the refusal; written again with it in `rust/tracker/tests/files.rs` |
-| `test_progression_asking.py`: `test_what_a_full_disk_took_of_a_line_is_cut_off_again` | `rust/files/src/disk.rs`: `what_a_full_disk_took_of_a_line_is_cut_off_again`; that the session is then tried again: `rust/tracker/tests/files.rs`: `a_session_that_cannot_be_saved_after_the_wait_is_tried_again` |
-| `test_progression_tracker.py`: `test_a_crash_keeps_the_session_and_pauses_it` | Recorded; written again in `rust/tracker/tests/files.rs`: `a_crash_keeps_the_session_and_pauses_it` |
-| `test_progression_away.py`: `test_a_crash_while_it_waits` | Recorded; written again in `rust/tracker/tests/files.rs`: `a_crash_while_it_waits_for_the_player_keeps_the_time_until_the_last_exp` |
-| `test_progression_tracker.py`: `test_a_session_that_cannot_be_saved_is_not_lost` | Recorded; written again in `rust/tracker/tests/files.rs`: `a_session_that_cannot_be_saved_is_not_lost` |
-| `test_progression_tracker.py`: `test_a_second_damaged_kept_session_does_not_replace_the_first` | Recorded; written again in `rust/tracker/tests/files.rs`: `a_second_damaged_kept_session_does_not_replace_the_first` |
-| `test_progression_asking.py`: `test_a_session_that_cannot_be_saved_after_the_wait_is_tried_again` | Recorded; written again in `rust/tracker/tests/files.rs`: `a_session_that_cannot_be_saved_after_the_wait_is_tried_again` |
-| `test_progression_asking.py`: `test_a_crash_in_the_wait_leaves_an_ended_session` | Recorded; written again in `rust/tracker/tests/files.rs`: `a_crash_after_the_end_and_before_the_file_of_sessions_leaves_an_ended_session` |
-| `test_progression_asking.py`: `test_a_crash_in_the_wait_of_a_second_session` | Recorded; written again in `rust/tracker/tests/files.rs`: `a_crash_after_the_end_and_before_the_file_of_sessions_leaves_an_ended_session` |
-| `test_progression_asking.py`: `test_a_crash_between_the_two_files_writes_no_second_line` | Recorded; written again in `rust/tracker/tests/files.rs`: `a_crash_between_the_two_files_writes_no_second_line` |
-| `test_progression_asking.py`: `test_after_a_half_written_line_the_next_session_has_its_own` | Recorded; written again in `rust/tracker/tests/files.rs`: `after_a_half_written_line_the_next_sessions_have_their_own` |
-| `test_progression_asking.py`: `test_the_session_whose_line_was_half_written_is_written_again` | Recorded; written again in `rust/tracker/tests/files.rs`: `the_session_whose_line_was_half_written_is_written_again` |
-| `test_progression_asking.py`: `test_an_ended_session_that_cannot_be_written_at_the_start_is_not_lost` | Recorded; written again in `rust/tracker/tests/files.rs`: `an_ended_session_that_cannot_be_written_at_the_start_is_not_lost` |
+| `test_a_kept_session_that_is_not_utf8_is_set_aside_and_not_written_over` | Recorded with a text in place of the bytes; written again with the bytes in `plugins/test/progression-tracker-files.test.ts` |
+| `test_a_kept_session_that_cannot_be_moved_aside_is_not_written_over`, `test_a_kept_session_that_cannot_be_opened_is_not_written_over` | Recorded without the refusal; written again with it in `plugins/test/progression-tracker-files.test.ts` |
+| `test_progression_asking.py`: `test_what_a_full_disk_took_of_a_line_is_cut_off_again` | `rust/files/src/disk.rs`: `what_a_full_disk_took_of_a_line_is_cut_off_again`; that the session is then tried again: `plugins/test/progression-tracker-files.test.ts`: "a session that cannot be saved after the wait is tried again" |
+| `test_progression_tracker.py`: `test_a_crash_keeps_the_session_and_pauses_it` | Recorded; written again in `plugins/test/progression-tracker-files.test.ts`: "a crash keeps the session and pauses it" |
+| `test_progression_away.py`: `test_a_crash_while_it_waits` | Recorded; written again in `plugins/test/progression-tracker-files.test.ts`: "a crash while it waits for the player keeps the time until the last EXP" |
+| `test_progression_tracker.py`: `test_a_session_that_cannot_be_saved_is_not_lost` | Recorded; written again in `plugins/test/progression-tracker-files.test.ts`: "a session that cannot be saved is not lost" |
+| `test_progression_tracker.py`: `test_a_second_damaged_kept_session_does_not_replace_the_first` | Recorded; written again in `plugins/test/progression-tracker-files.test.ts`: "a second damaged kept session does not replace the first" |
+| `test_progression_asking.py`: `test_a_session_that_cannot_be_saved_after_the_wait_is_tried_again` | Recorded; written again in `plugins/test/progression-tracker-files.test.ts`: "a session that cannot be saved after the wait is tried again" |
+| `test_progression_asking.py`: `test_a_crash_in_the_wait_leaves_an_ended_session` | Recorded; written again in `plugins/test/progression-tracker-files.test.ts`: "a crash after the end and before the list leaves an ended session, which the next start writes once" |
+| `test_progression_asking.py`: `test_a_crash_in_the_wait_of_a_second_session` | Recorded; written again in `plugins/test/progression-tracker-files.test.ts`: "a crash after the end and before the list leaves an ended session, which the next start writes once" |
+| `test_progression_asking.py`: `test_a_crash_between_the_two_files_writes_no_second_line` | Recorded; written again in `plugins/test/progression-tracker-files.test.ts`: "a crash between the list and current.json writes no second line" |
+| `test_progression_asking.py`: `test_after_a_half_written_line_the_next_session_has_its_own` | Recorded; written again in `plugins/test/progression-tracker-files.test.ts`: "after a line that was written by half the next sessions have their own" |
+| `test_progression_asking.py`: `test_the_session_whose_line_was_half_written_is_written_again` | Recorded; written again in `plugins/test/progression-tracker-files.test.ts`: "the session whose line was written by half is written again" |
+| `test_progression_asking.py`: `test_an_ended_session_that_cannot_be_written_at_the_start_is_not_lost` | Recorded; written again in `plugins/test/progression-tracker-files.test.ts`: "an ended session that cannot be written at the start is not lost" |
 | `test_progression_overview.py`: `test_after_an_error_in_the_panel_the_card_shows_no_figure` | Not needed: the test makes the panel divide by zero, and the tracker's panel in Rust never returns an error. That an error is shown is the kit's part |
 | `test_progression_asking.py`: `test_it_does_not_ask_where_no_inventory_can_be_read` | Recorded as if outside a web page; the made-up evenings in the book are inside one in five cases |
-| `test_progression_tracker.py`: `test_what_is_bought_in_a_player_s_shop_that_is_not_read_counts_for_nothing` | Only its pictures are recorded, since it runs the plugin through a whole host; that is written again in `rust/dev/tests/what_they_read.rs` |
+| `test_progression_tracker.py`: `test_what_is_bought_in_a_player_s_shop_that_is_not_read_counts_for_nothing` | Only its pictures are recorded, since it runs the plugin through a whole host; that is written again in `plugins/test/progression-tracker.test.ts` |
 | `test_progression_tracker.py`: `test_the_area_names_are_the_readers_names`, `test_its_settings`, `test_every_event_it_asks_for_reaches_the_session` | Not the plugin's own: they compare plugin.yaml and the names of the readers' areas with it, and need the host and the readers beside it |
 | `test_progression_asking.py`: `test_the_overlay_shows_every_word_of_the_lines` | The rows are recorded; how the overlay breaks them is its part |
 | `test_progression_looks.py`: `test_two_own_pieces_dropped_and_picked_up_again_are_no_gain` | Left out: it reads the owner's recordings |

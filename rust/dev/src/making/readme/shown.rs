@@ -16,19 +16,16 @@ use host::driven::{Driven, InProgram, Steps};
 use host::given::Log;
 use host::held::Shelf;
 use host::joining::{CoreLogs, Places, Prints, Reader, Sentences, for_engine};
-use host::plugins::{Manifest, find};
 use overlay::own_controls::{Around as Now, OwnControls};
 use picture::Pixels;
-use plugin::Runner;
 use server::quiet_server::{QuietServer, Serving};
 use server::web_page::{App, Controls, Host, Refused as NotTaken, WebPage, address};
 use system::System;
 use telling::logs::Moment;
-use tracker::{Outside, Progression};
 use types::{Json, Object};
 use web::plugins::{Clocks, made, manifests};
 
-use super::scenes::{MARKET, TRACKER};
+use super::scenes::MARKET;
 use crate::making::repository::Repository;
 
 /// Seconds since 1970, in UTC: the times on the pages.
@@ -48,11 +45,6 @@ impl Clock {
     fn later(&self, seconds: f64) {
         self.0.store((self.at() + seconds).to_bits(), Ordering::SeqCst);
     }
-}
-
-fn tracker_in_rust(log: &Log) -> Vec<Manifest> {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek/plugins");
-    find(&Disk, &[folder], Path::new("python"), log).into_iter().filter(|one| one.name == TRACKER).map(|one| Manifest { own: true, ..one }).collect()
 }
 
 pub struct Shown {
@@ -98,8 +90,7 @@ impl Shown {
             folder: folder.to_owned(),
             settings_folder: None,
             home: folder.to_owned(),
-            // Those that are files for a page or for Node are missing on the pictures. The Tracker is the one in Rust, which draws the same and is in no program of LeafPeek's any more
-            manifests: [manifests(&log)?, tracker_in_rust(&log)].concat(),
+            manifests: manifests(&log)?, // those that are files for a page or for Node are missing on the pictures (`STAY` in mod.rs)
             development: None,
             browser: false,
             local: false,
@@ -113,12 +104,7 @@ impl Shown {
             collector: None,
             icons: None,
             starts: Arc::new(InProgram {
-                makes: Box::new(move |manifest, around| {
-                    if manifest.name == TRACKER {
-                        return Some(Box::new(Runner::new(Progression::new(Outside { date: Arc::new(|| now().iso()), web_page: false }), around)));
-                    }
-                    made(&manifest.name, around, &clocks)
-                }),
+                makes: Box::new(move |manifest, around| made(&manifest.name, around, &clocks)),
                 version: VERSION.to_owned(),
                 files: files.clone(),
                 time: Arc::new(|| now().seconds),
@@ -153,12 +139,6 @@ impl Shown {
     fn send(&self, kind: &str, plugin: &str, id: &str, text: Option<&str>) -> Result<(), String> {
         let message = Object::new().with("type", kind).with("plugin", plugin).with("id", id);
         self.host.host().send(&if let Some(text) = text { message.with("text", text) } else { message }.into())
-    }
-
-    pub fn begin_session(&self, pixels: &Arc<Pixels>) -> Result<(), String> {
-        self.send("click", TRACKER, "Start session", None)?;
-        self.read(pixels, 1, 2.0)?;
-        self.send("click", TRACKER, "Not now", None)
     }
 
     /// Types an item into the Market Analyzer's search; "" ends the search.

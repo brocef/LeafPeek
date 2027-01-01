@@ -5,8 +5,8 @@ use reader::analysis::ALL;
 use reader::tables::maps;
 use types::protocol::{Hello, send};
 use types::{
-    CharacterInfo, Description, DraggedItem, EquipmentNumbers, Event, FromJson, GainLine, Inventory, Json, Map, MapTitle, Object, PlayerShop, ReadArea, Shop, Snapshot, ToJson,
-    ToSell, UnreadPart, Value,
+    CharacterInfo, Description, DraggedItem, EquipmentNumbers, Event, FromJson, GainLine, Inventory, Json, Map, MapTitle, Object, PlayerShop, ReadArea, Shop, Snapshot, ToSell,
+    UnreadPart, Value,
 };
 
 use super::playing::Of;
@@ -142,11 +142,6 @@ pub fn value(name: &str, value: &Json) -> Option<Value> {
     }
 }
 
-/// The value as the host sends one of this name; None for one that it never sends.
-pub fn as_sent(name: &str, given: &Json) -> Option<Json> {
-    value(name, given).map(|value| value.to_json())
-}
-
 /// The last state that was sent, but for its time and what of it is of the core.
 #[derive(Clone)]
 struct Last {
@@ -176,14 +171,8 @@ pub struct Writing {
 
 impl Writing {
     pub fn new(of: Of, name: impl Into<String>) -> Self {
-        let run = Run { name: name.into(), web: false, steps: Vec::new() };
+        let run = Run { name: name.into(), steps: Vec::new() };
         Self { of, run, beside: Beside::default(), core: Err("nothing is played before a hello".to_owned()), last: None }
-    }
-
-    /// In a web page.
-    pub fn in_a_page(mut self) -> Self {
-        self.run.web = true;
-        self
     }
 
     pub fn beside(&mut self) -> &mut Beside {
@@ -251,13 +240,6 @@ impl Writing {
     pub fn hello(&mut self, settings: Object) {
         (self.core, self.last) = (Core::new(), None);
         self.message(hello(self.of, settings));
-    }
-
-    /// An event of a picture of which no state is sent.
-    pub fn told(&mut self, kind: &'static str, time: f64, data: Vec<(&'static str, types::Data)>) {
-        let Ok(core) = &mut self.core else { return };
-        let event = core.told(kind, time, data);
-        self.events(vec![event]);
     }
 
     pub fn on_the_page(&mut self, message: Json, click: Click) {

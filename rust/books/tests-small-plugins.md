@@ -24,11 +24,13 @@ The `data` of an answer is compared as its exact text, since pages pass Party Qu
 
 ## tests/test_debugger.py
 
+"TypeScript" is `plugins/test/debugger.test.ts`, here and below: the Debugger in Rust was deleted on 1 January 2027, and `npm test` plays its two books.
+
 | Test | Where |
 |---|---|
-| `test_everything_the_core_reads_is_shown` | `dev/tests/repository/debugger.rs`: `everything_that_is_read_has_its_place_in_the_debugger` |
-| `test_the_groups_are_declared` | `debugger/src/lib.rs`, `its_groups_are_declared` |
-| `test_the_debugger_is_told_about_the_events_it_lists` | `debugger/src/lib.rs`, `it_is_told_about_the_events_that_it_lists` |
+| `test_everything_the_core_reads_is_shown` | TypeScript: "the Debugger knows how to show what each reader reads, but for two of which it has the box alone" |
+| `test_the_groups_are_declared` | TypeScript: "it listens to each event that its file declares, and every group that it uses is declared" |
+| `test_the_debugger_is_told_about_the_events_it_lists` | the same |
 | `test_the_last_events_are_listed`, `test_the_world_and_the_channel_are_told_in_words` | Book, "made: the last events" |
 | `test_what_is_read_in_a_recording_can_be_drawn` | Never in a book, since the recording shows players' names |
 | `test_every_label_names_the_values_it_uses` | Not needed: a Rust label gets only the values that it names |
@@ -36,23 +38,21 @@ The `data` of an answer is compared as its exact text, since pages pass Party Qu
 
 ## tests/test_debugger_unread.py
 
-"Rust" is `rust/debugger/src/unread/tests.rs`.
-
 | Test | Where |
 |---|---|
-| `test_it_does_not_tell_of_the_parts_for_which_it_had_no_room` | Book, "made: odd parts" (more letters than there are); Rust, `lines_with_more_letters_than_there_are_left_are_left_out` |
-| `test_each_code_of_the_item_descriptions_has_words`, `test_each_code_of_a_shop_s_row_has_words` | Rust, `each_code_of_the_item_details_and_of_a_shop_s_row_has_words`, with the codes of `leafpeek/reasons.yaml` |
+| `test_it_does_not_tell_of_the_parts_for_which_it_had_no_room` | Book, "made: odd parts" (more letters than there are); TypeScript, "lines with more letters than there are left are left out" |
+| `test_each_code_of_the_item_descriptions_has_words`, `test_each_code_of_a_shop_s_row_has_words` | TypeScript, "each code of the item details and of a shop's row has words", with the codes of `leafpeek/reasons.yaml` |
 | `test_every_code_has_such_a_picture` | It holds that the Python test above it has a picture for each code; the pictures belong to the readers' books |
 | `test_a_row_says_how_far_the_reading_came`, `test_the_words_of_a_row_say_what_the_reader_saw` | Book, "made: odd parts" (rows) |
 | `test_the_end_of_a_box_is_told_by_a_line_that_does_not_read`, `test_a_box_of_another_item_is_wider` | Book, "made: item details" and the tests of boxes, whose lines stand beside them |
-| `test_the_width_counted_on_is_enough_for_the_mac_s_font`, `test_the_width_counted_on_is_enough_for_windows_font` | They measure the fonts against the table of widths, which is the same in Rust (book: every place of a text rests on it) |
-| `test_the_item_details_are_kept_free_with_their_margins` | Rust, same name |
-| `test_a_width_counts_small_text_wider_and_an_unknown_letter_widest` | Rust, same name |
-| `test_a_text_is_cut_to_the_room_and_left_whole_where_nothing_would_be_left_of_it` | Rust, same name |
-| `test_without_any_room_there_is_no_letter_and_no_number_over_what_it_is_about` | Rust, same name |
+| `test_the_width_counted_on_is_enough_for_the_mac_s_font`, `test_the_width_counted_on_is_enough_for_windows_font` | They measure the fonts against the table of widths, which is the same now (book: every place of a text rests on it) |
+| `test_the_item_details_are_kept_free_with_their_margins` | TypeScript, the same name |
+| `test_a_width_counts_small_text_wider_and_an_unknown_letter_widest` | TypeScript, the same name |
+| `test_a_text_is_cut_to_the_room_and_left_whole_where_nothing_would_be_left_of_it` | TypeScript, "a text that is cut to a width is as long as it can be" |
+| `test_without_any_room_there_is_no_letter_and_no_number_over_what_it_is_about` | TypeScript, the same name |
 | `test_a_place_past_the_list_s_end_where_something_reads_is_not_called_empty` | Book, "made: windows" |
-| `test_a_line_moves_within_its_row_before_it_is_shortened` | Rust, same name |
-| `test_any_number_of_parts_is_a_drawing_that_the_host_takes`, `test_the_fact_box_of_another_reader_is_one_of_its_facts` | Rust, `any_number_of_parts_is_one_line_with_as_many_outlines_as_a_drawing_takes`; book, "made: odd parts" (a box of others) |
+| `test_a_line_moves_within_its_row_before_it_is_shortened` | TypeScript, the same name |
+| `test_any_number_of_parts_is_a_drawing_that_the_host_takes`, `test_the_fact_box_of_another_reader_is_one_of_its_facts` | TypeScript, "any number of parts is one line with as many outlines as a drawing takes"; book, "made: odd parts" (a box of others) |
 | `test_more_parts_than_a_drawing_holds`, `test_the_outlines_of_all_readers_together_have_a_limit` | Book, "made: odd parts" (more than 400 outlines) |
 
 ## tests/test_remembered_on_real_pictures.py

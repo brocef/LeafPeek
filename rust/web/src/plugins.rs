@@ -91,10 +91,6 @@ pub fn with_files(files: &[&str], ours: &[i64], log: &Log) -> Result<Found, Stri
     Ok(Found { all, own, numbers })
 }
 
-/// The Progression Tracker in Rust, which no page has any more. Until it is deleted its books are still compared with it.
-#[cfg(feature = "proof")]
-const TRACKER: (&str, &str) = ("progression_tracker", include_str!("../../../leafpeek/plugins/progression_tracker/plugin.yaml"));
-
 /// The plugins in Rust as the host finds them, with what each gets of a state.
 #[cfg(feature = "proof")]
 static FOUND: std::sync::LazyLock<Vec<(Manifest, host::plugins::Portion)>> = std::sync::LazyLock::new(|| {
@@ -103,11 +99,11 @@ static FOUND: std::sync::LazyLock<Vec<(Manifest, host::plugins::Portion)>> = std
         fn take(&self, _: host::given::Line) {}
     }
     let log: Log = Arc::new(Nobody);
-    found(&[MANIFESTS[0], TRACKER], &log).unwrap_or_default().into_iter().map(|one| (one.clone(), host::plugins::Portion::of(&one))).collect()
+    found(&MANIFESTS, &log).unwrap_or_default().into_iter().map(|one| (one.clone(), host::plugins::Portion::of(&one))).collect()
 });
 
 /// A state as the core hands it to the plugin of this name: with what its `reads` names, and nothing else that somebody reads. So a book fails
-/// where a plugin does not name something that its answers there rest on; what no answer rests on does not show, as the Tracker's `descriptions`.
+/// where a plugin does not name something that its answers there rest on; what no answer rests on does not show.
 #[cfg(feature = "proof")]
 pub fn as_it_gets(name: &str, message: &Json) -> Json {
     let mut message = message.clone();

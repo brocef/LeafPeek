@@ -43,6 +43,12 @@ test("whole numbers that JavaScript cannot tell apart are refused in a kept sess
   expect([isKept({ ...kept, mesos: last }), isKept({ ...kept, mesos: beyond }), isKept({ ...kept, exp: last, exp_lost: -1 }), isKept({ ...kept, items: [{ name: "Leaf", count: beyond }] })]).toEqual([true, false, false, false]);
 });
 
+/** Each alone is wrong. A loss that is no number, such as null, would come out of the subtraction as a whole number all the same. */
+test.each([{ items: [{ name: "Leaf", count: 1, tabs: [{ tab: "etc" }] }] }, { exp_lost: null }, { exp_lost: "5" }, { exp_lost: 0.5, exp: 10.5 }])("a kept session with %j is refused", (wrong) => {
+  const kept = { started: "", seconds: 0, exp: 10, exp_lost: 0, mesos: 0, items: [{ name: "Leaf", count: 1, tabs: [{ tab: "etc", count: 1 }] }] };
+  expect([isKept(kept), isKept({ ...kept, ...wrong })]).toEqual([true, false]);
+});
+
 const area = (reason: string): Area => ({ x: 10, y: 50, width: 190, height: 280, reason, scale: 1 });
 /** The whole of a tab that holds so many of one thing and nothing else. */
 function inventory(tab: "use" | "etc", name: string, count: number) {
@@ -58,6 +64,14 @@ test("an event that the state at the click already held does not use up the old 
   const now = state({}, { time: 10, values: { exp: { value: 1400, read_at: 9.5, visible: true } } });
   const { last, log } = await playInTurn(tracker, [now, click("Start session"), ...gains, state({}, { time: 11 })], given);
   expect([(last?.data as { exp: number }).exp, log]).toEqual([5, []]);
+});
+
+test("a fall of EXP long before a death is not that death's", async () => {
+  const fall = event("exp_progress", { amount: -3, across_gap: false }, 11), lostAfter = async (time: number): Promise<unknown> => {
+    const { last } = await playInTurn(tracker, [state({}, { time: 10 }), click("Start session"), fall, event("died", { exp_lost: 3 }, time), state({}, { time: 32 })], given);
+    return (last?.data as { exp_lost: number }).exp_lost;
+  };
+  expect([await lostAfter(11), await lostAfter(31)]).toEqual([3, 0]);
 });
 
 /** The picture with the gain is the one that made the silence long enough, and its event comes after the state. */
