@@ -145,7 +145,7 @@ It is the way that two tabs use already (`web/library/src/reader/work.ts:137-141
 | What happens | What follows |
 |---|---|
 | The press comes while the looking reader still loads | It has nothing to save and is ended. The game is shared as if nobody had looked |
-| The looking reader fails while the chooser is open | The new reader goes on, and a chosen window is read |
+| The looking reader fails while the chooser is open, or during its last save | The new reader goes on, and a chosen window is read. The check says that LeafPeek's reader stopped and why, until Start. With the chooser closed, the first card says so, and the new reader ends |
 | The new reader cannot be made or loaded, or fails later | The window is given back, and the page says why. Before `take()` the page that looks stays. After it the first card stands there, once the looking reader has saved |
 | The share ends during the save | The new reader ends. The first card stands there, once the looking one has saved |
 | Another tab takes the data | The window is given back, and the new reader ends. The looking one saves, and the page says that LeafPeek runs in another tab |
@@ -153,6 +153,8 @@ It is the way that two tabs use already (`web/library/src/reader/work.ts:137-141
 | The player deletes their data | Both readers end at once, and none is made afterwards |
 
 **An unsaved save outlives the share that asked for it.** If the last save fails or hangs, and the new reader fails or the share ends before or after that, the looking reader stays and keeps the player's data. Its question stays too, with "Try again" and "Go on without saving". The first card comes only when it has saved, or when the player goes on without it. No share begins then: the window was given back.
+
+**The press of "Look up prices without the game"** also ends a reader that is left from a share which ended before Start. No plugin ever ran in that one, so it has nothing of the player's that is not saved.
 
 **Tried in Chromium** with two real readers in one page, with few records and with a full store: 5 of 5 changes worked with each. A closed chooser left the looking reader usable. After a save that was made to fail, a second try and going on without it both worked. So did going on after 10 seconds without an answer.
 
@@ -219,6 +221,13 @@ Only one reader of a browser has a player's data (`web/library/src/reader/hold.t
 
 What is there for a share is used here too: the question when kept data are damaged or from a newer LeafPeek, the sentence when the browser has deleted them, and the sentence when LeafPeek cannot be loaded or has stopped. "Try again" after damaged data makes a looking reader again, and opens no chooser.
 
+**When a saved file is damaged,** the card asks what it asks for a share since 1 January 2027, in the same words: "Try again", "Use the older copy" where there is one, and "Go on without them". The question stands in the place of the card, so the game cannot be shared before it is answered.
+
+- **The answer goes to the looking reader,** which goes on with what the player chose, and saves it like any other change.
+- **A share after that does not ask again.** Its reader gets the data only once the looking one has saved. So it finds the copy that was chosen, whole.
+- **Where the player goes on without that save,** nothing was written and both copies are as they were. The share's reader then asks the same once more. This is right, since the answer was never kept.
+- **Data of a newer LeafPeek:** "Reload", or "Go on, and keep nothing". After the second one the looking reader shows nothing of what is kept, and a share asks again, as each new reader does today.
+
 After a fault of its own LeafPeek starts again by itself, still looking, with the same plugins held back. The sentence about it goes after 5 minutes by a timer. Today only a look at a picture takes it away (`reader.ts:346-351`), and here there is none.
 
 ## Acceptance criteria
@@ -265,7 +274,7 @@ Each is shown by a test that waits for a state or a message, never for a fixed t
 - **A player can take the page for one that reads the game.** Against it stand the side bar, the card at the top, and the empty "Shop open now".
 - **The looking reader hangs.** Nothing tells the player before they share the game, since `silent()` speaks only of a share (`reader.ts:227`). Then section 6 holds.
 - **`Sharing` holds two readers for a moment.** That is new. Each event of section 6 has a test of its own.
-- **The item on damaged files of 31 December changes the same question to the player.** The second one follows the first.
+- **The item on damaged files of 31 December changed the same question to the player.** It is in `main` since 1 January 2027, and section 11 says what follows from it.
 - **The button names one plugin.** With a second one its words have to change.
 
 ## Open for the owner

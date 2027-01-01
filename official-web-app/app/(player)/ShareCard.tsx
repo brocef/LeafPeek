@@ -5,7 +5,7 @@ import { Alert } from "../Problem.tsx";
 import { SaveLog } from "./SaveLog.tsx";
 import type { Sharing, SharingState } from "./sharing.ts";
 import { ANOTHER_WINDOW, BEFORE_TAKING_OVER, BEFORE_THE_PRESS, CANNOT, DELETED, elsewhereWords, GO_ON, GO_ON_WITHOUT, HANDS_OVER, KEEP_NOTHING, keepingWords, keptQuestion, LEAVE_UNSAVED, LET_GO_UNSAVED,
-  LOADING, LOST_BY_IT, NO_ANSWER, NO_PICTURE_LEAVES, notSaved, RELOAD, SAVING, SEEN, seenWords, SHARE, silentWords, START, START_AGAIN, START_WITHOUT, STOP, troubleWords, TRY_AGAIN, USE_IT_HERE, USE_OLDER,
+  LOADING, LOOK_UP, LOST_BY_IT, NO_ANSWER, NO_PICTURE_LEAVES, notSaved, RELOAD, SAVING, SEEN, seenWords, SHARE, SHARE_UNSAVED, silentWords, START, START_AGAIN, START_WITHOUT, STOP, troubleWords, TRY_AGAIN, USE_IT_HERE, USE_OLDER,
   WAITS_FOR_THE_SAVE, WHAT_IS_KEPT, WHAT_IT_SEES, windowWords } from "./sharing-words.ts";
 
 /** Each text about what is wrong, as an element of its own. */
@@ -38,8 +38,8 @@ export const Deleted = ({ sharing, state }: { sharing: Sharing; state: SharingSt
   </div>
 );
 
-/** In the strip's place on every page while the last save is made, before the page is left or another tab goes on. */
-export function LeaveCard({ sharing, leaving, handsOver }: { sharing: Sharing; leaving: NonNullable<SharingState["leaving"]>; handsOver: boolean }) {
+/** In the strip's place on every page while the last save is made, before the page is left, or another tab or a share goes on. */
+export function LeaveCard({ sharing, leaving, handsOver, startsShare }: { sharing: Sharing; leaving: NonNullable<SharingState["leaving"]> } & Pick<SharingState, "handsOver" | "startsShare">) {
   if (!leaving.asks) return <section className="site-strip" aria-label="Saving"><span role="status">{SAVING}</span></section>;
   const broke = leaving.why === BROKE_AT_ITS_END; // nothing is left to save or to lose, and the player has only to read it
   return (
@@ -48,7 +48,7 @@ export function LeaveCard({ sharing, leaving, handsOver }: { sharing: Sharing; l
       <Alert text={notSaved(leaving.why)} />
       <div className="site-buttons">
         {leaving.why !== null && !broke && <button type="button" className="lp-button" onClick={() => sharing.save()}>{TRY_AGAIN}</button>}
-        <button type="button" className="lp-button" onClick={() => sharing.leaveNow()}>{broke ? GO_ON : handsOver ? LET_GO_UNSAVED : LEAVE_UNSAVED}</button>
+        <button type="button" className="lp-button" onClick={() => sharing.leaveNow()}>{broke ? GO_ON : handsOver ? LET_GO_UNSAVED : startsShare ? SHARE_UNSAVED : LEAVE_UNSAVED}</button>
       </div>
     </section>
   );
@@ -65,8 +65,9 @@ function Choice({ name, does, disabled, press }: { name: string; does: string; d
   );
 }
 
-/** @param stop ends the share at the player's press, in the check and while LeafPeek waits for another tab */
-export function ShareCard({ sharing, state, stop }: { sharing: Sharing; state: SharingState; stop: () => void }) {
+/** @param stop ends the share at the player's press, in the check and while LeafPeek waits for another tab
+ * @param lookUp shows what this browser keeps, at the player's press */
+export function ShareCard({ sharing, state, stop, lookUp }: { sharing: Sharing; state: SharingState; stop: () => void; lookUp: () => void }) {
   const { stage, cannot, elsewhere, choosing, trouble } = state;
   const share = () => void sharing.share();
   if (state.leaving) return null;
@@ -123,6 +124,16 @@ export function ShareCard({ sharing, state, stop }: { sharing: Sharing; state: S
       </div>
     );
   }
+  if (state.looks !== null) { // it stands above the page that the player looks at
+    return (
+      <div className="site-share">
+        <Deleted sharing={sharing} state={state} />
+        <Wrong state={state} />
+        <div className="site-buttons"><button type="button" className="lp-button" disabled={choosing} onClick={share}>{SHARE}</button></div>
+        <p className="lp-card-text">{BEFORE_THE_PRESS}</p>
+      </div>
+    );
+  }
   const where = cannot ? CANNOT[cannot] : elsewhereWords(state);
   return (
     <div className="site-share">
@@ -134,6 +145,7 @@ export function ShareCard({ sharing, state, stop }: { sharing: Sharing; state: S
         <>
           <div className="site-buttons"><button type="button" className="lp-button" disabled={choosing} onClick={share}>{elsewhere ? USE_IT_HERE : SHARE}</button></div>
           <p className="lp-card-text">{elsewhere ? BEFORE_TAKING_OVER : BEFORE_THE_PRESS}</p>
+          {!elsewhere && <div className="site-buttons"><button type="button" className="lp-button" disabled={choosing} onClick={lookUp}>{LOOK_UP}</button></div>}
         </>
       )}
       {trouble?.what === "reader stopped" && <SaveLog sharing={sharing} />}

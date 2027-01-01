@@ -61,7 +61,7 @@ function make(lacks: string[] = []): void {
   sharing = new Sharing({
     version: "v1", part: "part", missing: () => lacks, mark: { isThere: () => false, set: () => undefined },
     tabs: { heldElsewhere: async () => false, whenFree: async () => undefined, onTaken: () => () => undefined },
-    make: () => (reader = new MadeUpReader()), choose: () => new Promise((settle) => { give = settle; }),
+    make: (_, options) => (reader = new MadeUpReader("looking" in options)), choose: () => new Promise((settle) => { give = settle; }),
   });
   overlay = new Overlay({
     sharing, codes, make: (options) => { made.push(options); return new OverlayLink({ ...options, page: SITE, open }); },
@@ -376,6 +376,30 @@ describe("while the page reads", () => {
     reader.looks(reader.view);
     await program.until((heard) => heard.length > 0);
     expect(program.kinds()).toEqual(["view"]);
+  });
+
+  it("gets nothing of what the player looks at without a game, also where it was joined before", async () => {
+    know();
+    make();
+    await reads();
+    reader.looks();
+    await joined();
+    reader.looks();
+    await program.until((heard) => heard.at(-1)!.type === "view"); // so that there is something to take away
+    program.heard = [];
+    reader.stopAs("failed", "it broke");
+    await program.until((heard) => heard.length > 0);
+    await pass(0);
+    sharing.lookUp();
+    reader.set({ stage: "ready" });
+    for (const scale of [1, 2]) {
+      reader.sees({ ...VIEW, scale });
+      reader.keeps({ savedAt: scale });
+      await pass(30);
+      await answered();
+    }
+    expect(sharing.connection.current().view).toMatchObject({ scale: 2 });
+    expect(program.kinds()).toEqual(["nothing"]);
   });
 
   it("says once that nothing is shared any more, and draws again with the next share", async () => {

@@ -119,6 +119,13 @@ In each, the question and the looking reader are there until the third, the firs
 
 Also: `test/plain/overlay.test.ts` and `test/plain/party.test.ts` get a case each with a reader that looks (20). The tests of the press that stand there stay unchanged: they show that sharing without looking is as before.
 
+**As it was built:**
+
+- **`LeaveCard` and `SharingState` have the mark `startsShare`,** and the button says "Go on without saving" by it.
+- **The share's reader can still say `asking` or `unanswered` for a moment after the looking one is gone,** since the two workers' messages come in no fixed order. So nothing of another tab is said for 3 seconds after that. If another tab stood in line and does not answer, the player reads it then.
+- **The log and a problem report** take their lines from whichever of the two readers was made or failed last. A log of a reader that only looked says "No game was shared." in the place of the time until the first values.
+- **The overlay is held back twice:** by the stage, and by the library's link, which sends nothing of a connection that says `not_shared`.
+
 **Done when** `npm run library` and then `npm test` pass in `official-web-app/`.
 
 **Faults to plant:** call `take()` before a window is chosen; make the share's reader without `checking`; end the looking reader when the chooser is closed; end it by itself after 10 seconds; end it, or hide its question, when the share ends during the save; drop the reason of a failed save; give the stage `reading` while it looks.

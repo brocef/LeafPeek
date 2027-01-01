@@ -9,6 +9,8 @@ export const WHAT_IS_KEPT = "The site gets nothing of what is read, unless you r
 export const SHARE = "Share the game";
 /** How well a site compresses the reader differs, so the megabytes are a little more than the best (docs/development.md, "What a player's browser loads"). */
 export const BEFORE_THE_PRESS = "You choose the game's window, and this page stays in front. The first time, about 3 MB are loaded.";
+/** Opens the Market Analyzer's page with what this browser keeps. */
+export const LOOK_UP = "Look up prices without the game";
 export const START = "Start";
 export const ANOTHER_WINDOW = "Choose another window";
 export const STOP = "Stop sharing";
@@ -38,15 +40,16 @@ export const BEFORE_TAKING_OVER = "You choose the game's window again. Then the 
 export const WAITS_FOR_THE_SAVE = "The other tab saves what it has read. Then LeafPeek goes on here.";
 export const NO_ANSWER = "The other tab does not answer. It may not be able to save; look there first. Close it, and LeafPeek goes on here by itself.";
 /** In the other tab, which could not save yet. It does not know whether the tab that asked is still there, so both are true in either case. */
-export const HANDS_OVER = "Another tab of this browser has asked for LeafPeek, so this one does not read the game any more.";
+export const HANDS_OVER = "Another tab of this browser has asked for LeafPeek, so it has stopped here.";
 export const LET_GO_UNSAVED = "End it here without saving";
 
 export const LOADING = "LeafPeek is loading.";
 
 /** What the side bar says in place of the library's own sentence; null where that one is right. */
-export function sideBarSays({ stage, leaving, waitsFor }: Pick<SharingState, "stage" | "leaving" | "waitsFor">): Sentence | null {
+export function sideBarSays({ stage, leaving, waitsFor, looks }: Pick<SharingState, "stage" | "leaving" | "waitsFor" | "looks">): Sentence | null {
   if (leaving) return { text: SAVING, tone: "info", banner: false };
   if (waitsFor === "the player") return { text: "The other tab does not answer", tone: "warning", banner: false };
+  if (looks === "loading") return { text: "LeafPeek is loading", tone: "info", banner: false };
   switch (stage) {
     case "loading": return { text: "LeafPeek is loading", tone: "info", banner: false };
     case "checking": return { text: "Checking the window", tone: "info", banner: false };
@@ -66,13 +69,15 @@ export function troubleWords(trouble: Trouble, onMac: boolean): string[] {
     case "ended before Start": return ["Sharing has ended. Share the game again."];
     case "not shared": return [`The browser could not share the window: ${withStop(trouble.why)}`];
     case "not loaded": return [`LeafPeek could not be loaded: ${withStop(trouble.why)} Reload the page and try again.`];
-    case "reader stopped": return [`LeafPeek's reader has stopped: ${withStop(trouble.why)} What it had saved is kept. Share the game to start it again.`];
+    case "reader stopped": return [`LeafPeek's reader has stopped: ${withStop(trouble.why)} What it had saved is kept. Press a button to start it again.`];
   }
 }
 
 export const SAVING = "LeafPeek is saving";
 export const TRY_AGAIN = "Try again";
 export const LEAVE_UNSAVED = "Leave without saving";
+/** Where a game is to be shared after the player has looked at what is kept. It stays true when that share has ended meanwhile. */
+export const SHARE_UNSAVED = "Go on without saving";
 export const RELOAD = "Reload";
 export const KEEP_NOTHING = "Go on, and keep nothing";
 export const GO_ON_WITHOUT = "Go on without them";
