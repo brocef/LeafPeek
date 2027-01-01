@@ -6,8 +6,9 @@ import type { Run } from "../shared/results.ts";
 
 /** What the server is told of this run, once the program is built and has said its two folders. When it cannot be built the app starts all the same, and the plugin's panel says why nothing is saved.
  * @param data the folder in which LeafPeek keeps its data; without one the program finds it as LeafPeek does
- * @param tool what builds the program, and prints as JSON where it lies, where the task files lie, and the branch */
-export function openResults(data: string | undefined, tool = fileURLToPath(new URL("../../tools/build-keeper.mjs", import.meta.url))): Run {
+ * @param tool what builds the program, and prints as JSON where it lies, where the task files lie, and the branch. It may take minutes, and says what it does
+ * @param limit milliseconds in which the finished program has to say its folders */
+export function openResults(data: string | undefined, tool = fileURLToPath(new URL("../../tools/build-keeper.mjs", import.meta.url)), limit = 20_000): Run {
   const secret = randomBytes(32).toString("hex"), none = (why: string): Run => ({ secret, keeper: why, data: "" });
   process.stdout.write("Building the program that saves reports and captures.\n");
   const built = spawnSync(process.execPath, [tool], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
@@ -17,9 +18,10 @@ export function openResults(data: string | undefined, tool = fileURLToPath(new U
   }
   const { program, tasks, branch } = JSON.parse(built.stdout) as { program: string; tasks: string; branch: string };
   // With no request to do it says its folders and ends
-  const said = spawnSync(program, [tasks, ...(data === undefined ? [] : [data])], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+  const said = spawnSync(program, [tasks, ...(data === undefined ? [] : [data])], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], timeout: limit, killSignal: "SIGKILL" });
   let folders: { task_files: string; data: string };
   try {
+    if (said.error) throw said.error;
     folders = JSON.parse(said.stdout);
   } catch {
     process.stderr.write("It did not start; the reason stands above. The app starts, but no report and no capture can be saved.\n");

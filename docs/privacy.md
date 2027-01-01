@@ -151,7 +151,7 @@ This is only for people who work on LeafPeek, and start its site on their own co
 
 - **What it saves:** with Report or Capture in the Development panel, one whole picture of the game's window and what LeafPeek read from it. The picture shows the names and the chat that were on the screen. Nothing is saved by itself.
 - **Where:** in `reports/` and `tasks/` in the folder `LeafPeekData`, or in the one that `LEAFPEEK_DATA` names. It stays on that computer until somebody deletes it.
-- **Only that computer can have something saved,** and only LeafPeek's own page there: not another site in the same browser, and no plugin from a file.
+- **No other computer can have something saved,** and in the browser only LeafPeek's own page can: not another site, and no plugin from a file. Another program on the same computer could, also one that another user of it runs.
 
 ## On a page or a server that somebody else runs
 

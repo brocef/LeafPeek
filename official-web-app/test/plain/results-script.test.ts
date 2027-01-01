@@ -40,6 +40,12 @@ it.each([["is not built", () => script("tool.mjs", "process.exit(1);"), "could n
   expect(said).toContain("The app starts, but no report and no capture can be saved.");
 });
 
+it("a program that says its folders and does not end is ended, and the app starts all the same", () => {
+  const begun = Date.now();
+  expect(openResults(undefined, tool("console.log(JSON.stringify({ task_files: 'a', data: 'b' })); setInterval(() => {}, 1000);"), 1_000)).toMatchObject({ keeper: expect.stringContaining("does not start"), data: "" });
+  expect(Date.now() - begun).toBeGreaterThanOrEqual(1_000);
+});
+
 it("the repository has the tool that is run without another", () => {
   const [, path] = readFileSync(new URL("../../scripts/results.ts", import.meta.url), "utf8").match(/new URL\("([^"]+)", import\.meta\.url\)/)!;
   expect(existsSync(new URL(path!, new URL("../../scripts/results.ts", import.meta.url)))).toBe(true);

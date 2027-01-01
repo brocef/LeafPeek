@@ -25,7 +25,7 @@ afterEach(async () => {
 });
 
 const bytes = (text: string) => new TextEncoder().encode(text);
-const asks = async (text: string, place: Place = { gone: false }, ...more: [((folder: string) => Promise<number>)?]) => JSON.parse(await collected(run, place, randomUUID(), bytes(text), ...more));
+const asks = async (text: string, place: Place = { gone: false }, ...more: [((folder: string) => Promise<number>)?, number?]) => JSON.parse(await collected(run, place, randomUUID(), bytes(text), ...more));
 const first = async (text: string) => (await asks(text)).answers[0];
 /** The next request that is held. What is written to it lets it go on. */
 const held = async () => (await once(holds, "connection"))[0] as Socket;
@@ -78,6 +78,24 @@ it.each([["end", 0], ["deaf", 5_000_000]])("when the program ends over a request
   const { pid } = await first("one");
   expect(await asks(how + "x".repeat(more))).toEqual({ answers: [], failed: "The program that saves has ended: it may still have been saved. The next try starts it again." });
   expect((await first("two")).pid).not.toBe(pid);
+});
+
+it("a program that never answers is ended after the limit, and what waited behind it is done by a new one", async () => {
+  const { pid } = await first("one"), holding = held();
+  const stuck = asks("hold", undefined, undefined, 1_000), behind = asks("two"), socket = await holding, gone = new Promise((settle) => socket.once("close", settle));
+  socket.on("error", () => undefined).resume();
+  expect(await stuck).toEqual({ answers: [], failed: "The program that saves did not answer and was ended: it may still have been saved. The next try starts it again." });
+  await gone; // the program held this connection, so it has ended
+  const { answers: [answer] } = await behind;
+  expect([answer.text, answer.pid === pid]).toEqual(["two", false]);
+});
+
+it("a disk that never says how much is free holds up nothing either, and nothing is sent when it says so late", async () => {
+  let says = (_: number) => {};
+  const stuck = asks("one", undefined, () => new Promise((settle) => { says = settle; }), 100);
+  expect((await stuck).failed).toContain("did not answer");
+  says(5);
+  expect((await first("two")).text).toBe("two");
 });
 
 it("a program that is not there, or was not built, is told in a sentence", async () => {

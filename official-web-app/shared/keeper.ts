@@ -24,6 +24,9 @@ export async function freeOn(folder: string, ask: Free = async (path) => { const
 /** What the page gets instead of an answer of the keeper's: a sentence for the panel. */
 const failed = (sentence: string) => JSON.stringify({ answers: [], failed: sentence });
 const ENDED = "The program that saves has ended: it may still have been saved. The next try starts it again.";
+const STUCK = "The program that saves did not answer and was ended: it may still have been saved. The next try starts it again.";
+/** Milliseconds for one request. The page waits 90 seconds (web/local-app/reader/development/results.ts of the repository), so it hears of this. */
+const LIMIT = 75_000;
 
 /** The program as it runs. */
 class Keeper {
@@ -48,9 +51,15 @@ class Keeper {
     return done ? undefined : value;
   }
 
-  /** Its answer. Nobody gives up here: only the panel does. */
+  /** Ends it by force, whatever it is at. */
+  end(): void {
+    this.over = true;
+    this.#child.kill("SIGKILL");
+  }
+
+  /** Its answer, which may never come (`collected`). */
   async answer(bytes: Uint8Array, free: number | string): Promise<string | undefined> {
-    if (await this.#ready === undefined) return undefined;
+    if (await this.#ready === undefined || this.over) return undefined;
     const input = this.#child.stdin!;
     input.write(`${JSON.stringify({ length: bytes.length, free })}\n`);
     if (!input.write(bytes)) await Promise.race([once(input, "drain"), once(this.#child, "exit")]).catch(() => undefined);
@@ -62,8 +71,15 @@ class Keeper {
 type Ours = { runs?: Keeper; before: Promise<unknown>; did: Map<string, string> };
 const REMEMBERED = 20;
 
+/** What comes of it, or nothing after so many milliseconds. */
+async function within<Got>(limit: number, work: Promise<Got>): Promise<Got | "late"> {
+  let late: NodeJS.Timeout;
+  const over = new Promise<"late">((settle) => { late = setTimeout(settle, limit, "late"); });
+  return Promise.race([work, over]).finally(() => clearTimeout(late));
+}
+
 /** Has the keeper save one request, after those that came before it. One whose sender has left meanwhile is not begun, and one of a name that was done already gets the answer of then. */
-export function collected(run: Run, place: Place, name: string, bytes: Uint8Array, free: Free | undefined = undefined): Promise<string> {
+export function collected(run: Run, place: Place, name: string, bytes: Uint8Array, free: Free | undefined = undefined, limit = LIMIT): Promise<string> {
   const all = shared(), ours = (all.keeper ??= { before: Promise.resolve(), did: new Map() }) as Ours;
   const answer = ours.before.then(async () => {
     const did = ours.did.get(name);
@@ -71,7 +87,9 @@ export function collected(run: Run, place: Place, name: string, bytes: Uint8Arra
     if (place.gone) return failed("Nothing was saved: the connection broke while it waited.");
     if (typeof run.keeper === "string") return failed(`Nothing was saved: ${run.keeper}`);
     if (!ours.runs || ours.runs.over) ours.runs = new Keeper(run.keeper);
-    const answer = await ours.runs.answer(bytes, await freeOn(run.data, free)) ?? failed(ENDED);
+    const { runs } = ours, came = await within(limit, freeOn(run.data, free).then((its) => runs.answer(bytes, its)));
+    if (came === "late") runs.end();
+    const answer = came === "late" ? failed(STUCK) : came ?? failed(ENDED);
     ours.did.set(name, answer);
     if (ours.did.size > REMEMBERED) ours.did.delete(ours.did.keys().next().value!);
     return answer;

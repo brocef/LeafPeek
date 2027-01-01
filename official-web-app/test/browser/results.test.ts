@@ -1,7 +1,7 @@
 // Development mode of `npm run dev`: what a page hands over is saved on this computer by the real program (rust/keeper/), in the folder that was named, and nobody else can have anything saved.
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
@@ -62,7 +62,7 @@ async function secretOf(address: string): Promise<string> {
 const posts = (address: string, secret: string, body: Uint8Array<ArrayBuffer>, more: Record<string, string> = {}) => fetch(`${address}${PATH}`, { method: "POST", headers: { origin: address, [HEADER]: secret, "x-leafpeek-request": randomUUID(), ...more }, body });
 const answersOf = async (answer: Response) => (await answer.json()).answers as Record<string, unknown>[];
 
-it.skipIf(skipped)("a report is saved in the folder that was named, by one program also after the route was loaded anew, and nothing of it is told", async () => {
+it.skipIf(skipped)("a report is saved in the folder that was named, also one of a large window, and nothing of it is told", async () => {
   const { program, home: address, data, outside } = await starts("DATA");
   await using _program = program;
   expect(program.output).toContain(`Reports and captures are saved in ${data}.`);
@@ -76,13 +76,9 @@ it.skipIf(skipped)("a report is saved in the folder that was named, by one progr
   expect(readdirSync(join(data, "reports", folder!)).sort()).toEqual(["frames", "readings.json", "recording.jsonl"]);
   expect(readFileSync(join(data, "tasks", "events.jsonl"), "utf8").trim().split("\n")).toHaveLength(1);
 
-  // Next.js loads the route anew after a change of its file. A second program would be refused by the lock of the first, and say so
-  const file = new URL("../../app/reader/[...path]/route.reader.ts", import.meta.url), text = readFileSync(file, "utf8");
-  onTestFinished(() => writeFileSync(file, text));
-  writeFileSync(file, text.replace('said(200, run.secret)', 'said(200, `anew ${run.secret}`)'));
-  await expect.poll(() => secretOf(address)).toBe(`anew ${secret}`);
-  expect((await answersOf(await posts(address, secret, TASKS)))[0]).toMatchObject({ collects: true });
-  expect(await answersOf(await posts(address, secret, REPORT))).toMatchObject([{ status: "saved" }, { type: "tasks" }]);
+  // More than the 10 MB at which Next.js cuts a body that comes past proxy.ts. The program refuses a picture whose bytes are not all there
+  const [width, height] = [2560, 1440], large = requestOf({ kind: "report", number: 6, about: "hover", readers: ["shop"] }, { picture: { width, height, time: 1, age: 0.2 }, readings: '{"pictures": "browser", "values": {}}' }, new Uint8Array(3 * width * height).fill(7));
+  expect(await answersOf(await posts(address, secret, large))).toMatchObject([{ status: "saved", number: 6 }, { type: "tasks" }]);
   expect(readdirSync(join(data, "reports"))).toHaveLength(2);
   expect(readdirSync(outside)).toEqual([]);
 

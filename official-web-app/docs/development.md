@@ -10,7 +10,7 @@ Setting it up is in the [README](../README.md), "For developers". Run every comm
 | `npm run dev` | starts Postgres and Supabase's sign-in program (`compose.dev.yaml`), brings the database up to date, makes the reader's files and starts the app at `http://localhost:3000`, in development mode: LeafPeek can save reports and captures on this computer (`-- --plain`: without it). With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Docker, `.env.development.local`, and for the reader Rust |
 | `npm run settings` | makes `.env.development.local` and `.env.production.local` where they are missing; `npm run library` does it too | Node only |
 | `npm test` | the plain tests and the type check | Node and `git` |
-| `npm run test:full` | builds the app twice, the second time as the official site with made-up reader's files, compares the two versions and asks for these files, then runs the database tests and the browser tests | see below |
+| `npm run test:full` | builds the app twice, the second time as the official site with made-up reader's files, compares the two versions and asks for these files, then runs the database tests, the browser tests and those of `npm run dev` | see below |
 | `npm run test:container` | builds the image and runs the container's tests; some minutes | Docker, and `git` |
 | `npm run build` | builds the app's pages | Node only |
 | `npm run pictures` | makes the pictures of the site that the README shows (below) | `npm run build` before it, Docker, and what the browser tests need |
@@ -20,7 +20,7 @@ After any change here, run `npm test` and `npm run test:full`. After a change to
 
 **What `test:full` needs**
 
-- Docker running. `test/supabase.ts` starts Postgres, the sign-in program and a made-up Discord once for the database tests and once for the browser's, on free ports and under names that begin with
+- Docker running. `test/supabase.ts` starts Postgres, the sign-in program and a made-up Discord once for the database tests, once for the browser's and once for those of `npm run dev`, on free ports and under names that begin with
   `leafpeek-test-`. They are removed at the end, also when the run is stopped.
 - `openssl`, and Playwright's own Chromium (`npx playwright install chromium`, once).
 - Without one of them it fails and says what is missing.
@@ -36,7 +36,7 @@ After any change here, run `npm test` and `npm run test:full`. After a change to
 - **The overlay in the tests is a made-up one** (`test/overlay-program.ts`), on a free port to which the browser is led, so a real overlay on the same computer is not touched. `test/browser/overlay.test.ts` has the pages count as those of a site on the internet,
   so that the browser asks before one of them reaches the computer. The test gives the answer through the browser's debugging interface.
 
-**Next.js allows one `next dev` in a folder at a time.** So only `test/database/name-sign-in.test.ts` may run it among the database tests, which run side by side,
+**Next.js allows one `next dev` in a folder at a time.** So only `test/database/name-sign-in.test.ts` may run it among the database tests, which run side by side. The two files of the group `dev` (`vitest.config.ts`) run one after the other,
 and no `npm run dev` of your own may run in this folder meanwhile.
 
 **`npm run dev` loads open pages anew** when it is started again. Only Next.js's development tools do that; on a real site an open page stays as it is.
