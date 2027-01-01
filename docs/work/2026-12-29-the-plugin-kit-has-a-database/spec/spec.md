@@ -270,7 +270,7 @@ Node 24 on the Mac, 30 hand-overs in a run. The chosen way: three runs, the midd
   - XXH64 is no protection against contents that are made to collide. A plugin that does so harms only its own records.
 - **Nobody but the kit gets at the pages.**
   - SQLite's authorizer refuses `sqlite_dbpage` in a plugin's statement.
-  - It refuses making a virtual table of any module. Otherwise `create virtual table mine using sqlite_dbpage` would read the pages under another name, and stay in the file (tried).
+  - The authorizer refuses making a virtual table of any module. Otherwise `create virtual table mine using sqlite_dbpage` would read the pages under another name, and stay in the file (tried).
   - After opening, the setting `SQLITE_DBCONFIG_DEFENSIVE` refuses every write to the pages.
 - **Opening alone changes a few bytes of the first page,** since SQLite counts its writes there. So the checksum of the first part is taken after opening, and those of all others from the file as it came. Until the first change the reader's file differs in these bytes, which mean nothing to SQLite's contents. The first change writes that page again, and so brings it along.
 - **Why not in one piece:** SQLite takes twice the size when such a file has to grow, and needs the old piece until then. 118 MB came to more than the 384 that the program may have, and with 48 MB it took 195.
@@ -462,11 +462,11 @@ The guide for authors says so: who must know that something is kept waits for `s
 | 120 MB | 125 MB | 186 MB | 120 MB |
 | 180 MB | 186 MB | 247 MB | 180 MB |
 | 118 MB, after a new index on its largest table | 233 MB | 294 MB | 140 MB |
-| 180 MB, after the same | 352 MB | 413 MB | 214 MB |
+| 180 MB, after the same (it then has 214 MB, more than the room for all databases today) | 352 MB | 413 MB | 214 MB |
 | the most that SQLite's program can have | 403 MB | 464 MB | 180 MB |
 
 - **Where the numbers come from.** SQLite's: measured in Node with 0.95, 118, 180 and 194 MB, and reckoned for 120. The index is one on a number in every row, 1.7 and 2.7 million of them, measured with the program of step 1; the trial's smaller one came to 171 MB. The process: 61 MB more, which is what the first trial had beside SQLite (one run in Chromium). The reader's: the file's size. Step 7 measures them all.
-- **400 MB can be passed.** A new index on a table of millions of rows does it with 180 MB. Filling a new database with 180 MB in one change, or writing nearly every page of a large one, took SQLite's program to 329 to 365 MB in the review's trial. A part of that was the copy, which is no longer there. WebAssembly gives no memory back before the database is opened anew.
+- **400 MB can be passed.** Filling a new database with 180 MB in one change, or writing nearly every page of a large one, took SQLite's program to 329 to 365 MB in the review's trial. A part of that was the copy, which is no longer there. WebAssembly gives no memory back before the database is opened anew.
 - **For comparison:** the Rust version has 490 MB for its program alone.
 
 The reader could do without its copy if it only passed the parts on. Then a fault in the plugin would leave nobody with a whole file until the page is loaded again, and two ways of saving would exist. Not now.
