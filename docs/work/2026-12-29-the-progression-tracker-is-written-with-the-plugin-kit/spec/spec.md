@@ -80,7 +80,7 @@ The files are not committed. This cannot be done later.
 |---|---|---|
 | "a session that cannot be saved", "a kept session that cannot be opened" | the notice comes one drawing later; a click on Start or Clear that saves takes effect one drawing later; there is no `current.json.new` any more | a file's answer comes later, and the kit replaces a file in one step |
 | "another session in the same moment has numbers of its own" (line 308), "evening 435" (line 1087) | the click on Start is answered one drawing later | the session before it is saved at this click (section 5) |
-| "the kept session is the last line, which ends in two line ends" (168), "… in CR and LF twice" (172), "… in LF and CR" (176) | the session is not added a second time | the Rust version looks at the last line alone, which is empty there (section 5) |
+| "the kept session is the last line, which ends in two line ends" (168), "… in CR and LF twice" (172), "… in LF and CR" (176) | the session is not added a second time | the Rust version looks at the last line alone, which is empty there; the new one looks at every line (section 5) |
 
 - **In the evenings by chance** a click on Start or Clear can save too. The Rust version's line says so itself: it is a click on one of the two, and its `files` have `sessions.jsonl`. There, and only there, the answer may come with the next message.
 
@@ -116,42 +116,60 @@ All of it lies in `saving.ts`, which does one thing after the other.
 
 **`current.json`** is written every 10 seconds, at Pause, at End and at the plugin's end, as today. While one write is under way, a newer one takes the place of any that waits. From End on, each that is written has `ended`.
 
-**An ended session is put away** in these steps:
+**An ended session is put away** in three steps:
 
-1. Its `current.json` with `ended` is written, and waited for. What is under way is waited for first. Of what waits, one without `ended` is dropped, and one with `ended` only if another with it was written already.
-2. If the session was read from `current.json` at the plugin's start, the plugin looks for it in the whole list, by its beginning and its end, and if it is not there, in the lists that were moved (section 6). If it is in one, step 4 follows. This comes before a full list is moved.
-3. Its line is added to `sessions.jsonl`, with a line break before it if the last line was cut off. A full list is moved first (section 6).
-4. `current.json` is removed.
+1. Its `current.json` with `ended` is written, and waited for. What is under way is waited for first, and what waits is dropped, for this one is newer. **When it is refused, step 2 follows all the same.**
+2. Its line is added to `sessions.jsonl`, with a line break before it if the last line was cut off. A full list is moved first (section 6).
+3. `current.json` is removed.
 
-It is the order of today, so a crash between two steps loses nothing and writes nothing twice. No write of the old session can come after step 4, since none waits after step 1 and none is made meanwhile.
+So an ended session is in the list as soon as the list can be written, whatever happens to `current.json`. No write of the old session can come after step 3, since none waits after step 1 and none is made meanwhile.
 
-**Why step 1 waits for `ended`:** End can be clicked while the save of every 10 seconds is under way. Were the one with `ended` dropped, `current.json` would hold a running session whose line is in the list. If the plugin ended before step 4, the next start would show that session as paused, and its End would add a second line.
+**In one run nothing is looked for in the list:** the plugin knows by itself whether it added the line. So two short sessions with the same beginning and the same end both stay. The book has two such in line 15010.
 
-**When step 1 is refused,** the plugin reads `current.json`:
+**At the plugin's start** a session in `current.json` can be in the list already. The plugin looks for it in `sessions.jsonl` and in the lists that were moved:
 
-- **This session is in it, without `ended`:** the line is not added, or the session could be there twice. It is a refused step like any other, and is tried again (below). The session is not lost meanwhile: it is on the panel and in `current.json`.
-- **Something else is there, nothing is, or it cannot be read,** as with a folder in its place: no later start can take it for this session. So step 2 follows, and the session is at least in the list.
+| In `current.json` | It is put away already when a line | What happens to `current.json` then |
+|---|---|---|
+| a session with `ended` | is the same in every value | it is removed |
+| a session without `ended` | has the same `started` and is not shorter: its `seconds` are as many or more | it is moved to `current-in-the-list.json`, or `current-in-the-list-2.json` and so on, and never removed |
 
-**Why step 2 is not for every session:** of one that ended in this run the plugin knows by itself whether its line was added. Two short sessions can have the same beginning and the same end, to the second. The book has two such in line 15010, and both are in the list. With the search the second would be lost.
+If there is no such line, a session with `ended` goes on with step 2, and one without is shown, paused.
 
-**When step 4 is refused,** the session counts as put away all the same, for it is in the list. Nothing may wait for a file that perhaps can never be removed.
+**Why the length and no moment:** `current.json` holds no moment but `started`. There is no time of the last save, and a pause leaves no trace. It holds `seconds`, the time that counted until then, rounded (`rust/tracker/src/session.rs`, `as_kept`). `started` with `seconds` added is earlier than the last moment by all the pauses. A session that had pauses, came back although it was in the list, and went on would therefore be taken for put away, and what was gained since would be lost. The length cannot err so: whoever plays on has more seconds than the line. It also does not change when the clock is set or the time zone is another.
+
+**Where the length can be wrong,** and why the file is moved and not removed:
+
+- **Two sessions that began in the same second.** The first has ended by then, so it lasted less than a second, and only a second session of less than a second is mistaken. A longer one has more seconds than the line.
+- **A clock that was set back** to the very second in which an earlier session began. That one can be longer, and then the new one is not shown after a crash. The two files cannot tell this. The session is in `current-in-the-list.json`, whole.
+- **A kept session from 0.4.0** has the same values in the same form, and `seconds` is there in every version. One below 0, which old versions could write, counts as 0.
+- **Time that was taken back** because the player was away. The line can then be shorter than the last `current.json`, if that could not be written since. The session is then shown although it is in the list: twice, and not lost.
+
+**A list that is no text** does not keep anything from working. It is then read with `readBytes`, line by line, and a line that is no text is passed over. A moved list that cannot be read at all is passed over too. If `sessions.jsonl` itself cannot be read, nothing can be added to it either: that is a refused step 2, as below.
+
+**When step 3 is refused,** the session counts as put away all the same, for it is in the list. Nothing may wait for a file that perhaps can never be removed.
 
 - The panel says so in words of its own: `the last session is saved, but its copy (current.json) could not be removed yet`. It does not say that the session could not be saved.
 - A new session that begins writes its own `current.json` over the old one, at once and not only after 10 seconds. Once that is done the notice goes, and nothing is removed any more.
 - Until a new session begins, removing is tried again after 10 seconds, at each click on Start or Clear, and at the plugin's end.
+- It is the same where the file is to be moved to `current-in-the-list.json`.
 
-What a crash does then, moment by moment:
+**What is still lost or there twice.** Everything that is not in this table is in the list once, or shown once.
 
-| The plugin ends | In `current.json` | The next start |
-|---|---|---|
-| before the new session is written for the first time, or during that write if it was not done | the old session with `ended` | finds it in the list, in step 2, and adds nothing. Removing is tried again. Of the new session its first moments are lost, as with every crash before the first save |
-| after that write, or during it if it was done | the new session | shows the new session, paused. The old one is in the list, once |
-| after Clear, without a new session | the old session with `ended` | as in the first row |
-| after that start, when removing is refused there too | the old session with `ended` | shows no session, with the notice above. Start works |
+| What happens | What is lost or doubled |
+|---|---|
+| The plugin is ended without a goodbye while a session runs | Lost: what came since the last save, 10 seconds at most and the time that a save takes. While saves are refused, all since the last one that worked |
+| The same after the click on End, before step 1 is done | The session comes back paused, without what came since the last save. Nothing is there twice |
+| The same while step 1 and step 2 are both refused | The same: what the last `current.json` has comes back, and the rest is lost. There is no third place |
+| Step 1 is refused, the line is added, and the plugin is ended before step 3 is done | Twice only if the last `current.json` has an `ended` and something was told or seen after it, or if time was taken back. Else it is found |
+| `current.json` may not be touched in this run, since it could not be opened or moved | Lost: a session that runs when the plugin ends, with a goodbye or without, and an ended one whose line could not be added. It is so today |
+| Two sessions are the same in every value, and the plugin is ended between step 1 and step 2 of the second | Lost: the second. Both lasted less than a second and have the same gains |
+| The clock was set back to the second in which an earlier, longer session began, and the plugin is ended while the new one runs | Not shown, and kept in `current-in-the-list.json` |
+| The list was changed or taken away by a person, or a moved list cannot be read, while `current.json` still has the ended session | Twice |
+| A new session begins while the old `current.json` cannot be removed nor written over, and the plugin is ended | Lost: the new session. The old one is found in the list |
+| A click on Start waits, and the plugin is ended | The new session had not begun. Lost: what was gained since the click |
+| The goodbye takes longer than the 2 seconds of the kit | As without a goodbye, from the step that was reached |
 
-If the new session cannot be written either, its own notice, "could not save the session", takes the place of this one. The old one stays in the file with `ended` and is found in the list by the next start, also when that was moved in the meantime.
-
-**Start and Clear take effect only when the ended session is put away,** so after step 3 and one try of step 4.
+**Start and Clear take effect only when the ended session is put away,** so after step 2 and one try of step 3.
 
 - Until then the panel shows the ended session, and no new one runs. So none can be lost.
 - The new session counts from the time of the click. Events and states that come between the click and that moment are kept in their order and given to the session that stands then: the new one, or the old one when saving was refused.
@@ -159,9 +177,9 @@ If the new session cannot be written either, its own notice, "could not save the
 - Only then can a `current.json` of the new session be written, and after it no removal for the old one is begun. So cleaning up never removes the new one.
 - When nothing has to be put away, they take effect at once.
 
-**When step 1, 2 or 3 is refused,** the ended session stays on the panel with the notice, and a click that waited is forgotten. It is tried again after 10 seconds and at each click on Start or Clear. It goes on at the step that was refused. A line that was added is never added again.
+**When step 2 is refused,** the ended session stays on the panel with the notice, and a click that waited is forgotten. It is tried again after 10 seconds and at each click on Start or Clear. Each try begins with step 1, since a message that came late can have changed the session, and the next start compares every value. A line that was added is never added again.
 
-**Where `current.json` must not be touched,** because it could not be opened or set aside at the start, steps 1 and 4 are left out, as today.
+**Where `current.json` must not be touched,** because it could not be opened or set aside at the start, steps 1 and 3 are left out, as today.
 
 **Words for the player,** by the reason: "no room" gives `could not save the session: there is no room`, and every other gives `could not save the session: LeafPeek could not write the file`. A word that the plugin does not know counts as one of the others. In the brackets of the two notices about a kept session stands `LeafPeek could not read the file`, and `LeafPeek could not move the file` where it could not be set aside. Each notice is one line.
 
@@ -249,7 +267,7 @@ Each has an assumption, and nothing waits for the answer.
 7. What is bought while a player's shop is open does not count, with a manifest that does not name `player_shop`.
 8. The folder in `tests/from_0_4_0/folder/` opens in a real browser and under `leafpeek run`: the session shows with "Resume", and the setting "4 minutes" counts. After End the old line of `sessions.jsonl` is there unchanged, the new one after it, and `current.json` is gone.
 9. With a list of 999,900 bytes an ended session is saved in a new `sessions.jsonl`, the old one lies in `sessions-1.jsonl` to the last byte, and the next session starts. The same with a list of 1,300,000 bytes. Where `sessions-1.jsonl` was removed and `sessions-2.jsonl` is there, the next is `sessions-3.jsonl`.
-10. For each step of saving: when the plugin ends during it or right after it, whether the step was still done or not, the next start has the session once, neither lost nor twice. The same where End was clicked while an earlier save was under way, and where the old `current.json` cannot be removed.
+10. For each step of saving: when the plugin ends during it or right after it, whether the step was still done or not, the next start has the session once, neither lost nor twice, but for what the table in section 5 names. The same where End was clicked while an earlier save was under way, and where the old `current.json` cannot be written or removed.
 11. When saving or cleaning up is refused or takes long, an ended session is never lost by Start, Pause, End or Clear, and neither is the new one. The old one is saved once saving works again. Once its line is in the list, a `current.json` that can never be removed does not keep Start and Clear from working.
 12. `grep -rn "tracker::" rust --include=*.rs` finds nothing, and no `Cargo.toml` names `leafpeek-tracker`.
 13. A page lists four plugins, one of them "Progression Tracker", and so does `leafpeek run`.

@@ -78,13 +78,17 @@ Two agents, one after the other, with a review of `saving.ts` by itself.
     - Start and then Clear, and Clear and then Start, while a write is under way: the last one holds;
     - events and a state between the click on Start and its effect: they count for the new session, and for the old one when saving is refused;
     - a save of every 10 seconds that is late, also by more than 10 seconds, and then End: nothing of the old session is written after its `current.json` is gone;
-    - **End while the save of every 10 seconds is under way, then Start, and the plugin ends before `current.json` is removed:** the one with `ended` was written before the line was added, and the next start has the session once, in the list, and not paused;
-    - the write with `ended` is refused: with this session in `current.json` no line is added until it works; with a folder there, or with nothing, the line is added;
-    - cleaning up that is refused, once and for good, with a Start that waits and with Clear: no second line, the new session begins, its `current.json` takes the place of the old one at once, and the notice is the one of its own and goes then. The plugin is ended at each moment of the table in the spec's section 5, also with a list that was moved meanwhile;
+    - End while the save of every 10 seconds is under way, then Start, and the plugin ends before `current.json` is removed: the next start has the session once, in the list, and not paused;
+    - the write with `ended` is refused: the line is added all the same, and the next start, which finds a `current.json` without `ended`, does not show the session again and has the file under `current-in-the-list.json`;
+    - removing `current.json` is refused, once and for good, with a Start that waits and with Clear: no second line, the new session begins, its `current.json` takes the place of the old one at once, and the notice is the one of its own and goes then;
     - the plugin's goodbye in the middle of each step;
-  - the plugin is ended during each single use of a file and right after it, at Start, at End, at the moving of the list and at a retry. During it there are two cases: the use was still done, or it was not. The next start has the session once;
-  - two sessions with the same beginning and end are both in the list;
-  - a kept session whose line stands in the middle of the list, or before an empty line, or in a full list, is not added again, and a full list is then not moved;
+  - the plugin is ended during each single use of a file and right after it, at Start, at End, at the moving of the list and at a retry. During it there are two cases: the use was still done, or it was not. The next start has the session once, but for the rows of the table in the spec's section 5. **Each row of that table that can be made is a test of its own,** which says what is lost or there twice;
+  - **what the plugin finds at its start,** one test with a table of `current.json`, the lists and what must come of it:
+    - with `ended`: the same line in the middle of the list, before an empty line, in a full list, which is then not moved, and in a list that was moved. Lines that differ in one value only, each value once, are another session;
+    - without `ended`: a line with the same beginning that is longer, as long and shorter; another beginning; a beginning that is no date;
+    - a session that came back although it was in the list, and was played on: it is shown;
+    - a list with bytes that are no text, before and in the line that is looked for; a moved list that cannot be read; a folder in the place of `sessions.jsonl`. Start and Clear work in all but the last, and there as soon as the folder is gone;
+  - two sessions with the same beginning and end in one run are both in the list, as in line 15010 of the book;
   - the list with 999,900 bytes, with 1,300,000, with `sessions-1.jsonl` there already, with `sessions-2.jsonl` alone, and with all 5 MB used;
   - the words that `playBookInTurn` left out (`leftOut`), in every run: each is one of the spec's section 5, and none names a cause that is not so;
   - the seven runs of the book that were left out. The book's first line says 491 runs and 19,744 messages, and `playBookInTurn` holds it to that: a test that plays a part changes these numbers. Each answer that is otherwise is looked at and named in `tracker-otherwise.json`, and a test fails when one of them is not needed any more.
@@ -258,3 +262,9 @@ What turned out otherwise than planned, by step.
 - **All 375 entries `tracker_bag` agree,** each answer whole and each fraction by its bits.
 - **A comparison that the plan does not name, once, on 31 December 2026:** 6,000 tabs made by chance, with a scrolled tab, covered places, shortened names, things thrown down and pauses, were handed to this rule and to the one in Rust. All 509,178 steps were answered alike. It does not take the place of the evenings by chance in step 4b, which go through the whole plugin. The files are not committed.
 - **The nine faults that only these entries notice are noticed.** Of 26 more, 24 were noticed at first. One changed nothing, and the line is simpler now. For the other there is a test now: a gain that is seen in a part of the tab and in the joined tab is one gain.
+
+**What the review of steps 1 to 3 changed for step 4b, on 31 December 2026**
+
+- **The spec's section 5 has fewer cases.** The line is added also when `current.json` with `ended` could not be written. Whether a session is in the list already is asked at the plugin's start alone, and no longer before its line is added or by reading `current.json` back after a refusal.
+- **A session without `ended` is found by its length, and not by the time of its end.** `current.json` has no time of its last moment: only the beginning, and the seconds that counted. The spec says why the one errs and the other does not.
+- **What is taken for put away by its length alone is moved and not removed,** since two files cannot tell surely.
