@@ -79,8 +79,7 @@ fn in_rust(name: &str) -> Result<Option<Vec<std::ffi::OsString>>, String> {
 pub fn own_manifests(log: &Log) -> Vec<Manifest> {
     let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let of = |folder: &str| find(&Disk, &[top.join(folder)], Path::new("python"), log);
-    // The folder of the Progression Tracker in Rust is still there, and nothing starts it
-    let mut all: Vec<Manifest> = of("leafpeek/plugins").into_iter().filter(|one| one.name != "progression_tracker").chain(of("plugins/built")).collect();
+    let mut all: Vec<Manifest> = of("leafpeek/plugins").into_iter().chain(of("plugins/built")).collect();
     all.iter_mut().for_each(|one| one.own = true);
     all.sort_by(|one, other| one.name.cmp(&other.name));
     all

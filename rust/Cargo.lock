@@ -343,7 +343,6 @@ dependencies = [
  "leafpeek-server",
  "leafpeek-system",
  "leafpeek-telling",
- "leafpeek-tracker",
  "leafpeek-types",
  "leafpeek-web",
  "leafpeek-windows-dev",
@@ -637,17 +636,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "leafpeek-tracker"
-version = "0.5.0-dev"
-dependencies = [
- "leafpeek-files",
- "leafpeek-helpers",
- "leafpeek-plugin",
- "leafpeek-reader",
- "leafpeek-types",
-]
-
-[[package]]
 name = "leafpeek-types"
 version = "0.5.0-dev"
 dependencies = [
@@ -673,7 +661,6 @@ dependencies = [
  "leafpeek-reader",
  "leafpeek-system",
  "leafpeek-telling",
- "leafpeek-tracker",
  "leafpeek-types",
  "miniz_oxide 0.9.1",
  "serde_json",

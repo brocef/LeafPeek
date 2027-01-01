@@ -25,7 +25,6 @@ miniz_oxide.workspace = true
 overlay.workspace = true
 plugin.workspace = true
 system.workspace = true
-tracker.workspace = true
 types.workspace = true
 picture.workspace = true
 png.workspace = true

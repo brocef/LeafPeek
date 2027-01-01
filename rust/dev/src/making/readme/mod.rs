@@ -64,7 +64,10 @@ const PAGES: [(&str, Page); 3] = [
     ("item-history", Page { route: "plugin/market_analyzer", size: (1440, 2600), item: "Mithril Ore", part: Some((264, 824, 1412, 1670)) }),
 ];
 /// Made when none is named.
-const IN_README: [&str; 8] = ["overlay", "overlay-equipment", "overlay-unread", "overlay-tracker", "overlay-settings", "overview", "market-analyzer", "item-history"];
+const IN_README: [&str; 5] = ["overlay", "overlay-equipment", "overlay-unread", "market-analyzer", "item-history"];
+/// In the README too, and not made anew: they show the Progression Tracker, which is a file for a page or for Node and so not in this program. The last two can be named, and then lack it.
+#[cfg(test)]
+const STAY: [&str; 3] = ["overlay-tracker", "overlay-settings", "overview"];
 
 fn scene(name: &str) -> Option<&'static Scene> {
     SCENES.iter().find(|scene| scene.name == name)
@@ -118,7 +121,6 @@ fn hunted(folder: &Path, repository: &Repository) -> Result<Shown, String> {
     let shown = Shown::new(folder, market::two_weeks)?;
     let (mut exp, first) = (EXP, window(EXP, None, false)?);
     shown.read(&first, 3, 2.0)?;
-    shown.begin_session(&first)?;
     for (message, gained) in HUNT.iter().cycle().take(MOMENTS) {
         exp += gained;
         shown.read(&window(exp, Some(message), false)?, 2, 2.0)?;
@@ -135,9 +137,6 @@ fn played(folder: &Path, scene: &Scene, recordings: &Path) -> Result<Shown, Stri
     scene.play(recordings, |(pixels, seconds)| {
         let pixels = Arc::new(pixels);
         shown.read(&pixels, 1, seconds)?;
-        if scene.hunt && last.is_none() {
-            shown.begin_session(&pixels)?;
-        }
         last = Some(pixels);
         Ok(())
     })?;

@@ -111,8 +111,6 @@ fn the_made_window_is_read_whole_and_only_invented_names_are_kept() {
     }
     let panel = |name: &str| plugins.iter().find(|plugin| plugin.get("name").and_then(Json::text) == Some(name)).unwrap().get("panel").unwrap().written();
     assert!(panel("market_analyzer").contains("ShopSeven's shop: 2 good and 2 bad deals"), "{}", panel("market_analyzer"));
-    let hunt = panel("progression_tracker");
-    assert!(["EXP gained              6,900\"", "mesos                   2,760\"", "15 \\u00d7 Leather"].iter().all(|text| hunt.contains(text)), "{hunt}");
 }
 
 #[test]
@@ -131,11 +129,11 @@ fn the_folder_holds_the_pictures_of_the_readme_alone_and_none_is_too_large() {
         there.push(name);
     }
     there.sort();
-    let mut ours = IN_README.map(str::to_owned).to_vec();
-    ours.sort();
+    let mut ours: Vec<&str> = IN_README.into_iter().chain(STAY).collect();
+    ours.sort_unstable();
     assert_eq!(there, shown);
     assert_eq!(there, ours);
-    assert!(ours.iter().all(|name| names().contains(&name.as_str())));
+    assert!(IN_README.iter().all(|name| names().contains(name)));
 }
 
 #[test]

@@ -30,24 +30,7 @@ const SELLER: &str = "ShopSeven";
 pub const TITLE: &str = "Made-up wares";
 /// Where the open shop's window begins in these pictures, its row and its column.
 const SHOP_AT: (usize, usize) = (152, 422);
-/// What the status bar shows in the hunt's picture, and what level 41 needs.
-const HUNT_EXP: i64 = 283_428;
-const HUNT_NEEDS: i64 = 324_251;
-/// An invented hunt that ends at that picture: the message of one moment, and the EXP in it. One moment follows the other every 6 seconds.
-const HUNT: [(&str, i64); 8] = [
-    ("You received EXP (+92)", 92),
-    ("You have gained mesos (+87)", 0),
-    ("You received EXP (+92)", 92),
-    ("Leather x1 earned. (Etc)", 0),
-    ("You received EXP (+138)", 138),
-    ("Firewood x1 earned. (Etc)", 0),
-    ("You received EXP (+92)", 92),
-    ("You have gained mesos (+112)", 0),
-];
-const MOMENTS: usize = 140;
-
 pub const MARKET: &str = "market_analyzer";
-pub const TRACKER: &str = "progression_tracker";
 
 pub struct Scene {
     pub name: &'static str,
@@ -61,8 +44,6 @@ pub struct Scene {
     pub part: Box,
     /// Whether a player's shop is open, whose seller gets an invented name.
     pub shop: bool,
-    /// Whether the invented hunt comes before the picture shown.
-    pub hunt: bool,
     /// The plugin at which the overlay's settings window is open.
     pub settings: Option<&'static str>,
     /// Plugins that the player does not show on the game.
@@ -71,11 +52,11 @@ pub struct Scene {
     pub placed: &'static [(&'static str, (f64, f64))],
 }
 
-const NOTHING: Scene = Scene { name: "", recording: "", reads: (1, 1), cover: &[], part: (0, 0, 0, 0), shop: false, hunt: false, settings: None, hidden: &[], placed: &[] };
+const NOTHING: Scene = Scene { name: "", recording: "", reads: (1, 1), cover: &[], part: (0, 0, 0, 0), shop: false, settings: None, hidden: &[], placed: &[] };
 
 /// An open shop's title, its seller and the player's own name are the boxes (436, 158, 932, 177), (435, 286, 520, 301) and (663, 286, 749, 301).
 #[rustfmt::skip]
-pub const SCENES: [Scene; 5] = [
+pub const SCENES: [Scene; 4] = [
     // A shop that sells for more and for less than the market.
     Scene {
         name: "overlay", recording: "capture-20261208-123008", part: (0, 0, 950, 570), shop: true,
@@ -107,16 +88,10 @@ pub const SCENES: [Scene; 5] = [
         ],
         ..NOTHING
     },
-    // A hunt, with the Tracker's card dragged below the minimap.
-    Scene {
-        name: "overlay-tracker", recording: "gains-bright", reads: (259, 259), part: (0, 0, 1010, 612), hunt: true, hidden: &[MARKET], placed: &[(TRACKER, (8.0, 200.0))],
-        cover: &[(664, 579, 750, 598)],
-        ..NOTHING
-    },
     // The overlay's own settings.
     Scene {
         name: "overlay-settings", recording: "auto-new-level-digit-20261211-113610", part: (0, 0, 940, 600), settings: Some(MARKET),
-        placed: &[(MARKET, (505.0, 44.0)), (TRACKER, (505.0, 110.0))],
+        placed: &[(MARKET, (505.0, 44.0))],
         cover: &[(846, 546, 918, 566)],
         ..NOTHING
     },
@@ -186,14 +161,11 @@ impl Scene {
         engine::png_files::decoded(&data).ok_or_else(|| format!("{} cannot be read.", file.display()))
     }
 
-    /// Hands on what the host reads: each picture with the invented names in it, or the invented hunt.
+    /// Hands on what the host reads: each picture with the invented names in it.
     pub fn play(&self, recordings: &Path, mut read: impl FnMut(Read) -> Result<(), String>) -> Result<(), String> {
         for number in self.reads.0..=self.reads.1 {
             let mut pixels = self.picture(recordings, number)?;
             drawn::rename(&mut pixels, OWNER, self.shop.then_some((SHOP_AT, TITLE, SELLER)))?;
-            if self.hunt {
-                return hunt(&pixels, read);
-            }
             read((pixels, 0.25))?;
         }
         Ok(())
@@ -203,18 +175,4 @@ impl Scene {
     pub fn covered(&self, recordings: &Path) -> Result<Covered, String> {
         covered(self.picture(recordings, self.reads.1)?, self.cover)
     }
-}
-
-/// The invented hunt: the picture shown, with other EXP on its status bar and one message at a time.
-fn hunt(kept: &Pixels, mut read: impl FnMut(Read) -> Result<(), String>) -> Result<(), String> {
-    let moments = || HUNT.iter().cycle().take(MOMENTS);
-    let mut exp = HUNT_EXP - moments().map(|(_, gained)| gained).sum::<i64>();
-    read((drawn::at_exp(kept, exp, HUNT_NEEDS, None)?, 2.0))?;
-    for (message, gained) in moments() {
-        exp += gained;
-        for message in [Some(*message), Some(*message), None] {
-            read((drawn::at_exp(kept, exp, HUNT_NEEDS, message)?, 2.0))?;
-        }
-    }
-    Ok(())
 }

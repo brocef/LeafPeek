@@ -38,9 +38,9 @@ export const FONT_SETS = ["auto", "crossover", "windows"] as const;
 export const PARTS = ["__init__", "__main__", "builtin", "cli", "desktop", "devtools", "engine", "extend", "frames", "held", "helpers", "host", "look", "overlay", "own_tree", "platform", "plugin", "plugins", "tables", "tools",
   "ui_parts"] as const;
 /** The packages in the folder `rust/`, with which a place in LeafPeek begins since then. Each has its code in `src/`. */
-export const PACKAGES = ["around", "dev", "development", "engine", "files", "frames", "helpers", "host", "keeper", "leafpeek", "link", "look", "mac", "mac-dev", "market", "overlay", "overlay-program", "picture", "plugin", "python", "reader", "screen", "server", "system", "telling", "tracker", "types", "web", "windows", "windows-dev", "yaml"] as const;
+export const PACKAGES = ["around", "dev", "development", "engine", "files", "frames", "helpers", "host", "keeper", "leafpeek", "link", "look", "mac", "mac-dev", "market", "overlay", "overlay-program", "picture", "plugin", "python", "reader", "screen", "server", "system", "telling", "types", "web", "windows", "windows-dev", "yaml"] as const;
 /** The packages that are no longer there. A report from an older version, such as 0.4.0, can name a place in them. */
-export const EARLIER_PACKAGES = ["debugger"] as const;
+export const EARLIER_PACKAGES = ["debugger", "tracker"] as const;
 
 const VALUES = ["level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max"] as const;
 const LEVELS = ["WARNING", "ERROR", "CRITICAL"] as const;
