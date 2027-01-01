@@ -1,6 +1,6 @@
 # Plan: a plugin's page without a shared game
 
-Six steps, each with its tests, and the tests pass after each. Steps 1 to 3 change nothing that a player sees. Step 4 is the riskiest, since it touches the way to Start, and comes once all below it is tested. Numbers in brackets are the spec's criteria.
+Seven steps, and the tests pass after each. Steps 1 to 4 change nothing that a player sees. Step 5 is the riskiest, since it touches the way to Start. It comes once all below it is tested, and once step 4 has measured what it costs. Numbers in brackets are the spec's criteria.
 
 No new package. Nothing under `web/library/src/share/` or `rust/link/`.
 
@@ -13,20 +13,21 @@ No new package. Nothing under `web/library/src/share/` or `rust/link/`.
 | `leafpeek/plugins/market_analyzer/plugin.yaml` | `without_game: true`, with a comment that says what it means |
 | `rust/host/src/plugins/manifest.rs` | `Manifest::without_game()`: `own`, and the key is true. Read as `every_picture()` is |
 | `rust/host/src/plugins/running.rs` | `Plugins::look()` lets go of those plugins. `Running::shows_without_game()` says whether it was let go in this way |
-| `rust/host/src/core/sent.rs`, `rust/host/src/core/mod.rs` | The message `Look` beside `Begin`, and `Host::look()`. After either, both are refused: the host is not checking any more |
+| `rust/host/src/core/sent.rs`, `rust/host/src/core/mod.rs` | The message `Look` beside `Begin`, and `Host::look()`. After either, both are refused: the host is not checking any more. After `look`, `Host::send` refuses `Turn` and `Setting` for a plugin without `without_game()`, with a reason, before anything is written (`Host::change`) |
 | `rust/host/src/core/view.rs` | The plugin's entry gets `without_game: true`, only after `look` |
 | `rust/host/src/in_browser.rs` | `BrowserReader::look()`, as `begin()` |
 | `rust/web/src/page.rs` | The call `look` |
 
 **Tests:**
 
-- `rust/host/src/plugins/running/tests.rs`: after `look` only the marked plugin of LeafPeek's own starts; one from a file with the same key does not, also in the place of LeafPeek's own; a click for a held plugin reaches nothing (1, 4).
-- `rust/web/src/page.rs`, its tests: with LeafPeek's real plugins and the files of `tests/from_0_4_0/folder`, the Market Analyzer draws and has the key. All of the Progression Tracker's messages and `close` leave its two files the same to the last byte, also with a `current.json` that has `ended` (1, 2). A reader that began has the key nowhere (5).
+- `rust/host/src/plugins/running/tests.rs`: after `look` only the marked plugin of LeafPeek's own starts; one from a file does not, also in the place of LeafPeek's own; a click for a held plugin reaches nothing (1, 4).
+- `rust/host/src/plugins/package.rs`, its tests: a plugin from a file that says `without_game` is refused (4). `FIELDS` does not change.
+- `rust/web/src/page.rs`, its tests: with LeafPeek's real plugins and the files of `tests/from_0_4_0/folder`, the Market Analyzer draws and has the key. Each plugin that is held back gets its clicks, `turn` and a changed setting, and then comes `close`: all files of theirs stay the same to the last byte, also with a `current.json` that has `ended` (1, 2). A second opening changes no file (7). A reader that began has the key nowhere (5).
 - `rust/web/src/shut_in/tests.rs`: a plugin of LeafPeek's own named `progression_tracker` that the page shuts in is never started after `look`. This is what the Tracker in TypeScript will be (3).
 
 **Done when** `cargo dev test` passes with the answer books unchanged (5), and the program builds for `wasm32-unknown-unknown`.
 
-**Faults to plant:** let go of every plugin in `look`; leave out `own` in `without_game()`; write the key in every view.
+**Faults to plant:** let go of every plugin in `look`; leave out `own` in `without_game()`; write the key in every view; take the refusal out of `send`.
 
 ## Step 2: the library's reader
 
@@ -35,24 +36,25 @@ No new package. Nothing under `web/library/src/share/` or `rust/link/`.
 | `web/library/src/reader/messages.ts` | `looking?: true` in `load` |
 | `web/library/src/reader/work.ts`, `rust.ts` | A looking program is made as a checking one. `look` in `Called` and in `Core` |
 | `web/library/src/reader/reading.ts` | `start` calls `look` in a looking reader. One that is made anew after a fault calls it again |
-| `web/library/src/reader/reader.ts` | The option `looking`. `read()` stops the share and refuses. `begin()` throws. The connection says `not_shared`, with the view once the reader is ready. `looking` together with `checking` or `waits` throws in the constructor |
+| `web/library/src/reader/reader.ts` | The option `looking`. `read()` stops the share and refuses. `begin()` throws. The connection says `not_shared`, with the view once the reader is ready. `looking` together with `checking` or `waits` throws in the constructor. A timer takes the sentence after a fault away |
+| `web/library/src/connection/connection.ts` | The comment on `not_shared`: a view beside it is drawn only for plugins that say `without_game` |
 
-**Tests:** `web/library/test/reader/reader.test.ts` (7), `reading.test.ts` (6) and `rust.test.ts` (the call). `tests/browser/after-a-fault.test.mjs` gets one case with the real program: after a fault the Tracker is still held (6).
+**Tests:** `web/library/test/reader/reader.test.ts` (8, 12), `reading.test.ts` (6) and `rust.test.ts` (the call). `tests/browser/after-a-fault.test.mjs` gets one case with the real program: after a fault the Tracker is still held (6).
 
 **Done when** `npm test` passes.
 
-**Fault to plant:** do not call `look` after a fault.
+**Faults to plant:** do not call `look` after a fault; set no timer.
 
 ## Step 3: the library's pages
 
 | File | Change |
 |---|---|
 | `web/library/src/read/view.ts` | `without_game` in `ViewPlugin`, false when it is missing |
-| `web/library/src/pages/App.tsx` | With `not_shared`: the plugins with the mark go to the side bar. The page of one is drawn with the card above it, not dimmed, and can send. All else is as today |
+| `web/library/src/pages/App.tsx` | With `not_shared`: the plugins with the mark go to the side bar. The page of one is drawn with the card and the view's notices above it, not dimmed, and can send. It stands in `ItemIconsProvider` as with a game (line 133). All else is as today |
 | `web/library/src/pages/NotShared.tsx` | The card becomes a part of its own, used in both places. For a plugin that the view names but that does not run, the title and the line of section 4 |
 | `web/library/src/pages/Sidebar.tsx` | "None while no game is shared" stands only where no plugin is listed |
 
-**Tests:** `web/library/test/pages/not-shared.test.tsx` (8, 9, 10). Its test "a view from before is not drawn" stays as it is. `web/library/test/server-render.test.tsx` stays green.
+**Tests:** `web/library/test/pages/not-shared.test.tsx` (9, 10, 11). Its test "a view from before is not drawn" stays as it is. `web/library/test/server-render.test.tsx` stays green.
 
 Then `npm run build:app`, and commit what it writes.
 
@@ -60,52 +62,62 @@ Then `npm run build:app`, and commit what it writes.
 
 **Faults to plant:** draw every plugin of such a view; give the page no way to send.
 
-## Step 4: the official site
+## Step 4: measure, before the site is changed
+
+`tests/browser/measure/looking.mjs`, with its page `looking-page.js`, by hand like the others there. It makes a store of 199 MB as `tests/browser/room.test.mjs` does, and has two real readers in one page, the first with `looking`.
+
+- **Memory of the tab's process:** at the first opening of records from 0.4.0, and while it looks, in each of five rounds of looking and sharing.
+- **Time:** until the page is there, and from the window to the check's first look, with and without looking before.
+
+Write the numbers into the spec, section 7, in place of those of the trial. **Stop and report** when a round needs more than 1.5 GB, or the way to the check takes more than 2 seconds longer than without looking.
+
+## Step 5: the official site
 
 | File | Change |
 |---|---|
 | `official-web-app/app/(player)/sharing.ts` | `lookUp()` makes a looking reader. `current().looks` is `null`, `"loading"` or `"open"`. The rest stands below |
-| `official-web-app/app/(player)/ShareCard.tsx` | The second button, where a game can be shared and LeafPeek runs in no other tab. While the page looks: the short card |
+| `official-web-app/app/(player)/ShareCard.tsx` | The second button, where a game can be shared and LeafPeek runs in no other tab. While the page looks: the short card, with `Deleted` (22). `LeaveCard` gets the button "Go on without saving" |
 | `official-web-app/app/(player)/Shell.tsx` | The press calls `lookUp()` and goes to the Market Analyzer's page |
-| `official-web-app/app/(player)/sharing-words.ts` | The button's words, and "LeafPeek is loading" in the side bar while `looks` is `"loading"` |
-| `official-web-app/test/made-up-reader.ts` | A made-up reader that looks, and one whose end the test holds back |
+| `official-web-app/app/(player)/sharing-words.ts` | The new words, "LeafPeek is loading" while `looks` is `"loading"`, and the two sentences of the spec, section 8 |
+| `official-web-app/test/made-up-reader.ts` | A made-up reader that looks, and one whose last save the test holds back or has fail |
 
 **In `sharing.ts`:**
 
-- The looking reader is the page's `#run`, with a mark. So signing out, deleting, another tab's asking and a failure go the ways that are there (18). Its stage is `before`, so the overlay and the party hear of nothing (17).
-- `connection` hands on the connection of a looking reader.
-- `share()` while it looks opens the chooser at once and makes no reader yet. Closed, it changes nothing. With a window chosen, the stage is `loading`, the looking reader gets `finish()`, and after that `#make` and `#follow` go on as today. Its end is no trouble to tell.
-- If `finish()` has no answer after `PATIENCE`, 10 seconds, or fails, `end()` is called and the way goes on. If the browser cannot save, the next reader says so itself.
-- If another window is chosen, or "Stop sharing" is pressed meanwhile, only the last wish counts, as `#next` does it today.
-- `again()` after damaged data calls `lookUp()` when the reader that could not read was a looking one.
-- `forFeedback()` gives no view and no look for a looking reader.
+- **The looking reader has a place of its own, `#looking`,** beside `#run`, which stays the share's. "Does this page have a reader" (`#runs`) asks for both. Another tab's asking, leaving and a failure go the ways that are there, for whichever of the two has the data. The stage is `before` while it looks (20, 21).
+- **`connection`** hands on the looking reader's connection until `take()`.
+- **`share()`** while it looks makes the share's reader with `waits` and opens the chooser, as for another tab. A closed chooser ends that one alone. With a window chosen it gets the share and then `take()`. A looking reader that still loads is ended in the press, and the share's reader is made without `waits`.
+- **The last save** goes through `save()`, with its limit of 10 seconds (`PATIENCE`) and its questions. It asks the looking reader for `finish()`, which gives the answer of the save that `take()` began. A new mark, `startsShare`, says what it is for. `handsOver` stays false, since the party ends by it (`party.ts:298`).
+- **`leaveNow()`** then ends the looking reader alone, and the share's goes on by itself.
+- **The share's reader says `asking` and `unanswered`** meanwhile. `waitsFor` stays null then, so that no word of another tab appears.
+- **When the looking reader is `leaving` without a `take()` of ours, or the share's reader says `elsewhere`,** another tab asks. Then the share and its reader end.
+- **`leave()` and `drop()`** end the share's reader at once. `leave()` then saves the looking one, and `drop()` ends it too.
+- **`again()`** after damaged data calls `lookUp()` when the reader that could not read was a looking one.
+- **`forFeedback()`** gives no view and no look for a looking reader.
 
-**Tests:** `official-web-app/test/plain/sharing.test.ts` with its made-up clock (11, 13, 14, 15, 16, 18, and the points above). `test/plain/overlay.test.ts` and `test/plain/party.test.ts` get a case each with a reader that looks (17). The tests of the press that stand there stay unchanged: they show that sharing without looking is as before.
+**Tests:** `official-web-app/test/plain/sharing.test.ts` with its made-up clock: 13, 15, 16, 19, 21, 22, and one test for each row of the two tables in the spec, section 6 (17, 18). Sharing ended, signing out, deleting and another tab each come while the last save is held back. `test/plain/overlay.test.ts` and `test/plain/party.test.ts` get a case each with a reader that looks (20). The tests of the press that stand there stay unchanged: they show that sharing without looking is as before.
 
 **Done when** `npm run library` and then `npm test` pass in `official-web-app/`.
 
-**Faults to plant:** make the share's reader before the looking one has ended; make it without `checking`; end the looking reader when the chooser is closed; give the stage `reading` while it looks.
+**Faults to plant:** call `take()` before a window is chosen; make the share's reader without `checking`; end the looking reader when the chooser is closed; end it by itself after 10 seconds; drop the reason of a failed save; give the stage `reading` while it looks.
 
-## Step 5: in a real browser
+## Step 6: in a real browser
 
 `official-web-app/test/browser/share.test.ts`:
 
-- A player with kept records presses the button, searches an item and finds it, and shares the game from there. Until Start the pages show nothing of the window. The Tracker's session is the same afterwards (12, 13, 14).
-- All requests of that visit are compared with a list: before the press no file of the reader, after it only those files, and never `/party` (11, 17). `party.test.ts` stays as it is.
-- Two tabs: one looks, and the other brings LeafPeek over with "Use it here" (16).
-
-**Measure once by hand,** with a store of 199 MB made as in `tests/browser/room.test.mjs`: the memory of the tab while it looks, and the time from choosing a window to the check, with and without looking before. Write both into the spec, section 6, in place of "not measured in a browser". If the way to the check takes more than 5 seconds longer, stop and report before going on.
+- A player with kept records presses the button, searches an item and finds it, and shares the game from there. Until Start the pages show nothing of the window. The Tracker's session is the same afterwards (14, 15, 16).
+- All requests of that visit are compared with a list: before the press no file of the reader, after it only those files, and never `/party` (13, 20). `party.test.ts` stays as it is.
+- Two tabs: one looks, and the other brings LeafPeek over with "Use it here" (19).
 
 **Done when** `npm run test:full` in `official-web-app/` and `npm run test:browser` at the root pass, with nothing skipped.
 
-## Step 6: Documentation Sync
+## Step 7: Documentation Sync
 
 | Document | Change |
 |---|---|
-| `official-web-app/docs/design.md` | The sentence of the spec, section 3; the table "The way of the player"; "Two tabs" |
+| `official-web-app/docs/design.md` | The sentence of the spec, section 3; "The reader is made in the press", now of a share; the table "The way of the player"; "Two tabs"; "Leaving", whose "Nothing ends a reader without that press" stays true |
 | `docs/design.md` | "An app in which a game first has to be shared", with the date and the reason for a reader of its own |
-| `docs/displays.md` [Public-Display-API] | The option `looking`, the key `without_game` in the view, and what `App` does with both |
-| `docs/plugins.md` [Public-Plugin-API] | `without_game` in a manifest is for LeafPeek's own plugins, and does nothing in another |
+| `docs/displays.md` [Public-Display-API] | The option `looking`, the key `without_game` in the view, what `App` does with both, and that an app with a stand-in for the Market Analyzer should not offer to look |
+| `docs/plugins.md` [Public-Plugin-API] | `without_game` in a manifest is for LeafPeek's own plugins, and a file that says it is refused |
 | `docs/bundled-plugins.md` [Bundled-Plugins] | Market Analyzer: its page without a game |
 | `docs/privacy.md` [Privacy] | Only if a sentence there says that nothing is opened before a game is shared. Nothing new is read, kept or sent |
 | `docs/release-notes/upcoming/2026-12-31-a-plugin-s-page-is-there-without-a-shared-game-in-the-library-and-on-the-official-site.md` [User-Visible] | `## New`: look up prices with the game closed. `## For plugin authors`: the option of the reader |
@@ -113,7 +125,7 @@ Then `npm run build:app`, and commit what it writes.
 
 **Looked at and not fired:** `README.md` (it names no such limit; look once more at the end), the commands, compatibility (no way of pictures changes), recordings, game data, items. The screenshots show a shared game.
 
-**Done when** `tcw validate` is clean (19), and the checks before a commit in `AGENTS.md` pass.
+**Done when** `tcw validate` is clean (23), and the checks before a commit in `AGENTS.md` pass.
 
 ## Verification
 
@@ -121,10 +133,10 @@ Tests cannot show these. They are in the QA plan or are done by hand:
 
 - whether the button's words tell a player what they get;
 - whether anybody takes the page for one that reads the game;
-- the two measurements of step 5;
+- the measurements of step 4;
 - on Windows, the same tests before the merge.
 
 ## Order with other items
 
 - **The scrolling planner** is blocked by nothing here. Its page is part of the Market Analyzer's, so it is there without a game as soon as both are in.
-- **The Market Analyzer in TypeScript,** when its item comes, has to allow `without_game` at the head of LeafPeek's own plugin files (`FIELDS` in `rust/host/src/plugins/package.rs`). The test of criterion 1 with LeafPeek's real plugins fails until it does.
+- **The Market Analyzer in TypeScript,** when its item comes, has to allow `without_game` at the head of LeafPeek's own plugin files, and still refuse it in others (`FIELDS` in `rust/host/src/plugins/package.rs`). The test of criterion 1 with LeafPeek's real plugins fails until it does.
