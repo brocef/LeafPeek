@@ -404,7 +404,27 @@ describe("the plugin's worker", () => {
     expect(sent.filter(({ type }) => type === "log").map(({ line }) => line)).toEqual(["it starts", "50%c"]);
     lines.mockClear();
     await made(({ log }: import("../src/index.js").LeafPeek) => { log("a line"); throw new Error("made up"); }, STATE);
-    expect([lines.mock.calls, browsers.mock.calls]).toEqual([[["%s: %s", "made_up", "a line"]], [[expect.stringContaining("Error: made up")]]]);
+    expect([lines.mock.calls, browsers.mock.calls]).toEqual([[["%s: %s", "made_up", "a line"]], [["%s: %s", "made_up", expect.stringContaining("Error: made up")]]]);
+  });
+
+  test("lets no word of a plugin begin a line of its own in the browser's console or turn the writing, and goes on where the console fails", async () => {
+    type Kit = import("../src/index.js").LeafPeek;
+    lines.mockClear();
+    browsers.mockClear();
+    await made(({ log }: Kit) => { log("one\u2028LeafPeek: two\u202e"); throw new Error("three\nLeafPeek: four\u202e"); }, STATE);
+    expect(lines.mock.calls).toEqual([["%s: %s", "made_up", "one LeafPeek: two\ufffd"]]);
+    expect(browsers.mock.calls[0]![2]).toMatch(/^Error: three\n {4}LeafPeek: four\ufffd/);
+    const breaks = () => { throw new Error("no console"); };
+    lines.mockImplementation(breaks);
+    browsers.mockImplementation(breaks);
+    try {
+      expect((await made(({ log }: Kit) => { log("a line"); throw new Error("made up"); }, STATE)).sent).toMatchObject([{ type: "failed", log: ["a line"] }]);
+      const { sent } = await made(({ log, draw }: Kit) => { log("a line"); draw(() => []); }, STATE);
+      await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ type: "draw" }));
+    } finally {
+      lines.mockReset();
+      browsers.mockReset();
+    }
   });
 
   test("writes into the browser's console why a drawing was refused, and the plugin hears nothing of it", async () => {

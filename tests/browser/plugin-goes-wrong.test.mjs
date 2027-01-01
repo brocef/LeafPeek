@@ -86,7 +86,7 @@ const FAILS_AT = {
 };
 const IN_THE_MIDDLE = `export default (leafpeek) => { let count = 0; leafpeek.draw(() => { count += 1; if (count === 3) throw new Error("made to fail later"); return [{ type: "notice", text: "stands in, drawing " + count }]; }); };`;
 
-test("loaded in the place of LeafPeek's own, a plugin that fails at its start, loops or floods gives the place back and says why, one that fails once goes on, and the reading never stops", { skip }, async (t) => {
+test("loaded in the place of LeafPeek's own, a plugin that fails at its start, loops or floods gives the place back and says why, one that fails once goes on, and after all of them LeafPeek reads on", { skip }, async (t) => {
   await opened(t, { ours: [...OURS, "counts"], change: (its) => { around(its); its["counts.js"] = plugin("counts", COUNTS); } }, async ({ run, load, until, draws, state }) => {
     await draws();
     await load("own_d", IN_THE_MIDDLE);

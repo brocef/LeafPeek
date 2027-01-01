@@ -3,6 +3,7 @@
 // c02d722d08975d94e39fdc542d56e8e57c02cc8283e376775ee58e5a1a9185d9 web/library/src/read/decimal.ts
 // 0ff2d841795f31245e1089b55856a2ea321aee6f630935ae3dd440cd8eba3238 web/library/src/read/formats.ts
 // 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
+// cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // 21d38fd64348a98da383d8bc8c539ff8ca7b97ecd1a369d25534e3f32356e32c web/plugin-kit/scripts/shut-in.mjs
 // 016c3304ba8002e921aa302572aedf851c8855e9f115c1c72f9c1b9453bc88c0 web/plugin-kit/src/actions.ts
@@ -45,10 +46,10 @@
 // 8e096bbb5c490299f3d144fa47184e5f2a6c05d85e315dafd2d7bbacdf211655 web/plugin-kit/src/shut-in/kit-script.ts
 // 4490c9db5d228959eeeaa0a234ab1fa2f047862517b06442bd6ef642886bf136 web/plugin-kit/src/shut-in/log.ts
 // 6b847d3117ffb040f62b67c35dce98e282a0c7c2d9f60320a8b132931d3e8721 web/plugin-kit/src/shut-in/take-away.ts
-// 34cf64097437883755145438e1e88aba7985c08d6dbf312765738710da7755f0 web/plugin-kit/src/shut-in/worker.ts
+// e6d9a151292e864f3de2229624093605cc48d2dabbf885ad67212e67daf45d50 web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// fd5361549895c3675a3ddfb763cd610c9b7491f2ef6f482d26286e05118bf3df the rest of this file
+// 2b75083404407098b98e3db296c4121c6fe5b78eb498324276ed8071463afb4e the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
@@ -60,6 +61,13 @@
 	var costOf = (bytes) => Math.max(LEAST, bytes);
 	/** Of one text, in letters as JavaScript counts them. */
 	var LONGEST$1 = 1e6;
+	// ../library/src/reader/plugins/one-line.ts
+	var ENDS = /[\n\v\f\r\x85\u2028\u2029]/u;
+	/** What only controls something, and the marks that turn the direction of writing. */
+	var CONTROLS = /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+	/** The same text on one line. With a line's end a plugin could write a line that looks like LeafPeek's own, and with such a mark words that read otherwise than they are. A space stands for a line's end with what is empty around it,
+	* and for a tab; U+FFFD stands for everything else that is taken out. */
+	var oneLine = (text) => text.split(ENDS).map((line, at) => at === 0 ? line.trimEnd() : line.trim()).filter((line, at) => at === 0 || line !== "").join(" ").replaceAll("	", " ").replace(CONTROLS, "�");
 	// src/computers-clock.ts
 	var two$1 = (number) => String(number).padStart(2, "0");
 	/** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -4970,8 +4978,13 @@
 		const send = (message) => post(JSON.stringify(message));
 		const waiting = [];
 		let name = "", plugin, running, manifest, tables, files, over = false;
-		/** A page shows a plugin's log nowhere. So whoever writes the plugin finds it in the browser's own tools too. With `%s` no sign in a line counts as one of the console's. */
-		const shows = (line) => browsers.log("%s: %s", name, line);
+		/** A page shows a plugin's log nowhere. So whoever writes the plugin finds it in the browser's own tools too. With `%s` no sign in a line counts as one of the console's.
+		* The plugin goes on, or is ended, whether the console takes it or not. */
+		const shows = (line, to = "log") => {
+			try {
+				browsers[to]("%s: %s", name, line.split("\n").map(oneLine).join("\n    "));
+			} catch {}
+		};
 		const log = new Log((line) => {
 			send({
 				type: "log",
@@ -4984,8 +4997,8 @@
 		const fail = (error) => {
 			if (over) return;
 			over = true;
-			log.early().forEach(shows);
-			browsers.error(whole(error).slice(0, 2e3));
+			log.early().forEach((line) => shows(line));
+			shows(whole(error).slice(0, 2e3), "error");
 			const { type, ...rest } = {
 				type: "failed",
 				why: whole(error).slice(0, 2e3),
