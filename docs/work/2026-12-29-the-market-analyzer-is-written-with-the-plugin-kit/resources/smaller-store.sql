@@ -1,0 +1,13 @@
+attach 'YEAR.sqlite3' as o;
+create table items(id integer primary key, name text not null, item_id integer, category text, unique(name,item_id,category));
+insert into items(name,item_id,category) select distinct name,item_id,category from (select name,item_id,category from o.listings union select name,item_id,category from o.sales);
+create table sellers(id integer primary key, seller text, server text, unique(seller,server)); insert into sellers(seller,server) select distinct seller,server from o.visits;
+create table visits as select v.id, s.id seller, v.channel, v.map, v.title, cast(v.started*1000 as integer) started, cast(v.seen*1000 as integer) seen, v.finished, v.own, v.pages from o.visits v join sellers s on s.seller=v.seller and s.server is v.server;
+create table listings(item integer, visit integer, n integer, price integer, per_bundle integer, count integer, sold integer, rows integer, was real, primary key(item,visit,n)) without rowid;
+insert into listings select i.id,l.visit,row_number() over (partition by l.visit),l.price,l.per_bundle,l.count,l.sold,l.rows,l.was from o.listings l join items i on i.name=l.name and i.item_id is l.item_id and i.category is l.category;
+create table sales as select i.id item,l.visit,l.each,l.items,l.time from o.sales l join items i on i.name=l.name and i.item_id is l.item_id and i.category is l.category;
+create table checks as select * from o.checks;
+create table slots as select s.* from o.slots s join o.visits v on v.id=s.visit where v.seen>(select max(seen)-30*86400 from o.visits);
+create table places as select s.* from o.places s join o.visits v on v.id=s.visit where v.seen>(select max(seen)-30*86400 from o.visits);
+create table unnamed_rows as select * from o.unnamed_rows; create table unnamed as select * from o.unnamed;
+create index a on listings(visit); create index b on sales(item); create index c on checks(name); create index d on checks(visit); create index e on visits(seller,finished); create index f on visits(seen); create unique index g on slots(visit,slot);
