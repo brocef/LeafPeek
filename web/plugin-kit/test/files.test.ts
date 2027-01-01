@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { FILES_COUNT_OVER, GUARD_COUNTS_OVER, Allowed, READER_COUNTS_OVER, ROOM } from "../../library/src/reader/plugins/allowed.js";
-import { type Folder, filesIn, wrongName } from "../src/files.js";
+import { type Folder, filesIn, refusal, wrongName } from "../src/files.js";
 import { inMemory } from "../src/files-in-memory.js";
 import { type Disk, onDisk } from "../src/files-on-disk.js";
 import type { PluginFiles } from "../src/own-files.js";
@@ -14,16 +14,18 @@ import { event, play, playInTurn, state } from "../src/testing.js";
 
 type Came = true | string | number | null | { name: string; size: number }[];
 interface Step { does: "list" | "read" | "write" | "append" | "move" | "remove"; name?: string; to?: string; size?: number; came: Came }
-interface Cases { largest: number; room: number; names: Record<"taken" | "no name" | "name of Windows", string[]>; runs: { what: string; there: Record<string, number>; steps: Step[]; left: Record<string, number> }[] }
+interface Cases { largest: number; room: number; names: Record<"taken" | "no name" | "name of Windows" | "a database", string[]>; runs: { what: string; there: Record<string, number>; steps: Step[]; left: Record<string, number> }[] }
 const cases: Cases = JSON.parse(fs.readFileSync(new URL("../../../tests/plugin-files.json", import.meta.url), "utf8"));
 
 const folders: string[] = [];
 afterEach(() => { for (const folder of folders.splice(0)) fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10 }); });
-/** A folder that is not there yet, as a plugin's is before its first file. */
-function onADisk(): string {
-  const folder = fs.mkdtempSync(join(tmpdir(), "leafpeek-kit-files-"));
+/** A folder that is not there yet, as a plugin's is before its first file. With files it is there. */
+function onADisk(there: Record<string, Uint8Array> = {}): string {
+  const folder = fs.mkdtempSync(join(tmpdir(), "leafpeek-kit-files-")), its = join(folder, "its own");
   folders.push(folder);
-  return join(folder, "its own");
+  if (Object.keys(there).length > 0) fs.mkdirSync(its);
+  for (const [name, bytes] of Object.entries(there)) fs.writeFileSync(join(its, name), bytes);
+  return its;
 }
 const disk = { fs, path } as unknown as Disk;
 const never = (): never => { throw new Error("it waits"); };
@@ -48,7 +50,8 @@ function page(folder: Folder, clock = { now: 0 }, after: (does: () => void, mill
   return { folder: plugins.folder, sent, log, plugins };
 }
 
-const PLACES: [string, () => Folder][] = [["in a test", () => inMemory(new Map())], ["on a disk", () => onDisk(disk, onADisk(), never)], ["in a page", () => page(inMemory(new Map())).folder]];
+type Made = (there?: Record<string, Uint8Array>) => Folder;
+const PLACES: [string, Made][] = [["in a test", (there = {}) => inMemory(new Map(Object.entries(there)))], ["on a disk", (there) => onDisk(disk, onADisk(there), never)], ["in a page", (there = {}) => page(inMemory(new Map(Object.entries(there)))).folder]];
 
 describe.each(PLACES)("files %s", (_, made) => {
   const x = (size: number) => new Uint8Array(size).fill(120);
@@ -65,11 +68,11 @@ describe.each(PLACES)("files %s", (_, made) => {
   /** What a plugin's author reads. */
   const SAYS: Record<string, string> = {
     "no name": "one word with an ending", "name of Windows": "Windows keeps this name", "too large": "at most 1,000,000 bytes", "no room": "there is no room for it", "too many": "at most 200 files", "not there": "there is no file of this name", "there already": "there is a file of the new name already",
+    "a database": 'a name that ends in "\\.sqlite3" is kept for databases',
   };
 
   test.each(cases.runs)("$what", async ({ there, steps, left }) => {
-    const { files } = filesIn(made());
-    for (const [name, size] of Object.entries(there)) await files.write(name, x(size));
+    const { files } = filesIn(made(Object.fromEntries(Object.entries(there).map(([name, size]) => [name, x(size)]))));
     for (const { came, ...step } of steps) {
       const now = await done(files, step);
       if (typeof came === "string") expect(now, JSON.stringify(step)).toMatch(new RegExp(`^leafpeek\\.files\\.${step.does}: .*${SAYS[came]}`));
@@ -117,6 +120,11 @@ test("the limits are those of the cases", () => expect([ROOM, FILES_COUNT_OVER])
 test("the names that no file can have are the same everywhere", () => {
   for (const name of cases.names.taken) expect(wrongName(name), JSON.stringify(name)).toBeNull();
   for (const why of ["no name", "name of Windows"] as const) for (const name of cases.names[why]) expect(wrongName(name), JSON.stringify(name)).toBe(why);
+  for (const name of cases.names["a database"]) {
+    expect(wrongName(name), name).toBeNull();
+    for (const does of ["write", "append"] as const) expect(refusal({ does, name, bytes: new Uint8Array(1) }, []), name).toBe("a database");
+  }
+  for (const name of cases.names.taken) expect(refusal({ does: "write", name, bytes: new Uint8Array(1) }, []), name).toBeNull();
   for (const name of [undefined, null, 5, ["a.txt"], { toString: () => "a.txt" }]) expect(wrongName(name)).toBe("no name");
 });
 

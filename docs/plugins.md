@@ -314,7 +314,7 @@ Each gives a promise.
 
 - **It is there whole or not at all.** When the plugin or the browser ends in the middle of a `write` or an `append`, the file is as it was before.
 - **It is the plugin's alone.** No other plugin can read it, and there is no way to a folder or to another file.
-- **A name is one word with an ending,** such as `list.json`, of at most 100 of the letters `a` to `z`, digits, `_` and `-`. It begins with a letter or a digit. There are no capital letters, since Windows and a Mac take `List.json` and `list.json` for one file. The names that Windows keeps for itself, such as `con.json`, do not work anywhere.
+- **A name is one word with an ending,** such as `list.json`, of at most 100 of the letters `a` to `z`, digits, `_` and `-`. It begins with a letter or a digit. There are no capital letters, since Windows and a Mac take `List.json` and `list.json` for one file. The names that Windows keeps for itself, such as `con.json`, do not work anywhere. A name that ends in `.sqlite3` is kept for databases: `write` and `append` refuse it, and `move` gives a file this ending only if it had it before.
 - **At most 1 MB for a file, 5 MB for all, and 200 files.** What is too much is refused with an error, and the old file stays. A file can always be written smaller, or removed.
 - **In a browser there can be less.** All that LeafPeek keeps there has a limit, and plugins from files have at most 50 MB and 200 files together, the plugins themselves and their settings among them. Your plugin is then refused with the same error, "there is no room for it", also below its own 5 MB, and its page tells the player. So catch the error, and go on without what you could not save.
 

@@ -56,7 +56,7 @@ pub struct Page {
     reader: Option<BrowserReader>,
     /// Whether plugins from files get other players' names. Always `NAMES_OF_OTHERS`, but in tests.
     pub names: NamesOfOthers,
-    shut_in: Option<Arc<ShutIn>>,
+    pub(crate) shut_in: Option<Arc<ShutIn>>,
     #[cfg(feature = "development")]
     develops: bool,
     #[cfg(feature = "development")]

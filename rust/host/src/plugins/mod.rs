@@ -26,7 +26,7 @@ pub use names_of_others::{NAMES_OF_OTHERS, NamesOfOthers};
 pub use package::{KIT, Package, is_of_windows, of as of_file};
 pub use portion::{OF_THE_ENGINE, Portion};
 pub use program::Programs;
-pub use run::{Run, Start, Starts};
+pub use run::{GaveUp, Run, Start, Starts};
 pub use running::{Collector, Events, Given, News, PATIENCE, Plugins, Running, ToShow};
 /// The owner of the core's settings, so no plugin may have this name.
 pub use types::ui::check::CORE;

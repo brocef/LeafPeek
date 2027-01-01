@@ -13,7 +13,7 @@ mod words;
 
 pub use as_windows::{AsWindows, Refusal};
 pub use disk::Disk;
-pub use memory::{Changed, Found, Memory};
+pub use memory::{Changed, Found, Memory, NotPut, Now, PART, Parts};
 pub use words::{as_text, decoded, kind, knows_no_locks, meant, read_text, reason, said, windows_number};
 
 use std::fmt::Debug;

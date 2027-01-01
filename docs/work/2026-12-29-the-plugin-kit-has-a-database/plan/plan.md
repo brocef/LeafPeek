@@ -58,6 +58,38 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
   - `web/library/test/reader/room.test.ts` and `web/plugin-kit/test/files.test.ts` take the new cases.
 - **On Windows:** `cargo dev test` and `npm test` have all of it.
 
+#### As it was built
+
+31 December 2026. The reader's side is in `rust/files/src/memory/parts.rs`, `Memory::change_parts` and `rust/web/src/shut_in/own_files/database.rs`.
+
+**The messages,** for steps 5 and 6. Each text begins with `"type":"file"`, as for any file.
+
+| `does` | What else stands in it | The answer |
+|---|---|---|
+| `change` | `name`, `number`, `version` (`null`: no file yet), `size`, `parts` (how many in all), `before` (how many came before this piece), `bytes` | after the last piece `version` and `may_become`; after any other nothing |
+| `stands` | `name`, and `wants` where a size is wanted | `version` (missing where there is no file), `size`, `may_become`, and `taken` with `number` and `version` once one was taken |
+| `gave_up` | `name` | nothing |
+| `read` | as before | `version` too, and for a database `may_become` |
+
+- **A piece:** how many parts, their numbers, then their bytes. The count and each number have four bytes, the lowest first.
+- **Refused as:** `"another version"`, `"no room"`, `"too many"` (files), `"no database"` (the name), and `"failed"` for all else, also for want of memory.
+
+**What is otherwise than planned**
+
+- **A part that cannot be is refused with its own piece,** not only with the last one: one that comes twice, goes backwards or lies beyond the end.
+- **A refused piece ends the hand-over.** What had gathered is gone, and the next one begins with its first piece. Other questions about files may come between two pieces.
+- **A hand-over's number has to be higher than that of the last one taken.** Otherwise `stands` could not tell two of them apart.
+- **The memory for the parts is asked for before the lock.** That by which the file itself grows is asked for under it, as for every other write: by a call that gives an error and leaves the file as it was.
+- **Only the last answer of a hand-over, `stands` and `read` say how large the database may become.** After a refusal the kit asks `stands`.
+- **Pages of every size that SQLite has are taken,** not only those of 4,096 bytes.
+- **A word more for `leafpeek.files`:** `"a database"`, for a write to such a name and for a move that would change the ending. `docs/plugins.md` has a sentence on it already, since it holds from now on.
+- **`gave_up` is kept with the run** (`Run::gave_up`), and the first time stays. The reader takes the time from the file, and not from the plugin.
+
+**Left for later steps**
+
+- **What was given up is gone with the run.** The step that shows it to the player has to keep it beyond that, if the plugin ends before the player has looked. The line in the log is not written yet either.
+- **The kit's own `refusal` counts a database among the 5 MB,** which is right for a plugin from a file. With Node one of LeafPeek's own would be refused small files beside a large store (steps 5 and 9).
+
 ### 3. The manifest's line, more time to start, and WebKit's no
 
 - **Changed:**

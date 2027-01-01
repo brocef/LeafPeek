@@ -31,7 +31,7 @@ use host::driven::Outside;
 use host::given::{Clock, PluginLog};
 use host::plugins::loaded::{NOT_AGREED, NOT_APART};
 use host::plugins::room::Room as AllRoom;
-use host::plugins::{End, Intake, LONGEST, Loaded, MOST_SHARE, Manifest, PATIENCE, Run, Start, Starts};
+use host::plugins::{End, GaveUp, Intake, LONGEST, Loaded, MOST_SHARE, Manifest, PATIENCE, Run, Start, Starts};
 use host::settings::declarations;
 use types::protocol::send;
 use types::{Json, Object};
@@ -335,7 +335,7 @@ impl Starts for ShutIn {
         let local = settings.iter().filter(|setting| setting.local).map(|setting| setting.name.as_str()).collect();
         let its = Object::new().with("events", list(manifest.events.iter().map(String::as_str).collect())).with("reads", reads).with("localSettings", list(local));
         let tables = manifest.package.iter().flat_map(|package| &package.tables).map(String::as_str).collect();
-        let own_files = own_files::Folder { files: self.held.clone(), path: start.data_folder.to_path_buf(), room: self.room.clone() };
+        let own_files = own_files::Folder::new(self.held.clone(), start.data_folder.to_path_buf(), self.room.clone());
         let asks = asks
             .with("start", channel)
             .with(file.0, file.1)
@@ -353,6 +353,7 @@ impl Starts for ShutIn {
             own: manifest.own,
             files: own_files,
             lacks: Mutex::new(None),
+            gave_up: Mutex::new(None),
             intake: Intake::new(manifest, start.on_collect, start.hide, start.core_log, start.clock.clone()),
             log: Mutex::new(start.log),
             room: Mutex::new(Room::new()),
@@ -515,6 +516,8 @@ struct Shut {
     files: own_files::Folder,
     /// The last file for which there was no room, until there is.
     lacks: Mutex<Option<own_files::Lacks>>,
+    /// What it gave up of its database, the first time.
+    gave_up: Mutex<Option<GaveUp>>,
     intake: Intake,
     /// None once the run is silenced, and where there is no log.
     log: Mutex<Option<Arc<dyn PluginLog>>>,
@@ -601,7 +604,10 @@ impl Shut {
     }
 
     fn answers(&self, came: own_files::Came) {
-        let own_files::Came { told, read, lacks, settled } = came;
+        let own_files::Came { told, read, lacks, settled, gave_up } = came;
+        if let Some(gave_up) = gave_up {
+            locked(&self.gave_up).get_or_insert(gave_up);
+        }
         if lacks.is_some() {
             *locked(&self.lacks) = lacks;
         } else if settled.is_some() {
@@ -777,6 +783,7 @@ impl Shut {
     /// Every end comes through here, and only the first counts. What waited for it is done now, with nothing locked.
     fn over(&self, how: &str) {
         self.tell_left_out(); // before the host's own words on the end
+        self.files.let_go();
         let afterwards = {
             let mut state = locked(&self.state);
             state.over.get_or_insert_with(|| how.to_owned());
@@ -829,6 +836,10 @@ impl Run for Shut {
 
     fn no_room(&self) -> bool {
         locked(&self.lacks).is_some()
+    }
+
+    fn gave_up(&self) -> Option<GaveUp> {
+        locked(&self.gave_up).clone()
     }
 
     fn takes(&self) -> Option<u32> {
