@@ -63,11 +63,11 @@ self.MessageChannel = class extends Channel {
     otherEnd.set(this.port1, this.port2).set(this.port2, this.port1);
   }
 };
-/** The channels of the plugin that runs in every run and is not measured (BEGINS in gate-parts.mjs). */
+/** The channels of the plugins that run beside and are not measured (`asksFor` in gate-parts.mjs). */
 const unmeasured = new Set();
 const tells = self.postMessage.bind(self);
 self.postMessage = timed((message, ...more) => {
-  if (message.type === "start_plugin" && message.handed.plugin && message.handed.plugin.given.name === run.beside) unmeasured.add(otherEnd.get(message.port));
+  if (message.type === "start_plugin" && message.handed.plugin && run.beside.includes(message.handed.plugin.given.name)) unmeasured.add(otherEnd.get(message.port));
   tells(message, ...more);
   if (message.type === "start_plugin" && message.handed.plugin) started += 1;
   else if (message.type === "start_plugin") alone += 1;
@@ -81,7 +81,7 @@ function stepped({ view, waits }) {
   if (now && !waits && view !== null) now.views += 1;
   if (now && firstView === null && view !== null) { // a view from before the first picture shows nothing that was read
     const drawn = new Map(parse(view).plugins.map(({ name, data, panel, shapes }) => [name, Boolean(data) || panel?.length > 0 || shapes?.length > 0]));
-    if ([...run.names, ...(run.beside ? [run.beside] : [])].every((name) => drawn.get(name))) firstView = performance.timeOrigin + clock();
+    if (run.names.every((name) => drawn.get(name))) firstView = performance.timeOrigin + clock();
   }
   if (now && !waits) finished?.();
 }
