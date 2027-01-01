@@ -1,14 +1,14 @@
 // A plugin's file with a database, played with the kit as it is built (web/plugin-kit/dist/), which finds SQLite's program beside it. All else of a database is tested in web/plugin-kit/test/.
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { event, playInTurn, state } from "@leafpeek/plugin-kit/testing";
+import { notForTests } from "../../tools/build-store.mjs";
 
-const STORE = join(import.meta.dirname, "..", "..", "web", "plugin-kit", "built", "plugin-store.wasm");
 const PLUGIN = `/* leafpeek-plugin
 name: made_up
 title: Made Up
@@ -27,7 +27,7 @@ export default async ({ database, on, draw, end }) => {
 };
 `;
 
-test("a plugin's file keeps a database, which any SQLite can read", { skip: existsSync(STORE) ? false : "SQLite's program is not there: npm run build:store" }, async (t) => {
+test("a plugin's file keeps a database, which any SQLite can read", { skip: notForTests() ?? false }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-plugin-database-")), file = join(folder, "made-up.js"), kept = join(folder, "mesos.sqlite3");
   t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 10 }));
   writeFileSync(file, PLUGIN);

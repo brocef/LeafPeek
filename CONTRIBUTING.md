@@ -75,6 +75,7 @@ On Windows install LLVM (`winget install LLVM.LLVM`) and have its folder `bin` i
 cannot start the script that `rust/.cargo/config.toml` names: `AR_wasm32_unknown_unknown` is then the whole path of `llvm-ar.exe`.
 
 **SQLite for the plugin kit** is a small program of its own, from `rust/kit-store/`. `npm run build:store` makes it, into `web/plugin-kit/built/plugin-store.wasm`, which Git ignores: another Clang gives other bytes. `npm test` makes it too, where the computer can, and leaves out the tests that need it where it cannot.
+They are also left out while the program is older than what it is made from, and the output says so: run `npm run build:store` after a change in `rust/kit-store/`.
 So far a plugin gets it in a test alone (`leafpeek.database` with `playInTurn`), and not yet in a browser or under `leafpeek run`.
 
 - **Its tests** in `rust/kit-store/tests/` run on the computer itself (`cargo dev test kit-store`). What only WebAssembly has, its size and its memory, is in `tests/node/plugin-store.test.mjs`, which builds the program first.

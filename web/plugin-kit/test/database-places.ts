@@ -1,9 +1,10 @@
 // Where the tests of a plugin's database put the other end: in memory, as in a developer's tests, and in LeafPeek's own reader (`leafpeek-dev kit-reader`), which is asked as a page asks it.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { notForTests } from "../../../tools/build-store.mjs";
 import { type OfDatabases, DatabasesOfPlugin } from "../src/database.js";
 import type { DatabasePlace, Piece, PieceCame } from "../src/database-place.js";
 import { databasesInMemory } from "../src/databases-in-memory.js";
@@ -11,9 +12,11 @@ import { inMemory } from "../src/files-in-memory.js";
 import { type FilesInTurn, type Folder, filesIn } from "../src/files.js";
 
 const TREE = fileURLToPath(new URL("../../..", import.meta.url)), STORE = join(TREE, "web", "plugin-kit", "built", "plugin-store.wasm");
-/** SQLite's program, or null where this computer has not built it. */
-export const store: Uint8Array | null = existsSync(STORE) ? readFileSync(STORE) : null;
-export const NO_STORE = "SQLite's program is not there: npm run build:store";
+/** Why there is no program for the tests, where that is so. */
+export const NO_STORE: string | null = notForTests();
+/** SQLite's program, or null where this computer has not built it, or has only an older one. */
+export const store: Uint8Array | null = NO_STORE === null ? readFileSync(STORE) : null;
+if (NO_STORE !== null) writeSync(2, `\nThe tests of a plugin's database are LEFT OUT. ${NO_STORE}\n\n`); // Vitest shows no reason for what it skips
 
 /** The end at which the files lie. */
 export interface End {
