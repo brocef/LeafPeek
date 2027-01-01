@@ -229,3 +229,15 @@ What the tests cannot show:
 ## As it was built
 
 What turned out otherwise than planned, by step.
+
+**Step 1**
+
+- **The core's rule for a folder** is in `rust/web/src/shut_in/own_files.rs`. `rust/host` has no such file.
+- **Who is away already stays so** when `awayAfter` is made longer, until the next sign. It is so in Rust too, and the guide says it.
+- **The guide has a table of the reasons and an example,** which runs in `tests/node/example-plugins.test.mjs`.
+
+**Step 2**
+
+- **The code is in three files:** `book.ts` plays, `book-files.ts` knows the folder, and `old-rows.ts` has the rows from before parts. `playBook` and `playBookInTurn` are one function that hands out what has to be waited for.
+- **That the real book can be read was tried once, on 31 December 2026:** a made-up plugin, not committed, drew and wrote just what the book says. All 491 runs with 19,744 messages were played in 2 seconds, without a difference.
+- **Of 22 planted faults in steps 1 and 2** the tests noticed 20 at first. One more is noticed since a test for it was added: a folder whose name differs only in capital letters. The last changes nothing: whether the goodbye's promise is waited for by itself, since every message is waited for afterwards.

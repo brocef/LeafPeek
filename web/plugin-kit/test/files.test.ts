@@ -230,6 +230,9 @@ describe("on a disk", () => {
       await expect(one.move("a.txt", "b.txt")).rejects.toThrow("the disk refuses it (EISDIR)");
     }
     expect(all(folder)).toEqual(["Notes.txt", "a.txt", "b.txt"]);
+    // A folder whose name differs in capital letters lies in nobody's place, also on a disk that takes the two for one
+    fs.mkdirSync(join(folder, "Kept.txt"));
+    expect(await files.read("kept.txt")).toBeNull();
   });
 });
 

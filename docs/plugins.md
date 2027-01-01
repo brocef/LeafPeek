@@ -631,7 +631,7 @@ test("two caps are worth 600 mesos", () => {
 });
 ```
 
-- **`playBook(plugin, text)`** plays an answer book, a file that holds many messages with the drawing that has to follow each. LeafPeek's own plugins are tested so.
+- **`playBook(plugin, text)`** plays an answer book, a file that holds many messages with the drawing that has to follow each. LeafPeek's own plugins are tested so. **`await playBookInTurn(plugin, text)`** does the same for a plugin with files: it waits as `playInTurn` does, lays the files that the book names, and compares what the plugin left there.
 
 ## The kit's helpers
 

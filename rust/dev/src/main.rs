@@ -129,9 +129,9 @@ leafpeek-dev capture-times
     On a Mac, for the owner alone, with the game open: how many pictures a second macOS gives, one at a time and by one lasting capture. It keeps no picture.
 leafpeek-dev showable <book.jsonl> --pictures <folder> [--show] [--first]
     The same for what of a picture may be shown to somebody else. With --show it prints the pictures' names and places in them, nothing that is read.
-leafpeek-dev check-drawing [group]...
+leafpeek-dev check-drawing [--drawn] [group]...
     Checks each line of the input as LeafPeek checks what a plugin draws, for a plugin with these groups. It writes a line for each: how much of the limits it takes, or
-    why it is refused.
+    why it is refused. With --drawn also the drawing as LeafPeek makes it.
 leafpeek-dev check-view
     Checks each line of the input as the overlay checks a view. It writes a line for each: {}, or why the view or a drawing in it is refused.
 leafpeek-dev plugin <name>

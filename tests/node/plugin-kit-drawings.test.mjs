@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { play, state } from "@leafpeek/plugin-kit/testing";
+import { TONES_OF_COLOURS, withoutOldRows } from "../../web/plugin-kit/src/old-rows.ts";
 import everyPart from "../../web/plugin-kit/test/plugins/every-part.js";
 
 const TREE = join(import.meta.dirname, "..", "..");
@@ -24,6 +25,20 @@ function checked(drawings, groups = []) {
   assert.equal(done.status, answers.some((answer) => "refused" in answer) ? 1 : 0, done.stderr);
   return answers;
 }
+
+test("a row from before there were parts becomes in an answer book what LeafPeek makes of it", { skip, timeout: 900_000 }, () => {
+  const old = (colour, parts = [{ text: "EXP gained" }, { button: "Pause", id: "Pause" }]) => ({ parts, colour });
+  const words = readFileSync(join(RUST, "types", "src", "ui", "check", "words.rs"), "utf8");
+  const colours = [.../COLOUR_TONES[^=]*= \[([^\]]*)\]/.exec(words)[1].matchAll(/"(#\w+)"/g)].map(([, colour]) => colour);
+  assert.equal(colours.length, 9);
+  assert.deepEqual(Object.keys(TONES_OF_COLOURS).sort(), [...colours].sort());
+  const rows = [...colours.map((colour) => old(colour)), old("#FFE060"), old("#123456"), old("#ffffff", []), { type: "notice", text: "x" }];
+  const drawing = { type: "draw", shapes: [], panel: rows, web_panel: rows.slice(0, 3), overview: rows.slice(3, 6), data: { parts: 1 } };
+  const [{ drawn }] = checked([drawing], ["--drawn"]);
+  const { panel, web_panel, overview, data } = withoutOldRows(drawing);
+  assert.deepEqual({ panel, web_panel, overview, data }, { panel: drawn.panel, web_panel: drawn.web_panel, overview: drawn.overview, data: drawn.data });
+  assert.equal(panel[0].type, "row");
+});
 
 const SETS = ["web_panel", "overview"];
 const NOTHING = { shapes: 0, entries: 0, points: 0, letters: 0, ids: 0, buttons: 0 };
