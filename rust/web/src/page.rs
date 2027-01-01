@@ -623,14 +623,17 @@ mod tests {
         Ok(files)
     }
 
-    /// Every file that the browser keeps, with its bytes. It keeps no logs.
-    fn all_of(files: &Memory) -> Result<Vec<(String, Vec<u8>)>, String> {
+    /// Files by their paths, with their bytes.
+    type Held = Vec<(String, Vec<u8>)>;
+
+    /// Every file that the browser keeps. It keeps no logs.
+    fn all_of(files: &Memory) -> Result<Held, String> {
         let found = files.walk(Path::new(FOLDER)).into_iter().filter(|file| !file.path.starts_with("logs/"));
         found.map(|file| Ok((file.path.clone(), files.read(&Path::new(FOLDER).join(&file.path)).map_err(|error| error.to_string())?))).collect()
     }
 
     /// Those that belong to another plugin than the Market Analyzer.
-    fn of_the_others(files: &Memory) -> Result<Vec<(String, Vec<u8>)>, String> {
+    fn of_the_others(files: &Memory) -> Result<Held, String> {
         Ok(all_of(files)?.into_iter().filter(|(path, _)| path != "settings/core.yaml" && !path.contains("market_analyzer")).collect())
     }
 
@@ -753,7 +756,8 @@ mod tests {
     fn nothing_that_the_other_plugins_keep_changes_while_leafpeek_looks() -> Result<(), String> {
         let current = Path::new(FOLDER).join("plugin-data/progression_tracker/current.json");
         for ended in [false, true] {
-            let does = |how: &str| -> Result<bool, String> {
+            // The files of the others after an evening with these clicks or without them, and as they were before it.
+            let does = |how: &str, clicks: bool| -> Result<[Held; 2], String> {
                 let files = kept_by_0_4_0()?;
                 if ended {
                     let text = String::from_utf8(files.read(&current).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
@@ -764,10 +768,8 @@ mod tests {
                 let before = of_the_others(&files)?;
                 assert!(before.len() >= 5, "{before:?}");
                 let mut evening = Evening::of(&files, how)?;
-                for plugin in HELD {
-                    for id in ["Resume", "End", "Start session"] {
-                        evening.clicks(plugin, id)?;
-                    }
+                for (plugin, id) in HELD.into_iter().flat_map(|plugin| ["Resume", "End", "Start session"].map(|id| (plugin, id))) {
+                    if clicks { evening.clicks(plugin, id)? } else { evening.step()? } // as many seconds in both
                 }
                 if how == "look" {
                     for plugin in HELD {
@@ -777,9 +779,12 @@ mod tests {
                     assert!(evening.sets("progression_tracker", "away_after_minutes", 7)?.contains("does not run while no game is shared"));
                 }
                 evening.closes()?;
-                Ok(before == of_the_others(&files)?)
+                Ok([of_the_others(&files)?, before])
             };
-            assert_eq!((does("look")?, does("begin")?), (true, false), "the second shows that the clicks would do something");
+            let [after, before] = does("look", true)?;
+            assert_eq!(after, before);
+            let [with, without] = [does("begin", true)?, does("begin", false)?].map(|[after, _]| after);
+            assert_ne!(with, without, "the clicks do something in a LeafPeek that begins");
         }
         Ok(())
     }
