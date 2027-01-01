@@ -152,6 +152,8 @@ fn with_all(db: &Connection, show: &mut dyn FnMut(&[u8]) -> Answered<()>) -> Ans
 impl Parts {
     /// Finds what the reader does not have, and answers with the size, how many parts, and their numbers. With none, nothing waits for `taken`.
     pub fn look(&mut self, db: &Connection, answer: &mut Answer) -> Answered<()> {
+        // SQLite does not write a page whose content nobody needs any more, such as one that a deletion has emptied, but its cache goes on having it. So the look would see another content than `bytes` after it, and than the file has
+        db.release_memory()?;
         let size = size(db)?;
         self.look_through(size, |show| with_all(db, show), answer)
     }

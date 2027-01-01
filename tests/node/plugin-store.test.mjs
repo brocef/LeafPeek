@@ -81,6 +81,34 @@ function startedEmpty(now, most = 20 * MB) {
   return store;
 }
 
+/** SQLite asks JavaScript for the time in the middle of a call. A program that broke there would answer nothing any more. */
+withStore("a call within a call is refused, and the one around it goes on", () => {
+  let within = null, said = [];
+  const store = startedEmpty(() => {
+    if (within) said = [0, 1, 2, 7, 14, 16].map((what) => within.store(what, 8));
+    return 0;
+  });
+  within = store;
+  assert.deepEqual(store.ask("select 7"), [7]);
+  assert.deepEqual(said, [0, 0, 0, 1, 1, 1]); // no room, no answer, and the number of "refused"
+  within = null;
+  store.run("create table a(b); insert into a values (1)");
+  assert.deepEqual(store.ask("select b from a"), [1]);
+});
+
+/** As after any trap: its memory may be half written, so nothing of it may be taken for an answer. */
+withStore("a program that broke in the middle of a call gives no answer any more", () => {
+  let breaks = false;
+  const store = startedEmpty(() => {
+    if (breaks) throw new Error("the clock broke");
+    return 0;
+  });
+  breaks = true;
+  assert.throws(() => store.ask("select 1"), /the clock broke/);
+  breaks = false;
+  assert.deepEqual([0, 1, 2, 7, 14, 16].map((what) => store.store(what, 8)), [0, 0, 0, 1, 1, 1]);
+});
+
 withStore("a sort that needs too much memory fails, and the next question is answered", () => {
   const store = startedEmpty(standing);
   store.run("create table a(b); insert into a values (1)");

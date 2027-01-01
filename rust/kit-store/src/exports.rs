@@ -16,5 +16,5 @@ thread_local! {
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn store(what: u32, bytes: usize) -> usize {
-    HELD.with_borrow_mut(|held| held.does(what, bytes))
+    HELD.with(|held| held.try_borrow_mut().map_or_else(|_| Program::is_busy(what), |mut held| held.does(what, bytes)))
 }

@@ -15,13 +15,32 @@ fn kind<T: std::fmt::Debug>(said: common::Said<T>) -> u32 {
     said.unwrap_err().0
 }
 
+/// Refused by the one that SQLite asks who may do what, and not for another reason that happens to have the same number.
+fn forbidden<T: std::fmt::Debug>(said: common::Said<T>) -> bool {
+    let (kind, why) = said.unwrap_err();
+    kind == REFUSED && ["prohibited", "not authorized"].iter().any(|word| why.contains(word))
+}
+
 #[test]
 fn values_come_back_as_they_went_in() {
     let mut kit = Kit::new();
     kit.run("create table a(b)").unwrap();
-    let values =
-        [V::N(0.0), V::N(1.0), V::N(-7.0), V::N(LARGEST), V::N(-LARGEST), V::N(1.5), V::N(0.1), V::N(-1.0e-300), V::T(""), V::T("Größe \u{1F600} \"quoted\"\n\0end"), V::Null];
+    let values = [
+        V::N(0.0),
+        V::N(-0.0),
+        V::N(1.0),
+        V::N(-7.0),
+        V::N(LARGEST),
+        V::N(-LARGEST),
+        V::N(1.5),
+        V::N(0.1),
+        V::N(-1.0e-300),
+        V::T(""),
+        V::T("Größe \u{1F600} \"quoted\"\n\0end"),
+        V::Null,
+    ];
     let wanted = [
+        json!(0),
         json!(0),
         json!(1),
         json!(-7),
@@ -102,6 +121,36 @@ fn columns_have_their_names() {
     assert_eq!(serde_json::from_slice::<Value>(&said).unwrap(), json!({ "columns": ["a \"b\"", "c"], "values": [1, "x", 2, null] }));
     assert_eq!(kit.ask("select 1 as a where 0", &[]).unwrap(), Vec::<Value>::new());
     assert_eq!(kind(kit.ask("select 1 as a, 2 as a", &[])), REFUSED);
+}
+
+/// The same question before and after a change to the table. A statement that was kept from before has the old names, and SQLite puts the new values behind them.
+#[test]
+fn a_table_that_has_changed_is_answered_as_it_is_now() {
+    const ALL: &str = "select * from visits";
+    let all = |kit: &mut Kit| serde_json::from_slice::<Value>(&kit.call(7, &common::question(ALL, &[])).unwrap()).unwrap();
+    let mut kit = Kit::new();
+    kit.run("create table visits(world, start); insert into visits values ('Windia', 12)").unwrap();
+    for (change, wanted) in [
+        ("select 1", json!({ "columns": ["world", "start"], "values": ["Windia", 12] })),
+        ("drop table visits; create table visits(start, world); insert into visits values (12, 'Windia')", json!({ "columns": ["start", "world"], "values": [12, "Windia"] })),
+        ("alter table visits add column seen default 3", json!({ "columns": ["start", "world", "seen"], "values": [12, "Windia", 3] })),
+        ("alter table visits rename column seen to found", json!({ "columns": ["start", "world", "found"], "values": [12, "Windia", 3] })),
+        ("alter table visits drop column start", json!({ "columns": ["world", "found"], "values": ["Windia", 3] })),
+    ] {
+        kit.run(change).unwrap();
+        assert_eq!(all(&mut kit), wanted, "after {change}");
+    }
+    let before = all(&mut kit);
+    kit.begin().unwrap();
+    kit.change("alter table visits add column more", &[]).unwrap();
+    assert_eq!(all(&mut kit)["columns"], json!(["world", "found", "more"]));
+    kit.roll_back().unwrap();
+    assert_eq!(all(&mut kit), before, "after a whole that was taken back");
+    // A change too
+    kit.run("create table few(a); create table more(a, b); insert into more values (1, 2)").unwrap();
+    kit.change("insert into few select * from visits where 0", &[]).unwrap_err();
+    kit.run("alter table visits drop column found").unwrap();
+    assert_eq!(kit.change("insert into few select * from visits", &[]).unwrap().0, 1);
 }
 
 #[test]
@@ -220,9 +269,28 @@ fn nobody_but_the_kit_gets_at_the_pages() {
     let _ = kit.change("insert into a values (2)", &[]);
     kit.look().unwrap();
     kit.bytes(0, 1).unwrap();
-    for sql in ["select data from sqlite_dbpage", "select data from sqlite_dbpage where pgno = 2", "select count(data) from v"] {
-        assert_eq!(kind(kit.ask(sql, &[])), REFUSED, "{sql} after a look");
+    // Through a view SQLite itself shows the table to nobody
+    assert!(kit.ask("select count(data) from v", &[]).unwrap_err().1.contains("unsafe use of virtual table"));
+    assert_eq!(kit.one("pragma quick_check"), json!("ok"));
+}
+
+/// The kit keeps its own statements ready. In its very words a plugin must not get at one of them: SQLite does not ask again who wants it.
+#[test]
+fn the_kits_own_statements_are_out_of_reach() {
+    let mut kit = Kit::new();
+    kit.run("create table a(b); insert into a values (1)").unwrap();
+    kit.look().unwrap();
+    kit.bytes(0, 1).unwrap();
+    for (sql, values) in [
+        ("select data from sqlite_dbpage", &[][..]),
+        ("select data from sqlite_dbpage where pgno = ?", &[V::N(1.0)]),
+        ("select data from sqlite_dbpage where pgno = ?", &[V::N(99.0)]),
+        ("pragma page_size", &[]),
+    ] {
+        assert!(forbidden(kit.ask(sql, values)), "{sql}");
+        assert!(forbidden(kit.change(sql, values)), "{sql} as a change");
     }
+    assert!(forbidden(kit.change("insert into sqlite_dbpage(pgno, data) values (?, ?)", &[V::N(2.0), V::T("x")])));
     assert_eq!(kit.one("pragma quick_check"), json!("ok"));
 }
 
@@ -417,6 +485,26 @@ fn what_is_no_whole_database_is_not_opened() {
     wrong[4096 * 3..4096 * 4].fill(0xAB);
     assert_eq!(kind(opened(&wrong)), DAMAGED);
     assert_eq!(kind(opened(&file[..file.len() - 4096])), DAMAGED, "a page is missing");
+}
+
+/// rusqlite ends the program at such a name. No statement of a plugin's can make one, since a statement is valid text, but a file from elsewhere can have one.
+#[test]
+fn a_name_that_is_no_valid_text_is_not_opened() {
+    let broken = |sql: &str| {
+        let mut file = made(4096, sql);
+        let at = file.windows(4).position(|four| four == b"NAME").unwrap();
+        file[at] = 0xC3;
+        Kit::open(&file, common::ROOM).map(|_| ())
+    };
+    for sql in [
+        "create table a(\"NAME\")",
+        "create table \"NAME\"(b)",
+        "create table a(b); create view v as select b as \"NAME\" from a",
+        "create table a(b); create index \"NAME\" on a(b)",
+    ] {
+        assert_eq!(kind(broken(sql)), DAMAGED, "{sql}");
+    }
+    broken("create table a(b); insert into a values ('NAME')").unwrap(); // such a text in a row is found and mended
 }
 
 #[test]

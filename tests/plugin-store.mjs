@@ -64,6 +64,8 @@ export function startStore(module, now = Date.now) {
     /** Bytes of memory that the program has. It never gives any back. */
     get memory() { return memory().byteLength; },
     room: (bytes) => program.store(0, bytes) >>> 0,
+    /** The function itself. */
+    store: program.store,
     open(file, most) {
       call(3, numbers(file.length, most));
       for (let at = 0; at < file.length; at += PIECE) call(4, file.subarray(at, at + PIECE));

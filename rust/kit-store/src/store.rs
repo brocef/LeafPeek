@@ -158,6 +158,7 @@ impl Store {
             set(&db, "pragma temp_store = memory")?; // in a browser SQLite is built so
         }
         set(&db, "pragma journal_mode = memory; pragma synchronous = off; pragma locking_mode = exclusive; pragma foreign_keys = off; pragma cache_size = -2000")?;
+        names_are_text(&db)?;
         db.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?; // from now on nobody can write a page by itself
         db.set_limit(Limit::SQLITE_LIMIT_LENGTH, LONGEST as i32)?;
         db.set_limit(Limit::SQLITE_LIMIT_SQL_LENGTH, LONGEST as i32)?;
@@ -184,6 +185,9 @@ impl Store {
     }
 
     /// What a plugin asks for. After some errors SQLite may have ended the transaction by itself, and then the whole is taken back in any case.
+    ///
+    /// **A plugin's statement is made anew each time** (`prepare`), and never taken from those that are kept ready (`prepare_cached`), which are the kit's alone. One that was kept from before a change to its table says the old names and has the
+    /// new values. And for the kit's own, in the same words, SQLite would not ask again who wants it (`allowed.rs`).
     fn by_the_plugin<T>(&mut self, does: impl FnOnce(&Connection) -> Answered<T>) -> Answered<T> {
         let until = (self.clock)().saturating_add(MOST_TIME);
         let State::Open(open) = &self.state else { return Err(OVER) };
@@ -212,7 +216,7 @@ impl Store {
     /// One statement that only reads. The answer has the names of its columns, and all values one behind the other.
     pub fn ask(&mut self, question: &Question<'_>, answer: &mut Answer) -> Answered<()> {
         self.by_the_plugin(|db| {
-            let mut statement = db.prepare_cached(question.sql)?;
+            let mut statement = db.prepare(question.sql)?;
             if !statement.readonly() || statement.column_count() == 0 {
                 return Err(Trouble::refused("`ask` is for one statement that only reads and gives rows."));
             }
@@ -234,7 +238,7 @@ impl Store {
     /// One statement that gives no rows. The answer says how many rows it changed, and the number of the last new one; `null` where JavaScript could not have that number.
     pub fn change(&mut self, question: &Question<'_>, answer: &mut Answer) -> Answered<()> {
         self.by_the_plugin(|db| {
-            let mut statement = db.prepare_cached(question.sql)?;
+            let mut statement = db.prepare(question.sql)?;
             if statement.column_count() > 0 {
                 return Err(Trouble::refused("`change` is for one statement that gives no rows."));
             }
@@ -349,6 +353,16 @@ impl Store {
     pub fn whole_file(&mut self) -> Option<Vec<u8>> {
         if let State::Open(open) = &mut self.state { open.db.serialize("main").ok().map(|all| all.to_vec()) } else { None }
     }
+}
+
+/// rusqlite ends the program at a column whose name is no valid UTF-8. Every name of a table's, a view's or an index's stands in the statement that made it. Later none can come in: a plugin's statement is valid text as a whole.
+fn names_are_text(db: &Connection) -> Answered<()> {
+    let mut statement = db.prepare("select sql from sqlite_schema where sql is not null")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        std::str::from_utf8(row.get_ref(0)?.as_bytes()?).map_err(|_| Trouble::new(Kind::Damaged, "The database names its tables in text that is no valid UTF-8."))?;
+    }
+    Ok(())
 }
 
 fn roll_back(db: &Connection) -> Answered<()> {

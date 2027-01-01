@@ -1,4 +1,5 @@
-//! The reader's file is SQLite's own, byte for byte, whatever happened before and whatever the reader refused.
+//! The reader's file is SQLite's own, byte for byte and also in pages that are not used, whatever happened before and whatever the reader refused. Only between opening and the first change a few bytes of the first page differ
+//! (`Filling::end` in `src/pages.rs`).
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 mod common;
@@ -136,6 +137,18 @@ fn one_look_at_a_time_and_none_of_its_bytes_afterwards() {
     assert!(kit.bytes(0, 1).is_err());
 }
 
+/// SQLite does not write a page whose content nobody needs any more, but its cache still has it. The look has to see what the file has, which is also what its bytes are taken from.
+#[test]
+fn after_a_deletion_the_bytes_are_those_of_the_look() {
+    let (mut kit, mut reader) = both(12_000);
+    kit.change("delete from a where id % 5 <> 0", &[]).unwrap();
+    reader.hand_over(&mut kit, true);
+    same(&mut kit, &reader, "after a deletion");
+    kit.run("create table h as select * from a; drop table h").unwrap();
+    reader.hand_over(&mut kit, true);
+    same(&mut kit, &reader, "after a table that came and went");
+}
+
 #[test]
 fn bytes_that_changed_since_the_look_are_not_given_out() {
     let (mut kit, mut reader) = both(20_000);
@@ -209,4 +222,39 @@ fn four_hundred_changes_by_chance() {
         shorter += usize::from(reader.0.len() < before);
     }
     assert!(shorter > 15 && refused > 60, "{shorter} times shorter, {refused} times refused");
+}
+
+/// As above with a database larger than SQLite's cache, and with what leaves pages unused: many rows deleted, tables that come and go, and wholes that are taken back in both ways. Every byte has to be right, also in the unused ones.
+#[test]
+fn changes_by_chance_in_a_database_larger_than_the_cache() {
+    let (mut kit, mut reader) = both(12_000);
+    kit.run("create table u(k unique); insert into u values (1)").unwrap();
+    reader.hand_over(&mut kit, true);
+    let mut chance = 7_u64;
+    for round in 0..600 {
+        chance = chance.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        let some = chance >> 40;
+        let back = (chance >> 24).is_multiple_of(3);
+        if back {
+            kit.begin().unwrap();
+        }
+        match (chance >> 33) % 6 {
+            0 | 1 => kit.run(&format!("insert into a(b) select b || 'x' from a limit {}", some % 4000)).unwrap(),
+            2 => kit.run(&format!("delete from a where id % {} <> 0", 2 + some % 4)).unwrap(),
+            3 => kit.run(&format!("update a set b = hex(zeroblob({})) where id % {} = 0", some % 300, 1 + some % 9)).unwrap(),
+            4 => kit.run("create table h as select * from a; drop table h").unwrap(),
+            _ => kit.run("create index i on a(b); drop index i").unwrap(),
+        }
+        if back {
+            if some.is_multiple_of(2) {
+                kit.change("insert or rollback into u values (1)", &[]).unwrap_err();
+            }
+            kit.roll_back().unwrap();
+        }
+        let takes = (chance >> 20) % 4 != 0;
+        reader.hand_over(&mut kit, takes);
+        if takes {
+            same(&mut kit, &reader, &format!("round {round}"));
+        }
+    }
 }

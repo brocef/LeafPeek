@@ -25,12 +25,16 @@
 //!
 //! Each number has four bytes, the lowest first; texts are in UTF-8. **A call that fails says so by a number alone,** so it can also say that there is no memory. Any call can move the program's memory as a whole, so JavaScript looks at
 //! `memory.buffer` anew after each one.
+//!
+//! **A call within a call is refused.** SQLite asks JavaScript for the time in the middle of one. What JavaScript calls then gets no room, no answer, and 1 from everything else.
+//!
+//! **After a trap the program is never used again,** whatever the trap was: its memory may be half written. It does not say so itself, since the call that broke counts as one that still goes on, and so each later one is refused as above.
 
 use std::sync::Arc;
 
 use crate::answers::Answer;
 use crate::store::Store;
-use crate::trouble::{Answered, Trouble};
+use crate::trouble::{Answered, Kind, Trouble};
 use crate::values::Question;
 
 /// Bytes of a room that is kept for the next call: a piece of a file as it comes in.
@@ -71,6 +75,11 @@ fn numbers<const MANY: usize>(room: &[u8]) -> Answered<[usize; MANY]> {
 impl Program {
     pub fn new(store: Store) -> Self {
         Self { room: Vec::new(), answer: Answer::default(), store }
+    }
+
+    /// What it does while a call is going on already: nothing.
+    pub fn is_busy(what: u32) -> usize {
+        if what <= 2 { 0 } else { Kind::Refused as usize }
     }
 
     /// What the function `store` does (`exports.rs`).

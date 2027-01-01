@@ -79,7 +79,7 @@ impl<'a> Question<'a> {
     }
 }
 
-/// A whole number goes in as a whole one, any other as `real`. One that JavaScript may already have rounded is refused.
+/// A whole number goes in as a whole one, and -0 as 0. Any other goes in as `real`. One that JavaScript may already have rounded is refused.
 fn give_number(to: &mut Statement<'_>, at: usize, number: f64) -> Answered<()> {
     if !number.is_finite() {
         return Err(Trouble::refused("NaN and infinity cannot be kept."));
