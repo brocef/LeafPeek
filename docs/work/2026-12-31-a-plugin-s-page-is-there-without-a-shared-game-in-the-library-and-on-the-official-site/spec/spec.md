@@ -146,11 +146,13 @@ It is the way that two tabs use already (`web/library/src/reader/work.ts:137-141
 |---|---|
 | The press comes while the looking reader still loads | It has nothing to save and is ended. The game is shared as if nobody had looked |
 | The looking reader fails while the chooser is open | The new reader goes on, and a chosen window is read |
-| The new reader cannot be made or loaded | The window is given back, and the page says why. Before `take()` the page that looks stays; after it the first card stands there |
-| The share ends during the save | The new reader ends. The looking one still saves, and then the first card stands there |
+| The new reader cannot be made or loaded, or fails later | The window is given back, and the page says why. Before `take()` the page that looks stays. After it the first card stands there, once the looking reader has saved |
+| The share ends during the save | The new reader ends. The first card stands there, once the looking one has saved |
 | Another tab takes the data | The window is given back, and the new reader ends. The looking one saves, and the page says that LeafPeek runs in another tab |
 | The player signs out | The window and the new reader go at once. The looking one saves, with the questions of today |
 | The player deletes their data | Both readers end at once, and none is made afterwards |
+
+**An unsaved save outlives the share that asked for it.** If the last save fails or hangs, and the new reader fails or the share ends before or after that, the looking reader stays and keeps the player's data. Its question stays too, with "Try again" and "Go on without saving". The first card comes only when it has saved, or when the player goes on without it. No share begins then: the window was given back.
 
 **Tried in Chromium** with two real readers in one page, with few records and with a full store: 5 of 5 changes worked with each. A closed chooser left the looking reader usable. After a save that was made to fail, a second try and going on without it both worked. So did going on after 10 seconds without an answer.
 
@@ -200,6 +202,7 @@ Only one reader of a browser has a player's data (`web/library/src/reader/hold.t
 **They do not run in a looking reader,** in any app. The official site takes none so far (`Shell.tsx:135`), so this concerns apps of others.
 
 - **Nobody asked for them.** The player pressed a button to look up prices, and a stranger's code should not run as a side effect of that.
+- **None can be loaded, replaced, started, set back or removed meanwhile.** All of that writes into their folders (`loaded/`) or changes which plugin runs. The library's page "Manage plugins" needs no game, so a player can reach it in an app that offers it. The host refuses with a sentence for the player: "Share the game first. Until then no plugin from a file can be loaded, changed or removed." Already looking at a file is refused, so that nobody reads what it asks for in vain. The list of the plugins stays.
 - **It could cost what the player cannot see.** Such a plugin can keep the processor busy and fill the memory (`docs/browser-reader.md:186`).
 
 **One that stands in for the Market Analyzer does not run either.** Looking then shows no plugin at all. `docs/displays.md` tells such an app not to offer it.
@@ -227,18 +230,18 @@ Each is shown by a test that waits for a state or a message, never for a fixed t
 1. A looking reader with LeafPeek's own plugins and kept records runs the Market Analyzer, and its entry has `without_game: true`. The other plugins are off, though their settings say that they are on.
 2. In it, every plugin that is held back is sent the clicks "Resume", "End" and "Start session", is turned off and on, and gets another value for a setting. The last two are refused with a reason. All kept files of these plugins (`plugin-data/<name>/`, `settings/plugins/<name>.yaml`, `loaded/<name>/`) stay the same to the last byte, also after closing. The files were opened once by this version before. The same holds with a `current.json` that has `ended`.
 3. Criterion 2 holds for the Tracker in TypeScript too: no run of it is ever started.
-4. A plugin from a file does not run in it, neither beside LeafPeek's own nor in the place of the Market Analyzer. One that says `without_game` is refused.
+4. A plugin from a file does not run in it, neither beside LeafPeek's own nor in the place of the Market Analyzer. Nor can one be loaded, replaced, started again, set back or removed: each is refused with the sentence of section 9, and all kept files stay the same to the last byte. One that says `without_game` is refused in any reader.
 5. In a reader that does not look, no entry has the key `without_game`, and the answer books give the same answers as before.
 6. After a fault a looking reader is made anew as one that looks.
 7. Opened a second time and left without a press, it changes no kept file.
 
 **The library** (`web/library/`)
 
-8. `read()` stops the share and refuses, and `begin()` throws, in a looking reader. Its connection says `not_shared`, with a view once it is ready.
+8. `read()` stops the share and refuses, and `begin()` throws, in a looking reader. `looking` together with `checking` or `waits` is refused when the reader is made. Its connection says `not_shared`, with a view once it is ready.
 9. With `not_shared` and an entry that says `without_game`, `App` draws that plugin's page, not dimmed, with the sentence, `howToShare` and the view's notices above it, and with pictures of items where the view has them. Typing in the search reaches the connection.
 10. In the same state the Overview, Settings and the other plugins' pages are not drawn, and the side bar lists only that plugin.
 11. With `not_shared` and a view without such an entry nothing of the view is drawn, as today.
-12. The sentence after a fault goes after 5 minutes without a look, by the test's own clock.
+12. The sentence after a fault goes after 5 minutes without a look, by the test's own clock. A second fault begins the 5 minutes anew. The view's own notices and a failed save are still told after that.
 
 **The site** (`official-web-app/`)
 
@@ -247,7 +250,7 @@ Each is shown by a test that waits for a state or a message, never for a fixed t
 15. "Share the game" from there makes a reader with `checking` and `waits`, and opens the chooser at once. Closed, only that reader ends. With a window chosen, the share's reader gets the data only after the looking one has saved and let go.
 16. Until Start, no plugin has started in the reader of that share, and the pages draw nothing of it.
 17. Each row of the first table in section 6 gives the words and buttons that stand there. In these cases nothing ends the looking reader without a press, however long it is silent, by the test's own clock. "The other tab" is never said.
-18. Each row of the second table ends as it says. Every window that is given up is stopped, and no reader is made after the press.
+18. Each row of the second table ends as it says, also when the last save fails or hangs: then the question stays until the looking reader has saved or the player goes on without it. Every window that is given up is stopped, and no reader is made after the press.
 19. With two tabs, the second has no button to look while the first looks. "Use it here" brings LeafPeek over, and the first tab says so.
 20. While looking, no request goes to `/party` or any of the site's other addresses that take something, and the overlay's link gets no view.
 21. Signing out and deleting the data end a looking reader like one that reads.

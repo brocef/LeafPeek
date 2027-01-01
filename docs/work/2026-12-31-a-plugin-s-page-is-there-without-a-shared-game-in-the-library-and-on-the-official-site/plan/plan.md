@@ -6,16 +6,16 @@ No new package. Nothing under `web/library/src/share/` or `rust/link/`.
 
 ## Step 1: the program can look at what is kept
 
-**How:** a looking reader is made like one that checks, with every plugin held back. In the place of `begin`, `look` is called. It lets go only of the plugins that say `without_game` and come with LeafPeek. `Plugins::held` says from then on whom it holds (`Held`), and is asked for each plugin that takes a place later. So a plugin that is loaded from a file meanwhile is held too, and no plugin from a file is started (`may_strangers_start`). Where LeafPeek's own Market Analyzer gets its place back from such a file, it runs.
+**How:** a looking reader is made like one that checks, with every plugin held back. In the place of `begin`, `look` is called. It lets go only of the plugins that say `without_game` and come with LeafPeek. `Plugins::held` says from then on whom it holds (`Held`), and is asked for each plugin that takes a place later. So one from a file that gets its place only once the browser has said that it keeps such plugins apart is held too, and no plugin from a file is started (`may_strangers_start`). Where LeafPeek's own Market Analyzer gets its place back from such a file, it runs.
 
 | File | Change |
 |---|---|
 | `leafpeek/plugins/market_analyzer/plugin.yaml` | `without_game: true`, with a comment that says what it means |
 | `rust/host/src/plugins/manifest.rs` | `Manifest::without_game()`: `own`, and the key is true. Read as `every_picture()` is |
 | `rust/host/src/plugins/running.rs` | `Plugins::look()` lets go of those plugins, and `Held` holds all others |
-| `rust/host/src/core/sent.rs`, `rust/host/src/core/mod.rs` | The message `Look` beside `Begin`, and `Host::look()`. After either, both are refused: the host is not checking any more. After `look`, `Host::send` refuses `Turn` and `Setting` for a plugin without `without_game()`, with a reason, before anything is written (`Host::change`). `Host::turn_on()` is for a file that the player loads meanwhile: that it is wanted is saved, and it starts the next time |
+| `rust/host/src/core/sent.rs`, `rust/host/src/core/mod.rs` | The message `Look` beside `Begin`, and `Host::look()`. After either, both are refused: the host is not checking any more. After `look`, `Host::send` refuses `Turn` and `Setting` for a plugin without `without_game()`, with a reason, before anything is written (`Host::change`). |
 | `rust/host/src/core/view.rs` | The plugin's entry gets `without_game: true`, only after `look` |
-| `rust/host/src/in_browser.rs` | `BrowserReader::look()`, as `begin()` |
+| `rust/host/src/in_browser.rs` | `BrowserReader::look()`, as `begin()`. After it, looking at a plugin's file, loading it, starting a kept one, going back to LeafPeek's own and removing one are refused with the sentence of the spec, section 9, before anything is written |
 | `rust/web/src/page.rs` | The call `look` |
 
 **Tests:**
@@ -24,11 +24,12 @@ No new package. Nothing under `web/library/src/share/` or `rust/link/`.
 - `tests/plugin-manifests.json`, which the host and the plugin kit are both asked: a plugin from a file that says `without_game` is refused (4). `FIELDS` does not change.
 - `rust/web/src/page.rs`, its tests: with LeafPeek's real plugins and the files of `tests/from_0_4_0/folder`, the Market Analyzer draws and has the key. Each plugin that is held back gets its clicks, `turn` and a changed setting, and then comes `close`: all files of theirs stay the same to the last byte, also with a `current.json` that has `ended` (1, 2). A second opening changes no file (7). A reader that began has the key nowhere (5).
 - **What these cannot show:** outside a browser the Market Analyzer's records do not lie in memory, and it cannot open them there. So what it draws of them, and that a second opening leaves them alone, is asked of the compiled program in step 2 (`tests/browser/looking.test.mjs`).
+- `rust/web/src/shut_in/tests/loaded.rs`: with one plugin from a file beside LeafPeek's own, one in the place of LeafPeek's own and one that has given its place back, a new file, a replacement, a start, a way back and each removal are refused, and all kept files stay the same (4).
 - `rust/web/src/shut_in/tests.rs`: a plugin of LeafPeek's own named `progression_tracker` that the page shuts in is never started after `look`. This is what the Tracker in TypeScript will be (3).
 
 **Done when** `cargo dev test` passes with the answer books unchanged (5), and the program builds for `wasm32-unknown-unknown`.
 
-**Faults to plant:** let go of every plugin in `look`; leave out `own` in `without_game()`; write the key in every view; take the refusal out of `send`.
+**Faults to plant:** let go of every plugin in `look`; leave out `own` in `without_game()`; write the key in every view; take the refusal out of `send`; take it from loading, going back and removing.
 
 ## Step 2: the library's reader
 
@@ -40,7 +41,7 @@ No new package. Nothing under `web/library/src/share/` or `rust/link/`.
 | `web/library/src/reader/reader.ts` | The option `looking`. `read()` stops the share and refuses. `begin()` throws. The connection says `not_shared`, with the view once the reader is ready. `looking` together with `checking` or `waits` throws in the constructor. A timer takes the sentence after a fault away |
 | `web/library/src/connection/connection.ts` | The comment on `not_shared`: a view beside it is drawn only for plugins that say `without_game` |
 
-**Tests:** `web/library/test/reader/reader.test.ts` (8, 12), `reading.test.ts` (6) and `rust.test.ts` (the call). `work.test.ts`: the program is made as one that checks. `tests/browser/after-a-fault.test.mjs` gets one case with the real program in Chromium: after a fault the Tracker is still held, and a change of it is refused (6).
+**Tests:** `web/library/test/reader/reader.test.ts` (8, 12; also `looking` with `checking` and with `waits`, and that the view's notices and a failed save are still told once the sentence after a fault has gone), `reading.test.ts` (6) and `rust.test.ts` (the call). `work.test.ts`: the program is made as one that checks. `tests/browser/after-a-fault.test.mjs` gets one case with the real program in Chromium: after a fault the Tracker is still held, and a change of it is refused (6).
 
 `tests/browser/looking.test.mjs` is new, and runs the compiled program in Node on `tests/from_0_4_0/folder`: the records are drawn and can be searched and unfolded (1), a second opening changes no file (7), and a program that begins has the key nowhere (5).
 
@@ -101,15 +102,26 @@ Write the numbers into the spec, section 7, in place of those of the trial. **St
 - **`leaveNow()`** then ends the looking reader alone, and the share's goes on by itself.
 - **The share's reader says `asking` and `unanswered`** meanwhile. `waitsFor` stays null then, so that no word of another tab appears.
 - **When the looking reader is `leaving` without a `take()` of ours, or the share's reader says `elsewhere`,** another tab asks. Then the share and its reader end.
+- **When the share's reader fails or the share ends after `take()`,** only these two go. `#looking` stays, with `save()` and its question, until `finish()` has answered null or `leaveNow()` was pressed. Only then comes the first card, and no share begins.
 - **`leave()` and `drop()`** end the share's reader at once. `leave()` then saves the looking one, and `drop()` ends it too.
 - **`again()`** after damaged data calls `lookUp()` when the reader that could not read was a looking one.
 - **`forFeedback()`** gives no view and no look for a looking reader.
 
-**Tests:** `official-web-app/test/plain/sharing.test.ts` with its made-up clock: 13, 15, 16, 19, 21, 22, and one test for each row of the two tables in the spec, section 6 (17, 18). Sharing ended, signing out, deleting and another tab each come while the last save is held back. `test/plain/overlay.test.ts` and `test/plain/party.test.ts` get a case each with a reader that looks (20). The tests of the press that stand there stay unchanged: they show that sharing without looking is as before.
+**Tests:** `official-web-app/test/plain/sharing.test.ts` with its made-up clock: 13, 15, 16, 19, 21, 22, and one test for each row of the two tables in the spec, section 6 (17, 18). Sharing ended, signing out, deleting and another tab each come while the last save is held back.
+
+These cases are tried together, each of the first with each of the second and each of the third:
+
+| The share's side, after `take()` | The last save | What the player does |
+|---|---|---|
+| The share's reader fails; the share ends | It fails; it gives no answer for 10 seconds by the test's clock | "Try again", which then works; "Go on without saving" |
+
+In each, the question and the looking reader are there until the third, the first card comes after it, the window was stopped, and no share begins. One more case: a save without an answer finishes by itself after the share has ended.
+
+Also: `test/plain/overlay.test.ts` and `test/plain/party.test.ts` get a case each with a reader that looks (20). The tests of the press that stand there stay unchanged: they show that sharing without looking is as before.
 
 **Done when** `npm run library` and then `npm test` pass in `official-web-app/`.
 
-**Faults to plant:** call `take()` before a window is chosen; make the share's reader without `checking`; end the looking reader when the chooser is closed; end it by itself after 10 seconds; drop the reason of a failed save; give the stage `reading` while it looks.
+**Faults to plant:** call `take()` before a window is chosen; make the share's reader without `checking`; end the looking reader when the chooser is closed; end it by itself after 10 seconds; end it, or hide its question, when the share ends during the save; drop the reason of a failed save; give the stage `reading` while it looks.
 
 ## Step 6: in a real browser
 
