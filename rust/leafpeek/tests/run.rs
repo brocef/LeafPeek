@@ -341,7 +341,7 @@ fn a_disk_that_hangs_at_the_end_is_told_in_a_moment_also_when_the_log_hangs() {
         }
         let begun = Instant::now();
         run.asked.store(true, Ordering::SeqCst);
-        when("the console says nothing", || run.errors.lock().unwrap().ends_with('\n').then_some(()));
+        when("the console says nothing", || complaints(&run.errors).ends_with('\n').then_some(())); // not what it says of Node, which can come only now
         let took = begun.elapsed().as_secs_f64();
         let ended_by_then = run.lines.try_recv() == Err(std::sync::mpsc::TryRecvError::Disconnected);
         disk.set(false);

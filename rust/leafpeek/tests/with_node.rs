@@ -272,7 +272,7 @@ fn leafpeek_starts_without_waiting_for_node() {
     let folder = Folder::new();
     let (bin, answers) = (folder.0.join("slow"), folder.0.join("answers"));
     std::fs::create_dir(&bin).unwrap();
-    assert!(Command::new("mkfifo").arg(&answers).status().unwrap().success());
+    assert!(std::process::Command::new("mkfifo").arg(&answers).status().unwrap().success());
     made_up(&bin, &format!("[ \"$1\" = --version ] && read -r _ < '{}'\nexec '{}' \"$@\"", answers.display(), node.join("node").display()));
     plugin(&folder, "counts.js", "counts", COUNTS);
     let (run, port) = started(&folder.0, &bin);
@@ -280,7 +280,7 @@ fn leafpeek_starts_without_waiting_for_node() {
     assert!(!folder.0.join("plugin-data/counts").exists(), "it was started before Node answered");
     // Opened for both, so that this waits for no reader, and kept, so that nothing is lost before there is one
     let mut answer = std::fs::OpenOptions::new().read(true).write(true).open(&answers).unwrap();
-    answer.write_all(b"now\n").unwrap();
+    std::io::Write::write_all(&mut answer, b"now\n").unwrap();
     goes_on(port);
     ended(run);
 }

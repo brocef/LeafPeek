@@ -244,7 +244,7 @@ it("a player shares the game, sees that it is read, starts, and uses every page,
   expect(front.asked.map(({ what }) => what).filter((what) => !allowed.test(what))).toEqual([]);
   // At Start the page asks once whether the player is in a party. That names the account that the cookie names too, and nothing that was read.
   expect(front.asked.filter(({ body }) => body !== "").map(({ what, body }) => [what, body])).toEqual([["POST /party", expect.stringMatching(/^account=[0-9a-f-]{36}$/)]]);
-  askedFor(...TO_READ, ...TO_SHUT_IN, ...ITS_FRAME); // Party Quester, and the Debugger once it was turned on
+  askedFor(...TO_READ, ...TO_SHUT_IN, ...ITS_FRAME, ...ITS_FRAME); // Party Quester and the Progression Tracker, and the Debugger once it was turned on
 }, 120_000);
 
 it("where no game is seen Start stays off and the page says what to do, and another window is checked from the beginning", async () => {
