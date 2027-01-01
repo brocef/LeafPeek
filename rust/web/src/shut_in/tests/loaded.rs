@@ -8,6 +8,9 @@ const OWN: &str = "party_quester";
 /// What the player reads once LeafPeek has turned one from a file off whose work the browser may not have ended.
 pub(super) const MAY_GO_ON: &str = "If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough.";
 
+/// What the player reads where a plugin from a file cannot be changed, since LeafPeek only shows what is kept.
+const ONLY_LOOKS: &str = "Share the game first. Until then no plugin from a file can be loaded, changed or removed.";
+
 fn own() -> Vec<String> {
     vec![file(OWN, "settings:\n  loud: {type: boolean, default: false, description: x}\n  size: {type: integer, default: 3, description: x}\n")]
 }
@@ -33,13 +36,17 @@ fn among(files: Arc<Memory>) -> Played {
 
 /// The page is loaded again: LeafPeek gets back what the browser has, and nothing else.
 fn reloaded(played: &Played) -> Played {
+    among(copied(played))
+}
+
+fn copied(played: &Played) -> Arc<Memory> {
     let files = Arc::new(Memory::new(|| 0.0));
     for file in played.files.walk(Path::new(TOP)).iter().filter(|file| !file.path.starts_with("logs/")) {
         let path = Path::new(TOP).join(&file.path);
         files.make_folders(path.parent().unwrap()).unwrap();
         files.write(&path, &played.files.read(&path).unwrap()).unwrap();
     }
-    among(files)
+    files
 }
 
 fn strings(json: Option<&Json>) -> Vec<String> {
@@ -1127,20 +1134,45 @@ fn the_page_is_told_how_long_a_plugin_takes_for_its_drawings_once_it_has_drawn_t
     assert_eq!((played.entry("one").get("takes"), played.entry("debugger").get("takes")), (Some(&Json::Whole(30)), None));
 }
 
-/// The player has just said that they want it, so it is saved as started. That is not the refusal's business, which is about what is sent from a page.
+/// Everything that would change a plugin from a file is refused, for those that are there and for new ones, and all kept files stay the same to the last byte.
 #[test]
-fn a_file_loaded_while_leafpeek_looks_is_taken_and_starts_the_next_time() {
-    let played = Played::looking(&[], 0);
+fn while_leafpeek_looks_no_plugin_from_a_file_is_loaded_replaced_set_back_started_or_removed() {
+    // One of its own name, one in the place of LeafPeek's own, and one that has given such a place back
+    let before = played();
+    for name in ["other", OWN, "debugger"] {
+        before.loads(&file(name, ""), false);
+    }
+    before.asks(vec!["go_back".into(), "debugger".into()]);
+    let asked = |content: &str| {
+        let look = before.looks_at(content);
+        Json::from(Object::new().with("checksum", look.get("checksum").unwrap().clone()).with("agreed", look.get("new").unwrap().clone()).with("copy", false)).written()
+    };
+    let files: Vec<(String, String)> = ["third", "market_analyzer", "other", OWN].iter().map(|name| file(name, "on: false\n")).map(|content| (asked(&content), content)).collect();
+    before.call(vec!["close".into()]);
+
+    let played = Played::made(copied(&before), NamesOfOthers::Hidden, &own(), 1, true, false);
+    let loaded = played.all("loaded/");
+    played.told(&played.call(vec!["look".into()]));
     assert_eq!(played.call(vec!["apart".into(), true.into()]), "");
-    let mut told = vec![played.loads(&file("other", "on: false\n"), false)];
+    played.step();
+    assert_eq!((played.from(OWN), played.kept("other").is_some(), played.why_kept("debugger").0), ("file".to_owned(), true, true));
+    let all = played.all("");
+    assert_eq!(played.all("loaded/"), loaded);
+
+    for (asked, content) in &files {
+        assert_eq!(played.file_given("", content).unwrap_err(), ONLY_LOOKS);
+        assert_eq!(played.file_given(asked, content).unwrap_err(), ONLY_LOOKS);
+    }
+    let refused = |call: Vec<Json>| played.page.borrow_mut().call(Json::List(call).written().as_bytes()).unwrap_err();
+    assert_eq!(refused(vec!["go_back".into(), OWN.into()]), ONLY_LOOKS);
+    assert_eq!(refused(vec!["start_kept".into(), "debugger".into(), Json::List(Vec::new())]), ONLY_LOOKS);
+    for (name, data) in ["other", OWN, "debugger"].into_iter().flat_map(|name| [(name, false), (name, true)]) {
+        assert_eq!(refused(vec!["remove_plugin".into(), name.into(), data.into()]), ONLY_LOOKS);
+    }
+    played.told(&played.call(vec!["handle".into()]));
     played.later(60.0);
-    told.push(played.step());
-    assert!(told.iter().all(|told| starts(told).is_empty()));
-    assert_eq!((played.entry("other").get("on"), played.entry("other").get("started")), (Some(&Json::Bool(false)), Some(&Json::Bool(true))));
+    assert!([played.step(), played.step()].iter().all(|told| starts(told).is_empty()));
+    assert_eq!(played.from(OWN), "file");
     played.call(vec!["close".into()]);
-    let next = reloaded(&played);
-    assert_eq!(next.call(vec!["apart".into(), true.into()]), "");
-    next.later(60.0);
-    let started: Vec<String> = [next.step(), next.step()].iter().flat_map(starts).map(|(name, _)| name).collect();
-    assert_eq!(started, ["other"]);
+    assert_eq!(played.all(""), all);
 }

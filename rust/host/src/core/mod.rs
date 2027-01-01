@@ -619,11 +619,6 @@ impl Host {
         }
     }
 
-    /// Turns a plugin on for good, also one that is held back now. Not for a display: the player has just loaded its file, or has it start again.
-    pub fn turn_on(&self, plugin: &str) -> Result<(), String> {
-        self.queue(Sent::Turn { plugin: plugin.to_owned(), on: true })
-    }
-
     fn queue(&self, message: Sent) -> Result<(), String> {
         let mut messages = locked(&self.messages);
         if messages.over {
@@ -656,7 +651,8 @@ impl Host {
         self.queue(Sent::Look)
     }
 
-    fn is_looking(&self) -> bool {
+    /// Whether it only looks at what is kept (`look`).
+    pub fn is_looking(&self) -> bool {
         locked(&self.moving).looking
     }
 
