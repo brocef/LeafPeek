@@ -3,12 +3,14 @@
 //
 //     node tests/browser/measure/gate.mjs                       the recordings of LeafPeek's data folder
 //     node tests/browser/measure/gate.mjs --recordings FOLDER   others: a recording, or a folder of them. Can be given several times
-//     node tests/browser/measure/gate.mjs --plugin debugger     another plugin than Party Quester, by the name of its file in plugins/built/
+//     node tests/browser/measure/gate.mjs --plugin debugger     another plugin than Party Quester, by the name of its file in plugins/built/, or of its folder in plugins/ where no player has it yet
 //     node tests/browser/measure/gate.mjs --memory              the memory alone, which needs no quiet computer
+//     node tests/browser/measure/gate.mjs --times               the times alone, without the long runs for the memory
 //     node tests/browser/measure/gate.mjs --trial               about three minutes, only to see that the script works
 //
 // It plays recorded pictures through the whole reader in a browser with a window that lies behind another one: without the plugin, with it, and with four copies of it. Until step 4d the base of Party Quester was its version in Rust, which is gone. The numbers of 31 December 2026 in the work item are against that one, so those of today are a little higher. It opens a browser of its own with a new
 // profile, and touches no other. The pictures go to that browser alone, and the answer holds numbers and nothing that was read.
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { cpus, homedir, loadavg, release, tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,7 +18,7 @@ import { parseArgs } from "node:util";
 import * as browsers from "../../../tools/browser.mjs";
 import { Stop, TREE } from "../../../tools/program-parts.mjs";
 import { filesOf, givenOut, noLibrary, pageWith, reader } from "../page.mjs";
-import { EMPTY, FAULTS, KINDS, added, kindsOf, median, named, of100, ofManifest, perPicture, planted, withClock } from "./gate-parts.mjs";
+import { BEGINS, EMPTY, FAULTS, KINDS, LONG, added, kindsOf, kindsOfItems, median, named, of100, ofManifest, perPicture, planted, withClock } from "./gate-parts.mjs";
 
 const FOLDER = "reader/1-0/";
 const WARM = 10; // the first pictures of a run, in which the reader chooses its way to the pixels and the plugins load. They count for the first drawing alone
@@ -32,6 +34,7 @@ const VARIANTS = {
   one: { copies: 1, words: "the plugin" },
   four: { copies: 4, words: "four of it" },
   empty: { copies: 1, words: "an empty plugin in its place" }, // only for its memory
+  long: { copies: 1, words: "the plugin after a long session" }, // the same, and only for one that has sessions
 };
 
 const say = (line = "") => process.stdout.write(`${line}\n`);
@@ -144,10 +147,13 @@ const row = ([limit, words, unit, value]) => ({ limit, words, unit, value, most:
 
 /** The memory over a run. A count at one moment says little: it goes up with each picture and falls when the browser clears up. So the limit holds for the middle of all counts. */
 function overTime(runs) {
-  const of = (variant) => runs.find((run) => run.variant === variant).counts.map(({ plugins }) => plugins.size);
+  if (runs.length === 0) return { rows: [] };
+  const of = (variant) => runs.find((run) => run.variant === variant)?.counts.map(({ plugins }) => plugins.size), long = of("long");
   return {
-    rows: [["memory1", "Memory for one plugin with the item table, the middle of the counts over a run", "MB", median(of("one"))], ["memory4", "The same for four plugins, with their guards", "MB", median(of("four"))]].map(row),
-    counts: Object.fromEntries(["empty", "one", "four"].map((variant) => [variant, of(variant)])),
+    rows: [["memory1", "Memory for one plugin with the item table, the middle of the counts over a run", "MB", median(of("one"))], ["memory4", "The same for four plugins, with their guards", "MB", median(of("four"))],
+      ...(long ? [["memory1", `The same for one plugin after a long session, in which ${LONG.many} things of ${LONG.kinds} kinds were picked up`, "MB", median(long)]] : [])].map(row),
+    counts: Object.fromEntries(["empty", "one", "four", "long"].map((variant) => [variant, of(variant)])),
+    ownLong: runs.filter(({ variant }) => variant === "long").flatMap((run) => run.plugins.flat().filter(({ kind }) => kind === "state").map(({ took }) => took)),
   };
 }
 
@@ -187,14 +193,15 @@ function computer() {
   return `${model.trim()}, ${cpus().length} cores, ${Math.round(totalmem() / MB / 1024)} GB, ${{ darwin: "macOS", win32: "Windows" }[process.platform] ?? process.platform} (${release()})`;
 }
 
-function told({ rows, counts, table, kinds, noise, best, inside, times, once, parts }, { browser, date, load, notes, title }) {
+function told({ rows, counts, ownLong, table, kinds, noise, best, inside, times, once, parts }, { browser, date, load, notes, title }) {
   say(`\n${date}. ${browser}. ${computer()}.`);
   if (load) say(`Load average before and after: ${load}.`);
   notes.forEach((note) => say(note));
   say("\n| | Limit | Measured | |\n|---|---|---|---|");
   for (const { words, unit, value, most, holds, verdict } of rows) say(`| ${words} | ${most} ${unit} | ${number(value, 2)} | ${holds ? "holds" : `**${verdict ?? "does not hold"}**`} |`);
   const over = (list) => `the middle ${number(median(list))} MB, the least ${number(Math.min(...list))}, **the highest ${number(Math.max(...list))}**, of ${list.length} counts (${list.map((one) => number(one, 0)).join(", ")})`;
-  say(`\nMemory over one run each, counted at even distances: one plugin ${over(counts.one)}; four ${over(counts.four)}; an empty plugin without a table ${over(counts.empty)}. What lies above the least is mostly what the browser has not cleared up yet.`);
+  if (counts) say(`\nMemory over one run each, counted at even distances: one plugin ${over(counts.one)}; four ${over(counts.four)}; an empty plugin without a table ${over(counts.empty)}${counts.long ? `; one after a long session ${over(counts.long)}` : ""}. What lies above the least is mostly what the browser has not cleared up yet.`);
+  if (counts?.long) say(`After that long session the plugin's own time for a state was ${number(median(ownLong), 2)} ms in the middle and ${number(of100(ownLong, 95), 2)} at 95 of 100.`);
   if (!table) return;
   say(`Counted once at the end of each of the other runs, as this script did before it counted over a run: one plugin ${number(once.one, 2)} MB, four ${number(once.four, 2)}, each the middle of all rounds.`);
   say(`\nLeafPeek without it against itself, which shows how exact the first two are: ${number(noise.work, 2)} ms and ${number(noise.view, 2)} ms. A number that is above its limit by no more than that cannot be told from it: more rounds are needed, or a quieter computer.`);
@@ -213,19 +220,19 @@ function told({ rows, counts, table, kinds, noise, best, inside, times, once, pa
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { recordings: { type: "string", multiple: true }, trial: { type: "boolean" }, memory: { type: "boolean" }, plugin: { type: "string" }, rounds: { type: "string" }, pictures: { type: "string" }, plant: { type: "string" }, json: { type: "boolean" }, "per-second": { type: "string" } } });
+  const { values } = parseArgs({ options: { recordings: { type: "string", multiple: true }, trial: { type: "boolean" }, memory: { type: "boolean" }, times: { type: "boolean" }, plugin: { type: "string" }, rounds: { type: "string" }, pictures: { type: "string" }, plant: { type: "string" }, json: { type: "boolean" }, "per-second": { type: "string" } } });
   const whole = (name, usual, least) => {
     const found = values[name] === undefined ? usual : Number(values[name]);
     if (!Number.isInteger(found) || found < least) throw new Stop(`--${name} takes a whole number from ${least} on.`);
     return found;
   };
   if (values.plant !== undefined && !Object.hasOwn(FAULTS, values.plant)) throw new Stop(`--plant takes one of ${Object.keys(FAULTS).join(", ")}.`);
+  if (values.memory && values.times) throw new Stop("--memory and --times are each the one without the other: leave out both for the whole measurement.");
   const rounds = whole("rounds", values.trial ? 1 : 5, 1), most = whole("pictures", values.trial ? 40 : 240, 2 * WARM), extra = values.trial ? 2 : 9, pace = whole("per-second", 5, 1);
   if (pace > 5) throw new Stop("--per-second takes at most 5, as LeafPeek does in a browser.");
   const turn = 1 / pace + 0.005; // seconds from picture to picture (gate-worker.js)
-  const path = join(TREE, "plugins", "built", `${values.plugin ?? "party_quester"}.js`);
-  if (!/^\w+$/.test(values.plugin ?? "party_quester") || !existsSync(path)) throw new Stop(`--plugin takes the name of a file in plugins/built/, such as party_quester.`);
-  const plugin = readFileSync(path, "utf8"), { name, title } = ofManifest(plugin);
+  const asked = values.plugin ?? "party_quester", isWaiting = /^\w+$/.test(asked) && existsSync(join(TREE, "plugins", asked, "plugin.waiting.yaml"));
+  if (!/^\w+$/.test(asked) || !(isWaiting || existsSync(join(TREE, "plugins", "built", `${asked}.js`)))) throw new Stop("--plugin takes the name of a file in plugins/built/, such as party_quester, or of a folder in plugins/ with a plugin.waiting.yaml.");
   const data = process.env.LEAFPEEK_DATA || join(homedir(), "LeafPeekData"), folders = (values.recordings ?? [join(data, "recordings")]).map((folder) => resolve(folder));
   const recordings = recordingsIn(folders), parts = chosen(recordings, most, 4), pictures = parts.flat();
   if (pictures.length < 2 * WARM) throw new Stop(`These recordings have ${pictures.length} pictures, and at least ${2 * WARM} are needed.`);
@@ -238,6 +245,12 @@ async function main() {
   const cleanings = [], t = { after: (what) => cleanings.unshift(what), diagnostic: say };
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-gate-"));
   t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }));
+  if (isWaiting) {
+    const { status, stderr } = spawnSync(process.execPath, [join(TREE, "plugins", "scripts", "build.mjs"), "--waiting", asked, "--into", folder], { encoding: "utf8" });
+    if (status !== 0) throw new Stop(`The plugin could not be built: ${stderr}`);
+  }
+  const plugin = readFileSync(join(isWaiting ? folder : join(TREE, "plugins", "built"), `${asked}.js`), "utf8"), { name, title } = ofManifest(plugin), begins = BEGINS[name] ?? null;
+  const aLongOne = begins && { many: LONG.many, kinds: kindsOfItems(JSON.parse(readFileSync(join(TREE, "leafpeek", "tables", "items.json"), "utf8"))) };
   const files = { "index.html": pageWith("/gate-page.js", '<title>LeafPeek is measured</title><body><script src="/tells.js"></script>'), "cover.html": "<!doctype html><title>This window lies in front, as the game does</title>",
     "gate-page.js": readFileSync(join(import.meta.dirname, "gate-page.js")), ...filesOf("lib/") };
   for (const [name, bytes] of Object.entries({ ...made, ...filesOf("lib/"), "gate-worker.js": readFileSync(join(import.meta.dirname, "gate-worker.js")), "plugin-kit.js": withClock(made["plugin-kit.js"].toString("utf8")) })) files[FOLDER + name] = bytes;
@@ -245,7 +258,7 @@ async function main() {
   files[`${FOLDER}empty.js`] = EMPTY;
   pictures.forEach((path, at) => Object.defineProperty(files, `${FOLDER}pictures/${at}.png`, { enumerable: true, get: () => readFileSync(path) })); // read when it is asked for: all of them would fill the memory
 
-  const order = ["base", "again", "one", "four"], span = values.trial ? SHORT_SPAN : SPAN, plan = ["empty", "one", "four"].map((variant) => ({ variant, ...span }));
+  const order = ["base", "again", "one", "four"], span = values.trial ? SHORT_SPAN : SPAN, plan = (values.times ? [] : ["empty", "one", "four", ...(begins ? ["long"] : [])]).map((variant) => ({ variant, ...span }));
   // In turns, and each round begins with another one, so that a change in the computer's load meets all alike
   if (!values.memory) for (let round = 0; round < rounds; round += 1) for (let at = 0; at < order.length; at += 1) plan.push({ variant: order[(at + round) % order.length], many: pictures.length });
   if (!values.memory) for (let round = 0; round < extra; round += 1) for (const variant of ["base", "one", "four"]) plan.push({ variant, many: START });
@@ -259,10 +272,15 @@ async function main() {
   const loads = () => (process.platform === "win32" ? "" : loadavg()[0].toFixed(1)), before = loads(), runs = [], refused = [];
   let browser;
   try {
-    const page = await givenOut(t, files), profile = join(folder, "profile");
-    files["index.html"] = "<!doctype html><title>LeafPeek is measured</title>"; // nothing runs before the other window lies in front
+    const page = await givenOut(t, files);
     const real = pageWith("/gate-page.js", '<title>LeafPeek is measured</title><body><script src="/tells.js"></script>');
-    await page.visit(profile, async () => {
+    /** In a new browser with a new profile: the runs from where the last one ended up to this one. */
+    const measuresUpTo = async (last) => {
+      const profile = join(folder, `profile-${last}`);
+      files["index.html"] = "<!doctype html><title>LeafPeek is measured</title>"; // nothing runs before the other window lies in front
+      await page.visit(profile, () => measures(profile, last), { start: withWindow(program) });
+    };
+    const measures = async (profile, last) => {
       const asks = await Asks.of(profile);
       browser = (await asks.ask("Browser.getVersion")).product.replace("/", " ");
       const its = async () => (await asks.ask("Target.getTargets")).targetInfos.find(({ type, url }) => type === "page" && url.startsWith(page.address));
@@ -281,9 +299,9 @@ async function main() {
       if (!result.value) throw new Stop("The browser does not notice that its window lies behind another one. Is the screen on, and nothing in the way? Nothing was measured.");
 
       files["index.html"] = real;
-      while (runs.length < plan.length) {
+      while (runs.length < last) {
         const at = runs.length, { variant, many, every } = plan[at], { copies } = VARIANTS[variant], list = Array.from({ length: copies }, (_, one) => one + 1);
-        files[`${FOLDER}run.json`] = files["run.json"] = JSON.stringify({ pace, warm: WARM, plugins: variant === "empty" ? ["empty.js"] : list.map((one) => `plugin-${one}.js`), names: variant === "empty" ? ["empty"] : list.map((one) => `${name}_${one}`),
+        files[`${FOLDER}run.json`] = files["run.json"] = JSON.stringify({ pace, warm: WARM, begins: copies > 0 && variant !== "empty" ? begins : null, long: variant === "long" ? aLongOne : null, plugins: variant === "empty" ? ["empty.js"] : list.map((one) => `plugin-${one}.js`), names: variant === "empty" ? ["empty"] : list.map((one) => `${name}_${one}`),
           pictures: Array.from({ length: many }, (_, one) => `pictures/${one % pictures.length}.png`) });
         await asks.ask("Page.navigate", { url: `${page.address}index.html` }, sessionId);
         const counts = [], from = performance.now();
@@ -296,7 +314,7 @@ async function main() {
         const unfinished = many > START ? what.looks.filter((look) => look.number >= WARM && (look.whole === null || look.waits)).length : 0;
         const wrong = [what.looks.length !== many && `${what.looks.length} of ${many} pictures were looked at`, what.seen && "the window came to the front", unfinished > 0 && `${unfinished} of the pictures had no whole view when the next one came, or long after the last one`, what.started > copies && "a plugin was ended and started again",
           what.alone > 0 && "a plugin's guard was silent for so long that another one was started beside it", what.alone === 0 && what.frames !== copies && `${what.frames} of ${copies} plugins ran at the end`,
-          what.firstView === null && "not every plugin drew", ...what.problems].filter(Boolean);
+          what.firstView === null && "not every plugin drew", many > START && what.goesOn !== null && what.goesOn !== copies && `a session went on in ${what.goesOn} of ${copies} plugins at the end`, ...what.problems].filter(Boolean);
         const memory = many > START && wrong.length === 0 ? await asks.memory(sessionId) : null;
         if (memory) counts.push(memory);
         const other = counts.find(({ frames }) => frames !== copies);
@@ -311,13 +329,15 @@ async function main() {
         runs.push({ variant, many, memory, counts: every ? counts : null, ...what });
         say(`${at + 1} of ${plan.length}: ${VARIANTS[variant].words}${every ? ", for its memory" : ""}`);
       }
-    }, { start: withWindow(program) });
+    };
+    // Each run for the memory has a browser of its own: after one with four plugins, in the same process, a single one was counted 14 MB higher
+    for (const last of new Set([...plan.flatMap(({ every }, at) => (every ? [at + 1] : [])), plan.length])) await measuresUpTo(last);
   } finally {
     for (const what of cleanings) await what();
   }
 
-  const all = runs.filter(({ many, counts }) => many > START && !counts), long = runs.filter(({ counts }) => counts), { rows, counts } = overTime(long), times = values.memory ? { rows: [] } : counted(all, runs.filter(({ many }) => many === START), title);
-  const found = { ...times, rows: [...times.rows, ...rows], counts }, ways = [...new Set((values.memory ? long : all).map((run) => run.ways.join(", ")))];
+  const all = runs.filter(({ many, counts }) => many > START && !counts), long = runs.filter(({ counts }) => counts), { rows, counts, ownLong } = overTime(long), times = values.memory ? { rows: [] } : counted(all, runs.filter(({ many }) => many === START), title);
+  const found = { ...times, rows: [...times.rows, ...rows], counts, ownLong }, ways = [...new Set((values.memory ? long : all).map((run) => run.ways.join(", ")))];
   const notes = [`In every run that counts the window lay behind another one all the time. ${pace} pictures a second: ${parts.map((one, at) => `recording ${at + 1} with ${one.length}`).join(", ")}; ${values.memory ? "the memory alone" : `${rounds} round${rounds === 1 ? "" : "s"}`}. For the memory ${span.many} pictures one after the other, those again and again.`,
     ways.length > 1 ? `**The runs did not get the pixels in the same way (${ways.join(" / ")}), so the reader's work cannot be compared well.**` : `Pixels: ${ways[0]}.`,
     refused.length === 0 ? "No run was refused." : `**${refused.length} ${refused.length === 1 ? "run was" : "runs were"} refused and done once more:** ${refused.join(" / ")}. If the reason is slowness, the numbers below look better than what was seen.`,

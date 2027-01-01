@@ -99,7 +99,7 @@ Two agents, one after the other, with a review of `saving.ts` by itself.
 
 ### 5. Is it fast and small enough?
 
-- **Changed:** `tests/browser/measure/gate.mjs`, `gate-parts.mjs` and `gate-page.js` get `--plugin <name>`. They build the plugin into a folder of their own, from `plugin.waiting.yaml` or `plugin.yaml`, by a new option of `plugins/scripts/build.mjs`. Before the pictures the page presses "Start session" in each copy, and a run in which no session runs does not count. The plugin of the same name in Rust is off in all runs. Without the option all is as today. `CONTRIBUTING.md`, "Measuring the gate".
+- **Changed:** `tests/browser/measure/gate.mjs`, `gate-parts.mjs` and `gate-page.js` get `--plugin <name>`. They build the plugin into a folder of their own, from `plugin.waiting.yaml` or `plugin.yaml`, by a new option of `plugins/scripts/build.mjs`. Before the pictures the page presses "Start session" in each copy, and a run in which no session runs does not count. The plugin of the same name in Rust stays on in all runs, without a session (why: "As it was built", step 5). Without the option all is as today. `CONTRIBUTING.md`, "Measuring the gate".
 - **Measured:** on the Mac, with the recordings that have an open inventory, and the memory once more after a long session with many kinds of items, `uptime` before and after, at a load below 12. On Windows `--trial` alone, to see that it works there.
 - **Done when** every limit of the spec's section 8 holds and the numbers stand in the item.
 - **If the memory is above 45 MB:** first look whether the table of items was read, which should not happen here. Then stop: the numbers go to the owner. No other way is decided beforehand.
@@ -300,8 +300,29 @@ What turned out otherwise than planned, by step.
 - **Of 13 faults planted in scrolled tabs and in what another character means,** 120 of these evenings noticed 11. The bag's book notices one more, and a new test the last: that the number of a tab's rows is remembered.
 - **Of 17 faults planted in what is kept and in the new line,** the tests notice 16. The last changes nothing: an event has no time, so a state before one is never left out.
 
+**Step 5: measured on 1 January 2027,** on a Mac (Apple M5 Max, 18 cores, 128 GB, macOS 27.3.0) in Chrome 159.0.8154.6, which Playwright keeps, with the four longest recordings, 60 pictures of each. Nobody was at the computer. The load was 1.5 to 4.3 before and after the three measurements of the times.
+
+| | Limit | 1 | 2 | 3 |
+|---|---|---|---|---|
+| The reader's work for a picture, one plugin | 2 ms more | 1.4 | 1.9 | 1.8 |
+| The same with four | 2 ms more | 2.0 | 2.6, cannot be told | 2.3, cannot be told |
+| From a picture to the finished view, one and four | 20 ms more | 2.8 and 3.4 | 3.5 and 4.3 | 4.1 and 5.2 |
+| The plugin's own time for a state, alone and beside three | 5 ms | 1.9 and 1.8 | 1.9 and 1.7 | 2.3 and 2.1 |
+| From reading to the first drawing, four | 300 ms more | 12 | -3 | 15 |
+| Memory of one plugin | 45 MB | 41.6 | 41.8 | 41.8 |
+| Memory of four | 120 MB | 105.8 | 106.8 | 105.9 |
+
+"Cannot be told": LeafPeek without the plugin differed from itself by 0.9, 1.4 and 1.0 ms.
+
+- **After a long session one plugin takes 47.9 MB, and the limit of 45 is missed.** 10,000 things of 100 kinds were told to it, as in 7 hours. This is one count, with a browser of its own for each run; in the same way one plugin without that came to 42.5 and four to 105.6. An earlier count of the long session, alone in its browser too, had 48 in the middle.
+- **The three measurements above said 62.6, 62.3 and 63.3 for it,** which was the script's fault: that run came after the one with four plugins, in the same process. Now each run for the memory has a browser of its own.
+- **Where the memory goes.** When the browser was made to clear up, 35.7 MB were left after the long session and 31.4 after a short one. JavaScript's own share was 2.8 and 1.5 MB. So the plugin holds little more. The other 12 MB are texts of messages that the browser has not cleared up yet, and a drawing with 100 kinds of items is a longer text. Single runs in the middle: 44 MB with 5 kinds, 45 with 30, 48 with 100, and 47 with 100 kinds of which only one each was told. So it is the kinds on the panel that count, and not the length of the session.
+- **The table of items is not read** in these runs.
+- **The plugin in Rust stays on in every run, without a session.** With it off, the reader had nobody to read the inventory and the messages for without the plugin, and their reading, 5 ms in the mean, counted as the plugin's.
+- **The gate has a new word, `--times`,** for the times alone.
+- **Windows:** the trial there is not done yet.
+
 ## What is left
 
-Small things that were seen and not mended here. None is an item of its own yet.
-
+- **The owner decides on the memory after a long session** (step 5). Step 6 waits for that.
 - **A gain that is told within 2 seconds after Pause is not saved** until the session goes on or ends (spec, the table in section 5). The version in Rust has the same. To mend it, a paused session would be saved once more when an event has changed it.

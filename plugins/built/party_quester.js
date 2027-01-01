@@ -13,7 +13,7 @@ tables: [items]
 // cadf14db63cb90e73ed0899d3fb034b195328e9f177fc869e7d1a7e53ef423e5 plugins/party_quester/party.ts
 // 7571c23b56a84f47e60e160f7eb7ff744a3f9f6779c30b12582188642c34b301 plugins/party_quester/stacks.ts
 // 55f29e5a8bcc16f0d4aa6da8ac08ca0d9b6b4982059a1726b5a7da3341f04526 plugins/party_quester/words.ts
-// 26405202fad559006f8691b8c972633d4441df66fbbbbedc8a0c3eac69095fe1 plugins/scripts/build.mjs
+// 252ac58da1ff136840d2e96c2336553ec497cdb3950c0ecec3f638197c769c57 plugins/scripts/build.mjs
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // 3cfb288a1205312c317bd56db87718e3855cd707b1c4712cb903fca496f66e55 plugins/tsconfig.json
 // 03cf2eb03c9664dd4cd8fb5c8f1033c7a000e7e6467655745db7442a2aa8b023 the rest of this file
