@@ -1,0 +1,6 @@
+tcw-version: 4.5.0
+title: A plugin uses another plugin's data only where the player has allowed it
+stage: request
+priority: medium
+blocked-by:
+- leafpeek.work/2026-12-29-the-plugin-kit-has-a-database

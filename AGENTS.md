@@ -59,8 +59,8 @@ Run `tcw validate` before committing.
 - A test stops only programs that it started itself, by what it got at their start (`ask_to_stop`, or `kill` in a `Drop`), and waits for the end of each thread that it started. Nothing checks either (CONTRIBUTING.md, "Rules for tests").
 - A test writes only into a folder of its own below the system's temporary folder, and never opens LeafPeek's data folder. A refusal is a fault to mend, not a check to loosen (CONTRIBUTING.md,
   "Rules for tests", says what is not covered). It reaches no other computer; a test that opens a port of this one is named in `rust/approved.toml`.
-- The books in `rust/books/` say what version 0.3 answered. Never change a line of one. A new case is a test in Rust; a wanted change is named in the comparison with its reason (CONTRIBUTING.md,
-  "Answer books").
+- The books in `rust/books/` say what version 0.3 answered. Never change a line of one. A new case is a test beside the code that it tests: in Rust, or for a plugin in TypeScript in
+  `plugins/test/`. A wanted change is named in the comparison with its reason (CONTRIBUTING.md, "Answer books").
 - A package from outside needs the owner's approval before it goes into `rust/Cargo.toml` and `rust/approved.toml`.
 - Version 0.3, in Python, is at the tag `last-python`. Comments that say "Follows `….py`" name its files. No `.py` file comes back outside `docs/work/` (`rust/dev/tests/repository/python.rs`).
 - In a Git worktree, run every command in that worktree: `cargo dev` builds the code of the copy it is started in, and changes that copy's files alone. For web work run `npm ci` there first; never link
@@ -70,8 +70,8 @@ Run `tcw validate` before committing.
 - To start LeafPeek in development mode: `LEAFPEEK_DEVELOPMENT=1 cargo run --release -p leafpeek -- run --overlay`, in `rust/`. In the browser: `npm run dev` in `official-web-app/` (`-- --plain` for what players get).
 - After changing the reader, the engine, a plugin, `web/library/src/reader/` or `web/library/src/overlay/`, run `npm run test:browser` at the repository's root, and see that nothing was skipped. It needs
   the built library and page (`npm run build`, `npm run build:reader-page`).
-- After changing anything under `web/` or `plugins/`, run `npm test` at the repository's root (Node 24, as `.nvmrc` says), and `npm run
-  check:next` when the library's exports or its packages change. Never commit `node_modules/` (CONTRIBUTING.md, "Node, for
+- After changing anything under `web/` or `plugins/`, or what a reader says of a part that does not read (its reasons in `rust/reader/`, or `leafpeek/reasons.yaml`), run `npm test` at the
+  repository's root (Node 24, as `.nvmrc` says), and `npm run check:next` when the library's exports or its packages change. Never commit `node_modules/` (CONTRIBUTING.md, "Node, for
   web work").
 - The official LeafPeek web app lives only in `official-web-app/` and is no part of the library. Nothing in `leafpeek/`, `rust/`, `web/`,
   `plugins/`, `guides/`, `tools/` or `tests/` may use or name it (`rust/dev/tests/repository/apart.rs`).
