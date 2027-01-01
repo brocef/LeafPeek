@@ -111,6 +111,8 @@ The list of recorded items names those of both worlds, and the newest listings a
 
 Once shops of both worlds are recorded, the web page says from which world its prices are, and `(assumed)` where that is only the last one known. The newest listings then name each shop's world, or `World ?`. The overlay does not name it.
 
+**Its page can be used with the game closed,** on LeafPeek's site: press "Look up prices without the game". You see what this browser has recorded for your account, and can search it and open each item. "Shop open now" and "Under the mouse" are empty then. The other plugins' pages need a shared game.
+
 Each of these can be hidden: open Settings on the game, choose the Market Analyzer, and turn off Deals, Values, Own prices or Checks. Its web page and its records stay the same.
 
 Its card on the game says how much is recorded, `85 shop visits, 426 listings kept`, and in another player's shop how many deals there are: `ShopSeven's shop: 2 good and 2 bad deals`.
