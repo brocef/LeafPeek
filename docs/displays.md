@@ -518,7 +518,7 @@ const reader = new BrowserReader(address, { keep: "<part>" });  // without `keep
 <App connection={reader.connection} plugins={reader.plugins} … />
 ```
 
-- **With `plugins` the library's `App` has a page "Manage plugins"** at `#/plugins`, with a link in the side bar. There the player picks a file, reads what it gets before any of it runs, loads it, and later updates, stops or removes it. Without `plugins` nothing of that is shown.
+- **With `plugins` the library's `App` has a page "Manage plugins"** at `#/plugins`, with a link in the side bar. There the player picks a file, reads what it gets before any of it runs, loads it, and later updates it, starts it again or removes it. Without `plugins` nothing of that is shown.
 - **Your page's policy** needs `frame-src` for the frame, as for every plugin that is shut in.
 - **To build your own page,** use the functions. None of them fails: each is settled with `{ answer }`, or with `{ why }` in words for the player.
 
