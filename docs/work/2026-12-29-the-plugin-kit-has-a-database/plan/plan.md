@@ -374,6 +374,8 @@ Built on 1 January 2027 in three commits: SQLite's program among the reader's fi
 
 An endless loop in WebAssembly is in `plugin-goes-wrong.test.mjs`.
 
+**Each plugin has its own data alone** (the owner's answer of 1 January 2027: any plugin that asks may have a database, and none reaches another's). In `plugin-database.test.mjs` a plugin from a file tries to reach the databases and files of one of LeafPeek's own and of another stranger: by names with `..`, `/`, `\\` or a whole path, by `attach` and `vacuum into`, and by messages that it makes itself, with the guard and without it. The same messages are taken for its own file. For small files `plugin-files.test.mjs` had this already.
+
 **A first look at the time,** in Chromium on the Mac, three runs, load 4.2 to 5.0: opening 123 MB took 109 to 112 ms, and the hand-over of one visit more 13.8 to 13.9 ms. It put 24,576 bytes into the browser's storage. Windows was not tried.
 
 **What a player loads, in bytes** (raw, and with brotli):

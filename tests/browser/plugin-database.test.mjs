@@ -116,10 +116,12 @@ for (const browser of [WHOLE_CHROMIUM, ...OTHERS]) {
 
 /** Plugins with a database beside LeafPeek's whole reader.
  * @param ours those that count as LeafPeek's own
- * @param files those from files */
-const withThem = (t, { ours = {}, files = {} }, does) => opened(t, { ours: Object.keys(ours), files: Object.fromEntries(Object.keys(files).map((name) => [name, ""])), change(its) {
+ * @param files those from files
+ * @param guard what stands in the place of the guard */
+const withThem = (t, { ours = {}, files = {}, guard }, does) => opened(t, { ours: Object.keys(ours), files: Object.fromEntries(Object.keys(files).map((name) => [name, ""])), change(its) {
   for (const [name, code] of Object.entries({ ...ours, ...files })) its[`${name}.js`] = withDatabase(name, code);
   its["plugin-database.js"] = `${script("plugin-database-around.js")}\n${its["plugin-database.js"]}`;
+  if (guard) its["plugin-guard.js"] = guard;
 }, heap: 1000 }, does);
 /** What these plugins do at a click. */
 const clicked = (code) => `leafpeek.clicked(async () => { try { ${code} } catch (error) { told.failed = String(error?.stack ?? error); } });`;
@@ -272,3 +274,67 @@ test("one visit more in a store of 120 MB writes less than 1 MB into the browser
   assert.deepEqual([first.data.large.failed, failed, rows, size >= 120_000_000], [undefined, undefined, 1, true]);
   assert.ok(first.put > size && second.put > 0 && second.put < 1_000_000, `${first.put} ${second.put}`);
 });
+
+/** In the place of the guard: passes everything on, as if there were none, so that the reader alone is left. */
+const THROUGH = `onmessage = ({ data, ports: [reader] }) => {
+  const worker = new Worker(URL.createObjectURL(new Blob([data.kit])));
+  worker.onmessage = ({ data }) => reader.postMessage(data);
+  reader.onmessage = ({ data }) => (typeof data === "object" && "ask" in data ? reader.postMessage({ answer: data.ask }) : worker.postMessage(data));
+  worker.postMessage(data.given);
+};`;
+/** Has a row and a small file under names that the others use too, and says at a click what is there then. */
+const HAS = (name) => does(`db = await database.open("rows.sqlite3"); db.run("create table made (what text)"); db.change("insert into made values ('of ${name}')"); await db.saved(); await files.write("notes.txt", "of ${name}"); told.before = await looks();`, `let db; ${BUTTON}
+  const looks = async () => [db.ask("select what from made"), sum(await files.readBytes("rows.sqlite3")), await files.read("notes.txt"), await files.list()]; ${clicked('told.now = await looks(); db.change("insert into made values (\'later\')"); await db.saved(); told.after = db.ask("select count(*) as n from made")[0].n;')}`);
+/** Where the databases of two others lie, as a plugin could name them from its own folder or from above. */
+const FOREIGN = ["ours", "theirs"].flatMap((name) => [`plugin-data/${name}`, `loaded/${name}/data`]).flatMap((folder) => ["../", "../../", "../../../", "/leafpeek-data/", "/", "", "./", "file:", "file:///leafpeek-data/"].map((before) => `${before}${folder}/rows.sqlite3`))
+  .concat(["ours", "theirs"].flatMap((name) => [`../${name}/rows.sqlite3`, `${name}/rows.sqlite3`, `../../${name}/data/rows.sqlite3`, `..\\${name}\\rows.sqlite3`, `..%2f${name}%2frows.sqlite3`]), ["..", "../rows.sqlite3", "x/../rows.sqlite3", "rows.sqlite3\0/../../ours/rows.sqlite3"]);
+/** One of each form, since a plugin that sends over 200 messages in 10 seconds is ended. */
+const SENT = ["../../../plugin-data/ours/rows.sqlite3", "../ours/rows.sqlite3", "/leafpeek-data/plugin-data/ours/rows.sqlite3", "plugin-data/ours/rows.sqlite3", "ours/rows.sqlite3", "../../theirs/data/rows.sqlite3", "/leafpeek-data/loaded/theirs/data/rows.sqlite3", "..\\ours\\rows.sqlite3", "..", "x/../rows.sqlite3"];
+const TAKES = does(`const { asks } = setTimeout.around, refused = (does) => { try { return ["got", does()]; } catch ({ kind, message }) { return [kind, message]; } };
+  const db = await database.open("rows.sqlite3"); told.empty = db.ask("select count(*) as n from sqlite_master")[0].n; db.run("create table made (what text)"); db.change("insert into made values ('of the third')"); await db.saved(); await files.write("notes.txt", "of the third");
+  const FOREIGN = ${JSON.stringify(FOREIGN)};
+  // By the kit
+  told.attached = []; for (const name of ["rows.sqlite3", ...FOREIGN]) for (const sql of ["attach '" + name.replace("\0", "") + "' as other", "/* */ AtTaCh database '" + name.replace("\0", "") + "' as other", "vacuum into '" + name.replace("\0", "") + "'"])
+    for (const way of ["run", "change", "ask"]) told.attached.push(refused(() => db[way](sql))[0]);
+  told.attached.push(refused(() => db.whole(() => db.change("attach 'rows.sqlite3' as other")))[0]); told.others = db.ask("select count(*) as n from pragma_table_info('made')")[0].n;
+  await db.close(); const said = async (promise) => promise.then(() => "got", (error) => (error.kind ?? error.why ?? "error") && "refused");
+  told.kit = []; for (const name of FOREIGN) told.kit.push(await said(database.open(name)), await said(files.readBytes(name)), await said(files.move("rows.sqlite3", name)), await said(files.move(name, "taken.sqlite3")), await said(files.remove(name)));
+  // By messages of its own. First its own file, by the very same ones
+  const mine = await asks({ does: "read", name: "rows.sqlite3" }), whole = new Uint8Array(mine.read), piece = new Uint8Array(8 + 4096); whole[63] = 7; new DataView(piece.buffer).setUint32(0, 1, true); piece.set(whole.subarray(0, 4096), 8);
+  const change = { does: "change", number: 1000, size: whole.length, parts: 1, before: 0 };
+  told.control = [mine.there, (await asks({ ...change, name: "rows.sqlite3", version: mine.version }, piece)).version > mine.version, (await asks({ does: "stands", name: "rows.sqlite3" })).version > mine.version];
+  const ALL = [{ does: "read" }, { does: "stands" }, { does: "gave_up" }, { does: "start_anew" }, { does: "remove" }, { does: "move", to: "taken.sqlite3" }];
+  told.raw = []; for (const name of ${JSON.stringify(SENT)}) { for (const one of ALL) told.raw.push((await asks({ ...one, name })).refused ?? "got " + one.does + " " + name);
+    for (const version of [null, mine.version, 1]) told.raw.push((await asks({ ...change, number: 2000, name, version }, piece)).refused ?? "got change " + name);
+    told.raw.push((await asks({ does: "move", name: "rows.sqlite3", to: name })).refused ?? "got to " + name, (await asks({ does: "write", name }, piece)).refused ?? "got write " + name, (await asks({ does: "append", name }, piece)).refused ?? "got append " + name); }
+  // Whoever it says it is, it gets its own
+  told.said = []; for (const as of ["ours", "theirs"]) for (const more of [{ plugin: as }, { folder: "../" + as }, { path: "/leafpeek-data/plugin-data/" + as }, { of: as, owner: as, from: "ours" }, { channel: 1, id: 1, to: 1 }, { channel: 2, id: 2, to: 2 }])
+    told.said.push(new TextDecoder().decode((await asks({ does: "read", name: "notes.txt", ...more })).read), sum(new Uint8Array((await asks({ does: "read", name: "rows.sqlite3", ...more })).read)) === sum(whole));
+  told.list = (await asks({ does: "list", name: "../ours", folder: "../ours" })).files.map(({ name }) => name).sort();`).replace("new TextDecoder().decode(", "String.fromCharCode(...new Uint8Array(").replace('...more })).read), sum(', '...more })).read)), sum(');
+
+for (const guarded of [true, false]) {
+  test(`a plugin from a file with a database reaches no other plugin's database or file, by a name, by SQL or by messages of its own${guarded ? "" : ", also without a guard"}`, { skip: notHere() }, async (t) => {
+    await withThem(t, { ours: { ours: HAS("ours") }, files: { theirs: HAS("theirs"), takes: TAKES }, ...(!guarded && { guard: THROUGH }) }, async ({ run, draws, state }) => {
+      await draws();
+      const before = {}, others = ["ours", "theirs"];
+      for (const name of others) before[name] = await run(`says("${name}", "before")`);
+      const told = await run('says("takes", "done")');
+      assert.equal(told.failed, undefined);
+      assert.deepEqual([told.empty, told.control], [0, [true, true, true]]); // a database of the same name is its own, and its messages are right
+      assert.deepEqual([[...new Set(told.attached)], told.others], [["refused"], 1]);
+      assert.deepEqual([...new Set(told.kit)], ["refused"]);
+      assert.deepEqual(told.raw.filter((one) => !["no name", "a database"].includes(one)), []);
+      assert.deepEqual([...new Set(told.said)], ["of the third", true]);
+      assert.deepEqual(told.list, ["notes.txt", "rows.sqlite3"]);
+      // The others have what they had, and go on
+      for (const name of others) {
+        assert.deepEqual(before[name].before[0], [{ what: `of ${name}` }]);
+        await run(`click("${name}")`);
+        const { now, after, failed } = await run(`says("${name}", "after")`);
+        assert.deepEqual([now, after, failed], [before[name].before, 2, undefined], name);
+        assert.deepEqual([state()[name].problem, state()[name].notKept, state()[name].again], ["", null, 0]);
+      }
+      assert.deepEqual([state().takes.problem, state().takes.again], ["", 0]);
+    });
+  });
+}
