@@ -171,6 +171,32 @@ test("late events and a clock that begins again are no error for the other helpe
   expect([stretches.all(), stretches.seconds(9000, 0.5)]).toEqual([[], 0]);
 });
 
+test("how long until the player is away can be changed in the middle of a silence, which goes on", () => {
+  // As in rust/helpers/src/presence.rs, where the field can be set
+  const quiet = (awayAfter: number) => {
+    const presence = new HELPERS.Presence(0, { awayAfter });
+    /** Pictures without a sign until then, and since when the player is away. */
+    const until = (begin: number, end: number): number | null => {
+      for (let time = begin; time <= end; time += 1) presence.see(state({}, { time }) as unknown as State);
+      return presence.awaySince;
+    };
+    return { presence, until };
+  };
+  const shorter = quiet(120);
+  expect([shorter.until(1, 50), shorter.presence.awayAfter]).toEqual([null, 120]);
+  shorter.presence.awayAfter = 30;
+  expect([shorter.presence.awaySince, shorter.presence.awayAfter]).toEqual([null, 30]); // it counts from the next picture
+  expect(shorter.until(51, 51)).toBe(0);
+  expect(shorter.presence.sign(52, "a click")).toEqual({ start: 0, end: 52, sign: "a click", away: true });
+  expect([shorter.until(53, 81), shorter.until(82, 82)]).toEqual([null, 52]);
+  const longer = quiet(30);
+  expect(longer.until(1, 20)).toBeNull();
+  longer.presence.awayAfter = 100;
+  expect([longer.until(21, 99), longer.until(100, 100)]).toEqual([null, 0]);
+  longer.presence.awayAfter = 500; // who is away already stays so until the next sign
+  expect(longer.until(101, 110)).toBe(0);
+});
+
 test("a value was looked at when it was read, or when the newest new picture came if that was before", () => {
   // As State::looked_at in rust/types/src/protocol.rs. The answers of the shop's helpers rest on it too
   const at = (newest: number | null) => HELPERS.lookedAt(state({ level: 3 }, { time: 8, new_picture_time: newest }) as State, "level");

@@ -8,13 +8,13 @@ import { FILES_COUNT_OVER, GUARD_COUNTS_OVER, Allowed, READER_COUNTS_OVER, ROOM 
 import { type Folder, filesIn, refusal, wrongName } from "../src/files.js";
 import { inMemory } from "../src/files-in-memory.js";
 import { type Disk, onDisk } from "../src/files-on-disk.js";
-import type { PluginFiles } from "../src/own-files.js";
+import type { FileError, PluginFiles } from "../src/own-files.js";
 import { FilesOfLeafPeek } from "../src/shut-in/files.js";
 import { event, play, playInTurn, state } from "../src/testing.js";
 
 type Came = true | string | number | null | { name: string; size: number }[];
 interface Step { does: "list" | "read" | "write" | "append" | "move" | "remove"; name?: string; to?: string; size?: number; came: Came }
-interface Cases { largest: number; room: number; names: Record<"taken" | "no name" | "name of Windows" | "a database", string[]>; runs: { what: string; there: Record<string, number>; steps: Step[]; left: Record<string, number> }[] }
+interface Cases { largest: number; room: number; names: Record<"taken" | "no name" | "name of Windows" | "a database", string[]>; runs: { what: string; there: Record<string, number>; folders?: string[]; steps: Step[]; left: Record<string, number> }[] }
 const cases: Cases = JSON.parse(fs.readFileSync(new URL("../../../tests/plugin-files.json", import.meta.url), "utf8"));
 
 const folders: string[] = [];
@@ -27,7 +27,7 @@ function onADisk(there: Record<string, Uint8Array> = {}): string {
   for (const [name, bytes] of Object.entries(there)) fs.writeFileSync(join(its, name), bytes);
   return its;
 }
-const disk = { fs, path } as unknown as Disk;
+const disk = { fs, path, windows: process.platform === "win32" } as unknown as Disk;
 const never = (): never => { throw new Error("it waits"); };
 
 /** Plays LeafPeek at the other end, which has the files, with what the guard and the reader let through. */
@@ -50,33 +50,44 @@ function page(folder: Folder, clock = { now: 0 }, after: (does: () => void, mill
   return { folder: plugins.folder, sent, log, plugins };
 }
 
-type Made = (there?: Record<string, Uint8Array>) => Folder;
-const PLACES: [string, Made][] = [["in a test", (there = {}) => inMemory(new Map(Object.entries(there)))], ["on a disk", (there) => onDisk(disk, onADisk(there), never)], ["in a page", (there = {}) => page(inMemory(new Map(Object.entries(there)))).folder]];
+/** With these files, and with these folders in files' places. */
+type Made = (there?: Record<string, Uint8Array>, folders?: string[]) => Folder;
+const PLACES: [string, Made][] = [
+  ["in a test", (there = {}, folders) => inMemory(new Map(Object.entries(there)), new Set(folders))],
+  ["on a disk", (there, folders = []) => { const folder = onADisk(there); for (const name of folders) fs.mkdirSync(join(folder, name), { recursive: true }); return onDisk(disk, folder, never); }],
+  ["in a page", (there = {}, folders) => page(inMemory(new Map(Object.entries(there)), new Set(folders))).folder],
+];
+/** Why it was refused, in the word that a plugin gets. */
+const reasonOf = (given: Promise<unknown>): Promise<unknown> => given.then(() => "nothing was refused", (error: Error & { reason?: unknown }) => error.reason);
 
 describe.each(PLACES)("files %s", (_, made) => {
   const x = (size: number) => new Uint8Array(size).fill(120);
+  let reason: unknown;
   async function done(files: PluginFiles, { does, name = "", to = "", size = 0 }: Omit<Step, "came">): Promise<Came> {
+    reason = undefined;
     try {
       if (does === "list") return [...(await files.list())];
       if (does === "read") return (await files.readBytes(name))?.length ?? null;
       await (does === "write" || does === "append" ? files[does](name, x(size)) : does === "move" ? files.move(name, to) : files.remove(name));
       return true;
     } catch (error) {
+      reason = (error as FileError).reason;
       return (error as Error).message;
     }
   }
   /** What a plugin's author reads. */
   const SAYS: Record<string, string> = {
     "no name": "one word with an ending", "name of Windows": "Windows keeps this name", "too large": "at most 1,000,000 bytes", "no room": "there is no room for it", "too many": "at most 200 files", "not there": "there is no file of this name", "there already": "there is a file of the new name already",
-    "a database": 'a name that ends in "\\.sqlite3" is kept for databases',
+    "failed": "Nothing has changed", "a database": 'a name that ends in "\\.sqlite3" is kept for databases',
   };
 
-  test.each(cases.runs)("$what", async ({ there, steps, left }) => {
-    const { files } = filesIn(made(Object.fromEntries(Object.entries(there).map(([name, size]) => [name, x(size)]))));
+  test.each(cases.runs)("$what", async ({ there, folders, steps, left }) => {
+    const { files } = filesIn(made(Object.fromEntries(Object.entries(there).map(([name, size]) => [name, x(size)])), folders));
     for (const { came, ...step } of steps) {
       const now = await done(files, step);
-      if (typeof came === "string") expect(now, JSON.stringify(step)).toMatch(new RegExp(`^leafpeek\\.files\\.${step.does}: .*${SAYS[came]}`));
+      if (typeof came === "string") expect(now, JSON.stringify(step)).toMatch(new RegExp(`^leafpeek\\.files${came === "failed" ? "(\\.[a-zA-Z]+)?" : `\\.${step.does}`}: .*${SAYS[came]}`)); // the disk's own refusals name no function
       else expect(now, JSON.stringify(step)).toEqual(came);
+      expect(reason, JSON.stringify(step)).toBe(typeof came === "string" ? came : undefined);
     }
     expect(Object.fromEntries((await files.list()).map(({ name, size }) => [name, size]))).toEqual(left);
   });
@@ -85,6 +96,7 @@ describe.each(PLACES)("files %s", (_, made) => {
     const { files } = filesIn(made());
     for (let number = 0; number < 200; number += 1) await files.write(`${number}.txt`, "x");
     await expect(files.write("another.txt", "x")).rejects.toThrow(SAYS["too many"]);
+    expect(await reasonOf(files.write("another.txt", "x"))).toBe("too many");
     await files.write("7.txt", "xx");
     await files.remove("8.txt");
     await files.append("another.txt", "x");
@@ -99,6 +111,7 @@ describe.each(PLACES)("files %s", (_, made) => {
     await files.write("b.bin", new Uint8Array([1, 255, 0, 9]).subarray(1, 3));
     expect(await files.readBytes("b.bin")).toEqual(new Uint8Array([255, 0]));
     await expect(files.read("b.bin")).rejects.toThrow(/the file is no text\. leafpeek\.files\.readBytes gives its bytes/);
+    expect(await reasonOf(files.read("b.bin"))).toBe("no text");
   });
 
   test("what is called without waiting is done in its order, with what was given then, and an error stops nothing after it", async () => {
@@ -132,6 +145,12 @@ test("what is no text and no bytes is an error that says what is taken", async (
   const { files } = filesIn(inMemory(new Map()));
   for (const wrong of [{ a: 1 }, undefined, 5, [1, 2], new ArrayBuffer(4)]) await expect(files.write("a.json", wrong as never)).rejects.toThrow("leafpeek.files.write takes a text, such as one of JSON.stringify, or a Uint8Array");
   await expect(filesIn(undefined).files.list()).rejects.toThrow("the plugin has no place for files here");
+  expect(await reasonOf(filesIn(undefined).files.list())).toBe("failed");
+  // A newer LeafPeek can have a word that this kit does not know, and a place can break in a way of its own
+  expect(await reasonOf(filesIn(async () => ({ refused: "a new word" as never })).files.list())).toBe("failed");
+  expect(await reasonOf(filesIn(async () => { throw new Error("it broke"); }).files.list())).toBe("failed");
+  // A wrong argument is the author's mistake
+  expect(await reasonOf(files.write("a.json", 5 as never))).toBeUndefined();
 });
 
 describe("on a disk", () => {
@@ -143,6 +162,7 @@ describe("on a disk", () => {
     for (const [name, broken] of [["writeFileSync", (at: string) => { fs.writeFileSync(at, "ha"); throw Object.assign(new Error(`ENOSPC: ${at}`), { code: "ENOSPC" }); }], ["renameSync", () => { throw Object.assign(new Error("x"), { code: "EIO" }); }]] as const) {
       const { files } = filesIn(onDisk({ ...disk, fs: { ...fs, [name]: broken } } as unknown as Disk, folder, never));
       for (const does of ["write", "append"] as const) await expect(files[does]("a.txt", "half")).rejects.toThrow(/^leafpeek\.files: the disk refuses it \((ENOSPC|EIO)\)\. Nothing has changed$/);
+      expect(await reasonOf(files.write("a.txt", "half"))).toBe(name === "writeFileSync" ? "no room" : "failed"); // a full disk, and one that is broken
       expect([all(folder), fs.readFileSync(join(folder, "a.txt"), "utf8")]).toEqual([["a.txt"], "old"]);
     }
   });
@@ -182,11 +202,71 @@ describe("on a disk", () => {
     expect([await files.read("a.txt"), fs.readFileSync(outside, "utf8")]).toEqual(["older", "somebody's"]);
   });
 
+  test.skipIf(!links)("a link in a file's place is refused like a folder, and never taken for a file that is missing", async () => {
+    const folder = onADisk(), outside = join(folder, "..", "outside.txt"), { files } = filesIn(onDisk(disk, folder, never));
+    await files.write("a.txt", "x");
+    fs.writeFileSync(outside, "somebody's");
+    fs.symlinkSync(outside, join(folder, "link.txt"));
+    fs.symlinkSync(join(folder, "nothing"), join(folder, "nowhere.txt"));
+    for (const name of ["link.txt", "nowhere.txt"]) {
+      for (const does of [() => files.read(name), () => files.readBytes(name), () => files.write(name, "y"), () => files.append(name, "y"), () => files.remove(name), () => files.move(name, "b.txt"), () => files.move("a.txt", name), () => files.move("none.txt", name)]) {
+        await expect(does()).rejects.toThrow(/^leafpeek\.files: a link or something else that is no file has this name\. Nothing has changed$/);
+        expect(await reasonOf(does())).toBe("failed");
+      }
+    }
+    expect([await files.list(), all(folder), fs.readFileSync(outside, "utf8")]).toEqual([[{ name: "a.txt", size: 1 }], ["a.txt", "link.txt", "nowhere.txt"], "somebody's"]);
+  });
+
+  /** On Windows nothing can be opened without following a link. */
+  test.skipIf(!links || process.platform === "win32")("nothing is read through a link that comes after the look", async () => {
+    const folder = onADisk(), outside = join(folder, "..", "outside.txt"), { files } = filesIn(onDisk(disk, folder, never));
+    await files.write("a.txt", "old");
+    fs.writeFileSync(outside, "somebody's");
+    const openSync = (at: string, how: number) => { fs.rmSync(at); fs.symlinkSync(outside, at); return fs.openSync(at, how); };
+    const { files: late } = filesIn(onDisk({ ...disk, fs: { ...fs, openSync } } as unknown as Disk, folder, never));
+    await expect(late.read("a.txt")).rejects.toThrow("the disk refuses it (ELOOP)");
+    await files.remove("a.txt").catch(() => fs.rmSync(join(folder, "a.txt")));
+    await files.write("a.txt", "old");
+    await expect(late.append("a.txt", "er")).rejects.toThrow("the disk refuses it (ELOOP)");
+    expect(fs.readFileSync(outside, "utf8")).toBe("somebody's");
+  });
+
+  test("what comes after the look and is no file is refused too, and every file that was opened is closed", async () => {
+    const folder = onADisk(), { files } = filesIn(onDisk(disk, folder, never));
+    await files.write("a.txt", "old");
+    const open = new Set<number>();
+    const openSync = (at: string, how: number) => { const its = fs.openSync(at, how); open.add(its); return its; }, closeSync = (its: number) => { open.delete(its); fs.closeSync(its); };
+    const watched = (more: object) => filesIn(onDisk({ ...disk, fs: { ...fs, openSync, closeSync, ...more } } as unknown as Disk, folder, never)).files;
+    await expect(watched({ fstatSync: () => ({ isFile: () => false, isDirectory: () => false }) }).read("a.txt")).rejects.toThrow("something else that is no file");
+    await expect(watched({ readFileSync: () => { throw Object.assign(new Error("x"), { code: "EIO" }); } }).read("a.txt")).rejects.toThrow("(EIO)");
+    expect([await watched({}).read("a.txt"), open.size]).toEqual(["old", 0]);
+  });
+
+  test.each(["openSync", "readFileSync", "readdirSync"] as const)("a file that another program holds is waited for when it is read, not taken for missing (%s)", async (name) => {
+    const folder = onADisk();
+    await filesIn(onDisk(disk, folder, never)).files.write("a.txt", "old");
+    let held = 0;
+    const holds = (...given: unknown[]) => { if ((held -= 1) >= 0) throw Object.assign(new Error("held"), { code: "EBUSY" }); return (fs[name] as (...given: unknown[]) => unknown)(...given); }, waits = vi.fn((does: () => void) => does());
+    const { files } = filesIn(onDisk({ ...disk, fs: { ...fs, [name]: holds } } as unknown as Disk, folder, waits));
+    held = 3;
+    expect([await files.read("a.txt"), waits.mock.calls.length]).toEqual(["old", 3]);
+    held = 1000;
+    await expect(files.read("a.txt")).rejects.toThrow("the disk refuses it (EBUSY)");
+  });
+
+  test("a file that goes between two looks at the folder is not there, and the others are", async () => {
+    const folder = onADisk(), { files } = filesIn(onDisk(disk, folder, never));
+    await files.write("a.txt", "old");
+    const readdirSync = (at: string) => [...fs.readdirSync(at), "gone.txt"];
+    const { files: others } = filesIn(onDisk({ ...disk, fs: { ...fs, readdirSync } } as unknown as Disk, folder, never));
+    expect([await others.list(), await others.read("gone.txt"), await others.read("a.txt")]).toEqual([[{ name: "a.txt", size: 3 }], null, "old"]);
+  });
+
   test("a file that another program holds for a moment is waited for, and one that it keeps is told", async () => {
     const folder = onADisk();
     let held = 3;
     const renameSync = (from: string, to: string) => { if ((held -= 1) >= 0) throw Object.assign(new Error("held"), { code: "EPERM" }); fs.renameSync(from, to); }, waits = vi.fn((does: () => void) => does());
-    const { files } = filesIn(onDisk({ ...disk, fs: { ...fs, renameSync } } as unknown as Disk, folder, waits));
+    const { files } = filesIn(onDisk({ ...disk, windows: true, fs: { ...fs, renameSync } } as unknown as Disk, folder, waits));
     await files.write("a.txt", "x");
     expect([waits.mock.calls.length, all(folder)]).toEqual([3, ["a.txt"]]);
     held = 1000;
@@ -194,11 +274,40 @@ describe("on a disk", () => {
     expect(await files.read("a.txt")).toBe("x");
   });
 
+  test.each(["EPERM", "EACCES"])("what the computer's user may not do (%s) is refused at once, and waited for on Windows alone, which says the same of a file that is held", async (code) => {
+    const folder = onADisk();
+    await filesIn(onDisk(disk, folder, never)).files.write("a.txt", "old");
+    for (const windows of [false, true]) {
+      const waits = vi.fn((does: () => void) => does()), no = () => { throw Object.assign(new Error("no"), { code }); };
+      const { files } = filesIn(onDisk({ ...disk, windows, fs: { ...fs, openSync: no, renameSync: no } } as unknown as Disk, folder, waits));
+      for (const does of [() => files.read("a.txt"), () => files.write("a.txt", "x"), () => files.move("a.txt", "b.txt")]) {
+        waits.mockClear();
+        await expect(does()).rejects.toThrow(`the disk refuses it (${code})`);
+        expect(waits.mock.calls.length > 0).toBe(windows);
+      }
+    }
+    expect([all(folder), fs.readFileSync(join(folder, "a.txt"), "utf8")]).toEqual([["a.txt"], "old"]);
+  });
+
+  test.skipIf(!links)("a folder that is a link to nothing, such as to a disk that is not there, is refused and not taken for an empty one", async () => {
+    const folder = onADisk(), elsewhere = join(folder, "..", "elsewhere"), { files } = filesIn(onDisk(disk, folder, never));
+    fs.symlinkSync(elsewhere, folder, "junction"); // Windows has to be told that it leads to a folder while there is none. Other systems pass this over
+    for (const does of [() => files.read("a.txt"), () => files.list(), () => files.write("a.txt", "x"), () => files.remove("a.txt")]) {
+      await expect(does()).rejects.toThrow(/^leafpeek\.files: the plugin's folder is a link to nothing\. Nothing has changed$/);
+      expect(await reasonOf(does())).toBe("failed");
+    }
+    expect(fs.existsSync(elsewhere)).toBe(false);
+    fs.mkdirSync(elsewhere); // the disk is back
+    await files.write("a.txt", "x");
+    expect([await files.read("a.txt"), all(elsewhere)]).toEqual(["x", ["a.txt"]]);
+  });
+
   test("a file of a person's whose name differs only in capital letters is not written over", async () => {
     const folder = onADisk(), { files } = filesIn(onDisk(disk, folder, never));
     await files.write("a.txt", "x");
     fs.writeFileSync(join(folder, "Notes.txt"), "a person's");
     for (const does of [() => files.write("notes.txt", "x"), () => files.append("notes.txt", "x"), () => files.move("a.txt", "notes.txt")]) await expect(does()).rejects.toThrow("differs from this one only in capital letters");
+    expect(await reasonOf(files.write("notes.txt", "x"))).toBe("other capitals");
     expect([await files.read("notes.txt"), all(folder), fs.readFileSync(join(folder, "Notes.txt"), "utf8")]).toEqual([null, ["Notes.txt", "a.txt"], "a person's"]);
   });
 
@@ -206,7 +315,7 @@ describe("on a disk", () => {
     const folder = onADisk();
     // As Windows says it of a folder in the way, and as this system does
     const renameSync = (from: string, to: string) => { if (fs.existsSync(to) && fs.lstatSync(to).isDirectory()) throw Object.assign(new Error("no"), { code: "EPERM" }); fs.renameSync(from, to); };
-    const { files } = filesIn(onDisk(disk, folder, never)), { files: onWindows } = filesIn(onDisk({ ...disk, fs: { ...fs, renameSync } } as unknown as Disk, folder, never));
+    const { files } = filesIn(onDisk(disk, folder, never)), { files: onWindows } = filesIn(onDisk({ ...disk, windows: true, fs: { ...fs, renameSync } } as unknown as Disk, folder, never));
     await files.write("a.txt", "x");
     fs.mkdirSync(join(folder, "b.txt"));
     fs.writeFileSync(join(folder, "Notes.txt"), "x");
@@ -216,6 +325,9 @@ describe("on a disk", () => {
       await expect(one.move("a.txt", "b.txt")).rejects.toThrow("the disk refuses it (EISDIR)");
     }
     expect(all(folder)).toEqual(["Notes.txt", "a.txt", "b.txt"]);
+    // A folder whose name differs in capital letters lies in nobody's place, also on a disk that takes the two for one
+    fs.mkdirSync(join(folder, "Kept.txt"));
+    expect(await files.read("kept.txt")).toBeNull();
   });
 });
 
@@ -247,6 +359,7 @@ describe("in a page", () => {
     const [well, wrong] = ["fulfilled", "rejected"].map((how) => lasts.filter(({ status }) => status === how));
     expect([well!.length, wrong!.length, log.length, waits.length]).toEqual([14, 6, 6, 1]); // 228 in all
     expect((wrong![0] as PromiseRejectedResult).reason.message).toMatch(/^leafpeek\.files\.write: it was given up: LeafPeek ends/);
+    expect((wrong![0] as PromiseRejectedResult).reason.reason).toBe("at the end");
     expect(log[0]).toMatch(/^leafpeek\.files\.write was given up, and nothing has changed/);
   });
 

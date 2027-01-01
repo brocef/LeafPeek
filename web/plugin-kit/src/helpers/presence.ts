@@ -54,7 +54,7 @@ export interface Silence {
  * Times are those of a state or an event (`time`), never `clock.seconds()`, which is another clock.
  */
 export class Presence {
-  readonly #awayAfter: number;
+  #awayAfter = AWAY_AFTER;
   #quietSince: number;
   #lastPicture: number;
   /** The picture that made the silence long enough; null while the player is there. */
@@ -68,10 +68,22 @@ export class Presence {
     ofLeafPeek(time, "the time, which new Presence takes first,");
     options(given, ["awayAfter"], "new Presence", "{ awayAfter: 300 }, after the time");
     const { awayAfter = AWAY_AFTER } = given;
-    if (aNumber(awayAfter, "the awayAfter of a Presence") <= 0) throw new RangeError("the awayAfter of a Presence has to be more than 0 seconds");
-    this.#awayAfter = awayAfter;
+    this.awayAfter = awayAfter;
     this.#quietSince = time;
     this.#lastPicture = time;
+  }
+
+  /**
+   * The seconds without a sign after which the player is away. Set it when the player of your plugin chooses another time: a silence that lasts already goes on, and the new time counts from the next state. Who is away
+   * already stays so until the next sign.
+   */
+  get awayAfter(): number {
+    return this.#awayAfter;
+  }
+
+  set awayAfter(seconds: number) {
+    if (aNumber(seconds, "the awayAfter of a Presence") <= 0) throw new RangeError("the awayAfter of a Presence has to be more than 0 seconds");
+    this.#awayAfter = seconds;
   }
 
   /** While the player is away: when they gave the last sign. Else null. */

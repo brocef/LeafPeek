@@ -28,7 +28,7 @@ groups:  # what a display can hide; the Debugger always draws all of it
 // 89977940c8db0288c395a06c890d1a9fc6d013f6882ca08b09e938a775e1e12b plugins/debugger/rows.ts
 // 54f390419b1df997e3d6312209ed3298ad1ea39144fb03158b9228ab83ee18ac plugins/debugger/unread.ts
 // 29eb7783c800797c18bd604615e2a22fcfdfe0b06d0f0e7d5178058791c15f41 plugins/debugger/words.ts
-// 26405202fad559006f8691b8c972633d4441df66fbbbbedc8a0c3eac69095fe1 plugins/scripts/build.mjs
+// 252ac58da1ff136840d2e96c2336553ec497cdb3950c0ecec3f638197c769c57 plugins/scripts/build.mjs
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // 3cfb288a1205312c317bd56db87718e3855cd707b1c4712cb903fca496f66e55 plugins/tsconfig.json
 // 103d822ef4f984145bc8770475671726782684864608894ea43a9ed4643fdfe7 the rest of this file

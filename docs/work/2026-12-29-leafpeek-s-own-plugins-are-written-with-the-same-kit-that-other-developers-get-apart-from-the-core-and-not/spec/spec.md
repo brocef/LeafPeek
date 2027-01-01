@@ -537,7 +537,7 @@ The browser's clock there has steps of 0.1 ms, so smaller numbers are not known.
 
 **The memory for one plugin** was 40 MB until 31 December 2026. Measured were 40.7 in the middle of a run. The owner then allowed 45: an empty plugin already takes 34.7, so most of it is the browser's own, and the memory does not go on growing.
 
-If one fails, the numbers go to the owner with a proposal, before anything else is moved. The limits are chosen so that five looks a second stay possible on a computer three times as slow. The same is measured with the real four before the Market Analyzer's Rust version goes.
+If one fails, the numbers go to the owner with a proposal, before anything else is moved. The limits are chosen so that five looks a second stay possible on a computer three times as slow. The same is measured with the real four before the Market Analyzer's Rust version goes. **1 January 2027:** the time added to the reader's own work has to be looked at then. Four copies of the Debugger added 5.00 ms at 95 of 100 on Windows, where the same version against itself gave 2.40, and 1.5 in the mean, of which 1.36 were the view with four drawings (item 2026-12-29-the-debugger-is-written-with-the-plugin-kit, comment of that day).
 
 ### 12. The Market Analyzer: a trial first, then an item of its own
 

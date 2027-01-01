@@ -1,0 +1,17 @@
+[
+  {"line": 168, "run": "the kept session is the last line, which ends in two line ends", "reason": "the list ends in an empty line, and the session is found in it all the same: it is not added a second time", "files": {"current.json": null}},
+  {"line": 172, "run": "the kept session is the last line, which ends in CR and LF twice", "reason": "the list ends in an empty line, and the session is found in it all the same: it is not added a second time", "files": {"current.json": null}},
+  {"line": 176, "run": "the kept session is the last line, which ends in LF and CR", "reason": "the list ends in an empty line, and the session is found in it all the same: it is not added a second time", "files": {"current.json": null}},
+  {"line": 308, "run": "another session in the same moment has numbers of its own", "reason": "the session before is put away at this click, so the new one is shown at the next drawing", "shows": "the drawing before"},
+  {"line": 1087, "run": "evening 435", "reason": "the session before is put away at this click, so the new one is shown at the next drawing. The click also ends the wait for the inventory", "shows": "the drawing before", "card": "at least 1 item gained"},
+  {"line": 14806, "run": "a session that cannot be saved", "reason": "that saving was refused is known only after this drawing", "shows": "the notice before"},
+  {"line": 14823, "run": "a session that cannot be saved", "reason": "the session is put away at this click, so it leaves the screen at the next drawing", "shows": "the drawing before"},
+  {"line": 14846, "run": "a session that cannot be saved", "reason": "that saving was refused is known only after this drawing", "shows": "the notice before"},
+  {"line": 14848, "run": "a session that cannot be saved", "reason": "the session before is put away at this click, so the new one is shown at the next drawing", "shows": "the drawing before"},
+  {"line": 14855, "run": "a session that cannot be saved", "reason": "that saving was refused is known only after this drawing", "shows": "the notice before"},
+  {"line": 14895, "run": "a session that cannot be saved", "reason": "saving works again at this drawing, and the notice goes once that is known", "shows": "the notice before"},
+  {"line": 14911, "run": "a session that cannot be saved", "reason": "that saving was refused is known only after this drawing. The kit replaces a file in one step, so there is no current.json.new", "shows": "the notice before", "files": {}},
+  {"line": 14921, "run": "a session that cannot be saved", "reason": "saving works again at this drawing, and the notice goes once that is known", "shows": "the notice before"},
+  {"line": 14928, "run": "a session that cannot be saved", "reason": "that saving was refused is known only after this drawing", "shows": "the notice before"},
+  {"line": 14945, "run": "a session that cannot be saved", "reason": "saving works again at this drawing, and the notice goes once that is known", "shows": "the notice before"}
+]

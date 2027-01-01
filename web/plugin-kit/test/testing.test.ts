@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { textForChecksum } from "../src/book.js";
-import type { Plugin } from "../src/index.js";
+import type { FileError, Plugin } from "../src/index.js";
 import { readYaml } from "../src/yaml.js";
-import { event, play, playBook, state } from "../src/testing.js";
+import { event, play, playBook, playBookInTurn, state } from "../src/testing.js";
 import { manifest } from "./given.js";
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
@@ -39,7 +39,7 @@ const LINES = [
   { run: "two", web: true, given: STATE, answer: { sha256: sha256(textForChecksum({ ...answer("100 Hut"), panel: [answer("100 Hut").panel[0], { type: "stat", label: "Size", value: { number: 0.1 } }] })).slice(0, 16) } },
   { run: "two", given: { type: "click", id: "x" }, answer: answer("100 Hut") },
 ];
-const book = (lines: unknown[]): string => [{ book: "made up", format: 1 }, ...lines].map((line) => JSON.stringify(line)).join("\n") + "\n";
+const book = (lines: unknown[], head: object = {}): string => [{ book: "made up", format: 1, ...head }, ...lines].map((line) => JSON.stringify(line)).join("\n") + "\n";
 const changedAt = (at: number, fields: object): string => book(LINES.map((line, number) => (number === at ? { ...line, ...fields } : line)));
 
 test("a book is played run by run", () => {
@@ -62,17 +62,188 @@ test("the first difference of each run is told, with its line and place", () => 
 
 test("a book that cannot be played is refused, and not passed", () => {
   expect(() => playBook(counts, book(LINES))).toThrow("line 10 has a checksum");
-  expect(() => playBook(counts, changedAt(0, { laid: {} }), { sha256 })).toThrow("line 2 has laid: playBook cannot play a book with files yet");
+  expect(() => playBook(counts, changedAt(0, { laid: {} }), { sha256 })).toThrow("line 2 has laid: playBook waits for nothing, and a plugin with files does. Use: await playBookInTurn(plugin, text)");
+  expect(() => playBook(counts, changedAt(0, { database: {} }), { sha256 })).toThrow("line 2 has database: a book with a database cannot be played yet");
   expect(() => playBook(counts, changedAt(0, { given: undefined }), { sha256 })).toThrow("line 2 lacks run, given or answer");
   for (const text of ["", '{"book": "x", "format": 2}']) expect(() => playBook(counts, text)).toThrow("no answer book of format 1");
 });
 
-test("a book that says how long it is is refused when a part of it is missing", () => {
-  const [, ...lines] = book(LINES).split("\n").filter((line) => line !== "");
-  const played = (head: object, its: string[]) => playBook(counts, [JSON.stringify({ book: "x", format: 1, ...head }), ...its].join("\n"), { sha256 });
-  expect(played({ runs: 2, messages: 10 }, lines).different).toEqual([]);
-  expect(() => played({ runs: 2, messages: 10 }, lines.slice(0, -1))).toThrow("the first line tells of 10 messages, and there are 9: a part is missing");
-  expect(() => played({ runs: 2, messages: 7 }, lines.slice(0, 7))).toThrow("the first line tells of 2 runs, and there are 1: a part is missing");
+test("a book of which a part is missing is refused", async () => {
+  expect(playBook(counts, book(LINES, { runs: 2, messages: 10 }), { sha256 }).different).toEqual([]);
+  for (const [lines, head, why] of [[LINES.slice(0, -1), { runs: 2, messages: 10 }, "the book's first line says 10 messages, and it has 9"], [LINES.slice(0, 8), { runs: 2 }, "the book's first line says 2 runs, and it has 1"]] as const) {
+    expect(() => playBook(counts, book([...lines], head), { sha256 })).toThrow(why);
+    await expect(playBookInTurn(counts, book([...lines], head), { sha256 })).rejects.toThrow(why);
+  }
+});
+
+/** Keeps a count in a file and a list in another, and says so when it cannot. */
+const keeps: Plugin = async ({ files, on, draw, end, clicked }) => {
+  clicked(() => { count = 0; });
+  let count = 0, notice = "", over = "";
+  const reasonOf = (error: unknown): string => (error as FileError).reason;
+  try {
+    const kept = await files.read("count.json");
+    if (kept !== null) ({ count } = JSON.parse(kept));
+  } catch (error) {
+    if (reasonOf(error) === undefined || reasonOf(error) === "no text") await files.move("count.json", "count-damaged.json");
+    else notice = `the count could not be opened (${reasonOf(error)}); it stays`;
+  }
+  on("died", async () => {
+    count += 1;
+    await files.write("count.json", JSON.stringify({ count, by: ["x"] }));
+  });
+  on("revived", async () => {
+    try {
+      await files.append("list.jsonl", `${JSON.stringify({ count })}\n`);
+      notice = "";
+    } catch (error) {
+      notice = `could not save the session: ${reasonOf(error)}`;
+    }
+  });
+  on("stint_started", () => files.remove("list.jsonl"));
+  end(() => { over = "over"; void files.write("over.txt", over); });
+  draw(() => [{ type: "row", pieces: [{ text: `count ${count}` }, { button: "Reset", id: "reset" }], mono: true, mark: "none", tone: "neutral" }, notice !== "" && { type: "row", pieces: [{ text: notice }], mono: true, mark: "none", tone: "bad" }]);
+};
+
+describe("a book with files", () => {
+  const HELLO = { type: "hello", protocol: 1, leafpeek: "0.4.0", data_folder: "/made/up", settings: {} }, STINT = { type: "event", event: { ...DIED.event, kind: "stint_started" } };
+  const STATE = { type: "state", time: 1.0, picture_time: null, new_picture_time: null, values: {}, areas: {}, scale: 1, text_size: 1, unread: [] };
+  /** Rows as the Rust version sends them. */
+  const row = (text: string) => ({ parts: [{ text }, { button: "Reset", id: "reset" }], colour: "#ffe060" }), red = (text: string) => ({ parts: [{ text }], colour: "#FF5050" });
+  const draws = (...panel: unknown[]) => ({ type: "draw", shapes: [], panel, data: null });
+  const KEEPS = [
+    { run: "kept", web: true, given: HELLO, answer: null, laid: { "count.json": '{"count": 4}' } }, // 2
+    { run: "kept", given: STATE, answer: draws(row("count 4")) },
+    { run: "kept", given: DIED, answer: null, files: { "count.json": '{"by": ["x"], "count": 5.0}' } },
+    { run: "kept", given: { "~": {} }, answer: { "~": { panel: [row("count 5")] } } }, // 5
+    { run: "kept", given: REVIVED, answer: null, files: { "list.jsonl": '{"count": 5}\n' } },
+    { run: "kept", given: REVIVED, answer: null, laid: { "list.jsonl": { folder: true } } },
+    { run: "kept", given: { "~": {} }, answer: { "~": { panel: [row("count 5"), red("could not save the session: Is a directory")] } } }, // 8
+    { run: "kept", given: REVIVED, answer: null, laid: { "list.jsonl": null }, files: { "list.jsonl": '{"count": 5}\n' } },
+    { run: "kept", given: { type: "goodbye" }, answer: null, files: { "over.txt": "over" } }, // 10
+    // It starts anew on the folder as it is
+    { run: "kept", given: HELLO, answer: null },
+    { run: "kept", given: { "~": {} }, answer: { "~": { panel: [row("count 5")] } } }, // 12
+    { run: "kept", given: STINT, answer: null, files: { "list.jsonl": null } },
+    { run: "no text", web: false, given: HELLO, answer: null, laid: { "count.json": { bytes: "ff00" } }, files: { "count-damaged.json": { bytes: "ff00" }, "count.json": null } }, // 14
+    { run: "no text", given: STATE, answer: draws(row("count 0")) },
+    { run: "a folder", web: false, given: HELLO, answer: null, laid: { "count.json": { folder: true } } }, // 16
+    { run: "a folder", given: STATE, answer: draws(row("count 0"), red("the count could not be opened (Is a directory); it stays")) },
+  ];
+  const keepsWith = (at: number, fields: object): string => book(KEEPS.map((line, number) => (number === at - 2 ? { ...line, ...fields } : line)));
+
+  test("is played message by message, each once the plugin is done with the one before", async () => {
+    expect(await playBookInTurn(keeps, book(KEEPS))).toEqual({
+      runs: 3, messages: 16, different: [],
+      leftOut: [
+        { line: 8, run: "kept", at: "panel/1/pieces/0", book: "Is a directory", now: "failed" },
+        { line: 17, run: "a folder", at: "panel/1/pieces/0", book: "Is a directory", now: "failed" },
+      ],
+    });
+  });
+
+  /** Writes this text at each death. */
+  const writes = (name: string, text: string): Plugin => ({ files, on }) => on("died", () => files.write(name, text));
+  const LAID = '{"a": 1}\n{"b": ';
+  test.each<[string, { name: string; laid?: string; book: string; now: string; why?: string }]>([
+    ["JSON that is written in another way", { name: "a.json", book: '{"a": 1, "b": 2}', now: '{"b":2.0,"a":1}\n' }],
+    ["a text without its quotation marks in a .json", { name: "a.json", book: '"hello"', now: "hello", why: "files/a.json/value: only in the book" }],
+    ["a text with quotation marks where the book has none", { name: "a.json", book: "hello", now: '"hello"', why: "files/a.json/no JSON: only in the book" }],
+    ["lines that are written in another way", { name: "a.jsonl", book: '{"a": 1}\n{"b": ', now: '{"a":1}\n{"b": ' }],
+    ["a text without its quotation marks in a line", { name: "a.jsonl", book: '"hello"\n', now: "hello\n", why: "files/a.jsonl/lines/0/value: only in the book" }],
+    ["a last line without its end", { name: "a.jsonl", book: '{"a": 1}\n', now: '{"a": 1}', why: "files/a.jsonl/ended: true in the book, false now" }],
+    ["a last line with an end that it should not have", { name: "a.jsonl", book: '{"a": 1}', now: '{"a": 1}\n', why: "files/a.jsonl/ended: false in the book, true now" }],
+    ["a new line behind those that were laid", { name: "a.jsonl", laid: LAID, book: `${LAID}\n{"c": 1}\n`, now: `${LAID}\n{"c":1}\n` }],
+    ["a laid line that is written in another way", { name: "a.jsonl", laid: LAID, book: `${LAID}\n{"c": 1}\n`, now: '{"a":1}\n{"b": \n{"c":1}\n', why: expect.stringMatching(/^files\/a\.jsonl\/laid: /) }],
+    ["a laid line with another end", { name: "a.jsonl", laid: '{"a": 1}\r\n', book: '{"a": 1}\r\n{"c": 1}\n', now: '{"a": 1}\n{"c": 1}\n', why: expect.stringMatching(/^files\/a\.jsonl\/laid: /) }],
+    ["a laid list under another name", { name: "b.jsonl", laid: LAID, book: LAID, now: '{"a":1}\n{"b": ', why: expect.stringMatching(/^files\/b\.jsonl\/laid: /) }],
+    ["a laid list that the book itself has otherwise", { name: "a.jsonl", laid: LAID, book: '{"a": 2}\n', now: '{"a":2}\n' }],
+  ])("compares %s", async (_, { name, laid, book: expected, now, why }) => {
+    const { different } = await playBookInTurn(writes(name, now), book([{ run: "x", given: HELLO, answer: null, ...(laid !== undefined && { laid: { "a.jsonl": laid } }) }, { run: "x", given: DIED, answer: null, files: { [name]: expected } }]));
+    expect(different).toEqual(why === undefined ? [] : [{ line: 3, run: "x", why }]);
+  });
+
+  const KEPT = '{"a": 1, "b": [2]}';
+  test.each([
+    ["under another name, letter for letter", { "b.json": KEPT, "a.json": null }, KEPT, undefined],
+    ["under another name, written in another way", { "b.json": KEPT, "a.json": null }, '{"a":1,"b":[2]}', expect.stringMatching(/^files\/b\.json\/laid: /)],
+    ["under another name, where the book has another value there", { "b.json": '{"a": 2}', "a.json": null }, '{"a":2}', undefined],
+  ])("a laid .json that is set aside is compared %s", async (_, files, now, why) => {
+    const aside: Plugin = ({ files, on }) => on("died", async () => { await files.write("b.json", now); await files.remove("a.json"); });
+    const { different } = await playBookInTurn(aside, book([{ run: "x", given: HELLO, answer: null, laid: { "a.json": KEPT } }, { run: "x", given: DIED, answer: null, files }]));
+    expect(different).toEqual(why === undefined ? [] : [{ line: 3, run: "x", why }]);
+  });
+
+  test("a laid .json that the plugin writes anew in its own place counts by its value", async () => {
+    const { different } = await playBookInTurn(writes("a.json", '{"b":[2],"a":1}'), book([{ run: "x", given: HELLO, answer: null, laid: { "a.json": KEPT } }, { run: "x", given: DIED, answer: null }]));
+    expect(different).toEqual([]);
+  });
+
+  /** Draws a notice in each place that a drawing has for one. */
+  const says = (text: string): Plugin => ({ draw, overview, data }) => {
+    const rows = () => [{ type: "row" as const, pieces: [{ text }], mono: true, mark: "none" as const, tone: "bad" as const }];
+    draw(rows);
+    overview(rows);
+    data(() => ({ notice: text }));
+  };
+  const noticed = (text: string, inData: string) => book([{ run: "x", given: STATE, answer: { ...draws(red(text)), overview: [red(text)], data: { notice: inData } } }]);
+  test("leaves the system's own words out of a notice alone, and hands them to the test", async () => {
+    const found = await playBookInTurn(says("could not save the session: there is no room"), noticed("could not save the session: No space left", "could not save the session: there is no room"));
+    expect(found.different).toEqual([]);
+    expect(found.leftOut).toEqual(["panel", "overview"].map((place) => ({ line: 2, run: "x", at: `${place}/0/pieces/0`, book: "No space left", now: "there is no room" })));
+  });
+  test.each([
+    ["in the data", "could not save the session: x", "could not save the session: y", "could not save the session: x", "answer/data/notice"],
+    ["where there are none", "could not save the session: ", "could not save the session: y", "could not save the session: ", "answer/panel/0/pieces/0/text"],
+    ["in the middle of a text", "now it could not save the session: x", "now it could not save the session: y", "now it could not save the session: x", "answer/panel/0/pieces/0/text"],
+    ["in brackets that say nothing", "it could not be opened ()", "it could not be opened (x)", "it could not be opened ()", "answer/panel/0/pieces/0/text"],
+  ])("other words count %s", async (_, now, expected, inData, at) => {
+    const { different, leftOut } = await playBookInTurn(says(now), noticed(expected, at.startsWith("answer/data") ? expected : inData));
+    expect(different).toEqual([{ line: 2, run: "x", why: expect.stringContaining(`${at}: `) }]);
+    expect(leftOut).toEqual(at.startsWith("answer/data") ? expect.any(Array) : []);
+  });
+
+  test.each([
+    ["a file with another value", 4, { files: { "count.json": '{"by": ["x"], "count": 6}' } }, { line: 4, run: "kept", why: 'files/count.json/value/count: 6 in the book, 5 now' }],
+    ["a file that should have changed", 4, { files: { "count.json": '{"count": 4}' } }, { line: 4, run: "kept", why: "files/count.json/value/count: 4 in the book, 5 now" }],
+    ["a file that changed and should not have", 4, { files: undefined }, { line: 4, run: "kept", why: "files/count.json/value/count: 4 in the book, 5 now" }],
+    ["a file that the plugin does not write", 5, { files: { "more.txt": "x" } }, { line: 5, run: "kept", why: "files/more.txt: only in the book" }],
+    ["a file that is not in the book", 6, { files: undefined }, { line: 6, run: "kept", why: "files/list.jsonl: not in the book" }],
+    ["another line of a list", 6, { files: { "list.jsonl": '{"count": 5}\n{"count": 5}\n' } }, { line: 6, run: "kept", why: "files/list.jsonl/lines: 2 in the book, 1 now" }],
+    ["a file that should be gone", 13, { files: undefined }, { line: 13, run: "kept", why: "files/list.jsonl: only in the book" }],
+    ["what the plugin writes at its end", 10, { files: undefined }, { line: 10, run: "kept", why: "files/over.txt: not in the book" }],
+    ["other bytes", 14, { files: { "count-damaged.json": { bytes: "ff01" }, "count.json": null } }, { line: 14, run: "no text", why: 'files/count-damaged.json/bytes: "ff01" in the book, "ff00" now' }],
+    ["other bytes that are laid", 14, { laid: { "count.json": '{"count": 2}' }, files: undefined }, { line: 15, run: "no text", why: expect.stringContaining('"count 0" in the book, "count 2" now') }],
+    ["a line in the log", 4, { log: ["5"] }, { line: 4, run: "kept", why: "log: 1 in the book, 0 now" }],
+    ["an old row of another colour", 3, { answer: draws({ ...row("count 4"), colour: "#00ff00" }) }, { line: 3, run: "kept", why: 'answer/panel/0/tone: "good" in the book, "neutral" now' }],
+    ["a word before those of the system", 8, { answer: draws(row("count 5"), red("could not keep the session: Is a directory")) }, { line: 8, run: "kept", why: expect.stringMatching(/^answer\/panel\/1\/pieces\/0\/text/) }],
+    ["a word behind those of the system", 17, { answer: draws(row("count 0"), red("the count could not be opened (Is a directory); it goes")) }, { line: 17, run: "a folder", why: expect.stringMatching(/^answer\/panel\/1\/pieces\/0\/text/) }],
+  ])("finds %s", async (_, at, fields, different) => {
+    expect((await playBookInTurn(keeps, keepsWith(at, fields))).different).toEqual([different]);
+  });
+
+  test("a start that fails is told for its run, and the next run is played", async () => {
+    const fails: Plugin = async (leafpeek) => { if (leafpeek.where === "page") { await null; throw new Error("no"); } await keeps(leafpeek); };
+    expect((await playBookInTurn(fails, book(KEEPS))).different).toEqual([{ line: 2, run: "kept", why: "the plugin did not start: Error: no" }]);
+    // Also where the book has no hello before the first message
+    expect((await playBookInTurn(keeps, book([{ run: "x", given: STATE, answer: draws(row("count 0")) }]))).different).toEqual([]);
+  });
+
+  test("a book without files is played as by playBook", async () => {
+    expect(await playBookInTurn(counts, book(LINES), { sha256 })).toEqual({ ...playBook(counts, book(LINES), { sha256 }), leftOut: [] });
+    expect((await playBookInTurn(counts, changedAt(1, { answer: answer("2 Hut") }), { sha256 })).different).toEqual(playBook(counts, changedAt(1, { answer: answer("2 Hut") }), { sha256 }).different);
+  });
+
+  test("what cannot be played is refused, and not passed", async () => {
+    const refuses = (at: number, fields: object, why: string) => expect(playBookInTurn(keeps, keepsWith(at, fields))).rejects.toThrow(why);
+    await refuses(3, { database: {} }, "line 3 has database: a book with a database cannot be played yet");
+    await refuses(3, { laid: { "scans.sqlite3": { database: {} } } }, "line 3: scans.sqlite3 is of a kind that is not known here");
+    await refuses(3, { laid: { "a.txt": { bytes: "0" } } }, "line 3: a.txt is of a kind that is not known here");
+    await refuses(3, { laid: { "../a.txt": "x" } }, 'line 3: "../a.txt" cannot be the name of a plugin\'s file');
+    await refuses(3, { given: undefined }, "line 3 lacks run, given or answer");
+    await expect(playBookInTurn(counts, book(LINES))).rejects.toThrow("line 10 has a checksum for an answer: playBookInTurn needs a function sha256");
+    await expect(playBookInTurn(keeps, "")).rejects.toThrow("no answer book of format 1");
+  });
 });
 
 test("an answer's checksum is that of the books", () => {

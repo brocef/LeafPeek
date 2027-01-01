@@ -5,6 +5,7 @@ use engine::CaptureReason;
 use types::protocol::send;
 use types::{GainKind, GainLine, Inventory, Json, Object, Slot, Value};
 
+use super::chance::{COLUMNS, SIGHT, part};
 use super::counting::WINDOW;
 use super::settings;
 use crate::played::Run;
@@ -18,7 +19,7 @@ const LATER: &str = "2026-12-23T00:10:02+01:00";
 const LINES: usize = 6;
 const FADES: f64 = 0.25;
 /// A name and its tab.
-type Drop = (&'static str, &'static str);
+pub type Drop = (&'static str, &'static str);
 const DROPS: [Drop; 6] = [("Leaf", "etc"), ("Tree Branch", "etc"), ("Squishy Liquid", "etc"), ("Red Potion", "use"), ("Orange Potion", "use"), ("Bazlud", "equip")];
 /// A map's street and name.
 type Place = (&'static str, &'static str);
@@ -30,37 +31,56 @@ pub fn map((street, name): Place) -> Value {
 
 pub const FIELD: Place = MAPS[1];
 
-struct Evening {
-    writing: Writing,
-    now: f64,
+pub struct Evening {
+    pub writing: Writing,
+    pub now: f64,
     /// The character as they are.
-    hero: Bar,
-    level: i64,
-    exp: i64,
+    pub hero: Bar,
+    pub level: i64,
+    pub exp: i64,
     map: Place,
-    bags: [(&'static str, Vec<(&'static str, i64)>); 3],
+    pub bags: [(&'static str, Vec<(&'static str, i64)>); 3],
     /// The game's messages, the newest first, with when each came.
     lines: Vec<(f64, GainLine)>,
+    /// How many rows each of them has beyond the six that are in sight at once, and how many rows the tab in sight is scrolled down.
+    pub more_rows: [usize; 3],
+    pub row: usize,
     /// The tab in sight.
-    open: Option<usize>,
+    pub open: Option<usize>,
     shop: Option<&'static str>,
-    exp_reads: bool,
-    level_reads: bool,
-    scale: i64,
+    pub exp_reads: bool,
+    pub level_reads: bool,
+    pub scale: i64,
 }
 
 impl Evening {
-    fn new(name: impl Into<String>, web: bool) -> Self {
+    pub fn new(name: impl Into<String>, web: bool) -> Self {
         let writing = Writing::new(Of::Tracker, name);
         let mut writing = if web { writing.in_a_page() } else { writing };
         writing.beside().date = Some(DATE.to_owned());
         let bags = [("equip", vec![("Bazlud", 1)]), ("use", vec![("Red Potion", 40), ("Orange Potion", 12)]), ("etc", vec![("Leaf", 7)])];
         let (level, exp, lines) = (31, 4_200, Vec::new());
-        Self { writing, now: START, hero: HERO, level, exp, map: MAPS[1], bags, lines, open: None, shop: None, exp_reads: true, level_reads: true, scale: 1 }
+        Self {
+            writing,
+            now: START,
+            hero: HERO,
+            level,
+            exp,
+            map: MAPS[1],
+            bags,
+            lines,
+            more_rows: [0; 3],
+            row: 0,
+            open: None,
+            shop: None,
+            exp_reads: true,
+            level_reads: true,
+            scale: 1,
+        }
     }
 
     /// The next picture, so many seconds after the last.
-    fn picture(&mut self, after: f64) {
+    pub fn picture(&mut self, after: f64) {
         self.now += after;
         let mut shown = Shown::at(self.now);
         shown.scale = self.scale;
@@ -76,9 +96,12 @@ impl Evening {
         if let Some((tab, things)) = self.open.and_then(|open| self.bags.get(open)) {
             let thing = |(name, count): &(&str, i64)| Slot { name: Some((*name).to_owned()), count: (*tab != "equip").then_some(*count), ..Slot::default() };
             let mut slots: Vec<Slot> = things.iter().map(thing).collect();
-            slots.resize(30, Slot { empty: true, ..Slot::default() });
+            let rows = self.open.and_then(|open| self.more_rows.get(open)).copied().unwrap_or(0);
+            slots.resize(SIGHT + rows * COLUMNS, Slot { empty: true, ..Slot::default() });
+            let row = self.row.min(rows);
+            let slots = slots.into_iter().skip(row * COLUMNS).take(SIGHT).collect();
             shown.set("inventory", Value::Inventory(Inventory { tab: Some((*tab).into()), slots, mesos: Some(120_000) }));
-            shown.set("inventory_part", Value::Text("whole".to_owned()));
+            shown.set("inventory_part", part(rows, row));
             shown.area("inventory", WINDOW, "");
         }
         if let Some(shop) = self.shop {
@@ -87,19 +110,19 @@ impl Evening {
         self.writing.picture(shown);
     }
 
-    fn pictures(&mut self, many: usize, apart: f64) {
+    pub fn pictures(&mut self, many: usize, apart: f64) {
         (0..many).for_each(|_| self.picture(apart));
     }
 
     /// The game writes a message, which the next picture shows.
-    fn message(&mut self, kind: GainKind, amount: i64, item: &str, category: &str) {
+    pub fn message(&mut self, kind: GainKind, amount: i64, item: &str, category: &str) {
         let line = GainLine { kind: kind.into(), amount, item: item.to_owned(), category: category.to_owned(), strength: 1.0, drawn: false };
         self.lines.insert(0, (self.now + 0.25, line));
         self.lines.truncate(LINES);
         self.picture(0.25);
     }
 
-    fn gains(&mut self, exp: i64) {
+    pub fn gains(&mut self, exp: i64) {
         self.exp += exp;
         while self.exp >= self.hero.need {
             (self.exp, self.level) = (self.exp - self.hero.need, self.level + 1);
@@ -107,14 +130,14 @@ impl Evening {
     }
 
     /// A monster falls. `bonus`: the party's.
-    fn fight(&mut self, exp: i64, bonus: bool) {
+    pub fn fight(&mut self, exp: i64, bonus: bool) {
         self.gains(exp);
         self.hero.mp.0 = (self.hero.mp.0 - 12).max(0);
         self.message(if bonus { GainKind::PartyExp } else { GainKind::Exp }, exp, "", "");
         self.picture(0.25);
     }
 
-    fn mesos(&mut self, amount: i64) {
+    pub fn mesos(&mut self, amount: i64) {
         self.message(GainKind::Mesos, amount, "", "");
     }
 
@@ -142,11 +165,16 @@ impl Evening {
         }
     }
 
-    /// Each tab is shown for a moment.
-    fn inventory(&mut self) {
-        for tab in 0..self.bags.len() {
+    /// Each tab is shown for a moment, and one that needs scrolling to its end.
+    pub fn inventory(&mut self) {
+        for (tab, rows) in self.more_rows.into_iter().enumerate() {
             self.open = Some(tab);
             self.pictures(4, 0.5);
+            if rows > 0 {
+                self.row = rows;
+                self.pictures(4, 0.5);
+                self.row = 0;
+            }
         }
         self.open = None;
         self.picture(0.5);
@@ -162,7 +190,7 @@ impl Evening {
     }
 
     /// The fall is seen first; that it cost more is known a moment later.
-    fn dies(&mut self) {
+    pub fn dies(&mut self) {
         self.hero.hp.0 = 0;
         for lost in [self.hero.need / 20, 1] {
             self.exp = (self.exp - lost).max(0);
@@ -172,7 +200,7 @@ impl Evening {
         self.pictures(2, 1.0);
     }
 
-    fn sells(&mut self, shop: &'static str) {
+    pub fn sells(&mut self, shop: &'static str) {
         self.shop = Some(shop);
         self.picture(0.5);
         let [.., (_, things)] = &mut self.bags;
@@ -184,7 +212,7 @@ impl Evening {
     }
 
     /// No picture comes for so long, and then the game is there again.
-    fn without_a_picture(&mut self, seconds: f64, reason: CaptureReason) {
+    pub fn without_a_picture(&mut self, seconds: f64, reason: CaptureReason) {
         for after in [1.0, (seconds - 1.0).max(1.0)] {
             self.now += after;
             self.writing.no_picture(self.now, reason);
@@ -197,22 +225,22 @@ impl Evening {
         self.writing.click(id);
     }
 
-    fn starts(&mut self) {
+    pub fn starts(&mut self) {
         self.writing.hello(settings(true, 2));
         self.pictures(2, 0.5);
     }
 
     /// LeafPeek is ended and started again.
-    fn starts_again(&mut self) {
+    pub fn starts_again(&mut self) {
         self.writing.message(send::goodbye());
         self.starts();
     }
 
-    fn lays(&mut self, name: &str, what: impl Into<Json>) {
+    pub fn lays(&mut self, name: &str, what: impl Into<Json>) {
         self.writing.beside().laid.set(name, what);
     }
 
-    fn ends(mut self) -> Run {
+    pub fn ends(mut self) -> Run {
         self.writing.message(send::goodbye());
         self.writing.done()
     }
@@ -439,7 +467,7 @@ fn another_character() -> Run {
 }
 
 /// A long evening in which things happen by chance.
-fn long(number: u64) -> Run {
+pub fn long(number: u64) -> Run {
     let (mut chance, mut one) = (Chance(number * 7919 + 17), Evening::new(format!("a long evening by chance {number}"), number % 3 == 0));
     one.scale = 1 + number as i64 % 2;
     one.starts();
