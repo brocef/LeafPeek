@@ -2,7 +2,7 @@
 
 31 December 2026. "Trial" means the numbers of the trial item (Apple M5 Max, Chromium 159, a made-up store of 121.9 MB). "Tried" means that it was asked of the trial's SQLite program in Node 24 on the same computer while this was written. What is assumed says so.
 
-Changed on the same day after two reviews: sections 1, 2, 4, 5, 6 and 7, and criteria 7, 8, 10 and 17 to 25. Changed on 1 January 2027 after the loops were measured: section 2 has two ways and no choice, and open question 2 waits for an answer. The rest is written for way A of section 2, which also says what way B changes.
+Changed on the same day after two reviews: sections 1, 2, 4, 5, 6 and 7, and criteria 7, 8, 10 and 17 to 25. Changed on 1 January 2027 after the loops were measured: section 2 has two ways and no choice, and open question 2 waits for an answer. Changed once more on that day after the owner's answer on `unsafe`: section 3 and open question 3. The rest is written for way A of section 2, which also says what way B changes.
 
 ## Capability changes
 
@@ -230,10 +230,51 @@ The first is cheap and true in both browsers. The new start of the reader by its
 ### 3. The program, and where it runs
 
 - **`rust/kit-store`** is SQLite with a thin layer, from `rusqlite`, built for WebAssembly alone as `plugin-store.wasm`. The trial's has 1.22 MB, 0.45 compressed.
-- **It needs `unsafe`,** for the calls from JavaScript and for SQLite's file layer. So it joins the packages that may have it, in `AGENTS.md` and `rust/dev/tests/repository/rules.rs`. Each use says why it is sound.
+- **`unsafe` stands at one place,** the name of the one function that JavaScript calls. The package follows no address and has no `unsafe` block ("Almost without `unsafe`", below).
 - **In the browser** it lies beside the plugins' other files. The reader loads it only for a plugin that asks, and hands it over as bytes. The plugin's worker makes the program.
 - **With Node** the same file, read from `web/plugin-kit/built/`. It is built and not committed, like `leafpeek.wasm`, since another Clang gives other bytes. Where it is missing, `open` says which command makes it.
-- **The database lies in this program's memory.** SQLite reads and writes it through a file layer that notes each 4 KB part that gets other bytes.
+- **The database lies in this program's memory,** in the files that `rusqlite` brings for a browser. Which 4 KB parts got other bytes is found by a checksum of each part, before each hand-over.
+- **Each `open` makes a new copy of the program.** The old file goes with the old copy, and so does memory that a large sort once took: WebAssembly never gives back a part of it.
+
+#### Almost without `unsafe`
+
+The owner answered question 3 on 1 January 2027: "It may, but I prefer it not to." So each way was built as real WebAssembly and measured on that day. "Parts" are 4 KB. One visit more changes some 18 of them.
+
+| How the changed parts are found | `unsafe` in our code | One hand-over, 118 MB | 194 MB | Memory, 118 MB | 194 MB |
+|---|---|---|---|---|---|
+| **pages through SQLite's own table `sqlite_dbpage`, a checksum for each** (chosen) | none | 11 ms | 21 ms | 123 MB | 200 MB |
+| a file layer of our own, by the safe traits of `rsqlite-vfs` | one call, which makes it known to SQLite | 0.04 ms | 0.05 ms | 123 MB | 199 MB |
+| a file layer and all else written by hand, as in the trial | 56 lines | 0.06 ms | 0.03 ms | 122 MB | 198 MB |
+| the file in one piece (`deserialize`, `serialize`), with a checksum for each part or a second copy | none | **out of memory** | **out of memory** | – | – |
+
+Node 24 on the Mac, one run with 30 hand-overs, load 6 to 7. The same way in a worker, 118 MB: Chromium 12 ms, Firefox 13, WebKit 11. In Chromium slowed down four times 47 ms, and 50 for 95 of 100. With 0.95 MB, more or less what a small plugin has, 0.1 ms and 4.6 MB. The program has 1.28 MB, 0.37 compressed.
+
+- **How it works.** SQLite is built with `-DSQLITE_ENABLE_DBPAGE_VTAB`. Then a table `sqlite_dbpage` has a row for each page. At opening the kit puts the file's pages in by `insert`, and opens the database anew. Before a hand-over it reads all pages by `select`, and compares a checksum of 64 bits for each with that of the last time. SQLite's own tool `sqlite3_rsync` finds changed pages in the same manner.
+- **It keeps within the limit** of 50 ms in the plugin (section 8) on the Mac. It is dearer than a file layer by some 11 ms for each second in which something changed, with 118 MB.
+  - It looks only after a statement that can change something, so an idle plugin costs nothing.
+  - On a computer ten times slower it would be a tenth of a second for each such second (reckoned). Step 7 measures it in a slowed browser and on Windows.
+- **What can go wrong: two contents with one checksum.** Then a changed part would not be handed over. By chance that is one in 2^64 for each changed part. One single changed word of 8 bytes always gives another checksum. A plugin could build such a case on purpose, and would harm only its own records.
+- **Nobody but the kit gets at the pages.** SQLite's authorizer refuses `sqlite_dbpage` in a plugin's statement, and after opening the setting `SQLITE_DBCONFIG_DEFENSIVE` refuses every write to it (both tried).
+- **The first page changes by opening alone,** since SQLite counts its writes there. So the first checksums are taken after the pages are in, and nothing is handed over before the plugin has changed something.
+- **Why not in one piece:** SQLite takes twice the size when such a file has to grow, and needs the old piece until then. 118 MB came to more than the 384 that the program may have, and with 48 MB it took 195.
+- **If it proves too slow,** the file layer by `rsqlite-vfs` takes its place. It is a file of some 120 lines with one `unsafe` call, and nothing outside the package changes. It was built and tried too.
+
+**The one place that is left: `#[unsafe(no_mangle)]`** in `rust/kit-store/src/exports.rs`, on one function:
+
+`pub extern "C" fn store(what: u32, bytes: usize) -> usize`
+
+| `what` | It does | It answers |
+|---|---|---|
+| 0 | makes room for so many bytes | where the room is |
+| 1 | tells where the last answer is | where |
+| any other | that call, with what stands in the room | how long the answer is |
+
+- **Why it is sound.** Rust counts a fixed name as unsafe because two functions of one name would be mixed up. This program has one, and no package in it has another `store`. The function takes two numbers and gives one. Room and answer belong to the program all the time, and Rust follows no address that JavaScript gave. It is the pattern of `rust/web/src/exports.rs`.
+- **No functions from JavaScript of our own.** A block for them would be a second place. The clock comes by the one that SQLite asks for anyway, through the safe `WasmOsCallback` of `sqlite-wasm-rs`. That package and its licence are in `rust/approved.toml` already.
+- **No `unsafe` at all is possible, and not taken.** Rust gives a program's `main` a name by itself. JavaScript can call it again and again, and hand over bytes by the function from which SQLite wants random ones. That ran as fast and had the same size. But it uses two things for what they are not made for, nobody promises that `main` can be called twice, and JavaScript writes into the same memory as before. It would hide the place and not make it safer.
+- **Why not one of the two files that may have it already:** they belong to the reader's program, which would then be built for each plugin's store.
+
+**What the rule looks for** (`rust/dev/tests/repository/rules.rs`). The whole workspace denies Rust's `unsafe_code`, which counts blocks, `unsafe fn`, `unsafe extern` blocks and fixed names (tried). The test finds each `.rs` and `.toml` file that loosens this. **It does not find a package that leaves out `[lints] workspace = true`,** where nothing is denied. Step 1 adds that.
 
 ### 4. Saving
 
@@ -452,4 +493,4 @@ Limits: opening 120 MB within 2 seconds; a hand-over of one visit within 50 ms i
 
 1. **May plugins from files have more than 5 MB for a database?** Suggested: no for now. It is one number (`EACH`), and nobody has asked yet.
 2. **May strangers' plugins run WebAssembly outside Safari?** That follows from section 2, and is more than the trial proposed. **Nothing is assumed any more.** The assumed yes rested on loops that end, and they do not. But JavaScript, which every plugin has, goes on just as long in Chromium and Firefox. Section 2 has both ways side by side. **Assumed by the lead on 1 January 2027, until the owner answers: way A,** any plugin that asks, since way B protects nobody from this and costs a second frame. Step 6 builds way A. What a plugin that does not stop costs a player is an item of its own, `2027-01-01-a-plugin-from-a-file-that-does-not-stop-…`, and the official site waits for that one before it offers plugins from files.
-3. **May `rust/kit-store` have `unsafe`?** It changes a line of `AGENTS.md`. Suggested: yes. SQLite cannot be called without it. Nothing is assumed here: the program is not begun before the answer.
+3. **May `rust/kit-store` have `unsafe`?** **Answered by the owner on 1 January 2027: "It may, but I prefer it not to."** This question said that SQLite cannot be called without it, and that was wrong: `rusqlite` has safe functions for all that is needed. One place is left, the name of the one function that JavaScript calls, in `rust/kit-store/src/exports.rs` (section 3). Step 1 can begin.

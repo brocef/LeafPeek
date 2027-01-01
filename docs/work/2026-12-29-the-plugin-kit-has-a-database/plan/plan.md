@@ -6,17 +6,17 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 
 | Step | What | After | Waits for the owner? |
 |---|---|---|---|
-| 1 | SQLite as a small program | – | **yes: question 3, `unsafe`** |
+| 1 | SQLite as a small program | – | no: question 3 was answered on 1 January 2027 |
 | 2 | The reader takes changed parts | – | no |
 | 3 | The manifest's line, more time to start, and WebKit's no | – | no |
 | 4 | Endless loops, measured three times | – | no |
-| 5 | The kit's database, in the memory and in tests | 1, 2 | by step 1 |
-| 6 | The whole way in a browser; the frame's policy last | 2, 3, 4, 5 | **yes: question 2,** open again since 1 January 2027; and by step 1 |
+| 5 | The kit's database, in the memory and in tests | 1, 2 | no |
+| 6 | The whole way in a browser; the frame's policy last | 2, 3, 4, 5 | **yes: question 2,** open again since 1 January 2027 |
 | 7 | Measured in the browsers | 6 | no |
 | 8 | Example, documents, records | 6 | no |
 | 9 | With Node, on the disk | 5, 8 | no |
 
-- **Steps 2, 3 and 4 can begin now.** All others need the program of step 1.
+- **Steps 1 to 4 can begin at once.** All others need the program of step 1.
 - **Step 6 also needs the choice between the two ways of S2.** It is written here for way A, any plugin that asks. S2 has a table of what way B, LeafPeek's own alone, changes in it, in step 8, in the criteria and in the documents. Of step 3, which is built, B leaves the player's word `database` without use.
 - **Each step is merged by itself.** The numbers of 4 and 7 are comments on the item.
 - **Side by side:** what 2 and 3 change by hand lies in different places of the code. Both touch the built files (`web/plugin-kit/built/`, `web/library/reader/worker.js`, `leafpeek/host/web/app/`). Whoever is merged second runs the build commands again and commits what they write. Step 4 changes no file of the product.
@@ -30,10 +30,26 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 
 ### 1. SQLite as a small program
 
-- **New:** `rust/kit-store/Cargo.toml`, `build.rs`, `sqlite-asks.txt`, `src/lib.rs` (the calls from JavaScript), `src/pieces.rs` (SQLite's file layer, which notes the changed parts), `src/answers.rs` (values in and out, 16 MB at most), `src/allowed.rs` (which statements and pragmas, by SQLite's own authorizer). `tools/build-store.mjs`, which writes `web/plugin-kit/built/plugin-store.wasm`.
-- **Changed:** `rust/Cargo.toml` and `rust/Cargo.lock` (the package), `.gitignore` (the built file), the root's `package.json` (`build:store`), `rust/dev/tests/repository/rules.rs` and `AGENTS.md` (who may have `unsafe`, after the owner's word on question 3; the step does not begin before it). `tools/build-reader.mjs` and the new tool share what both need: Clang, the archiver, the list of licences.
-- **Tests,** in `rust/kit-store/tests/`, run on the computer itself and not as WebAssembly: each row of S1's table of values, with `Number.MAX_SAFE_INTEGER` and the number after it; broken text found and mended by `hex()`, and a row that refers to a missing one (C24); each refused statement; two statements in one; the changed parts after a change, after one taken back and after the file grew, compared with the whole file before and after; a full database; the time limit with a clock that the test sets. `tests/node/plugin-store.test.mjs` loads the built file: size (C14), the memory's limit, "out of memory" and then a next question.
+- **New:** `rust/kit-store/Cargo.toml`, `build.rs`, `sqlite-asks.txt`, `src/exports.rs` (the one function that JavaScript calls, and the only file with `unsafe`), `src/lib.rs` (what each call does, and the clock), `src/pages.rs` (puts the file's pages in and finds the changed parts), `src/answers.rs` (values in and out, 16 MB at most), `src/allowed.rs` (which statements and pragmas, by SQLite's own authorizer). `tools/build-store.mjs`, which writes `web/plugin-kit/built/plugin-store.wasm`.
+- **Changed:** `rust/Cargo.toml` and `rust/Cargo.lock` (the package, and `sqlite-wasm-rs` by name, for WebAssembly alone), `.gitignore` (the built file), the root's `package.json` (`build:store`), `rust/.cargo/config.toml`, `rust/approved.toml` (only the reason at `sqlite-wasm-rs`), `rust/dev/tests/repository/rules.rs` and `AGENTS.md` (below). `tools/build-reader.mjs` and the new tool share what both need: Clang, the archiver, the list of licences.
+- **Tests,** in `rust/kit-store/tests/`, run on the computer itself and not as WebAssembly: each row of S1's table of values, with `Number.MAX_SAFE_INTEGER` and the number after it; broken text found and mended by `hex()`, and a row that refers to a missing one (C24); each refused statement; two statements in one; the changed parts after a change, after one taken back, after the file grew and after it became shorter, and after 400 changes by chance, each time compared with the whole file (`serialize`); pages of 1,024 and 65,536 bytes; nothing changed after opening alone; a plugin's statement on `sqlite_dbpage`, refused for reading and for writing; a full database; the time limit with a clock that the test sets. `tests/node/plugin-store.test.mjs` loads the built file: size (C14), the memory's limit, "out of memory" and then a next question.
 - **On Windows:** the same, with LLVM's archiver.
+
+**How the changed parts are found** (S3, with the numbers):
+
+- **`rusqlite`'s features:** `hooks` (authorizer, progress handler) and `limits`, for this package alone, beside `bundled` and `serialize`. They bring no new package (compared with `Cargo.lock`). `set_db_config` needs none.
+- **`-DSQLITE_ENABLE_DBPAGE_VTAB`** in `SQLITE_WASM_RS_FLAGS`, and the same in `LIBSQLITE3_FLAGS` for the tests on the computer itself. Both stand in `rust/.cargo/config.toml`, so LeafPeek's other programs get it too: at most 6 KB, and no statement of theirs uses it.
+- **Opening:** an empty database gets the page size of the file's header, then page by page `insert into sqlite_dbpage(pgno, data)` within one transaction. Then that connection is closed and another opened. **It has to be another:** one that goes on keeps what it knew of the empty first page, and `quick_check` then calls every page unused (tried with `:memory:`).
+- **On the computer itself** the tests open `file:/<name>?vfs=memdb`, SQLite's own files in memory, and nothing comes onto the disk.
+- **The kit's own look has no time limit,** and the authorizer lets it through by a mark that stands only while it runs. The mark is needed for each look, since SQLite asks the authorizer again when the tables have changed.
+- **An error while looking** means that nothing is handed over, and the checksums stay as they were.
+- **Parts and pages:** the reader takes parts of 4,096 bytes. Smaller pages are put together, and larger ones divided.
+
+**Who may have `unsafe`:**
+
+- **`rules.rs`:** `rust/kit-store/src/exports.rs` joins the list, as a file and not as a package. And a new look: each package but the four that speak with the system has `[lints] workspace = true`. Without that line nothing is denied, and the test of today does not see it. Plant a package without it.
+- **`AGENTS.md`:** "`unsafe` is only for `rust/mac`, `rust/mac-dev`, `rust/windows`, `rust/windows-dev`, the two files that a web page calls (`rust/web/src/exports.rs`, `page_exports.rs`) and the one that the plugin kit calls (`rust/kit-store/src/exports.rs`); each use says why it is sound." `docs/design.md` has the same list, and changes with it.
+- **In `exports.rs`** the allowance stands at the one function and not at the top of the file, so that a second use is refused by the compiler.
 
 ### 2. The reader takes changed parts
 
@@ -212,7 +228,7 @@ One block, in step 8. Two things come earlier, with what they describe: step 3 w
 - **`docs/design.md`** [Design-Decision]: "A plugin has no WebAssembly" is replaced, with the measurement and the date; the database, and why not the whole file.
 - **`docs/privacy.md`** [Privacy]: what a plugin may keep.
 - **`docs/compatibility.md`** [Compatibility]: a database in each browser, with its test.
-- **`CONTRIBUTING.md`** [Development-Workflow] and **`AGENTS.md`** [Agent-Rules]: `npm run build:store`, and `unsafe` in `rust/kit-store`.
+- **`CONTRIBUTING.md`** [Development-Workflow] and **`AGENTS.md`** [Agent-Rules]: `npm run build:store`, and the one file of `rust/kit-store` that may have `unsafe`.
 - **`docs/release-notes/upcoming/2026-12-29-the-plugin-kit-has-a-database.md`** [User-Visible]: under "For plugin authors", and one sentence for who has a page of their own: the frame's policy changed.
 
 These do not fire: `README.md`, `docs/for-developers.md` (no command changes), `docs/bundled-plugins.md`, the screenshots, `docs/recordings.md`, `docs/game-data.md`, `docs/items.md`.
