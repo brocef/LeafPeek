@@ -33,10 +33,12 @@ reads: []
 */
 export default (leafpeek) => { leafpeek.draw(() => []); leafpeek.data(() => ({ empty: true })); };`;
 
-/** The plugin's file under another name, as if it were another plugin. */
+/** A plugin's name and title, as its manifest has them. */
+export const ofManifest = (file) => Object.fromEntries(["name", "title"].map((field) => [field, new RegExp(`^${field}: (.+)$`, "m").exec(file)[1]]));
+
+/** The plugin's file under another name, as if it were another plugin, and turned on. The first one too, since LeafPeek's program can have one of its name. */
 export function named(file, number) {
-  if (number === 1) return file;
-  const other = file.replace(/^name: (\w+)$/m, `name: $1_${number}`).replace(/^title: (.+)$/m, `title: $1 ${number}`);
+  const other = file.replace(/^name: (\w+)$/m, `name: $1_${number}`).replace(/^title: (.+)$/m, `title: $1 ${number}`).replace(/^on: false.*\n/m, "");
   assert.notEqual(other, file, "the plugin's file has no name to change");
   return other;
 }

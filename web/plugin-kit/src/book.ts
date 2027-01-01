@@ -123,6 +123,8 @@ interface Line {
 type Given = Omit<With, "where" | "date" | "files"> & {
   /** Gives a text's checksum in hexadecimal digits, for a book that has some answers by theirs alone. */
   sha256?: (text: string) => string;
+  /** Changes each answer of the plugin before it is compared, for a book that is older than the forms in which the kit answers. Only LeafPeek's own tests use it. */
+  turned?: (answer: Fields) => Fields;
 };
 
 /**
@@ -163,7 +165,7 @@ function unplayable(line: Line, inTurn: boolean): string | undefined {
 }
 
 /** Plays a book, and hands out each promise that has to be kept before it goes on. There are some only with `inTurn`. */
-function* played(plugin: Plugin | PluginFile, text: string, { sha256, ...given }: Given, inTurn: boolean): Generator<Promise<unknown>, PlayedInTurn, void> {
+function* played(plugin: Plugin | PluginFile, text: string, { sha256, turned, ...given }: Given, inTurn: boolean): Generator<Promise<unknown>, PlayedInTurn, void> {
   const [first = "", ...lines] = text.split("\n").filter((line) => line !== "");
   const head = JSON.parse(first || "null") as Fields | null;
   if (head?.format !== 1) throw new Error("this is no answer book of format 1");
@@ -184,7 +186,7 @@ function* played(plugin: Plugin | PluginFile, text: string, { sha256, ...given }
     }
     found.messages += 1;
     const message = changed(state, line.given) as ToPlugin;
-    if (message.type === "state") state = message;
+    if (message.type === "state" || message.type === "now") state = message;
     if (line.date !== undefined) stage.date = line.date;
     let expected: unknown = null;
     const checksum = isFields(line.answer) && typeof line.answer.sha256 === "string" ? line.answer.sha256 : undefined;
@@ -214,6 +216,7 @@ function* played(plugin: Plugin | PluginFile, text: string, { sha256, ...given }
         if (told.type === "hello" && stage.running?.starting) yield stage.running.starting;
         yield turn();
       }
+      if (turned && isFields(now)) now = turned(now);
     } catch (error) {
       found.different.push({ line: number, run, why: `the plugin did not start: ${String(error)}` });
       continue;
@@ -235,7 +238,7 @@ function* played(plugin: Plugin | PluginFile, text: string, { sha256, ...given }
 }
 
 /**
- * Plays every run of a book with the plugin. `text`: the whole book, unpacked.
+ * Plays every run of a book with the plugin. `text`: the whole book, unpacked. One whose first line says how many `runs` and `messages` it has is refused where it has others.
  *
  * The clocks are the book's: `seconds` says the time of the last state, unless a line names another. Numbers are compared as numbers, so 1.0 is 1. It waits for nothing, so a book of a plugin with files is for `playBookInTurn`.
  */

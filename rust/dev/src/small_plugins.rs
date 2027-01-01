@@ -11,7 +11,7 @@ use python::sha256;
 use crate::through_overlay::{Way, some_went};
 
 /// Sends a message, and gives the answers.
-type Send = Box<dyn FnMut(&Json) -> Result<Vec<Json>, String>>;
+pub type Send = Box<dyn FnMut(&Json) -> Result<Vec<Json>, String>>;
 
 fn running(plugin: impl Plugin + 'static) -> Send {
     let mut runner = Runner::new(plugin, Around::for_tests());
@@ -19,7 +19,7 @@ fn running(plugin: impl Plugin + 'static) -> Send {
 }
 
 /// A new Debugger.
-fn begun() -> Result<Send, String> {
+pub fn begun() -> Result<Send, String> {
     let mut send = running(debugger::Debugger::default());
     send(&Object::new().with("type", "hello").with("data_folder", ".").into())?;
     Ok(send)
@@ -32,6 +32,12 @@ fn has_a_strange_name(state: &Json) -> bool {
     let unread = state.get("unread").and_then(Json::list).unwrap_or_default();
     values.is_some_and(|values| values.names().any(|name| !host::plugins::OF_THE_ENGINE.contains(&name) && !readers().any(|one| one.produces().contains(&name))))
         || unread.iter().filter_map(|part| part.get("reader")?.text()).any(|name| !readers().any(|one| one.name() == name))
+}
+
+/// A message as the Debugger is told it. Some runs show it readers of somebody else's extension. The core hands no such thing to a plugin that says what it reads, but
+/// the Debugger's own code for it is compared all the same.
+pub fn as_told(message: &Json) -> Json {
+    if has_a_strange_name(message) { message.clone() } else { web::plugins::as_it_gets("debugger", message) }
 }
 
 /// The value that a change makes of the one before.
@@ -83,7 +89,7 @@ fn compared(answer: &Json) -> Json {
 }
 
 /// The book's numbers by their bits as numbers again.
-fn unpacked(value: &Json) -> Json {
+pub fn unpacked(value: &Json) -> Json {
     let bits = value.object().filter(|fields| fields.len() == 1).and_then(|fields| fields.get("f64")?.text()).and_then(|bits| u64::from_str_radix(bits, 16).ok());
     match value {
         _ if bits.is_some() => Json::Fraction(bits.map(f64::from_bits).unwrap_or_default()),
@@ -158,11 +164,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             state = given.clone();
         }
         given = unpacked(&given);
-        // Some runs show the Debugger readers of somebody else's extension. The core hands no such thing to a plugin that says what it reads, but the Debugger's own
-        // code for it is compared all the same
-        if !has_a_strange_name(&given) {
-            given = web::plugins::as_it_gets(plugin, &given);
-        }
+        given = as_told(&given);
         let sent = send(&given).and_then(|sent| sent.iter().try_for_each(|message| way.take(plugin, message)).map(|()| sent));
         let rust = sent.map(|sent| sent.last().map_or(Json::Null, compared));
         let why = if let Some(python) = python.get("sha256").and_then(Json::text) {

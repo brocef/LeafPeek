@@ -16,7 +16,7 @@ use host::core::{NOT_DRAWN, NOT_DRAWN_OF_A_PLUGIN, locked};
 use host::given::{CoreLog, Line};
 use host::screen::{Around, Opens, Screen, Tells};
 use host::targets::Answer;
-use hosted::Played;
+use hosted::{Played, shows_everything};
 use overlay::Ask;
 use overlay::settings::OverlaySettings;
 use system::Shape;
@@ -74,7 +74,7 @@ fn between(picture: &Shown) -> Showing {
 }
 
 #[test]
-fn between_two_looks_the_labels_and_the_debugger_s_outlines_go_with_the_window_and_the_list() {
+fn between_two_looks_the_labels_and_what_shows_every_picture_go_with_the_window_and_the_list() {
     let played = Played::new();
     let mut look = Shown::default();
     // The Market Analyzer says that it does not know an item only after a moment
@@ -82,16 +82,15 @@ fn between_two_looks_the_labels_and_the_debugger_s_outlines_go_with_the_window_a
         look = picture(time, 0, (100, 50));
         played.step(time, look.clone(), Showing::of_look(&look));
     }
-    let (labels, outlines) = (played.texts("market_analyzer"), played.texts("debugger"));
+    let (labels, items) = (played.texts("market_analyzer"), items(&played));
     let rows: BTreeSet<i64> = labels.iter().map(|(_, y, _)| (*y as i64 - 50 - FIRST) / PITCH).collect();
     assert_eq!(rows, (0..SHOWN as i64).collect(), "{labels:?}");
-    assert!(!outlines.is_empty());
+    assert_eq!(items.len(), SHOWN);
 
     // The player moves the window
     played.step(1001.05, look.clone(), between(&picture(1001.05, 0, (117, 80))));
     assert_eq!(played.texts("market_analyzer"), moved(&labels, (17.0, 30.0)));
-    let gone: Vec<_> = moved(&outlines, (17.0, 30.0)).into_iter().filter(|one| !played.texts("debugger").contains(one)).collect();
-    assert!(gone.len() < outlines.len(), "the Debugger's stand where they were: {gone:?}");
+    assert_eq!(self::items(&played), moved(&items, (17.0, 30.0)));
 
     // And scrolls the list by a row: the first row's label goes, and the others go up with their items
     for time in [1001.1, 1001.15] {
@@ -99,6 +98,13 @@ fn between_two_looks_the_labels_and_the_debugger_s_outlines_go_with_the_window_a
     }
     let lower: Vec<_> = labels.iter().filter(|(_, y, _)| *y >= (50 + FIRST + PITCH) as f64).cloned().collect();
     assert_eq!(played.texts("market_analyzer"), moved(&lower, (0.0, -PITCH as f64)));
+    let names: Vec<_> = self::items(&played).into_iter().map(|(.., name)| name).collect();
+    assert_eq!(names, ITEMS[1..=SHOWN]);
+}
+
+/// The names that the plugin that shows everything draws at the shop's rows.
+fn items(played: &Played) -> Vec<(f64, f64, String)> {
+    played.texts(shows_everything::NAME).into_iter().filter(|(.., text)| ITEMS.contains(&text.as_str())).collect()
 }
 
 /// The own shop that is being stocked: `picture` with the player's own name, and what lies over it.
@@ -413,9 +419,10 @@ fn health(time: f64, hp: i64, read_at: f64) -> Shown {
     }
 }
 
-/// A picture between showed 500, and the look after it does not read the health, so that it still has the 800 of the look before.
+/// A picture between showed 500, and the look after it does not read the health, so that it still has the 800 of the look before. The plugin is told the look as it is, and right after it what
+/// is shown. What the Debugger makes of the two is in its book (`rust/books/debugger-pictures.jsonl.gz`).
 #[test]
-fn a_look_that_misses_a_number_does_not_bring_the_older_one_back_in_the_debugger_for_a_moment() {
+fn a_look_that_misses_a_number_is_told_as_it_is_and_what_is_shown_right_after_it() {
     let played = Played::new();
     let first = health(1000.0, 800, 1000.0);
     played.step(1000.0, first.clone(), Showing::of_look(&first));
@@ -424,10 +431,9 @@ fn a_look_that_misses_a_number_does_not_bring_the_older_one_back_in_the_debugger
     let over = Showing { look: false, values: health(1000.2, 500, 1000.1).values, ..Showing::of_look(&missed) };
     played.step(1000.2, missed, over);
     let drawn = locked(&played.drawn);
-    let says = |drawing: &Json| ["500/1000", "800/1000"].map(|number| drawing.get("shapes").unwrap().written().contains(number));
+    let says = |drawing: &Json| ["hp 500", "hp 800"].map(|number| drawing.get("shapes").unwrap().written().contains(number));
     let found: Vec<_> = drawn.iter().map(|(look, drawing)| (*look, says(drawing))).collect();
-    assert_eq!(found, [(true, [false, true]), (false, [true, false]), (true, [true, false]), (false, [true, false])]);
-    assert_eq!(drawn[2].1.get("shapes"), drawn[3].1.get("shapes"), "both drawings of the pair are the same");
+    assert_eq!(found, [(true, [false, true]), (false, [true, false]), (true, [false, true]), (false, [true, false])]);
 }
 
 struct Nobody;
@@ -507,7 +513,7 @@ fn the_view_that_is_made_for_drawing_lacks_only_what_the_overlay_does_not_read()
         for message in [r#"{"type": "turn", "plugin": "full", "on": true}"#, r#"{"type": "setting", "owner": "full", "name": "size", "value": 7}"#] {
             played.host.send(&Json::parse(message).unwrap()).unwrap();
         }
-        for name in ["debugger", "market_analyzer", "progression_tracker"] {
+        for name in [shows_everything::NAME, "market_analyzer", "progression_tracker"] {
             let turn = format!(r#"{{"type": "turn", "plugin": "{name}", "on": {all_on}}}"#);
             played.host.send(&Json::parse(&turn).unwrap()).unwrap();
         }
@@ -526,7 +532,7 @@ fn the_view_that_is_made_for_drawing_lacks_only_what_the_overlay_does_not_read()
             assert_eq!(texts.contains(text), is_drawn, "{text}");
         }
         let names: Vec<_> = whole[0].get("plugins").and_then(Json::list).unwrap().iter().filter_map(|one| one.get("name")?.text()).collect();
-        assert!(names.len() == 4 && names.contains(&"market_analyzer") && names.contains(&"progression_tracker"), "{names:?}");
+        assert_eq!(BTreeSet::from_iter(names), BTreeSet::from(["debugger", "full", "market_analyzer", "progression_tracker", shows_everything::NAME]));
     }
     let all: BTreeSet<String> = NOT_DRAWN.iter().map(|name| (*name).to_owned()).chain(NOT_DRAWN_OF_A_PLUGIN.iter().map(|name| format!("a plugin's {name}"))).collect();
     assert_eq!(filled, all, "each name that is left out has to have something in it here, or this proves nothing of it");

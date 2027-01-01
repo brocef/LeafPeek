@@ -1,4 +1,4 @@
-//! LeafPeek's real plugins in a host, with a stand-in for what the engine shows.
+//! LeafPeek's real plugins in a host, with a stand-in for what the engine shows, and beside them one that shows everything from every picture (`shows_everything`).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -14,9 +14,14 @@ use host::given::{Clock, CoreLog};
 use host::held::Shelf;
 use host::joining::{CoreLogs, Places, Prints, Sentences};
 use host::plugins::find;
+use plugin::Runner;
 use telling::logs::Moment;
 use types::Json;
 use web::plugins::{Clocks, made, manifests};
+
+#[path = "../../src/shows_everything.rs"]
+pub mod shows_everything;
+use shows_everything::ShowsEverything;
 
 /// What an engine shows.
 pub struct Shows(Mutex<(Shown, Showing)>, Subscriptions);
@@ -59,7 +64,7 @@ impl Speaks for Kept {
 }
 
 pub struct Played {
-    /// What the Debugger drew, in its order.
+    /// What the plugin that shows everything drew, in its order.
     pub drawn: Arc<Mutex<Vec<(bool, Json)>>>,
     pub host: Arc<Host>,
     pub shows: Arc<Shows>,
@@ -92,7 +97,7 @@ impl Speaks for Full {
 impl Played {
     pub fn new() -> Self {
         let played = Self::beside(&[], None);
-        played.host.send(&Json::parse(r#"{"type": "turn", "plugin": "debugger", "on": true}"#).unwrap()).unwrap();
+        played.host.send(&Json::parse(r#"{"type": "turn", "plugin": "shows_everything", "on": true}"#).unwrap()).unwrap();
         played
     }
 
@@ -123,7 +128,7 @@ impl Played {
             folder: PathBuf::from("/data/host"),
             settings_folder: None,
             home: PathBuf::from("/home"),
-            manifests: [manifests(&core).unwrap(), more_plugins].concat(),
+            manifests: [manifests(&core).unwrap(), vec![shows_everything::manifest(&core).unwrap()], more_plugins].concat(),
             development: None,
             browser: false,
             local: false,
@@ -138,8 +143,10 @@ impl Played {
             icons: None,
             starts: Arc::new(InProgram {
                 makes: Box::new(move |manifest, around| {
-                    let Some(plugin) = made(&manifest.name, around, &clocks) else { return Some(Box::new(Full)) };
-                    Some(if manifest.name == "debugger" { Box::new(Kept(plugin, kept.clone())) } else { plugin })
+                    if manifest.name == shows_everything::NAME {
+                        return Some(Box::new(Kept(Box::new(Runner::new(ShowsEverything, around)), kept.clone())));
+                    }
+                    Some(made(&manifest.name, around, &clocks).unwrap_or_else(|| Box::new(Full)))
                 }),
                 version: "0".to_owned(),
                 files: shared.clone(),
