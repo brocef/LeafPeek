@@ -10,13 +10,14 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 | 2 | The reader takes changed parts | – | no |
 | 3 | The manifest's line, more time to start, and WebKit's no | – | no |
 | 4 | Endless loops, measured three times | – | no |
-| 5 | The kit's database, in the memory and in tests | 1, 2 | no |
+| 5 | The kit's database, in the memory and in tests | 1 with its number from Windows, 2 | no |
 | 6 | The whole way in a browser; the frame's policy last | 2, 3, 4, 5 | **yes: question 2,** open again since 1 January 2027 |
 | 7 | Measured in the browsers | 6 | no |
 | 8 | Example, documents, records | 6 | no |
 | 9 | With Node, on the disk | 5, 8 | no |
 
-- **Steps 1 to 4 can begin at once.** All others need the program of step 1.
+- **Steps 1 to 4 can begin at once.** All others need the program of step 1, and the number from the Windows PC that says whether its way stays (S8).
+- **The Market Analyzer's change-over** waits for the owner's answer on 400 MB (the spec's question 4). Nothing here does.
 - **Step 6 also needs the choice between the two ways of S2.** It is written here for way A, any plugin that asks. S2 has a table of what way B, LeafPeek's own alone, changes in it, in step 8, in the criteria and in the documents. Of step 3, which is built, B leaves the player's word `database` without use.
 - **Each step is merged by itself.** The numbers of 4 and 7 are comments on the item.
 - **Side by side:** what 2 and 3 change by hand lies in different places of the code. Both touch the built files (`web/plugin-kit/built/`, `web/library/reader/worker.js`, `leafpeek/host/web/app/`). Whoever is merged second runs the build commands again and commits what they write. Step 4 changes no file of the product.
@@ -30,20 +31,49 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 
 ### 1. SQLite as a small program
 
-- **New:** `rust/kit-store/Cargo.toml`, `build.rs`, `sqlite-asks.txt`, `src/exports.rs` (the one function that JavaScript calls, and the only file with `unsafe`), `src/lib.rs` (what each call does, and the clock), `src/pages.rs` (puts the file's pages in and finds the changed parts), `src/answers.rs` (values in and out, 16 MB at most), `src/allowed.rs` (which statements and pragmas, by SQLite's own authorizer). `tools/build-store.mjs`, which writes `web/plugin-kit/built/plugin-store.wasm`.
-- **Changed:** `rust/Cargo.toml` and `rust/Cargo.lock` (the package, and `sqlite-wasm-rs` by name, for WebAssembly alone), `.gitignore` (the built file), the root's `package.json` (`build:store`), `rust/.cargo/config.toml`, `rust/approved.toml` (only the reason at `sqlite-wasm-rs`), `rust/dev/tests/repository/rules.rs` and `AGENTS.md` (below). `tools/build-reader.mjs` and the new tool share what both need: Clang, the archiver, the list of licences.
-- **Tests,** in `rust/kit-store/tests/`, run on the computer itself and not as WebAssembly: each row of S1's table of values, with `Number.MAX_SAFE_INTEGER` and the number after it; broken text found and mended by `hex()`, and a row that refers to a missing one (C24); each refused statement; two statements in one; the changed parts after a change, after one taken back, after the file grew and after it became shorter, and after 400 changes by chance, each time compared with the whole file (`serialize`); pages of 1,024 and 65,536 bytes; nothing changed after opening alone; a plugin's statement on `sqlite_dbpage`, refused for reading and for writing; a full database; the time limit with a clock that the test sets. `tests/node/plugin-store.test.mjs` loads the built file: size (C14), the memory's limit, "out of memory" and then a next question.
-- **On Windows:** the same, with LLVM's archiver.
+- **New, in `rust/kit-store/`:**
+  - `Cargo.toml`, `sqlite-asks.txt`, and `build.rs`, which sets the 384 MB for this program alone. They must not stand in `rust/.cargo/config.toml`, where they would bind the reader's program too.
+  - `src/exports.rs`: the one function that JavaScript calls, and the only file with `unsafe`.
+  - `src/lib.rs`: what each call of S3's table does, and the clock.
+  - `src/pages.rs`: puts the file's pages in, finds the changed parts, gives out their bytes, and keeps the checksums. `src/sums.rs`: XXH64.
+  - `src/values.rs` and `src/answers.rs`: values in and out, 16 MB at most.
+  - `src/allowed.rs`: which statements and pragmas, by SQLite's own authorizer. `src/trouble.rs`: the kinds of errors.
+- **New beside it:** `tools/build-store.mjs`, which writes `web/plugin-kit/built/plugin-store.wasm`, and `tests/browser/measure/store.mjs`, which measures a look in Node, on the Mac and on the Windows PC.
+- **Changed:** `rust/Cargo.toml` and `rust/Cargo.lock` (the package, and `sqlite-wasm-rs` by name, for WebAssembly alone), `.gitignore` (the built file), the root's `package.json` (`build:store`), `rust/.cargo/config.toml` (SQLite's table of pages), `rust/approved.toml` (only the reason at `sqlite-wasm-rs`), `rust/dev/tests/repository/rules.rs`, `AGENTS.md`, `docs/design.md` and `CONTRIBUTING.md` (below). `tools/build-reader.mjs` and the new tool share what both need: Clang, the archiver, and the program without what only developers read. The licences come with step 6, when the program is given out.
 
 **How the changed parts are found** (S3, with the numbers):
 
-- **`rusqlite`'s features:** `hooks` (authorizer, progress handler) and `limits`, for this package alone, beside `bundled` and `serialize`. They bring no new package (compared with `Cargo.lock`). `set_db_config` needs none.
+- **`rusqlite`'s features:** `hooks` (authorizer, progress handler) and `limits`, named in this package's `Cargo.toml` alone, beside `bundled` and `serialize`. They bring no new package (compared with `Cargo.lock`). `set_db_config` needs none. When Cargo builds the whole workspace at once, `rust/market` gets the same `rusqlite` with them. That changes nothing for it.
 - **`-DSQLITE_ENABLE_DBPAGE_VTAB`** in `SQLITE_WASM_RS_FLAGS`, and the same in `LIBSQLITE3_FLAGS` for the tests on the computer itself. Both stand in `rust/.cargo/config.toml`, so LeafPeek's other programs get it too: at most 6 KB, and no statement of theirs uses it.
 - **Opening:** an empty database gets the page size of the file's header, then page by page `insert into sqlite_dbpage(pgno, data)` within one transaction. Then that connection is closed and another opened. **It has to be another:** one that goes on keeps what it knew of the empty first page, and `quick_check` then calls every page unused (tried with `:memory:`).
 - **On the computer itself** the tests open `file:/<name>?vfs=memdb`, SQLite's own files in memory, and nothing comes onto the disk.
 - **The kit's own look has no time limit,** and the authorizer lets it through by a mark that stands only while it runs. The mark is needed for each look, since SQLite asks the authorizer again when the tables have changed.
-- **An error while looking** means that nothing is handed over, and the checksums stay as they were.
-- **Parts and pages:** the reader takes parts of 4,096 bytes. Smaller pages are put together, and larger ones divided.
+- **The new checksums lie aside** until "taken" or "not taken". The memory for putting them in is asked for while looking.
+- **Each part that is given out** is compared with its new checksum.
+- **Parts and pages:** the reader takes parts of 4,096 bytes. Smaller pages are put together, and larger ones divided. The last part of a file with small pages can be shorter.
+- **SQLite's page at 1 GB,** which its table shows as zeros, lies far beyond what the program can hold.
+
+**Memory** (S7): `try_reserve` wherever the size depends on the database, a statement or an answer. The kind "too much" is a number and needs none. SQLite's own limit is set only in WebAssembly: it holds for a whole process, and the tests on the computer run side by side in one.
+
+**Tests in `rust/kit-store/tests/`,** run on the computer itself and not as WebAssembly:
+
+- **Values and statements:** each row of S1's table of values, with `Number.MAX_SAFE_INTEGER` and the number after it; broken text found and mended by `hex()`, and a row that refers to a missing one (C24); two statements in one; two columns with one name; each refused statement, and a virtual table of any module, by a name of its own; a plugin's statement on `sqlite_dbpage`, refused for reading and for writing, also through a view and a trigger; an error that does not hold a given value.
+- **Limits:** a full database, which takes a change again after a deletion; the time limit with a clock that the test sets; an answer above 16 MB; the whole taken back after each of them.
+- **Changed parts:** after a change, after one taken back, after the file grew and after it became shorter, and after 400 changes by chance, each time compared with the whole file (`serialize`). Pages of 512, 1,024, 8,192 and 65,536 bytes, with a last part that is short. Nothing changed after opening alone, and the first change brings the first part along, so that the copy made from the file as it came is equal.
+- **Taken or not (C26):** refused, then a change elsewhere; refused, then the file shorter; refused twice; among the 400 changes by chance some are refused. Each compared with `serialize`.
+- **A look that fails:** within a transaction (C27), and broken off in its middle by a damaged page. The next good look finds all.
+- **A change between the look and its bytes:** the bytes are refused.
+- **The checksum:** published values, and for whole parts of 4,096 bytes those that Node's `zstd` writes into its output (the lower half of each).
+
+**`tests/node/plugin-store.test.mjs`** loads the built file:
+
+- its size (C14), its one function, and that it asks for nothing but SQLite's four;
+- the memory's limit: a sort that needs too much, room that is not to be had, and after each of them a next question that is answered;
+- a small file in, changed, and its changed parts out, compared with Node's own SQLite.
+
+**The number that decides** (S3, S8, C28): `tests/browser/measure/store.mjs` makes databases of 15, 118 and 180 MB in the system's temporary folder, hands over one visit 100 times, and says the middle and the 95th of 100. Above 100 ms for 180 MB on the Windows PC the file layer by `rsqlite-vfs` takes the place of `pages.rs`, and the one more `unsafe` goes to the owner first. Steps 5 and later wait for this number.
+
+**On Windows:** the same tests, with LLVM's archiver, and that measurement.
 
 **Who may have `unsafe`:**
 
@@ -165,7 +195,11 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
   - a refused hand-over: `saved()` fails with its reason, the next change gives `"full"`, and both ways out of it work (C22);
   - `"not saved"`, and the same parts in the next hand-over;
   - **a plugin without `database: true` that opens one gets the error that names the line (C10);**
+  - **a refused hand-over and then a change elsewhere (C26),** through the kit's own saving;
   - the clock (C12).
+- **Two things that the program leaves to this step:**
+  - A text with half a letter (a lone surrogate) is refused here, by `isWellFormed`. `TextEncoder` would put a replacement sign in its place without a word.
+  - The limit of 5 seconds goes by the same clock as `datetime('now')`. A test whose clock stands still has no limit then, and the guide for authors says so.
 - **On Windows:** `npm test`.
 
 ### 6. The whole way in a browser
@@ -181,7 +215,7 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 - **New:** `tests/browser/plugin-goes-wrong.test.mjs` gets an endless loop in WebAssembly in a plugin from a file, which is ended like one in JavaScript. And `tests/browser/plugin-database.test.mjs`: the cases of C2 and C1 in three browsers; an end after the first and after the last piece (C3); the random changes with a reload (C4); the bytes that the storage gets (C5); the files of C6; full (C8); no end and too much (C9); a plugin from a file over a reload, and one without the line (C10); **a plugin that is turned off during the check, and the file afterwards (C20)**; the reader's program broken right after it took a hand-over (C19); **two plugins that save when there is room for one, and what the page says (C22)**; a page without such a plugin does not load the program (C14).
 - **Also run:** all of `npm run test:browser`, and nothing skipped. `plugin-ways-out` in three browsers is C11. `npm test` and `npm run test:full` in `official-web-app/`, after `npm run library`.
 - **During the check** is found without waiting: the test gives the plugin a store whose check is long, and turns the plugin off when the kit has said that the check has begun. For that the kit tells the reader so in a message of its own, which also the page's word can use. The same once more with the 60 seconds over, by the guard's answers: no byte of the file differs, and nothing was handed over (C20).
-- **A first look at the time:** opening 120 MB and one hand-over, on the Mac and in Chrome on the Windows PC. An opening above 5 seconds stops the step, and the lead decides.
+- **A first look at the time:** opening 120 MB and one hand-over, on the Mac and in Chrome on the Windows PC, there with 180 MB too (the number that decides, now in the browser). An opening above 5 seconds stops the step, and the lead decides.
 
 ### 7. Measured in the browsers
 
@@ -228,7 +262,7 @@ One block, in step 8. Two things come earlier, with what they describe: step 3 w
 - **`docs/design.md`** [Design-Decision]: "A plugin has no WebAssembly" is replaced, with the measurement and the date; the database, and why not the whole file.
 - **`docs/privacy.md`** [Privacy]: what a plugin may keep.
 - **`docs/compatibility.md`** [Compatibility]: a database in each browser, with its test.
-- **`CONTRIBUTING.md`** [Development-Workflow] and **`AGENTS.md`** [Agent-Rules]: `npm run build:store`, and the one file of `rust/kit-store` that may have `unsafe`.
+- **`CONTRIBUTING.md`** [Development-Workflow] and **`AGENTS.md`** [Agent-Rules]: `npm run build:store`, and the one file of `rust/kit-store` that may have `unsafe`. Both already with step 1, and `docs/design.md`'s list of who may have `unsafe` too.
 - **`docs/release-notes/upcoming/2026-12-29-the-plugin-kit-has-a-database.md`** [User-Visible]: under "For plugin authors", and one sentence for who has a page of their own: the frame's policy changed.
 
 These do not fire: `README.md`, `docs/for-developers.md` (no command changes), `docs/bundled-plugins.md`, the screenshots, `docs/recordings.md`, `docs/game-data.md`, `docs/items.md`.
@@ -253,5 +287,5 @@ What the tests cannot show:
 | 5 | 6 | 14 | 1, 6 | 23 | 3 |
 | 6 | 5, 6 | 15 | 8 | 24 | 1, 5 |
 | 7 | 2 | 16 | 7, 9 | 25 | 4 |
-| 8 | 1, 2, 6 | 17 | 5, 6 | | |
-| 9 | 1, 6 | 18 | 2, 5, 9 | | |
+| 8 | 1, 2, 6 | 17 | 5, 6 | 26 | 1, 5 |
+| 9 | 1, 6 | 18 | 2, 5, 9 | 27, 28 | 1 |
