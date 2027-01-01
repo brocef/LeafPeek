@@ -16,8 +16,9 @@ const OFTEN_FROM_A_FILE: usize = 3;
 const PAUSES: [f64; 5] = [0.0, 5.0, 15.0, 30.0, 60.0];
 /// Seconds without an end after which the pauses begin anew.
 const QUIET: f64 = 300.0;
-/// Seconds until a plugin from a file is started again. In Chromium one that was ended inside a single long call of the browser's own kept a processor core busy for up to 40 seconds more. So the old one
-/// is gone by then, and one plugin never keeps more than one core busy.
+/// Seconds until a plugin from a file is started again. The browser may go on working on a run that was ended, and no page can see that. In Chromium most loops that were tried had ended after 2 to 13 seconds,
+/// and a sort of 30 million numbers after 40 at most. So mostly the old run is gone by then, and two do not work at once. It is no promise: calls made to last went on for more than a minute, in Firefox too
+/// (measured on 1 January 2027, `tests/browser/measure/loops.mjs`).
 pub const REST: f64 = 45.0;
 /// For so many seconds after a plugin from a file has stopped, it can still have caused another one's end.
 const AFTERWARDS: f64 = 60.0;
@@ -135,6 +136,8 @@ pub enum Why {
     OthersEnded,
     /// It is from a file, and its process has ended.
     Silent,
+    /// It is from a file, and did not answer.
+    Hangs,
 }
 
 /// What becomes of the plugins that have ended, and of those from files that run beside them, in the order in which it is to be done: those from files are stopped before anything starts again.
@@ -154,6 +157,8 @@ pub fn judge(now: f64, all: &mut [Stands], ended: &[Ended]) -> Vec<(usize, Then)
             _ if its.runs && !excused.is_empty() => Then::Off(Why::OthersEnded),
             None => continue,
             Some(Ended { how: End::Silent, .. }) => Then::Off(Why::Silent),
+            // Each new run could leave the browser one more thing to work on
+            Some(Ended { how: End::Hangs, .. }) => Then::Off(Why::Hangs),
             Some(Ended { how: End::NotInTime, .. }) => its.past.is_late(OFTEN_FROM_A_FILE, REST),
             Some(_) => counted(its.past.count(now), OFTEN_FROM_A_FILE, REST),
         };

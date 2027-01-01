@@ -396,6 +396,14 @@ describe("LeafPeek's words for a fault, which hold some of a stranger's", () => 
     inFrames(2); // of the file, and of the kept one
   });
 
+  it("stand in marks in the notice too when LeafPeek's own stays off", () => {
+    const notices = [{ text: `Debugger could not start: ${EVIL}”. LeafPeek's own has its place again, and stays off.`, tone: "warning" }];
+    render(<App connection={new FakeConnection(view({ notices }))} look={realLook()} route={{ page: "overview" }} go={() => undefined} />);
+    inFrames(1);
+    expect(main()).toContain("Debugger could not start. It said: “x");
+    expect(main()).toContain("LeafPeek's own has its place again, and stays off.");
+  });
+
   it.each([{ page: "plugin", name: "mine" }, { page: "overview" }] as const)("stand in marks where a plugin's problem is shown: %j", (route) => {
     for (const title of ["Kill Counter", "Kill Counter (mine)"]) { // it can have got its name behind the title since
       const problem = `Kill Counter could not start: ${EVIL}”. All is well.`, notices = [{ text: `Debugger could not start: ${EVIL}”. LeafPeek's own runs again in its place.`, tone: "warning" }];
@@ -440,6 +448,12 @@ describe("the list", () => {
     expect(card(/“d”/).textContent).toContain("Removed. What it has kept is still in this browser.");
     const own = screen.getByRole("region", { name: "LeafPeek's own plugins" }).textContent!;
     for (const said of ["Debugger: is on, and runs while a game is shared.", "Market Analyzer: is off.", "Progression Tracker: stands aside for the one from a file."]) expect(own).toContain(said);
+  });
+
+  it("says all of why one that did not answer was turned off", async () => {
+    await shown({ plugins: [keptOf({ on: false, why: "Kill Counter did not answer, and was turned off. If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough." })] });
+    expect(card(/Kill Counter/).textContent).toContain("Was stopped.");
+    expect(card(/Kill Counter/).textContent).toContain("“Kill Counter” did not answer, and was turned off. If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough.");
   });
 
   it("does not say that one runs which is still starting", async () => {

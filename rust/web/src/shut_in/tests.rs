@@ -560,7 +560,7 @@ fn a_plugin_from_a_file_that_was_ended_waits_45_seconds_and_is_off_after_the_thi
     played.time_is_over();
     assert_eq!(
         (on(&played, "one"), played.problem("one").as_str(), again(&played, "one")),
-        (false, "Title of one was ended: it sent more than 200 messages a second, and was turned off", Some(2))
+        (false, format!("Title of one was ended: it sent more than 200 messages a second, and was turned off. {}", loaded::MAY_GO_ON).as_str(), Some(2))
     );
     assert_eq!((on(&played, "two"), again(&played, "two")), (true, None));
     let log = played.log("plugins/one");
@@ -683,6 +683,20 @@ fn an_end_counts_before_a_hang_that_nobody_has_looked_at_yet() {
     assert!(played.log("plugins/ours").contains("crashed: is silent"));
 }
 
+/// The guard's answers count, and not the clock: one that draws after the computer slept begins anew.
+#[test]
+fn a_sleep_of_eight_hours_ends_no_plugin_that_owes_an_answer() {
+    let played = running(&["one"]);
+    played.step();
+    assert_eq!(ends(&Told { view: false, plugins: played.guard_answers(1, 9) }), [0; 0]);
+    played.later(8.0 * 3600.0);
+    assert_eq!(ends(&played.step()), [0; 0]);
+    played.draws(1, "after the sleep");
+    played.step();
+    assert_eq!(ends(&Told { view: false, plugins: played.guard_answers(1, 9) }), [0; 0]);
+    assert_eq!(ends(&Told { view: false, plugins: played.guard_answers(1, 1) }), [1]);
+}
+
 #[test]
 fn a_plugin_that_answers_or_owes_nothing_never_hangs() {
     let played = running(&["one"]);
@@ -751,20 +765,23 @@ fn a_plugin_is_told_why_its_drawing_was_refused_once_for_the_same_words() {
 
 #[test]
 fn a_plugin_whose_files_do_not_load_is_never_turned_off_for_it() {
-    let played = Played::of(&[file("one", "")]);
-    let mut told = played.step();
-    for (channel, wait) in (1..=12).zip([10.0, 20.0, 40.0, 80.0].into_iter().chain(std::iter::repeat(160.0))) {
-        assert_eq!(starts(&told), [("one".to_owned(), channel)]);
-        played.gone(channel, "not loaded", "plugin-kit.js could not be loaded (404).", &[]);
-        assert_eq!(starts(&played.step()), []);
-        assert_eq!(played.entry("one").get("on"), Some(&Json::Bool(true)));
-        assert_eq!(
-            played.problem("one"),
-            "Title of one could not be loaded: plugin-kit.js could not be loaded (404). LeafPeek tries it again. If that does not help, load the page anew."
-        );
-        played.later(wait - 0.3);
-        assert_eq!(starts(&played.step()), []);
-        told = played.step();
+    // From a file, and LeafPeek's own
+    for ours in [0, 1] {
+        let played = Played::with(&[file("one", "")], ours, false);
+        let mut told = played.step();
+        for (channel, wait) in (1..=12).zip([10.0, 20.0, 40.0, 80.0].into_iter().chain(std::iter::repeat(160.0))) {
+            assert_eq!(starts(&told), [("one".to_owned(), channel)]);
+            played.gone(channel, "not loaded", "plugin-kit.js could not be loaded (404).", &[]);
+            assert_eq!(starts(&played.step()), []);
+            assert_eq!(played.entry("one").get("on"), Some(&Json::Bool(true)));
+            assert_eq!(
+                played.problem("one"),
+                "Title of one could not be loaded: plugin-kit.js could not be loaded (404). LeafPeek tries it again. If that does not help, load the page anew."
+            );
+            played.later(wait - 0.3);
+            assert_eq!(starts(&played.step()), []);
+            told = played.step();
+        }
     }
 }
 

@@ -109,6 +109,21 @@ test("a look that comes more than half a second late does not count, and the cou
   expect(guards).toHaveLength(1);
 });
 
+/** A plugin that owes an answer is ended after ten of its guard's (rust/web/src/shut_in.rs), and one from a file stays off then. So time asleep must not count. */
+test("while the computer sleeps no second counts, neither in one long sleep nor in many short ones", () => {
+  const { all: [one], look, looks, guards, ended } = made("one");
+  looks(3);
+  const before = one!.lived;
+  look(8 * 3_600_000);
+  expect(one!.lived).toBe(before);
+  look();
+  expect(one!.lived).toBe(before + 1);
+  looks(20, 60_000);
+  expect(one!.lived).toBe(before + 1);
+  look();
+  expect([one!.lived, guards, ended]).toEqual([before + 2, [], []]);
+});
+
 test("after 30 seconds without an answer the new guard is started however late the looks are, and it still has to answer", () => {
   const { all: [one], looks, guards, ended } = made("one");
   one!.answers = false;

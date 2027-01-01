@@ -720,7 +720,9 @@ impl Host {
             let title = self.plugin(&name).map(|plugin| plugin.titles().0).unwrap_or_else(|| name.clone());
             if self.go_back(&name, &why) {
                 let why = if why.starts_with(&title) { why } else { format!("{title}: {why}") };
-                self.report(vec![format!("{}. LeafPeek's own runs again in its place.", why.trim_end_matches('.'))], Level::Warning);
+                // The pages know both endings by their words (web/library/src/pages/Named.tsx)
+                let own = if self.plugin(&name).is_some_and(|own| own.on()) { "runs again in its place" } else { "has its place again, and stays off" };
+                self.report(vec![format!("{}. LeafPeek's own {own}.", why.trim_end_matches('.'))], Level::Warning);
             }
         }
     }

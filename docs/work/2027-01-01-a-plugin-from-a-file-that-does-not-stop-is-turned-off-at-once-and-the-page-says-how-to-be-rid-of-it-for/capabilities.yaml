@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/plugins/load-from-file
+  - leafpeek.capabilities/host/isolation
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

@@ -31,6 +31,8 @@ const NOT_HANDED: &str =
 const UNSTARTED: &str = "The browser does not seem to start it. LeafPeek goes on trying.";
 /// What the page of a plugin says that is off, since it was not ready in time again and again (`End::NotInTime`).
 const NOT_OPENED: &str = "Its records could not be opened in time. They are kept as they are.";
+/// What helps where the browser may go on working on a plugin from a file that LeafPeek has ended. No page can see whether it does.
+const MAY_GO_ON: &str = "If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough.";
 /// Seconds after which a page says that a plugin with a database is still starting.
 const STILL_STARTING: f64 = 3.0;
 /// Seconds a plugin has to end.
@@ -937,6 +939,8 @@ impl Running {
         };
         let ends = if self.whose == Whose::Program { "crashes" } else { "ends" };
         const FOR_GOOD: &str = "it stays off until the player turns it on again";
+        // A program of its own is ended for certain, and LeafPeek's own are no strangers
+        let may_go_on = if self.whose == Whose::File { format!(" {MAY_GO_ON}") } else { String::new() };
         let mut announced = String::new();
         let (problem, next) = match then {
             Then::Again(0.0) => (why, "starting it again at once".to_owned()),
@@ -945,9 +949,13 @@ impl Running {
                 (why + &announced, format!("starting it again in {wait} seconds"))
             }
             Then::Again(wait) => (why, format!("starting it again in {wait} seconds")),
-            Then::Off(Why::Often(count)) => (why + ", and was turned off", format!("turned off after {count} {ends} in 10 minutes")),
-            Then::Off(Why::NotInTime(count)) => (NOT_OPENED.to_owned(), format!("turned off after {count} ends in a row")),
+            Then::Off(Why::Often(count)) => {
+                let stop = if may_go_on.is_empty() { "" } else { "." };
+                (format!("{why}, and was turned off{stop}{may_go_on}"), format!("turned off after {count} {ends} in 10 minutes"))
+            }
+            Then::Off(Why::NotInTime(count)) => (format!("{NOT_OPENED}{may_go_on}"), format!("turned off after {count} ends in a row")),
             Then::Off(Why::DidNotStart) => (why, FOR_GOOD.to_owned()),
+            Then::Off(Why::Hangs) => (format!("{title} did not answer, and was turned off.{may_go_on}"), FOR_GOOD.to_owned()),
             Then::Off(Why::Silent) => {
                 (format!("{title} ended without a word, and was turned off. It may have used too much memory. Start it again if you trust it."), FOR_GOOD.to_owned())
             }
@@ -972,7 +980,7 @@ impl Running {
                         state.handed = None; // else LeafPeek's own gets it, which runs again now
                     }
                     // Where the process itself has ended, or the plugin failed at its start, nothing of it goes on
-                    if self.whose == Whose::File && matches!(why, Why::Often(_)) {
+                    if self.whose == Whose::File && matches!(why, Why::Often(_) | Why::Hangs | Why::NotInTime(_)) {
                         state.rests_until = now + REST;
                     }
                 }
