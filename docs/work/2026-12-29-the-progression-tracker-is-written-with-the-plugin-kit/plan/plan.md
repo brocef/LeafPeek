@@ -290,3 +290,18 @@ What turned out otherwise than planned, by step.
 - **The spec was silent or wrong in some places,** and section 5 says now what holds: a list that cannot be read at the start, a session from an old version whose line has other values than `current.json`, a paused session whose save was refused, a late click on the old drawing, and three rows of the table.
 - **The Tracker's card with each of its notices** is in `tests/data/overview-cards.json`, so `tests/browser/overview.test.mjs` measures it in four widths.
 - **Of 62 planted faults,** 45 in `saving.ts` and 17 in the waiting in `tracker.ts`, 52 were noticed at first. Four changed nothing, and the code is simpler now. For the other six there are tests: a save that is repeated for nothing, letters counted for bytes, an empty line at the beginning of a new list, a list with CR alone that is no text, a copy that is removed while the new session runs, and a notice that has nothing to do with saving. One planted later, and two that the simpler code had hidden, are noticed too.
+
+**What the review of step 4 changed, on 1 January 2027**
+
+- **States that say nothing new do not pile up** while an ended session is put away (spec, section 5). A whole evening's states, at their own pace and five in a second, take 1 to 2 MB in a quarter of an hour without an answer, where it had been 28. What is kept also lacks the values that no session looks at. A test plays 150 evenings by chance with a folder that answers late and with one that answers at once, and both count the same.
+- **The player reads `saving the last session…`** once a click has waited for more than 2 seconds. No answer of the book changed.
+- **The evenings by chance for the files** now require what was told after Pause, as long as the session is only paused.
+- **Restless evenings** (`rust/dev/src/played/tracker/restless.rs`, numbers from 5,000,001): many short sessions, clicks around a gain and without a picture, two characters, names in two tabs, sessions from old versions, tabs that need scrolling, and things thrown down and picked up again, also by the other character. Numbers 5,000,001 to 5,000,400 (370,647 messages) were answered alike by both versions on 1 January 2027, but for 7 clicks on Start or Clear that save.
+- **Of 13 faults planted in scrolled tabs and in what another character means,** 120 of these evenings noticed 11. The bag's book notices one more, and a new test the last: that the number of a tab's rows is remembered.
+- **Of 17 faults planted in what is kept and in the new line,** the tests notice 16. The last changes nothing: an event has no time, so a state before one is never left out.
+
+## What is left
+
+Small things that were seen and not mended here. None is an item of its own yet.
+
+- **A gain that is told within 2 seconds after Pause is not saved** until the session goes on or ends (spec, the table in section 5). The version in Rust has the same. To mend it, a paused session would be saved once more when an event has changed it.

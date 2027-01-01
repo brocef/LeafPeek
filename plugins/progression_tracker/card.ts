@@ -1,6 +1,6 @@
 // The card on the web pages' Overview. After rust/tracker/src/card.rs.
 import type { DrawnPart, LeafPeek } from "@leafpeek/plugin-kit";
-import { type Panel, type Piece, allItems, buttons, waiting } from "./panel.js";
+import { type Panel, type Piece, SAVING, allItems, buttons, waiting } from "./panel.js";
 import { duration, grouped, groupedWhole, inMinutes } from "./texts.js";
 import type { Tracker } from "./tracker.js";
 
@@ -56,7 +56,7 @@ export class Card {
       const [atLeast, items] = allItems(session), { toLevel } = numbers;
       return `${atLeast}${grouped(items)} item${items === 1 ? "" : "s"} gained${toLevel !== null && toLevel >= 0 && toLevel < FAR ? `, level in ${duration(toLevel)}` : ""}`;
     };
-    const last = notice ? says(notice) : away !== null ? says(away) : request.length > 0 ? request : says(gained());
+    const last = notice ? says(notice) : tracker.isSlow() ? says(SAVING) : away !== null ? says(away) : request.length > 0 ? request : says(gained());
     return this.#card(`${tracker.status()}, ${inMinutes(Math.max(0, session.length(now)))}`, figures, last);
   }
 

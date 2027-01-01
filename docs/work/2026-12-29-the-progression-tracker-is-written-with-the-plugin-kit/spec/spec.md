@@ -165,7 +165,9 @@ If there is no such line, a session with `ended` goes on with step 2, and one wi
 | What happens | What is lost or doubled |
 |---|---|
 | The plugin is ended without a goodbye while a session runs | Lost: what came since the last save, 10 seconds at most and the time that a save takes. While saves are refused, all since the last one that worked |
-| The same after the click on End, before step 1 is done | The session comes back paused, without what came since the last save. Nothing is there twice |
+| The same after the click on End, before the save that this click begins is done | The session comes back paused, without what came since the last save. Nothing is there twice |
+| The same once that save is done, and before step 1 is | Lost: what was told of the session after the click on End. The session itself goes into the list at the next start, and does not come back paused |
+| A gain is told within 2 seconds after the click on Pause, and the plugin is ended before the session goes on or ends, with a goodbye or without | Lost: that gain. It was shown, but a paused session is not saved again. It is so today |
 | The same while step 1 and step 2 are both refused, or while step 2 goes on after step 1 was refused | The same: what the last `current.json` has comes back, and the rest is lost. There is no third place |
 | Step 1 is refused, the line is added, and the plugin is ended before step 3 is done | Twice only if the last `current.json` has an `ended` and something was told or seen after it, or if time was taken back. Else it is found |
 | `current.json` may not be touched in this run, since it could not be opened or moved | Lost: a session that runs when the plugin ends, with a goodbye or without, and an ended one whose line could not be added. It is so today |
@@ -181,6 +183,8 @@ If there is no such line, a session with `ended` goes on with step 2, and one wi
 
 - Until then the panel shows the ended session, and no new one runs. So none can be lost.
 - The new session counts from the time of the click. Events and states that come between the click and that moment are kept in their order and given to the session that stands then: the new one, or the old one when saving was refused.
+- Every event is kept, and not every state, since a file can take long and several states come in a second. Of states in a row that show a session the same, the first and the last stay, and one every 4 seconds between them. Each state with the inventory in sight is kept: the counting rule goes by what two pictures in a row show. So the new session counts the same as if it had been given all of them.
+- Once a click has waited for more than 2 seconds, the panel and the card say `saving the last session…`. A notice about a file goes before it on the card, which has one line for both.
 - Of several clicks that wait the last one holds, and the new session gets only what came after that one.
 - A click that was made on the old drawing after the new session had begun does nothing. Else a second click on Start, or one on Clear, would take the new session away.
 - Only then can a `current.json` of the new session be written, and after it no removal for the old one is begun. So cleaning up never removes the new one.
@@ -257,7 +261,7 @@ There is no way out that is decided beforehand. If 45 MB are missed, the work st
 4. The words after "could not save the session", and those in the brackets of a notice about a kept session. There is also a notice that did not exist: `the last session is saved, but its copy (current.json) could not be removed yet`. Until now it said "could not save the session" there too, although it was saved.
 5. In local development alone: where a host starts LeafPeek with a time zone written as `AAA-14:00`, Node takes it for another one, so the time in the file is wrong there. Names such as `Asia/Tokyo` are right. Party Quester keeps no time, so this was not seen before.
 6. When the plugin ends again and again, LeafPeek waits before it starts it again: not at all after the first end, then 5, 15, 30 and 60 seconds (`docs/browser-reader.md`). What is gained meanwhile does not count.
-7. Start and Clear can show a moment late when the session before them is saved at that click. The new session still counts from the click.
+7. Start and Clear can show a moment late when the session before them is saved at that click. The new session still counts from the click. After 2 seconds the player reads `saving the last session…`.
 8. When the Tracker is busy it gets only the newest state, and not each one between. Events and clicks all reach it, in their order.
 
 ### 10. Questions for the owner

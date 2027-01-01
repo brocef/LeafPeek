@@ -2,7 +2,7 @@
 import { Disk, Player, type Saved, dateOf } from "./trackers-files.js";
 
 /** Numbers by chance, the same for the same seed. */
-class Chance {
+export class Chance {
   #state: number;
 
   constructor(seed: number) {
@@ -33,6 +33,8 @@ interface Known {
   exp: number;
   /** What was told of its time after it had ended: it may have that too. */
   late: number;
+  /** What was told of its time since it was paused last. It counts, and is not in current.json until the session goes on or ends. */
+  sincePause: number;
   /** Times between which gains count. The last is open while it runs. */
   runs: [from: number, to: number][];
 }
@@ -123,7 +125,7 @@ export async function evening(seed: number, met: Met): Promise<void> {
       holds(line(shown).length > 0, `${shown} left the screen and is in no list`);
       if (now) holds(clicked?.at === now.started, `${now.started} began, and no click did that`);
     }
-    if (now && !known.has(now.started)) known.set(now.started, { exp: gained.slice(clicked!.told).filter((one) => one.time >= clicked!.time).reduce((sum, { amount }) => sum + amount, 0), late: 0, runs: [[clicked!.time, Infinity]] });
+    if (now && !known.has(now.started)) known.set(now.started, { exp: gained.slice(clicked!.told).filter((one) => one.time >= clicked!.time).reduce((sum, { amount }) => sum + amount, 0), late: 0, sincePause: 0, runs: [[clicked!.time, Infinity]] });
     shown = now?.started ?? null;
   }
   /** All that was told since the plugin started. */
@@ -153,7 +155,7 @@ export async function evening(seed: number, met: Met): Promise<void> {
     }
     if (now) {
       holds(now.started === left?.started && now.exp === left.exp && (!isThere || twice.has(now.started) || (left.ended !== undefined && met.refused > refusals)), `what is shown is not what was kept: ${JSON.stringify(now)}`);
-      known.set(now.started, { exp: now.exp, late: 0, runs: [] });
+      known.set(now.started, { exp: now.exp, late: 0, sincePause: 0, runs: [] });
     }
     shown = now?.started ?? null;
   }
@@ -185,7 +187,11 @@ export async function evening(seed: number, met: Met): Promise<void> {
       const [from, to] = one.runs.at(-1) ?? [Infinity, -Infinity];
       if (at < from || at > to) continue;
       if (to === Infinity) one.exp += amount;
-      else if (player.shown?.started === started) one.late += amount; // perhaps its line is there by now
+      else if (player.shown?.started !== started) continue;
+      else if (player.shown.status === "paused") {
+        one.exp += amount;
+        one.sincePause += amount;
+      } else one.late += amount; // perhaps its line is there by now
     }
     await player.gains(amount, at);
     await then();
@@ -204,6 +210,7 @@ export async function evening(seed: number, met: Met): Promise<void> {
     }
     if (button === "Resume") its!.runs.push([pictureAt, Infinity]);
     if (button === "Pause" || (button === "End" && now!.status === "running")) its!.runs.at(-1)![1] = pictureAt;
+    if (its && (button === "Resume" || button === "End")) its.sincePause = 0;
     await player.clicks(button);
     await then();
   }
@@ -218,6 +225,8 @@ export async function evening(seed: number, met: Met): Promise<void> {
     await player.after(0);
     pictureAt = time;
     looksAtThePanel();
+    const now = player.shown, its = now && known.get(now.started);
+    if (now && its) holds(now.exp >= its.exp && now.exp <= its.exp + its.late, `${now.started} is shown with ${now.exp} EXP, and it gained ${its.exp}, or up to ${its.late} more that were told late`);
     if (!clicked || lineRefused) return;
     holds((player.shown?.started ?? null) === (clicked.does === "Clear" ? null : clicked.at) || (clicked.does === "Start session" && known.has(clicked.at)), `the click on ${clicked.does} has no effect`);
   }
@@ -255,7 +264,7 @@ export async function evening(seed: number, met: Met): Promise<void> {
     if (!now || met.refused > refusals) return;
     // Nothing was refused, so nothing is lost. A click on Start that had taken effect has begun another one
     const saved = [...line(now.started), ...(disk.current?.started === now.started ? [disk.current] : [])].at(-1), its = known.get(now.started)!;
-    holds(saved !== undefined && saved.exp >= its.exp && saved.exp <= its.exp + its.late, `after the goodbye ${now.started} is there with ${saved?.exp} EXP, and it gained ${its.exp}`);
+    holds(saved !== undefined && saved.exp >= its.exp - its.sincePause && saved.exp <= its.exp + its.late, `after the goodbye ${now.started} is there with ${saved?.exp} EXP, and it gained ${its.exp}`);
   }
 
   await starts();

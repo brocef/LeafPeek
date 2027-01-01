@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { Bag, type Part, type Place } from "../progression_tracker/bag/index.js";
+import { END, TOP } from "../progression_tracker/bag/places.js";
 import { gone, Told } from "../progression_tracker/bag/told.js";
 
 const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -93,6 +94,23 @@ test("a gain that is seen in a part of the tab and in the tab that was joined fr
   expect(bag.count("Leaf")).toEqual([1, 0]);
   bag.told(7.2, "Leaf", 1); // and of the next, which no look has shown yet
   expect(bag.count("Leaf")).toEqual([2, 0]);
+});
+
+/** Seven rows, of which six are in sight. Once every row holds the same, the end fits under the top in five ways, and only one of them is right. */
+test.each([[false, [0.25, 20.25]], [true, [0.25]]])("how many rows a tab has is known from then on, but not that of another character (%s)", (another, joined) => {
+  const bag = new Bag("etc", 0), rowsOf = (name: (row: number, column: number) => string): Place[] => Array.from({ length: 35 }, (_, at) => ({ name: name(Math.floor(at / 5), at % 5), count: 1 }));
+  const whole: number[] = [];
+  const shows = (time: number, places: Place[]): void => {
+    for (const [part, first, later] of [[TOP, 0, 0], [END, 5, 1]] as const) {
+      for (const more of [0, 0.25]) bag.look(time + later + more, part, places.slice(first, first + 30));
+      bag.closed();
+    }
+    whole.push(...bag.looked().filter(([part]) => part === "whole").map(([, at]) => at));
+  };
+  shows(0, rowsOf((row, column) => `${row} ${column}`));
+  if (another) bag.forget(true);
+  shows(20, rowsOf((_, column) => `${column}`));
+  expect(whole).toEqual(joined.map((at) => at + 1));
 });
 
 /** Numbers that look like chance and are the same each time. */

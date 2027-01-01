@@ -11,6 +11,10 @@ const SAVE_EVERY = 10;
 const LATE = 2;
 /** Seconds after End in which the inventory can be shown once more. */
 const WAIT_FOR = 60;
+/** Seconds after which the player is told that a click waits for the files. */
+const PATIENCE = 2;
+/** Seconds: of the pictures that came while a click waited no two are further apart. After a gap of 5 the kit's `Presence` takes it that nothing is known of the time between. */
+const APART = 4;
 
 export type Status = "ended" | "waits" | "running" | "paused";
 
@@ -27,6 +31,24 @@ interface Click {
   readonly pictures: boolean;
   /** How much of `#later` had come before it. */
   readonly after: number;
+}
+
+/** An event or a state that came while an ended session was put away. */
+interface Later {
+  readonly takeIn: () => void;
+  /** Of a state: when its picture was taken. */
+  readonly time?: number;
+  /** Whether it is a state that shows the same as the one before it. */
+  readonly repeats?: boolean;
+}
+
+/** The values that a session looks at, most of them through the kit's `Presence`: a change of one can be a sign of the player. Others change with every picture, such as the lines of messages, which fade. */
+const LOOKED_AT = ["exp", "hp", "mp", "map", "descriptions"] as const;
+
+/** All that a session looks at in this state, but for the times. null for one with the inventory: there the counting rule needs each picture, since it goes by what two of them in a row show, and when. */
+function shownBy({ picture_time: picture, areas, values }: State): string | null {
+  if (values.inventory?.visible) return null;
+  return JSON.stringify([picture === null, Object.entries(areas).map(([name, { reason }]) => [name, reason === "not_needed"]), LOOKED_AT.map((name) => [values[name]?.value, values[name]?.visible])]);
 }
 
 export class Tracker {
@@ -65,7 +87,9 @@ export class Tracker {
   /** Is kept once the ended session is put away or that was refused. null while nothing of it goes on. */
   #putting: Promise<void> | null = null;
   /** The events and states that came meanwhile, in their order. Which session they belong to is known only then. */
-  #later: (() => void)[] = [];
+  #later: Later[] = [];
+  /** What the last of them shows, if it is a state that may be left out. */
+  #laterShows: string | null = null;
   /** The last click that waits for it. */
   #click: Click | null = null;
   /** When the copy of a session that is in the list is tried to be removed again. */
@@ -225,7 +249,7 @@ export class Tracker {
       const next = this.#later.shift();
       if (!next) return;
       try {
-        next();
+        next.takeIn();
       } catch (error) {
         this.#leafpeek.log(`what came while a session was saved could not be taken in: ${String(error)}`); // nobody else would tell of it here
       }
@@ -260,7 +284,8 @@ export class Tracker {
 
   add(event: Event): void {
     if (this.#putting) {
-      this.#later.push(() => this.add(event));
+      this.#later.push({ takeIn: () => this.add(event) });
+      this.#laterShows = null;
       return;
     }
     const { session } = this;
@@ -275,6 +300,20 @@ export class Tracker {
     session.add(event);
   }
 
+  /**
+   * Keeps a state until it is known which session it belongs to. A file can take long, and several states come in a second. So of those in a row that show the same only the first and the last stay, and one every few seconds
+   * between them: a session counts the same from these as from all of them.
+   */
+  #keepForLater(state: State): void {
+    const later = this.#later, { values } = state, time = state.picture_time ?? state.time, shows = shownBy(state);
+    const repeats = shows !== null && shows === this.#laterShows && later.length > (this.#click?.after ?? 0); // the one before a click belongs to another session
+    if (repeats && later.at(-1)!.repeats && time - later.at(-2)!.time! < APART) later.pop();
+    // The rest is not kept, above all an inventory that is closed by now, for it is most of a state
+    const its: State = shows === null ? state : { ...state, values: Object.fromEntries(LOOKED_AT.flatMap((name) => (values[name] ? [[name, values[name]]] : []))) };
+    later.push({ takeIn: () => this.takeIn(its), time, repeats });
+    this.#laterShows = shows;
+  }
+
   /** What of a state changes the session, before anything is drawn of it. */
   takeIn(state: State): void {
     const { time, picture_time: picture, values } = state, { exp } = values, { settings } = this.#leafpeek;
@@ -285,7 +324,7 @@ export class Tracker {
     // older LeafPeek. No EXP at all is not an old one, since the first one accepted is no gain
     this.#oldExp = exp && !(picture === null ? exp.visible : exp.read_at >= picture) ? exp : null;
     if (this.#putting) {
-      this.#later.push(() => this.takeIn(state));
+      this.#keepForLater(state);
       return;
     }
     if (this.ended && time >= this.#cleanAt) this.#clean();
@@ -310,6 +349,11 @@ export class Tracker {
   /** The session for programs and web pages. */
   data(): unknown {
     return this.session && { ...this.session.asKept(this.now), status: this.status() };
+  }
+
+  /** Whether a click on "Start session" or "Clear" has waited for so long that the player has to know why nothing happens. */
+  isSlow(): boolean {
+    return this.#click !== null && this.now - this.#click.now > PATIENCE;
   }
 
   status(): Status {

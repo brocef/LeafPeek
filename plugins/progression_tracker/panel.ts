@@ -29,6 +29,9 @@ export const ASKS_SHORT = "Show your equip, use and etc tabs, each to its end ";
 /** @internal */
 export const ASKS_AGAIN_SHORT = "Show equip, use and etc again, to check new drops ";
 
+/** While a click on "Start session" or "Clear" waits for the files. @internal */
+export const SAVING = "saving the last session…";
+
 /** What the panel found out in the drawing just made, for the card. Finding it out a second time would change what the Tracker remembers. */
 export interface Found {
   /** The line about the level. */
@@ -123,7 +126,7 @@ export class Panel {
     this.#isInAPage = isInAPage;
   }
 
-  rows(state: State): (Row | null)[] {
+  rows(state: State): (Row | null | false)[] {
     const tracker = this.#tracker;
     tracker.takeIn(state);
     const { session, now, notice } = tracker, its = notice === "" ? null : bad(notice);
@@ -135,6 +138,7 @@ export class Panel {
       ofPieces(buttons(tracker)),
       ...asks,
       its,
+      tracker.isSlow() && row(SAVING),
       row(`session ${tracker.status().padEnd(8)}        ${duration(session.length(now))}`),
       away === null ? null : { ...wrapped({ text: away }), tone: "warning" },
       row(`EXP gained              ${grouped(session.exp)}${session.lost === 0 ? "" : `   lost ${grouped(session.lost)}`}`),
