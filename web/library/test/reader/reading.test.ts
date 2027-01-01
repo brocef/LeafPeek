@@ -28,7 +28,7 @@ function made({ every = 100, reads = 60 } = {}) {
     return { ...step(), refused: picture ? set.refused : null, error: set.error };
   };
   const core = {
-    sharedFrom: vi.fn(), picture: vi.fn(async (picture: unknown) => (await set.fetching, () => look(picture as Picture))), again: vi.fn(() => look(null)), step: vi.fn(step), handle: vi.fn(step), shareOver: vi.fn(), begin: vi.fn(step), goodbye: vi.fn((): Promise<void> | null => null), close: vi.fn(),
+    sharedFrom: vi.fn(), picture: vi.fn(async (picture: unknown) => (await set.fetching, () => look(picture as Picture))), again: vi.fn(() => look(null)), step: vi.fn(step), handle: vi.fn(step), shareOver: vi.fn(), begin: vi.fn(step), look: vi.fn(step), goodbye: vi.fn((): Promise<void> | null => null), close: vi.fn(),
     view: vi.fn((): Step => ({ view: set.view, refused: null, error: null, per_second: set.perSecond })),
     covered: vi.fn((): TakenPixels | null => {
       blocked += set.covers;
@@ -334,6 +334,28 @@ describe("a reader that checks", () => {
   });
 });
 
+describe("a reader that looks at what is kept", () => {
+  it("has LeafPeek look as soon as it is there, tells the page what it shows, and goes on by steps alone", async () => {
+    const game = made({ every: 0 });
+    game.core.look.mockImplementationOnce(() => ({ view: '{"plugins": [1]}', refused: null, error: null, per_second: 2 }));
+    game.reading.start(game.core, undefined, false, true);
+    expect(game.told).toEqual([{ type: "ready" }, { type: "view", view: '{"plugins": [1]}' }]);
+    await game.run(5000);
+    expect([game.core.look.mock.calls.length, game.core.begin.mock.calls.length, game.looks]).toEqual([1, 0, []]);
+    expect(game.core.step.mock.calls.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("is not what any other reader does", async () => {
+    for (const checking of [false, true]) {
+      const game = made({ every: 0 });
+      game.reading.start(game.core, undefined, checking);
+      await game.run(2000);
+      if (checking) game.reading.begin();
+      expect(game.core.look).not.toHaveBeenCalled();
+    }
+  });
+});
+
 describe("the lines", () => {
   it("go to the console as before, and to the page as text", () => {
     const to = { log: vi.fn(), warn: vi.fn(), error: vi.fn() }, { log, error } = to, told: FromReader[] = [];
@@ -596,10 +618,10 @@ describe("while the browser still copies a picture", () => {
 
 describe("a program that breaks off", () => {
   const broke = () => new Broke("a.rs:1:2", "unreachable");
-  function breakable(checking = false) {
+  function breakable(checking = false, looking = false) {
     const said = quietConsole(), game = made();
     const recovery = { rescue: vi.fn(), make: vi.fn((_checking: boolean): Core => game.core), last: vi.fn(async (): Promise<string | null> => null) };
-    game.reading.start(game.core, recovery, checking);
+    game.reading.start(game.core, recovery, checking, looking);
     return { ...game, said, recovery };
   }
 
@@ -649,6 +671,18 @@ describe("a program that breaks off", () => {
     game.reading.begin();
     breaks();
     expect(game.recovery.make.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("that looked goes on looking: nothing else starts in the one made anew", () => {
+    const game = breakable(false, true), calls: string[] = [];
+    for (const call of ["look", "step", "begin"] as const) game.core[call].mockClear().mockImplementation(() => { calls.push(call); return { view: null, refused: null, error: null, per_second: 2 }; });
+    for (const ask of [1, 2]) {
+      game.core.send.mockImplementationOnce(() => { throw broke(); });
+      game.reading.send(ask, {});
+    }
+    expect(game.recovery.make.mock.calls).toEqual([[true], [true]]);
+    expect(calls).toEqual(["look", "step", "look", "step"]);
+    expect(game.of("restarted")).toHaveLength(2);
   });
 
   it("ends when it breaks for the fourth time within five minutes, and tells the page once the last save is made", async () => {

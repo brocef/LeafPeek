@@ -35,6 +35,10 @@ export interface ReaderOptions {
   keep?: string;
   /** With `keep`: loads, and leaves the part to whichever reader has it until `take()`. */
   waits?: true;
+  /** Shows what is kept under `keep` and never takes a share: for a page on which no game is shared. Of LeafPeek's plugins only those run whose entry in the view says `without_game`, and none from a file. The connection goes on
+   * saying `not_shared`, with a view beside it, and the library's `App` draws the pages of those plugins. It has the part like any other reader, so end it with `finish()` before or while another one takes over. Not together
+   * with `checking` or `waits`. */
+  looking?: true;
   /** With `keep`: says whether the page has a mark of its own now that something is kept under that name, set once `savedAt` was told and taken away when the data are deleted; undefined when it cannot be read.
    * Leave it out when the page has no such mark. The reader asks only when one of its two copies is gone. False lets it tell data that a page of before 2026-12-24 deleted, in one copy only, from a damage. */
   marked?: () => boolean | undefined;
@@ -45,6 +49,7 @@ export const STILL_LOADING = "LeafPeek is still loading.";
 
 export const NOT_CHECKING = "LeafPeek is not checking.";
 export const NOT_WAITING = "LeafPeek does not wait to take over.";
+export const ONLY_LOOKS = "This LeafPeek only looks at what is kept.";
 const MOST_LINES = 2000, LONGEST_LINE = 2000; // of the log that is kept; the second in characters
 
 const MOST_HANDED = 4000; // bytes, as rust/host/src/driven/mod.rs has it too
@@ -109,6 +114,7 @@ export class BrowserReader {
   private newest: unknown = null; // the newest view, also while no share has begun and the pages do not get it
   private shown: unknown = null; // the same, with what the reader itself has to tell
   private restartedAt = 0;
+  private forgets: ReturnType<typeof setTimeout> | undefined; // takes the sentence after a fault away where no look does
   private shared = false; // whether a share was ever handed over
   private readonly changes = new Told();
   private readonly views = new Told();
@@ -122,11 +128,13 @@ export class BrowserReader {
   private readonly marked: () => boolean | undefined;
   private checking: boolean; // until `begin`
   private waits: boolean; // until `take`
+  private readonly looking: boolean;
   private ending: { answer: Promise<string | null>; settle: (why: string | null) => void } | null = null; // the last `finish`
   private over: ((error: string | null) => void) | null = null; // settles the `read` under way
 
   /** `address` is that of `worker.js` among the reader's files, on the page's own site. It begins to load at once. `make` is for tests. */
-  constructor(address: string, { checking = false, keep, marked = () => undefined, waits }: ReaderOptions = {}, make = (from: string): Worker => new Worker(from, { type: "module", name: "LeafPeek" })) {
+  constructor(address: string, { checking = false, keep, marked = () => undefined, waits, looking }: ReaderOptions = {}, make = (from: string): Worker => new Worker(from, { type: "module", name: "LeafPeek" })) {
+    if (looking && (checking || waits)) throw new Error("A reader with `looking` has neither `checking` nor `waits`.");
     this.connection = {
       current: () => this.snapshot, subscribe: this.views.subscribe, send: (message) => this.send(message),
       close: () => {
@@ -138,12 +146,13 @@ export class BrowserReader {
     this.checking = checking;
     this.marked = marked;
     this.waits = waits ?? false;
+    this.looking = looking ?? false;
     if (keep !== undefined) this.state = { ...this.state, keeping: waits ? { ...OPENING, state: "waiting" } : OPENING };
     this.plugins = this.fromFiles = new FromFiles(this.state, (ask, asks) => this.post({ type: "plugins", ask, asks }));
     this.worker = make(address);
     this.worker.onmessage = ({ data }: MessageEvent<FromReader>) => this.hear(data);
     this.worker.onerror = (event) => this.stop("failed", event.message || `${address} could not be loaded.`);
-    this.post({ type: "load", checking, ...(keep !== undefined && { keep }), ...(waits && { waits }) });
+    this.post({ type: "load", checking, ...(keep !== undefined && { keep }), ...(waits && { waits }), ...(looking && { looking }) });
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", this.tellHidden);
       this.tellHidden();
@@ -158,8 +167,12 @@ export class BrowserReader {
   readonly subscribe = (listener: () => void): (() => void) => this.changes.subscribe(listener);
 
   /** Reads a share, also one that began while the reader still loads. Settled once the share has ended **and** nothing of it is read any more: with
-   * null, or with what went wrong. The share is stopped whenever its reading is over, whatever ended it. One at a time: another one is stopped and refused. */
+   * null, or with what went wrong. The share is stopped whenever its reading is over, whatever ended it. One at a time: another one is stopped and refused. So is any at a reader with `looking`. */
   async read(share: ReadShare): Promise<string | null> {
+    if (this.looking) {
+      share.stop();
+      throw new Error(this.runs() ? ONLY_LOOKS : NOT_RUNNING);
+    }
     if (!this.runs() || this.ending || this.state.sharing) {
       share.stop();
       throw new Error(this.runs() && !this.ending ? "LeafPeek already reads a share." : NOT_RUNNING);
@@ -329,6 +342,13 @@ export class BrowserReader {
         this.restartedAt = this.heard;
         this.set({ restarted: true });
         this.showNewest();
+        if (this.looking) {
+          clearTimeout(this.forgets);
+          this.forgets = setTimeout(() => {
+            this.set({ restarted: false });
+            this.showNewest();
+          }, RESTARTS.within);
+        }
         break;
       case "answer":
         this.asked.get(message.ask)?.(message.reason === null ? { taken: true } : { taken: false, reason: message.reason });
@@ -390,6 +410,7 @@ export class BrowserReader {
   private stop(stage: "failed" | "ended", why: string | null): void {
     if (!this.runs()) return;
     this.worker.terminate();
+    clearTimeout(this.forgets);
     this.frames?.endAll(); // a plugin never outlives its reader, whose clock is the only one that it knows
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.tellHidden);
     this.set({ stage, why });
@@ -417,10 +438,10 @@ export class BrowserReader {
     this.show();
   }
 
-  /** The pages get the view from the first share on, and keep it after its end: the values grow old in it by themselves. */
+  /** The pages get the view from the first share on, and keep it after its end: the values grow old in it by themselves. Those of a reader that looks get it at once and until it ends, and go on hearing that nothing is shared. */
   private show(): void {
     const state: ConnectionState = !this.runs() ? "lost" : !this.shared ? "not_shared" : this.state.stage === "ready" && this.newest !== null ? "connected" : "connecting";
-    const view = this.shared ? this.shown : null;
+    const view = this.shared || (this.looking && this.runs()) ? this.shown : null;
     if (state === this.snapshot.state && view === this.snapshot.view) return;
     this.snapshot = { view, state, failures: 0 };
     this.views.tell();

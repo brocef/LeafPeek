@@ -2,7 +2,8 @@
 // (PollingConnection); a program of your own can write another, over a WebSocket say. Nothing in the library depends on which it gets.
 
 /** `not_shared`: the connection works, and there is nothing to show because no game is shared. It is for an app in which somebody first has to
- * share one; `PollingConnection` never gives it. A `view` held beside it is not drawn. */
+ * share one; `PollingConnection` never gives it. Of a `view` held beside it only the plugins are drawn whose
+ * entry says `without_game`, as in that of a reader with `looking`. */
 export type ConnectionState = "connecting" | "connected" | "reconnecting" | "lost" | "not_shared";
 
 /** What a connection holds now. The same object is given until something in it changes. */

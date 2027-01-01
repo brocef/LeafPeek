@@ -19,16 +19,16 @@
 // 2862a7838c9be3e900ea8ff643e0bdae8edf5bd8356fedb63d1b19edae65b004 web/library/src/reader/plugins/own.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // 8f598794921c96cd41768e0d090d2ef355bc147ce9401f21cfcca07958878adb web/library/src/reader/plugins/watch.ts
-// ff5ff457b4208ffc6de9e3ef88d36975dc29abfeb77668e88b1f782748d619b6 web/library/src/reader/reading.ts
+// 186133be94440f7191c676d8172ba137c33a3c586678d11539efd7665d62ec39 web/library/src/reader/reading.ts
 // aa97edd0eb3379d6a27d465fe80d6353574ecb006b0bad1142913d59f847c923 web/library/src/reader/room.ts
-// 743c139d8dfa9d78d564d1707297f062b4e4d49edce3b77c6789624e9560a12c web/library/src/reader/rust.ts
+// 60de946c1c053a517da68e68cfc8912704ba3a359f965489f84d7d81a8034dae web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // 561bc1ff629b172ac1cb1c02e835c1c5a7a136ceac1627c4e007d24cde224d91 web/library/src/reader/store.ts
-// 27751d2bdef46164a1e2213c01de26867cc494ba26bcc09813a0496431650698 web/library/src/reader/work.ts
+// e561fc91d4901f7c72f736f864701ffaabdc6cab71e6ba1950398926e1709100 web/library/src/reader/work.ts
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // 4ddce95ca1c7e2b869667852748a0a61d38029360704f835d8638c1c3218cc0f web/local-app/reader/worker.config.ts
-// da64726e275b75c39d193d4370c67a9ae5ace4475cb2d1044a0d298504f1eb16 the rest of this file
+// 9749a80b99b441fb18909d4884afc99003a377a448d9379da8591d5c0b05875c the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -421,6 +421,7 @@ function made(running, checking, plugins, ours, anew) {
 		share_over: () => void running.call("share_over"),
 		showable: () => running.call("showable"),
 		begin: () => running.call("begin"),
+		look: () => running.call("look"),
 		send: (message) => running.call("send", message),
 		hand: (plugin, data) => running.call("hand", plugin, data) === "true",
 		may_be_handed: (plugin) => running.call("may_be_handed", plugin) === "true",
@@ -2874,6 +2875,7 @@ var Reading = class {
 	share = null;
 	recovery;
 	checking = false;
+	looking = false;
 	restarts = [];
 	handed = /* @__PURE__ */ new Map();
 	broken = 0;
@@ -2892,15 +2894,17 @@ var Reading = class {
 		this.tell = tell;
 		this.stepped = stepped;
 	}
-	/** LeafPeek is there. A share may have begun before: its older pictures were thrown away meanwhile. */
-	start(core, recovery, checking = false) {
+	/** LeafPeek is there. A share may have begun before: its older pictures were thrown away meanwhile.
+	* @param looking it was made as one that checks, and never begins: it looks at what is kept */
+	start(core, recovery, checking = false, looking = false) {
 		this.core = core;
 		this.recovery = recovery;
-		this.checking = checking;
+		[this.checking, this.looking] = [checking, looking];
 		this.tell({ type: "ready" });
 		const share = this.share;
 		if (share) this.try(() => core.sharedFrom(share.browser, share.surface));
 		if (this.begins) this.begin();
+		if (looking) this.try(() => this.pass(core.look()));
 		this.rest();
 		if (share) {
 			share.began = share.minute.since = performance.now();
@@ -3115,7 +3119,8 @@ var Reading = class {
 			if (!this.recovery || this.restarts.length >= RESTARTS.most) return this.fail(error);
 			this.restarts.push(now);
 			try {
-				const core = this.core = this.recovery.make(this.checking && !this.begins);
+				const core = this.core = this.recovery.make(this.looking || this.checking && !this.begins);
+				if (this.looking) this.pass(core.look());
 				if (this.share) core.sharedFrom(this.share.browser, this.share.surface);
 				this.pass(core.step());
 				for (const [plugin, data] of this.handed) core.hand(plugin, data);
@@ -3560,6 +3565,7 @@ function coreOf(reader, texts = []) {
 			its.end();
 		},
 		begin: () => steps(reader.begin()),
+		look: () => steps(reader.look()),
 		send: (message) => JSON.parse(reader.send(JSON.stringify(message))),
 		hand: (plugin, data) => reader.hand(plugin, data) ? null : reader.may_be_handed(plugin) ? "not running" : "names",
 		view: () => steps(reader.view()),
@@ -3589,7 +3595,7 @@ function coreOf(reader, texts = []) {
 function work(gets, takes) {
 	[program, more] = [gets, takes];
 	page.onmessage = ({ data }) => {
-		if (data.type === "load") load(data.checking, data.keep, data.waits).then(([core, recovery]) => reading.start(core, recovery, data.checking)).catch((error) => reading.fail(error));
+		if (data.type === "load") load(data.checking || data.looking === true, data.keep, data.waits).then(([core, recovery]) => reading.start(core, recovery, data.checking, data.looking)).catch((error) => reading.fail(error));
 		else if (data.type === "share") reading.follow(data.pictures, data.browser, data.surface);
 		else if (data.type === "begin") reading.begin();
 		else if (data.type === "marked") marked(data.is);

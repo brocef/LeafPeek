@@ -47,7 +47,7 @@ export function ConnectionLine({ sentence }: { sentence: Sentence }) {
 }
 
 export function Sidebar({ plugins, manages = false, route, sentence, controls, foot, version, pace }: {
-  /** Null while no game is shared, when nobody knows them. */
+  /** Null while no game is shared and LeafPeek shows none without one. */
   plugins: ViewPlugin[] | null;
   /** Whether there is a page on which plugins are loaded from files. */
   manages?: boolean; route: Route | null; sentence: Sentence; controls: ViewControls | null; foot?: ReactNode; version?: string | null; pace: string | null;
