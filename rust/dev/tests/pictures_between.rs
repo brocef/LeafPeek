@@ -72,13 +72,35 @@ fn log(left: &Left) -> (Vec<String>, usize) {
     (lines, broke.len())
 }
 
+/// The lines of a plugin, those of the Development plugin before the first look in an order of their own: the answers to what it asks at its start come from another thread than the
+/// states, before or after them.
+fn at_its_start(name: &str, lines: &Told) -> Told {
+    let mut lines = lines.clone();
+    let begun = lines.iter().take_while(|(looks, _)| *looks == 0).count();
+    if name == DEVELOPMENT {
+        lines[..begun].sort();
+    }
+    lines
+}
+
+#[test]
+fn only_what_the_development_plugin_is_told_before_the_first_look_may_come_in_another_order() {
+    let lines = |order: [(usize, &str); 3]| -> Told { order.into_iter().map(|(looks, line)| (looks, line.to_owned())).collect() };
+    let (one, other) = (lines([(0, "a state"), (0, "an answer"), (1, "a state")]), lines([(0, "an answer"), (0, "a state"), (1, "a state")]));
+    let differ = |name: &str, one: &Told, other: &Told| parts("told", &at_its_start(name, one), &at_its_start(name, other)).is_some();
+    assert!(!differ(DEVELOPMENT, &one, &other) && differ(RECORDER, &one, &other));
+    let (one, other) = (lines([(0, "a state"), (1, "a state"), (1, "an answer")]), lines([(0, "a state"), (1, "an answer"), (1, "a state")]));
+    assert!(differ(DEVELOPMENT, &one, &other), "after a look the order counts");
+    assert!(differ(DEVELOPMENT, &one, &lines([(0, "another state"), (1, "a state"), (1, "an answer")])), "and before it what is told");
+}
+
 /// Everything in which the two runs differ.
 fn differences(alone: &Left, between: &Left) -> Vec<String> {
     let mut found = Vec::new();
     assert_eq!(alone.looks, between.looks);
     for (what, one, other) in [("told", &alone.told, &between.told), ("sent by", &alone.sent, &between.sent)] {
         assert!(one.keys().eq(other.keys()));
-        found.extend(one.iter().filter_map(|(name, lines)| parts(&format!("{what} {name}"), lines, &other[name])));
+        found.extend(one.iter().filter_map(|(name, lines)| parts(&format!("{what} {name}"), &at_its_start(name, lines), &at_its_start(name, &other[name]))));
     }
     for (look, (one, other)) in alone.files.iter().zip(&between.files).enumerate() {
         let names: BTreeSet<_> = one.keys().chain(other.keys()).filter(|name| one.get(*name) != other.get(*name)).collect();
