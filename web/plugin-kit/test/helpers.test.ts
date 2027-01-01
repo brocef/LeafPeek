@@ -40,6 +40,58 @@ function compared(name: string, answerTo: (given: any) => unknown, told = (answe
 
 test.each(Object.keys(HELPERS_ASKED))("%s answers as the book has it", (name) => compared(name, (asks) => answer(HELPERS, name, asks, isItem)));
 
+/** Two of the same kind: one that is asked, and one that is led astray at each step. `turned`: the copy is asked and the one that it was made of is led astray, else the other way round. */
+function copied(Kind: any, turned: boolean): any {
+  return class {
+    its: any;
+    constructor(...given: unknown[]) { this.its = new Kind(...given); }
+    #beside(astray: (one: any) => void): any {
+      const before = this.its, copy = before.copy();
+      expect(copy).toBeInstanceOf(Kind);
+      for (const told of ["rows", "page", "pages", "underMouse", "movedFrom", "number", "read", "length"]) expect(copy[told], told).toStrictEqual(before[told]);
+      this.its = turned ? copy : before;
+      astray(turned ? before : copy);
+      return this.its;
+    }
+    follow(now: State): void {
+      const shop = now.values.player_shop, { time } = now;
+      const its = this.#beside((one) => {
+        // Covered, then the pages turned back and forth, with the times of a picture that came later, and the shop closed
+        const as = (value: object | undefined, later: number): State => ({
+          ...now, time: time + later, picture_time: time + later, new_picture_time: time + later, values: { ...now.values, ...(shop && { player_shop: { ...shop, read_at: time + later, value: { ...shop.value, ...value } } }) },
+        }) as State;
+        const ends = (first: boolean) => ({ first_row_visible: first, last_row_visible: !first, scroll_position: null });
+        one.follow(as({ rows: shop?.value.rows.map(() => null) ?? [] }, 0.25));
+        [true, false, true, false].forEach((first, at) => one.follow(as(ends(first), 0.5 + at / 4)));
+        one.follow({ ...now, time: time + 2, picture_time: time + 2, new_picture_time: time + 2, values: {} } as State);
+        one.forget();
+      });
+      its.follow(now);
+    }
+    take(shop: unknown): void {
+      const its = this.#beside((one) => { one.take({ rows: [], first_row_visible: true, last_row_visible: false, scroll_position: null }); one.forget(); });
+      its.take(shop);
+    }
+    forget(): void { this.#beside((one) => one.forget()).forget(); }
+    rowText(row: number): string { return this.its.rowText(row); }
+    pageText(): string { return this.its.pageText(); }
+    get number(): number { return this.its.number; }
+    get pages(): unknown { return this.its.pages; }
+    get page(): unknown { return this.its.page; }
+    get read(): boolean { return this.its.read; }
+    get length(): number { return this.its.length; }
+    get rows(): unknown { return this.its.rows; }
+    get underMouse(): unknown { return this.its.underMouse; }
+    get movedFrom(): unknown { return this.its.movedFrom; }
+  };
+}
+
+test.each([["helper_remembered", "RememberedShop", true], ["helper_remembered", "RememberedShop", false], ["helper_slots", "ShopSlots", true], ["helper_slots", "ShopSlots", false]] as const)(
+  "%s: a copy of a %s goes on as the book has it, and neither knows what the other is given (the copy is asked: %s)", (name, kind, turned) => {
+    const helpers = { ...HELPERS, [kind]: copied(HELPERS[kind], turned) };
+    compared(name, (asks) => answer(helpers, name, asks, isItem));
+  });
+
 const linesOf = (table: string) => JSON.parse(readFileSync(new URL(`../../../leafpeek/tables/${table}.json`, import.meta.url), "utf8"))[table] as { id: number; name: string }[];
 const every = { maps: linesOf("maps").map(({ id }) => id), equipment: linesOf("equipment").map(({ id }) => id), items: linesOf("items").map(({ name }) => name) };
 

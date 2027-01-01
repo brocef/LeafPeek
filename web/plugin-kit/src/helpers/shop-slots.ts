@@ -90,11 +90,11 @@ export class ShopSlots {
   #seller: string | null = null;
   #title: string | null = null;
   /** What each page showed. */
-  readonly #rows = new Map<ShopPage, Map<number, string>>();
+  #rows = new Map<ShopPage, ReadRows>();
   /** And how many rows it had: the fewest and the most. */
-  readonly #counts = new Map<ShopPage, [fewest: number, most: number]>();
+  #counts = new Map<ShopPage, [fewest: number, most: number]>();
   /** Where the thumb stood between its ends. */
-  readonly #between = new Set<number>();
+  #between = new Set<number>();
 
   /** Grows each time all was forgotten: what you keep by page is of another list when this has changed. */
   get number(): number { return this.#number; }
@@ -106,6 +106,24 @@ export class ShopSlots {
   get read(): boolean { return this.#read; }
   /** How many of that picture's rows can be rows of the list. The others are empty places below its end. */
   get length(): number { return this.#length; }
+
+  /** Another one that knows the same. What either is given from then on changes nothing in the other. For a plugin with `every_picture`: give a copy the picture between two looks, and throw it away. */
+  copy(): ShopSlots {
+    const other = new ShopSlots();
+    other.#number = this.#number;
+    other.#pages = this.#pages;
+    other.#page = this.#page;
+    other.#read = this.#read;
+    other.#length = this.#length;
+    other.#seen = this.#seen;
+    other.#seller = this.#seller;
+    other.#title = this.#title;
+    // What they hold is put in the place of the one before, and never changed itself
+    other.#rows = new Map(this.#rows);
+    other.#counts = new Map(this.#counts);
+    other.#between = new Set(this.#between);
+    return other;
+  }
 
   /** Begins anew. */
   forget(): void {

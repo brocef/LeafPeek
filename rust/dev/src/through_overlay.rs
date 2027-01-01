@@ -31,6 +31,11 @@ impl CoreLog for Quiet {
 /// Plugins' groups and titles, by their names.
 pub struct Way(BTreeMap<String, (String, Vec<Group>)>);
 
+/// The groups of one of LeafPeek's own plugins.
+pub fn groups_of(plugin: &str) -> Result<Vec<Group>, String> {
+    Way::new()?.0.remove(plugin).map(|(_, groups)| groups).ok_or_else(|| format!("no plugin {plugin}"))
+}
+
 impl Way {
     pub fn new() -> Result<Self, String> {
         let log: Log = Arc::new(Quiet);

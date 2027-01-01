@@ -30,7 +30,7 @@
 //!
 //! `leafpeek-dev write-played` writes them. What is played is in `tracker` and `market`.
 
-mod form;
+pub mod form;
 mod market;
 mod messages;
 mod playing;

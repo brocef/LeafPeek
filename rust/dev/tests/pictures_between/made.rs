@@ -34,6 +34,7 @@ use types::Json;
 
 use super::common::asked;
 use super::scenes::{HEIGHT, Scene, WIDTH};
+use super::shows_everything::{self, ShowsEverything};
 
 /// A safety net: nothing here takes nearly so long.
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -51,7 +52,6 @@ const WAITING: usize = 40;
 const DAY: f64 = 1.8e9;
 /// The plugin of somebody else that only writes down what it is told.
 pub const RECORDER: &str = "recorder";
-pub const DEBUGGER: &str = "debugger";
 pub const DEVELOPMENT: &str = "development";
 /// The file of the reports, which names their folders.
 const EVENTS: &str = "tasks/events.jsonl";
@@ -162,7 +162,7 @@ pub struct Left {
     /// By the plugin's name: what it was told, and what it sent.
     pub told: BTreeMap<String, Told>,
     pub sent: BTreeMap<String, Told>,
-    /// What the Debugger was shown between two looks, with the time of the picture.
+    /// What the plugin that shows everything was shown between two looks, with the time of the picture.
     pub showings: Vec<(f64, Json)>,
     /// So many states each plugin was given, also the same one again.
     pub stepped: BTreeMap<String, usize>,
@@ -382,10 +382,10 @@ impl Director {
 
     /// The host passes on what a picture between two looks shows, and nothing else.
     fn shows(&self) {
-        let before = self.held().handled.get(DEBUGGER).map_or(0, |(count, _)| *count);
+        let before = self.held().handled.get(shows_everything::NAME).map_or(0, |(count, _)| *count);
         self.change(|inner| inner.open = true);
         let held = self.held();
-        let mut held = self.until(held, "a picture between two looks is not shown", |inner| inner.handled[DEBUGGER].0 > before);
+        let mut held = self.until(held, "a picture between two looks is not shown", |inner| inner.handled[shows_everything::NAME].0 > before);
         held.left.shown += 1;
         held.open = held.over;
     }
@@ -757,7 +757,14 @@ impl Processes for Plugins {
     fn start(&self, program: Program) -> io::Result<Box<dyn Child>> {
         let CommandLine::Words(words) = &program.command else { return Err(io::ErrorKind::Unsupported.into()) };
         let own = words.get(1).is_some_and(|word| word == "plugin");
-        let name = if own { words[2].to_string_lossy().into_owned() } else { RECORDER.to_owned() };
+        let shows = words.iter().any(|word| word.to_string_lossy().ends_with("shows_everything.py"));
+        let name = if own {
+            words[2].to_string_lossy().into_owned()
+        } else if shows {
+            shows_everything::NAME.to_owned()
+        } else {
+            RECORDER.to_owned()
+        };
         let ((input, to), (from, output), (told, errors)) = (pipe()?, pipe()?, pipe()?);
         let ended = Arc::new((Mutex::new(false), Condvar::new()));
         let (director, ends) = (self.0.clone(), ended.clone());
@@ -781,7 +788,7 @@ fn speak(name: &str, director: &Arc<Director>, input: File, output: File, errors
     let time = Rc::new(Cell::new(0.0));
     let day = time.clone();
     match name {
-        "debugger" => serve(debugger::Debugger::default(), name, director, input, &send, errors, &time),
+        shows_everything::NAME => serve(ShowsEverything, name, director, input, &send, errors, &time),
         "market_analyzer" => serve(market::analyzer::Analyzer::new(Rc::new(move || DAY + day.get())), name, director, input, &send, errors, &time),
         "progression_tracker" => {
             let shared = director.clone();
@@ -829,7 +836,7 @@ fn hear(name: &str, director: &Director, input: File, mut answers: impl FnMut(&J
         let answered = answers(&message, now);
         let sent: Vec<String> = answered.iter().map(Json::written).collect();
         let line = director.folder.hidden(&line);
-        // What the Debugger is shown of a picture between two looks differs by its very purpose. What it is told of a look must not, nor what it says then
+        // What a plugin is shown of a picture between two looks differs by its very purpose. What it is told of a look must not, nor what it says then
         let showing = message.get("look").and_then(Json::truth) == Some(false);
         let picture = message.get("picture_time").and_then(Json::number);
         director.change(|inner| {
@@ -841,7 +848,7 @@ fn hear(name: &str, director: &Director, input: File, mut answers: impl FnMut(&J
                 // that gives its data before it draws gives newer ones for the second.
                 let told = inner.left.told.entry(name.to_owned()).or_default();
                 let sent = inner.left.sent.entry(name.to_owned()).or_default();
-                let answers = answered.iter().map(|one| (looks, but_for_shapes(name, one)));
+                let answers = answered.iter().map(|one| (looks, one.written()));
                 if looks == 0 {
                     // While the plugins start the host steps until the last is there, and a plugin that is there already can get an answer between two such
                     // steps. So each line counts once, wherever it stands
@@ -874,18 +881,6 @@ fn hear(name: &str, director: &Director, input: File, mut answers: impl FnMut(&J
     }
 }
 
-/// What a plugin sent. Without the Debugger's shapes: it may lay over a look what a picture between read less than a second ago and the look did not.
-fn but_for_shapes(name: &str, sent: &Json) -> String {
-    match sent.object() {
-        Some(sent) if name == DEBUGGER => {
-            let mut sent = sent.clone();
-            sent.remove("shapes");
-            Json::Object(sent).written()
-        }
-        _ => sent.written(),
-    }
-}
-
 const SOMEBODY_ELSES: &str = "title: Recorder
 command: [python, main.py]
 events: [level_up, died, death_updated, revived, stint_started, stint_ended, identity_check_started, identity_check_ended, game_window_found, game_window_lost, capture_paused, capture_resumed, problem, new_item, whereabouts_changed, exp_progress, exp_received, item_not_in_table, mesos_gained, item_gained]
@@ -899,7 +894,9 @@ pub fn run(looks: &[Look], pace: Pace, words: &[&str]) -> Left {
     let folder = Folder::of(&made);
     for (path, text) in [
         ("settings/core.yaml", format!("pictures_per_second: {}\nfont_set: windows\n", pace.setting)),
-        ("settings/plugins/debugger.yaml", "started: true\n".to_owned()),
+        ("settings/plugins/shows_everything.yaml", "started: true\n".to_owned()),
+        ("plugins/shows_everything/plugin.yaml", shows_everything::MANIFEST.to_owned()),
+        ("plugins/shows_everything/shows_everything.py", String::new()),
         ("plugins/recorder/plugin.yaml", SOMEBODY_ELSES.to_owned()),
         ("plugins/recorder/main.py", String::new()),
     ] {
