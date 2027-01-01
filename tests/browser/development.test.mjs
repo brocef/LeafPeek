@@ -39,7 +39,7 @@ test("a capture and a report reach the site with the picture, and the panel show
     { press: "Report" }, { press: "Hover not counted", until: "saved the report" },
     { forged: [{ type: "handed_in", text: JSON.stringify({ answers: [captured(says, 0)] }) }, { answers: [captured(says, 0)] }], after: 3, until: "[Capture]" },
   ];
-  const files = { "index.html": pageWith("/development.js", '<script src="/tells.js"></script>'), ...scripts("development.js"), "picture.png": picture("canvas.png"), ...filesOf("lib/"),
+  const files = { "index.html": pageWith("/development.js", '<script src="/tells.js"></script>'), ...scripts("development.js", "shared-picture.js"), "picture.png": picture("canvas.png"), ...filesOf("lib/"),
     ...Object.fromEntries(Object.entries(reader).map(([name, data]) => [`reader/${version}/${name}`, data])), "what.json": JSON.stringify({ address: `/reader/${version}/worker.js`, steps }) };
   const page = await givenOut(t, files), requests = [], wrong = [];
   let captures = 0, gone = false, late, broken;

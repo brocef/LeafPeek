@@ -13,14 +13,12 @@ import { serverDatabase, type Database } from "../database.ts";
 import { startDev, type Dev } from "../dev.ts";
 import { whySkipped } from "../real-reader.ts";
 import { Server } from "../server.ts";
-import { BESIDE, DEVELOPMENT_KEY, GOOD } from "../settings.ts";
+import { BESIDE, DEVELOPMENT_KEY, GOOD, OF_CARGO } from "../settings.ts";
 import { startChromium } from "./chromium.ts";
 
 const VERSION = "0.1.0-development-0123456789ab", FOR_PLAYERS = "0.1.0-0123456789ab";
 const PATH = `/reader/${VERSION}/development-results`, HEADER = "x-leafpeek-development";
 const skipped = whySkipped();
-/** What cargo needs to find what was built before: the programs of these tests get no other variable of this computer. */
-const OF_CARGO = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(CARGO_|RUSTUP_|USERPROFILE$|LOCALAPPDATA$|APPDATA$|TEMP$|TMP$)/i.test(name)));
 
 let database: Database, home: string;
 beforeAll(async () => {
