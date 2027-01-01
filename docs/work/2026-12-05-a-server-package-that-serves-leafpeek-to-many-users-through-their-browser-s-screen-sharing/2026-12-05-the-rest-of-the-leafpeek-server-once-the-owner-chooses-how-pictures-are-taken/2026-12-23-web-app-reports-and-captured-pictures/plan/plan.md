@@ -159,6 +159,14 @@ At this step the tests are seen to fail on copies with a word written in, and th
 
 *Done when* those pass, `npm run test:full` there too, and the built site answers 404.
 
+**As it was built** (2026-12-31):
+
+- **The tests with the real `npm run dev` and the real keeper are in a file of their own,** `test/browser/results.test.ts`. They and `dev.test.ts` are a group of their own, `dev`, since Next.js allows one `next dev` in a folder at a time. That a file loaded twice has the same keeper is tested without Next.js (`test/plain/results.test.ts`): the route's own file is in the repository, where no test writes.
+- **"No keeper runs" is seen by the site's output:** the keeper writes its warnings there too, so that output closes only when both have ended.
+- **Each request has a name,** `X-LeafPeek-Request`, which the worker makes. The site keeps the answers of the last 20, and gives one of a name that was done the answer of then. The number of the plugin would not do: it begins anew with each page.
+- **`npm run dev` prints both folders and the branch.** With another folder for the settings there is development mode only with a third argument, the data folder, so no test can write into the developer's own.
+- **When the keeper cannot be built or ends,** the site answers all the same, with a sentence for the panel. The next request starts it again. One that does not answer within 75 seconds is ended by force, below the 90 that the page waits.
+
 ## Step 8. The whole way, and the numbers
 
 - `official-web-app/test/browser/development.test.ts` with the real reader and the real keeper: a made-up game is shared, Report is pressed, and the folder in the test's data folder holds the picture that was shared (criteria 1 and 2), with the overlay's place taken by the page of `tests/browser/overlay.test.mjs`.

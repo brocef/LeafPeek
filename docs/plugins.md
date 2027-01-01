@@ -526,7 +526,7 @@ The last command builds LeafPeek, which takes some minutes the first time, and o
 
 1. **Press "Manage plugins"** in the side bar, then "Load a plugin from a file", and choose your file, or `examples/plugins/kill-counter.js` to begin with.
 2. **Read what the page says of it.** So you see what your manifest asks a player for. Then press "Load".
-3. **Press "Share the game's window"** at the top. Your plugin starts only now, whatever the list said before. Without the game you can share any other window: your plugin runs then and gets no values.
+3. **Press "Share the game's window"** at the top. Your plugin starts only now. Without the game you can share any other window: your plugin runs then and gets no values.
 4. **Press "Its page and settings"** to see what it draws.
 
 - **After each change of your file** press "Load its file again" on "Manage plugins". You are asked only if the manifest wants something new. The button is there until the page is loaded anew. After that, choose the file once more.

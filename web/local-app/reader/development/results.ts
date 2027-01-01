@@ -4,6 +4,8 @@ import type { More } from "../../../library/src/reader/work.js";
 
 /** The header in which the secret of the site's run goes back to it. */
 const SECRET = "X-LeafPeek-Development";
+/** The request's own name. A browser sends a request again by itself when its connection ends without an answer, and the site saves only one of each name. The plugin's number begins anew with each page. */
+const NAME = "X-LeafPeek-Request";
 const LONGEST = 300; // letters of the site's own reason
 const LIMIT = 90_000; // milliseconds for one question and its answer
 /** Requests that may be there at once, the one under way among them. Each can hold a whole picture. */
@@ -12,7 +14,8 @@ const MOST = 4;
 /** What went wrong, in words for the panel. */
 class Failed extends Error {}
 
-const why = async (answer: Response): Promise<string> => (await answer.text().catch(() => "")).trim().split("\n")[0]!.slice(0, LONGEST) || `it answered with ${answer.status}`;
+/** The site's reason, unless its answer is a page, as for an address that it does not have. */
+const why = async (answer: Response): Promise<string> => (/^text\/plain/.test(answer.headers.get("Content-Type") ?? "") && (await answer.text().catch(() => "")).trim().split("\n")[0]!.slice(0, LONGEST)) || `it answered with ${answer.status}`;
 
 type Ask = { kind?: unknown; task?: unknown; number?: unknown };
 
@@ -32,7 +35,7 @@ function forTheTasks(): ArrayBuffer {
 
 /** Whether the one that was asked for is among the answers. */
 const isAnswered = ({ kind, number }: Ask, answers: unknown[]) =>
-  (answers as { type?: unknown; number?: unknown }[]).some((one) => (kind === "tasks" ? one?.type === "tasks" : one?.type === "collected" && one.number === number));
+  (answers as { type?: unknown; number?: unknown; tasks?: unknown }[]).some((one) => (kind === "tasks" ? one?.type === "tasks" && Array.isArray(one.tasks) : one?.type === "collected" && one.number === number));
 
 /** Asks the site, and has `does` read the answer, both within the limit. It is never led to another address. */
 async function asks<Got>(address: string, how: RequestInit, does: (answer: Response) => Promise<Got>): Promise<Got> {
@@ -52,11 +55,12 @@ async function saved(address: string, request: ArrayBuffer): Promise<string> {
     if (!answer.ok) throw new Failed(`Nothing was saved: the local site refused it (${await why(answer)}).`);
     return (await answer.text()).trim();
   }).catch(as("Nothing was saved: the local site does not answer."));
-  return asks(address, { method: "POST", headers: { [SECRET]: secret, "Content-Type": "application/octet-stream" }, body: request }, async (answer) => {
+  return asks(address, { method: "POST", headers: { [SECRET]: secret, [NAME]: crypto.randomUUID(), "Content-Type": "application/octet-stream" }, body: request }, async (answer) => {
     if (answer.status >= 500) throw new Failed(`The local site failed (${await why(answer)}): it may still have been saved.`);
     if (!answer.ok) throw new Failed(`Nothing was saved: the local site refused it (${await why(answer)}).`);
     const text = await answer.text(), unclear = "The local site's answer cannot be understood: it may still have been saved.";
-    const told = await Promise.resolve(text).then((its) => JSON.parse(its) as { answers?: unknown; wrong?: unknown } | null).catch(as(unclear));
+    const told = await Promise.resolve(text).then((its) => JSON.parse(its) as { answers?: unknown; failed?: unknown; wrong?: unknown } | null).catch(as(unclear));
+    if (typeof told?.failed === "string") throw new Failed(told.failed); // the site's own sentence: the program that saves could not answer
     if (typeof told?.wrong === "string") throw new Failed(`Nothing was saved: ${told.wrong}.`);
     if (!Array.isArray(told?.answers) || !isAnswered(askedFor(request), told.answers)) throw new Failed(unclear);
     return text;
@@ -78,13 +82,15 @@ export function resultsTo(address: string): More {
     if (there >= MOST) return answer(failed(request, "Nothing was saved: earlier requests still wait."));
     there += 1;
     before = before.then(async () => {
-      try {
-        answer(await saved(address, request));
-      } catch (error) {
-        answer(failed(request, error instanceof Failed ? error.message : `It may not have been saved: ${String(error)}.`));
-        // The panel waits for the tasks after each answer, since the count may have changed. None come with this one
-        if (askedFor(request).kind !== "tasks") await saved(address, forTheTasks()).then(answer, () => undefined);
-      }
+      let why: string | undefined;
+      const text = await saved(address, request).catch((error: unknown) => {
+        why = error instanceof Failed ? error.message : `It may not have been saved: ${String(error)}.`;
+        return failed(request, why);
+      });
+      answer(text);
+      // The panel waits for the tasks after each answer, since the count may have changed. None come with a made-up one
+      const tasks = why !== undefined && askedFor(request).kind !== "tasks" && await saved(address, forTheTasks()).catch(() => undefined);
+      if (tasks) answer(tasks);
     }).catch((error: unknown) => console.error(error)).finally(() => { there -= 1; }); // the next one is sent all the same
   };
 }

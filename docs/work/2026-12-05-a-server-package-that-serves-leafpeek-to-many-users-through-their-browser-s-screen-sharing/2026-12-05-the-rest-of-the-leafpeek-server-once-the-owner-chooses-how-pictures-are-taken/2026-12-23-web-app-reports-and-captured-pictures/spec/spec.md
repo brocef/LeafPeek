@@ -113,6 +113,7 @@ The owner's rule for plugins excepts "perhaps … the debugging and development 
 | At most one request is being saved and one waits | `POST` | `only-ours.ts` | A flood. The place is free again when the answer is out or the connection breaks |
 
 - **The secret** is made anew at each start. No other site can read it, since the answer allows no other origin. It is not the text of `shared/development.ts`, which answers whoever connects to its port (`:17`).
+- **Another program on the same computer is not stopped,** whoever of its users runs it: only a browser is bound to what these headers say. It can fetch the secret and have files saved. That is accepted for a developer's own computer (2026-12-31).
 - **The first three checks exist** (`official-web-app/app/only-ours.ts:48`), but only while one signs in by name. They hold in development mode too from now on, whatever the way of signing in.
 - **The limit of 100,000 bytes** (`only-ours.ts:29`) is lifted for this one address, and only in development.
 - **A sign-in is not asked for.** The folder belongs to the computer, and in a local site anybody can sign in under any name.

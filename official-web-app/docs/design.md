@@ -225,6 +225,9 @@ LeafPeek's reader runs in the player's browser, as a worker. The site gives out 
 
 - **A version is a folder with plain files in it,** and `worker.js` is the worker. A changed file needs a new version, since a browser keeps every other file for a year.
 - **For players the proxy gives them out** (`Caddyfile`), compressed beforehand (`container/compress.mjs`). With `npm run dev` a route does it, from the folder `reader/`. No build holds that route.
+- **With `npm run dev` that route also takes in what LeafPeek for development wants saved,** at `/reader/<version>/development-results` (`shared/results.ts`, `shared/keeper.ts`). `app/only-ours.ts` looks at each request before a byte of its body is read: it has to come from this computer, by the
+  app's own address, from our own page, with the secret of this run, and with a length of at most 60 MB; one is saved at a time and one waits. The program `leafpeek-keeper` of the repository saves it, and ends with the site. Every request that was let in gets an answer. A browser sends one again by
+  itself when its connection ends without one, so each has a name, and one of a name that was done gets the answer of then.
 - **The rules stand twice,** in the `Caddyfile` and in `shared/reader-files.ts`. `test/container/compose.test.ts` asks both for the same addresses and compares the answers.
 
 **On Vercel there is no Caddy**

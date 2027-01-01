@@ -38,16 +38,22 @@
     watching.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
     look();
   });
-  /** All that was done until now is on the disk. */
-  const saved = () => {
-    const from = Date.now();
-    return new Promise((done, fail) => {
+  /** All that was done until now is on the disk. LeafPeek saves only when something has changed, and what came before may be saved already; so the Debugger is turned on or off, and the save that begins after that is waited
+   * for. A game has to be shared, for its switch. */
+  const saved = async () => {
+    goes("#/plugin/debugger");
+    const its = await shown("the Debugger's switch", () => document.querySelector("h1")?.textContent === "Debugger" && document.querySelector("main button[role=switch]:enabled"));
+    const from = Date.now(); // before the press: what it changes can be saved before the page hears of it
+    its.click();
+    await new Promise((done, fail) => {
       const late = setTimeout(() => fail(new Error("LeafPeek saved nothing")), LIMIT);
-      saves.addEventListener("saved", () => {
+      const look = () => {
         if (savedAt < from) return;
         clearTimeout(late);
         done();
-      });
+      };
+      saves.addEventListener("saved", look);
+      look();
     });
   };
   const main = () => document.querySelector("main")?.textContent ?? "";
@@ -176,7 +182,7 @@
     async "is gone"() {
       goes("#/plugins");
       await says("You have loaded none.");
-      const own = await says("Progression Tracker: runs."), heard = new Promise((settle) => signs.addEventListener("ran", settle, { once: true }));
+      const own = await says("Progression Tracker: is on, and runs while a game is shared."), heard = new Promise((settle) => signs.addEventListener("ran", settle, { once: true }));
       await import("/mine.js"); // the control: the file's code, run where it must not be, is heard
       await heard;
       return { own, ran };
