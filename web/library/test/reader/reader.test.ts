@@ -338,7 +338,7 @@ describe("BrowserReader", () => {
     expect(await typed).toEqual({ taken: true });
     const last = reader.finish();
     tell({ type: "finished", why: null });
-    expect([await last, reader.connection.current().state]).toEqual([null, "lost"]);
+    expect([await last, reader.connection.current()]).toEqual([null, { view: null, state: "lost", failures: 0 }]); // else a page would draw the other plugins too
   });
 
   it.each([{ checking: true }, { keep: "a-part", waits: true }] as const)("cannot look and have %o too", (more) => {

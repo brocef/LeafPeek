@@ -438,10 +438,10 @@ export class BrowserReader {
     this.show();
   }
 
-  /** The pages get the view from the first share on, and keep it after its end: the values grow old in it by themselves. Those of a reader that looks get it at once, and go on hearing that nothing is shared. */
+  /** The pages get the view from the first share on, and keep it after its end: the values grow old in it by themselves. Those of a reader that looks get it at once and until it ends, and go on hearing that nothing is shared. */
   private show(): void {
     const state: ConnectionState = !this.runs() ? "lost" : !this.shared ? "not_shared" : this.state.stage === "ready" && this.newest !== null ? "connected" : "connecting";
-    const view = this.shared || this.looking ? this.shown : null;
+    const view = this.shared || (this.looking && this.runs()) ? this.shown : null;
     if (state === this.snapshot.state && view === this.snapshot.view) return;
     this.snapshot = { view, state, failures: 0 };
     this.views.tell();

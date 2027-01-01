@@ -17,7 +17,7 @@ import { ManagePlugins } from "./ManagePlugins.js";
 import { Missing } from "./Missing.js";
 import { noticeOf } from "./Named.js";
 import { NavigationContext } from "./navigation.js";
-import { NotShared } from "./NotShared.js";
+import { NotShared, NotSharedCard } from "./NotShared.js";
 import { Overview } from "./Overview.js";
 import { PluginPage } from "./PluginPage.js";
 import { hashFromRoute, type Route } from "./routes.js";
@@ -43,7 +43,7 @@ export interface AppProps {
   foot?: ReactNode;
   /** LeafPeek's version, which stands under its name. Without one it is the version that the view's `controls` name, and with neither nothing stands there. */
   version?: string | null;
-  /** How a game is shared in this app: stands on each of the library's pages while none is (the connection's state `not_shared`). */
+  /** How a game is shared in this app: stands on each of the library's pages while none is (the connection's state `not_shared`), also above the page of a plugin that is of use without one. */
   howToShare?: ReactNode;
   /** What the app says of the connection and of reading, in place of the library's own sentence: in the sidebar, over the library's pages when it
    * is a banner, and as the heading while no game is shared. */
@@ -68,6 +68,9 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
   const view = useMemo(() => readView(snapshot.view), [snapshot.view]);
   // An address for Controls where the program has none, as in a reader inside the browser, shows the Overview, and so does one for plugins from files where the app takes none.
   const route: Route | null = (asked?.page === "controls" && view.controls === null) || (asked?.page === "plugins" && !plugins) ? { page: "overview" } : asked;
+  // While no game is shared, a reader that looks at what is kept names the plugins that are of use without one. Of its view nothing else is drawn
+  const ofUse = shared ? [] : view.plugins.filter((plugin) => plugin.without_game);
+  const looked = route?.page === "plugin" ? ofUse.find((plugin) => plugin.name === route.name) : undefined; // its page is the one shown
   const manages = route?.page === "plugins"; // it needs no game, and what is begun on it goes on when one is shared
   const given = useRef(new Set<string>()); // the plugins that have given a card since the page was opened, whatever page was shown then
   for (const plugin of view.plugins) if (plugin.overview !== null) given.current.add(plugin.name);
@@ -98,16 +101,17 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
     );
   }
 
-  const send = usable ? sender : null;
+  const send = usable || looked ? sender : null;
   let page: ReactNode;
   if (route === null) {
     page = children;
   } else if (route.page === "plugins") {
     page = plugins && <ManagePlugins plugins={plugins} listed={shared ? view.plugins : []} />;
-  } else if (!shared) {
-    page = <NotShared page={route.page} title={sentence.text} howToShare={howToShare} />;
+  } else if (!shared && !looked) {
+    const named = route.page === "plugin" && ofUse.length > 0 ? view.plugins.find((p) => p.name === route.name) : undefined;
+    page = <NotShared page={route.page} plugin={named} title={sentence.text} howToShare={howToShare} />;
   } else if (route.page === "plugin") {
-    const plugin = view.plugins.find((p) => p.name === route.name);
+    const plugin = looked ?? view.plugins.find((p) => p.name === route.name);
     // Keyed by name: another plugin's page keeps nothing of this one's (typed text, folded sections, its own page's frame).
     page = plugin ? <PluginPage key={plugin.name} plugin={plugin} send={send} overlayTooOldForFiles={overlayTooOldForFiles} manages={plugins !== undefined} /> : <Missing name={route.name} />;
   } else if (route.page === "settings") {
@@ -117,17 +121,18 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
   } else {
     page = <Overview plugins={view.plugins} given={given.current} areas={view.areas} now={view.now} not_needed={view.not_needed} silent={view.silent} reading={view.reading} values={view.values} send={send} />;
   }
-  const live = route !== null && shared && !manages; // a page drawn from the view
+  const live = route !== null && (shared || looked !== undefined) && !manages; // a page drawn from the view
   return (
     <LookProvider look={look ?? {}}>
       <NavigationContext.Provider value={navigation}>
         <div className="lp-app">
-          <Sidebar plugins={shared ? view.plugins : null} manages={plugins !== undefined} route={route} sentence={sentence} controls={view.controls} foot={foot} version={version} pace={pace} />
-          <main className={`lp-main${live && !usable ? " lp-dimmed" : ""}`}>
+          <Sidebar plugins={shared ? view.plugins : ofUse.length > 0 ? ofUse : null} manages={plugins !== undefined} route={route} sentence={sentence} controls={view.controls} foot={foot} version={version} pace={pace} />
+          <main className={`lp-main${live && shared && !usable ? " lp-dimmed" : ""}`}>
             {strip}
             {banners(notices)}
             {banners(full)}
             {route !== null && !manages && banner}
+            {looked && <NotSharedCard title={sentence.text} howToShare={howToShare} />}
             {live && banners(view.notices, noticeOf)}
             {live && banners(view.controls?.told ?? [])}
             {live ? <ItemIconsProvider versions={view.icons} send={send}>{page}</ItemIconsProvider> : page}

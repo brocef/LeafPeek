@@ -57,7 +57,8 @@ Then `npm run build:app`, since the worker's file is given out with the reposito
 | `web/library/src/read/view.ts` | `without_game` in `ViewPlugin`, false when it is missing |
 | `web/library/src/pages/App.tsx` | With `not_shared`: the plugins with the mark go to the side bar. The page of one is drawn with the card and the view's notices above it, not dimmed, and can send. It stands in `ItemIconsProvider` as with a game (line 133). All else is as today |
 | `web/library/src/pages/NotShared.tsx` | The card becomes a part of its own, used in both places. For a plugin that the view names but that does not run, the title and the line of section 4 |
-| `web/library/src/pages/Sidebar.tsx` | "None while no game is shared" stands only where no plugin is listed |
+| `web/library/src/pages/Sidebar.tsx` | "None while no game is shared" stands only where no plugin is listed: `App` gives it the list, so nothing but a comment changes there |
+| `web/library/src/reader/reader.ts` | Once a reader that looks has ended, its connection has no view any more. Its state is `lost` then, with which `App` would draw the pages of all plugins from the last view |
 
 **Tests:** `web/library/test/pages/not-shared.test.tsx` (9, 10, 11). Its test "a view from before is not drawn" stays as it is. `web/library/test/server-render.test.tsx` stays green.
 
