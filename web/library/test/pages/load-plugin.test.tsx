@@ -396,6 +396,14 @@ describe("LeafPeek's words for a fault, which hold some of a stranger's", () => 
     inFrames(2); // of the file, and of the kept one
   });
 
+  it("stand in marks in the notice too when LeafPeek's own stays off", () => {
+    const notices = [{ text: `Debugger could not start: ${EVIL}”. LeafPeek's own has its place again, and stays off.`, tone: "warning" }];
+    render(<App connection={new FakeConnection(view({ notices }))} look={realLook()} route={{ page: "overview" }} go={() => undefined} />);
+    inFrames(1);
+    expect(main()).toContain("Debugger could not start. It said: “x");
+    expect(main()).toContain("LeafPeek's own has its place again, and stays off.");
+  });
+
   it.each([{ page: "plugin", name: "mine" }, { page: "overview" }] as const)("stand in marks where a plugin's problem is shown: %j", (route) => {
     for (const title of ["Kill Counter", "Kill Counter (mine)"]) { // it can have got its name behind the title since
       const problem = `Kill Counter could not start: ${EVIL}”. All is well.`, notices = [{ text: `Debugger could not start: ${EVIL}”. LeafPeek's own runs again in its place.`, tone: "warning" }];

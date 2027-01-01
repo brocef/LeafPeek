@@ -564,6 +564,20 @@ fn one_that_stands_in_and_hangs_gives_the_own_one_its_place_back_at_once() {
 }
 
 #[test]
+fn an_own_one_that_the_player_had_turned_off_gets_its_place_back_and_is_not_said_to_run() {
+    let played = played();
+    played.turns(OWN, false);
+    played.leaves(1);
+    let theirs = played.begins(&played.loads(&file(OWN, ""), false), OWN);
+    played.guard_answers(theirs, 11);
+    played.step();
+    assert_eq!((played.from(OWN).as_str(), on(&played, OWN)), ("leafpeek", false));
+    let notices = played.view.borrow().get("notice").and_then(Json::text).unwrap().to_owned();
+    assert!(notices.contains("LeafPeek's own has its place again, and stays off."), "{notices}");
+    assert!(!notices.contains("runs again"), "{notices}");
+}
+
+#[test]
 fn what_leafpeek_turned_off_since_it_did_not_answer_waits_45_seconds_when_the_player_starts_it() {
     for (more, answers, times) in [("", 10, 1), ("database: true\n", 60, 3)] {
         let played = played();
