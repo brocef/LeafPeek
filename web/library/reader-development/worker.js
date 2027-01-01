@@ -26,10 +26,10 @@
 // b365ea6ea33943ff44822baa76b649c60bd3acbf747dffa50e6e4b65994e5479 web/library/src/reader/store.ts
 // 27751d2bdef46164a1e2213c01de26867cc494ba26bcc09813a0496431650698 web/library/src/reader/work.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
-// 628a55c4b30bf229edc86a8e3abfa8c0a5b1f439c3bb2f1a6a65f91c77e904dd web/local-app/reader/development/results.ts
+// 584049e03fd04221fcdfdc34013f5a2cc5a1627e486fb135d3069ce6ddc00596 web/local-app/reader/development/results.ts
 // 2fd6a400a01ee1f630af924d1316b448ed7ca00d77606561ba8f7e89a889d1ed web/local-app/reader/development/worker.ts
 // 4ddce95ca1c7e2b869667852748a0a61d38029360704f835d8638c1c3218cc0f web/local-app/reader/worker.config.ts
-// de4e055578bc7dee85fb6ee1cc8972faea10a88862e89262e9c762a78e6ffce7 the rest of this file
+// 38d6ae1479c7b3d26805bed20ea5e9f6e63c1902a715d1edc78135995fa2d949 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -726,7 +726,7 @@ var PART = 4096;
 var IN_ONE = 65536;
 /** The most bytes that the browser is asked for at once, but for one value of version 0.4, which it gives only whole. */
 var AT_ONCE = 1048576;
-var NAME = "leafpeek:";
+var NAME$1 = "leafpeek:";
 /** Before the part's, for an empty database that says that the part's own held something. The version that knew one copy only neither counts nor deletes it. */
 var HAD = "leafpeek-had:";
 var FILES = "files";
@@ -763,7 +763,7 @@ function copiesOf(part) {
 				return there && findStore(part, there);
 			},
 			remove: async () => {
-				await gone(NAME + part);
+				await gone(NAME$1 + part);
 				await gone(HAD + part);
 			},
 			remember: async () => settledBy((await browsers(true)).open(HAD + part, 1)).then((database) => database.close()),
@@ -798,7 +798,7 @@ function findStore(part, browsers = indexedDB) {
 function opened(part, make, browsers) {
 	return new Promise((done, fail) => {
 		let none = false;
-		const opening = browsers.open(NAME + part, 1);
+		const opening = browsers.open(NAME$1 + part, 1);
 		opening.onupgradeneeded = () => {
 			if (make) return void opening.result.createObjectStore(FILES);
 			none = true;
@@ -3534,13 +3534,16 @@ function work(gets, takes) {
 // reader/development/results.ts
 /** The header in which the secret of the site's run goes back to it. */
 var SECRET = "X-LeafPeek-Development";
+/** The request's own name. A browser sends a request again by itself when its connection ends without an answer, and the site saves only one of each name. The plugin's number begins anew with each page. */
+var NAME = "X-LeafPeek-Request";
 var LONGEST = 300;
 var LIMIT = 9e4;
 /** Requests that may be there at once, the one under way among them. Each can hold a whole picture. */
 var MOST = 4;
 /** What went wrong, in words for the panel. */
 var Failed = class extends Error {};
-var why = async (answer) => (await answer.text().catch(() => "")).trim().split("\n")[0].slice(0, LONGEST) || `it answered with ${answer.status}`;
+/** The site's reason, unless its answer is a page, as for an address that it does not have. */
+var why = async (answer) => /^text\/plain/.test(answer.headers.get("Content-Type") ?? "") && (await answer.text().catch(() => "")).trim().split("\n")[0].slice(0, LONGEST) || `it answered with ${answer.status}`;
 /** What the plugin asked for, from the head of the request (rust/keeper/src/speaks.rs). */
 function askedFor(request) {
 	const length = new DataView(request).getUint32(0, true);
@@ -3557,7 +3560,7 @@ function forTheTasks() {
 	return bytes.buffer;
 }
 /** Whether the one that was asked for is among the answers. */
-var isAnswered = ({ kind, number }, answers) => answers.some((one) => kind === "tasks" ? one?.type === "tasks" : one?.type === "collected" && one.number === number);
+var isAnswered = ({ kind, number }, answers) => answers.some((one) => kind === "tasks" ? one?.type === "tasks" && Array.isArray(one.tasks) : one?.type === "collected" && one.number === number);
 /** Asks the site, and has `does` read the answer, both within the limit. It is never led to another address. */
 async function asks(address, how, does) {
 	const limit = new AbortController(), late = setTimeout(() => limit.abort(), LIMIT);
@@ -3585,6 +3588,7 @@ async function saved(address, request) {
 		method: "POST",
 		headers: {
 			[SECRET]: secret,
+			[NAME]: crypto.randomUUID(),
 			"Content-Type": "application/octet-stream"
 		},
 		body: request
@@ -3593,6 +3597,7 @@ async function saved(address, request) {
 		if (!answer.ok) throw new Failed(`Nothing was saved: the local site refused it (${await why(answer)}).`);
 		const text = await answer.text(), unclear = "The local site's answer cannot be understood: it may still have been saved.";
 		const told = await Promise.resolve(text).then((its) => JSON.parse(its)).catch(as(unclear));
+		if (typeof told?.failed === "string") throw new Failed(told.failed);
 		if (typeof told?.wrong === "string") throw new Failed(`Nothing was saved: ${told.wrong}.`);
 		if (!Array.isArray(told?.answers) || !isAnswered(askedFor(request), told.answers)) throw new Failed(unclear);
 		return text;
@@ -3623,12 +3628,13 @@ function resultsTo(address) {
 		if (there >= MOST) return answer(failed(request, "Nothing was saved: earlier requests still wait."));
 		there += 1;
 		before = before.then(async () => {
-			try {
-				answer(await saved(address, request));
-			} catch (error) {
-				answer(failed(request, error instanceof Failed ? error.message : `It may not have been saved: ${String(error)}.`));
-				if (askedFor(request).kind !== "tasks") await saved(address, forTheTasks()).then(answer, () => void 0);
-			}
+			let why;
+			answer(await saved(address, request).catch((error) => {
+				why = error instanceof Failed ? error.message : `It may not have been saved: ${String(error)}.`;
+				return failed(request, why);
+			}));
+			const tasks = why !== void 0 && askedFor(request).kind !== "tasks" && await saved(address, forTheTasks()).catch(() => void 0);
+			if (tasks) answer(tasks);
 		}).catch((error) => console.error(error)).finally(() => {
 			there -= 1;
 		});

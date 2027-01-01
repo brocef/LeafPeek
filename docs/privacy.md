@@ -145,6 +145,14 @@ While one of them is written, a second file with its name lies beside it for a m
 - **This is so since the overlay is a program of its own.** Up to version 0.4.0 it was a part of a larger program, which can take pictures of your screen. On a Mac you allowed Terminal to record the screen for that one. If you need it for nothing else, turn it off
   ([README](../README.md#if-you-used-leafpeek-040-or-earlier)).
 
+## A site in development mode
+
+This is only for people who work on LeafPeek, and start its site on their own computer with `npm run dev`. leafpeek.app has none of it, and neither has a site that was built.
+
+- **What it saves:** with Report or Capture in the Development panel, one whole picture of the game's window and what LeafPeek read from it. The picture shows the names and the chat that were on the screen. Nothing is saved by itself.
+- **Where:** in `reports/` and `tasks/` in the folder `LeafPeekData`, or in the one that `LEAFPEEK_DATA` names. It stays on that computer until somebody deletes it.
+- **Only that computer can have something saved,** and only LeafPeek's own page there: not another site in the same browser, and no plugin from a file.
+
 ## On a page or a server that somebody else runs
 
 LeafPeek is open source, so others can build on it, and **what their site does is theirs to say, not LeafPeek's**. Two things tell you where you stand:

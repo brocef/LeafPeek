@@ -280,6 +280,7 @@ read from that same picture, for an agent to look into.
   Windows, in PowerShell, `$env:LEAFPEEK_DEVELOPMENT = "1"; cargo run --release -p leafpeek -- run --overlay`. `--overlay` puts the panel on
   the game. Without it, the panel is on the web page at http://127.0.0.1:8770, and the 5-second countdown below is the time to
   go back to the game and put the mouse in place.
+  **In the browser** `npm run dev` in `official-web-app/` is development mode, and saves reports and captures into the same folders. Its pictures come through the browser's sharing, which the field `pictures` says. A page makes no recordings.
 - **To see on the game what does not read,** turn on the Debugger, which is off at first: Run on its page of the web page, or Start in the
   overlay's settings window.
 - **Filing one.** The panel's first row is **Report** (above the tasks, also when there are none). Report, then **Unrecognized

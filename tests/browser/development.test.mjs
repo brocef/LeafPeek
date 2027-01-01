@@ -78,6 +78,8 @@ test("a capture and a report reach the site with the picture, and the panel show
   // The plugin asks for the tasks at its start, and the page's program once more when it hears only after that from where the share is. After a failure the worker asks once: for the site that was gone that comes to nothing, unless it is there again by then.
   // The capture for the site that was gone never came
   assert.match(requests.map(({ ask: { kind } }) => kind).join(" "), /^tasks( tasks)? capture capture( tasks)? capture report$/);
+  const numbers = requests.flatMap(({ ask: { kind, number } }) => (kind === "tasks" ? [] : [number])), [first] = numbers;
+  assert.deepEqual(numbers, [first, first + 1, first + 3, first + 4]); // the third capture never came
   for (const request of requests.filter(({ ask: { kind } }) => kind !== "tasks")) {
     isThePicture(request);
     assert.ok(request.picture.age <= 2 && request.picture.time >= 0, JSON.stringify(request.picture));

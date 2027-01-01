@@ -21,6 +21,11 @@ it("writes why a sign-in was refused, when it is one of our own words", () => {
   expect(written("a sign-in was refused", { reason: "MARKER MARKER" as "expired" })).not.toContain("MARKER");
 });
 
+it("writes what became of something that was to be saved, when it is a plain word", () => {
+  expect(written("development mode was asked to save something", { outcome: "saved" })).toMatch(/ something outcome=saved\n$/);
+  expect(written("development mode was asked to save something", { outcome: "MARKER MARKER" })).not.toContain("MARKER");
+});
+
 it("writes an error's name and code, and nothing else of it", () => {
   const error = Object.assign(new TypeError("MARKER in the message", { cause: new Error("MARKER in the cause") }), {
     code: "23505", detail: "Key (value)=(MARKER) already exists.", where: "MARKER", query: "MARKER", stack: "MARKER",

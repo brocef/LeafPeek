@@ -67,7 +67,7 @@ Run `tcw validate` before committing.
   another folder's `node_modules/`.
 - Tests that need the running game, and the project owner at the computer, are left out unless asked for (CONTRIBUTING.md, "Live tests"). On a Mac only run them when the
   project owner says the game is open. On Windows the live tests show windows of their own: run them only when the owner says so, with the game closed.
-- To start LeafPeek in development mode: `LEAFPEEK_DEVELOPMENT=1 cargo run --release -p leafpeek -- run --overlay`, in `rust/`.
+- To start LeafPeek in development mode: `LEAFPEEK_DEVELOPMENT=1 cargo run --release -p leafpeek -- run --overlay`, in `rust/`. In the browser: `npm run dev` in `official-web-app/` (`-- --plain` for what players get).
 - After changing the reader, the engine, a plugin, `web/library/src/reader/` or `web/library/src/overlay/`, run `npm run test:browser` at the repository's root, and see that nothing was skipped. It needs
   the built library and page (`npm run build`, `npm run build:reader-page`).
 - After changing anything under `web/` or `plugins/`, run `npm test` at the repository's root (Node 24, as `.nvmrc` says), and `npm run

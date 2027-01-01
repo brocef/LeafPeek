@@ -7,7 +7,7 @@ Setting it up is in the [README](../README.md), "For developers". Run every comm
 | Command | What it does | Needs |
 |---|---|---|
 | `npm run library` | builds the library as it is now, installs the app's packages again with a fresh copy of it, and makes missing settings files | the root's packages (`npm ci --ignore-scripts` there) |
-| `npm run dev` | starts Postgres and Supabase's sign-in program (`compose.dev.yaml`), brings the database up to date, makes the reader's files and starts the app at `http://localhost:3000`. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Docker, `.env.development.local`, and for the reader Rust |
+| `npm run dev` | starts Postgres and Supabase's sign-in program (`compose.dev.yaml`), brings the database up to date, makes the reader's files and starts the app at `http://localhost:3000`, in development mode: LeafPeek can save reports and captures on this computer (`-- --plain`: without it). With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Docker, `.env.development.local`, and for the reader Rust |
 | `npm run settings` | makes `.env.development.local` and `.env.production.local` where they are missing; `npm run library` does it too | Node only |
 | `npm test` | the plain tests and the type check | Node and `git` |
 | `npm run test:full` | builds the app twice, the second time as the official site with made-up reader's files, compares the two versions and asks for these files, then runs the database tests and the browser tests | see below |
