@@ -216,6 +216,22 @@ fn one_from_a_file_that_hangs_or_floods_while_one_of_ours_ends_is_stopped_for_th
     }
 }
 
+/// Nobody else can have made it late, made it send too much or broken its start.
+#[test]
+fn what_is_our_own_fault_stops_no_plugin_from_a_file() {
+    for (how, then) in [(End::NotInTime, AT_ONCE), (End::Sent, AT_ONCE), (End::Hangs, AT_ONCE), (End::DidNotStart, Then::Off(Why::DidNotStart))] {
+        let mut played = Played::with_a_file();
+        assert_eq!(played.ends(ANALYZER, how, 1000.0), [(ANALYZER, then)], "{how:?}");
+    }
+}
+
+#[test]
+fn one_from_a_file_that_fails_at_its_start_while_one_of_ours_ends_is_off_for_its_own_error() {
+    let mut played = Played::with_a_file();
+    let ended = [(ANALYZER, End::Silent, 1000.0), (COUNTER, End::DidNotStart, 1000.0)];
+    assert_eq!(played.noticed(1003.0, &ended), [(COUNTER, Then::Off(Why::DidNotStart)), (ANALYZER, AT_ONCE)]);
+}
+
 #[test]
 fn an_error_while_it_starts_turns_every_shut_in_plugin_off() {
     for plugin in [ANALYZER, COUNTER] {
