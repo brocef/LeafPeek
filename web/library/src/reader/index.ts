@@ -8,6 +8,8 @@ export { BrowserReader, SLOW } from "./reader.js";
 export type { PictureAnswer, PictureWish, ReaderOptions, ReaderState, ReadShare, TakenPicture } from "./reader.js";
 export type { TakenPixels } from "./covering.js";
 export { heldBackWords } from "../read/held-back.js";
+export { otherCopyWords } from "../read/other-copy.js";
+export type { OtherCopyWords } from "../read/other-copy.js";
 export type { HeldBack, Keeping, Loading, Look, NoPicture, NotHanded, Slow } from "./messages.js";
 export type { Answered, FromFilesState, LookedAt, PluginList, PluginsFromFiles } from "./plugins/from-files.js";
 export type { PluginFile, PluginKept, PluginOwn } from "./plugins/loading.js";

@@ -47,7 +47,7 @@ it("saves at once when it is asked to, although no save is due", async () => {
 describe("loading", () => {
   it("begins empty in a new browser, and says so", async () => {
     await keeping.load();
-    expect(state()).toEqual({ state: "on", why: null, lost: [], empty: true, heldBack: [], files: 0, bytes: 0, savedAt: null });
+    expect(state()).toEqual({ state: "on", why: null, lost: [], other: null, empty: true, heldBack: [], files: 0, bytes: 0, savedAt: null });
     await step(5000);
     expect(store.save).not.toHaveBeenCalled(); // nothing to keep, nothing to save
     folder.put("a", "one");

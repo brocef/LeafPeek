@@ -974,7 +974,9 @@ describe("what LeafPeek keeps in this browser", () => {
   }
   /** Changes both copies of the one part that is there, as the page's own scripts could, and gives both lists. The reader's worker must have ended. */
   const inTheDatabase = async (page: Page, how: "newer" | "a file less" | "nothing") => [await inOneCopy(page, how, false), await inOneCopy(page, how, true)].join();
-  const inOneCopy = (page: Page, how: "newer" | "a file less" | "nothing", second: boolean) => page.evaluate(async ([how, second]) => {
+  /** Of the two copies the first is damaged, and the second is whole, three saves older and from two hours and a quarter before. */
+  const onlyAnOlderOne = async (page: Page) => { await inOneCopy(page, "three saves older", true); await inOneCopy(page, "a file less", false); };
+  const inOneCopy = (page: Page, how: "newer" | "a file less" | "three saves older" | "nothing", second: boolean) => page.evaluate(async ([how, second]) => {
     const { storageBuckets } = navigator as unknown as { storageBuckets: { open(name: string): Promise<{ indexedDB: IDBFactory }> } };
     const bucket = second ? await storageBuckets.open("leafpeek-second") : null, browsers = bucket?.indexedDB ?? indexedDB;
     const name = (await browsers.databases()).map(({ name }) => name!).find((name) => name.startsWith("leafpeek:"))!;
@@ -985,6 +987,7 @@ describe("what LeafPeek keeps in this browser", () => {
     const list = await settled(files.get("/list"));
     if (how === "newer") files.put({ ...list, format: list.format + 1 }, "/list");
     if (how === "a file less") files.delete("settings/plugins/market_analyzer.yaml");
+    if (how === "three saves older") files.put({ ...list, count: list.count - 3, savedAt: list.savedAt - 135 * 60_000 }, "/list");
     await over;
     // A reader that kept nothing must have changed nothing.
     const held = JSON.stringify({ ...list, files: [...list.files] });
@@ -1135,6 +1138,37 @@ describe("what LeafPeek keeps in this browser", () => {
     await says(page, lost); // it looked once more, with another reader
     expect(await page.evaluate(() => window.stand.readers.length)).toBe(2);
     expect(await inTheDatabase(page, "nothing")).toBe(before);
+    await press(page, "Go on without them");
+    await says(page, THE_CHECK);
+    await canPress(page, "Start", true);
+    await press(page, "Start");
+    await hasDays(page, "7");
+    await setDays(page, "14");
+
+    // The newest copy is damaged and the other one is older: the player is told of it, and chooses.
+    const older = /^There is an older copy, and LeafPeek can read every file in it\. It is from \d{4}-\d\d-\d\d \d\d:\d\d, 2 hours older than the newest one \(\d{4}-\d\d-\d\d \d\d:\d\d\)\.$/;
+    const asks = async () => {
+      for (const sentence of [lost, "It holds the Market Analyzer's settings.", older, "Nothing changes until you choose.", "LeafPeek looks at both copies once more. Nothing is lost by it.", /^Everything is as it was then: settings, records, /,
+        /^What was in the files that cannot be read is lost for good, since the older copy is overwritten too\. /]) await says(page, sentence);
+      for (const name of ["Try again", "Use the older copy", "Go on without them"]) await there(page, button(page, name));
+    };
+    await anew(() => onlyAnOlderOne(page));
+    await press(page, "Share the game");
+    await asks();
+    const both = await inTheDatabase(page, "nothing");
+    await press(page, "Try again");
+    await saysNoMore(page, older);
+    await asks();
+    expect(await inTheDatabase(page, "nothing")).toBe(both);
+    await press(page, "Use the older copy");
+    await says(page, THE_CHECK);
+    await canPress(page, "Start", true);
+    await press(page, "Start");
+    await hasDays(page, "14");
+
+    await anew(() => onlyAnOlderOne(page)); // both copies were whole again: else the second one would not be what is asked about
+    await press(page, "Share the game");
+    await asks();
     await press(page, "Go on without them");
     await says(page, THE_CHECK);
     await canPress(page, "Start", true);

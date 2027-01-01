@@ -479,7 +479,7 @@ async function share() {                                         // called in th
 | `reader.hand(plugin, data, answered)` | Hands a plugin something to show that your page has from elsewhere: anything that JSON can hold, up to 4,000 bytes. The plugin draws it wherever it draws, also on an overlay (docs/plugins.md, "What a page hands a plugin"). It is written into no log and no file. A plugin has it only while it runs, so hand it over again after `begin()` and when the plugin is turned on. False when it was too large or the reader is not ready. Else `answered`, if you give it, is called once with whether the plugin has got it: null when it has, `"not running"` when no plugin of this name runs now, so that you can try again later, or `"names"` when the plugin is one that the player loaded from a file. Such a one gets nothing from a page, since other players' names can be in it, so do not let the player wait for it. LeafPeek keeps the last one for its own plugin of that name, should that take its place back. |
 | `reader.plugins` | Plugins that the player loads from files ("Plugins from files", below). |
 | `reader.finish()` | For a page that is about to go: ends the share and LeafPeek, whose plugins save, then saves for the last time and ends the reader. Settled with null once all is safe, or when somebody has deleted what was kept, else with the reason. The reader then stays, and `finish()` tries once more. One reason is `BROKE_AT_ITS_END`, a sentence for the player: LeafPeek had a fault while it closed, so what it noted in the last seconds can be missing. All else is saved and another tab can go on, so show it as it is, without "could not be saved"; the next `finish()` is settled with null. |
-| `reader.goOn(answer)` | The player's answer when what is kept is damaged or from a newer LeafPeek (below). |
+| `reader.goOn(answer)` | The player's answer when what is kept is damaged or from a newer LeafPeek: `"without the lost files"`, `"the older copy"` or `"keep nothing"` (below). |
 | `reader.end()` | Ends it at once, without a save. Make a new `BrowserReader` to go on. |
 
 - **Checking first:** `new BrowserReader(address, { checking: true })` reads the game and starts no plugin until `reader.begin()`, so that the player can first see in the view whether the game is read well. `begin()` may come while the reader still loads. It throws for a reader
@@ -543,7 +543,7 @@ const reader = new BrowserReader(address, { keep: "<part>" });  // without `keep
 
 - **What is kept:** the settings, and what the plugins write into their data folders. Not the logs.
 - **When:** a second after a change at the earliest. After a save the reader waits ten times as long as that took, but 30 seconds at most.
-- **How much is written:** a file of at most 64 KB whole, and of a larger one only the parts of 4 KB that changed. So a large database is saved about as often as a small one. All of a large file is written when it is new, after a fault of LeafPeek, into a copy that missed a save, and once after the update from 0.4.0. A save is whole or did not happen, also when the browser is killed in the middle of it.
+- **How much is written:** a file of at most 64 KB whole, and of a larger one only the parts of 4 KB that changed. So a large database is saved about as often as a small one. All of a large file is written when it is new, after a fault of LeafPeek, into a copy that missed a save, into both when one copy could not give it for the other, and once after the update from 0.4.0. A save is whole or did not happen, also when the browser is killed in the middle of it.
 - **Twice, in Chrome and Edge:** a kill in the middle of a save can damage the browser's database, and Chromium then deletes all of it at its next start. So a second copy lies in the storage bucket `leafpeek-second`, and the next reader takes whichever is whole and newer. Both count for the room that your site has.
   A browser without storage buckets has one copy, and can lose everything that way: `empty` is true again.
 - **If your page keeps a mark of its own** that something is kept, give `marked` beside `keep`: a function that says whether the mark is there now, or `undefined` when it cannot be read. Only a site that offered deletion before 2026-12-24 needs that. The reader calls it when one copy is gone, and waits
@@ -563,13 +563,27 @@ const reader = new BrowserReader(address, { keep: "<part>" });  // without `keep
 | `opening`, `elsewhere` | It waits for the part or loads the files; another reader has the part (above) |
 | `waiting`, `asking`, `unanswered` | With `waits`: before `take()`; the other reader was asked to let go; it has not done so for 10 seconds (above) |
 | `newer` | What is there is from a newer LeafPeek. Nothing runs and nothing is changed until `goOn("keep nothing")`, after which nothing is saved. A page that is loaded again gets the newer reader. The reader of 0.4.0 says this of everything that a later one saved: if your site goes back to 0.4.0, its players do not see their data until the later one is there again. |
-| `damaged` | The files in `lost`, of `files` in all, cannot be read, or lie there without being part of the last save. Nothing runs and nothing is changed until `goOn("without the lost files")` or `goOn("keep nothing")`. To look once more, end the reader and make another. |
+| `damaged` | The files in `lost`, of `files` in all, cannot be read, or lie there without being part of the last save. Nothing runs and nothing is changed until `goOn("without the lost files")`, `goOn("the older copy")` or `goOn("keep nothing")`. To look once more, end the reader and make another. `other` says what is known of the second copy (below the table). |
 | `on` | All is saved but for what `heldBack` names. `empty` says that nothing was there, until the first save. |
 | `failing` | The last save failed, or has not ended after 30 seconds. `why` says how, and what was there before is still there: that there is no more room for the site, that a file is too large (`FILE_TOO_LARGE`), that the browser has not finished the last save, or else the browser's own words. With `FILE_TOO_LARGE` more room on the disk does not help. Since large files lie in parts, no browser that we tried says it any more. After a failure it tries again in 10 seconds. |
 | `full` | It is more than the most |
 | `off` | Nothing is kept: the browser refused, or gave no answer for 10 seconds (30 for one file), or the data were deleted while LeafPeek ran, or the player chose so. `finish()` is then settled with null at once, unless it was the one that found this out. |
 
-Show the player `why` in the last three, and let the browser ask before the page is left (`beforeunload`) only in those. A browser may delete what a site keeps when the disk is full. `navigator.storage.persist()` asks it not to.
+**When files are damaged, the second copy may still hold them.** In the state `damaged` `keeping.other` is one of these, and null in every other state:
+
+| `other` | What it means |
+|---|---|
+| `{ savedAt, newest, has }` | There is an older copy, and the reader can read every file in it: each is there with its size. The two times are when it and the newest one were saved, in milliseconds since 1970. `savedAt` can be the later one, if the computer's clock was set back. `has` names those of the `lost` files that it has |
+| `"did not open"` | The browser did not open the second copy, or gave no answer. It may hold all of them. A new reader looks again |
+| `null` | Nothing is known that could help |
+
+- **`goOn("the older copy")`** takes that copy as it is, and the next save brings it into both. What is newer is gone then, and nothing of the two is mixed. Where `other` tells of no older copy, the answer does nothing and the question stays. So have that button only when `other` has the two times.
+- **`goOn("without the lost files")` destroys the second copy too:** the next save overwrites it, or the next visit does if it did not open. So tell the player before the press, in both cases, that the files may still be whole there and are lost for good by it. The reader cannot know what your page shows.
+- **`goOn("keep nothing")`** leaves both copies as they are, and the next visit asks again.
+- **The sentences are there:** `otherCopyWords(keeping)` gives `about` for above the buttons, and `tryAgain`, `useOlder` and `goOn`, each to stand beside its button. `useOlder` is null where no older copy is offered, and all of it is null where nothing is known. Put the button that makes a new reader first.
+- **If the older copy cannot be read after all,** the state is `off`, and `why` says so. Nothing was changed.
+
+Show the player `why` in the last three states of the first table, and let the browser ask before the page is left (`beforeunload`) only in those. A browser may delete what a site keeps when the disk is full. `navigator.storage.persist()` asks it not to.
 
 **To try it with the game,** in Chrome or Edge. It needs Rust ([browser-reader.md](browser-reader.md#making-the-files)):
 
