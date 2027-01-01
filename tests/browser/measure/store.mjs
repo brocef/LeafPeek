@@ -83,7 +83,7 @@ try {
   process.stdout.write(`${cpus()[0].model.trim()}, ${process.platform}, Node ${process.versions.node}, ${new Date().toISOString().slice(0, 10)}${load()}. The program ${createHash("sha256").update(wasm).digest("hex").slice(0, 12)}, ${wasm.length} bytes.\n`);
   for (const size of sizes) {
     const time = measured(module, size);
-    if (size === 180) process.stdout.write(`The number that decides, on the Windows PC: ${ms(time)}, ${time > LIMIT ? "ABOVE" : "within"} ${LIMIT} ms.\n`);
+    if (size === 180) process.stdout.write(`The number that decides${process.platform === "win32" ? "" : " counts on the Windows PC alone. Here it is"}: ${ms(time)}, ${time > LIMIT ? "ABOVE" : "within"} ${LIMIT} ms.\n`);
   }
   process.stdout.write(`Done${load()}.\n`);
 } catch (error) {

@@ -67,7 +67,7 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 
 **`tests/node/plugin-store.test.mjs`** loads the built file:
 
-- its size (C14), its one function, and that it asks for nothing but SQLite's four;
+- its size (C14), and that it asks for nothing but SQLite's four functions;
 - the memory's limit: a sort that needs too much, room that is not to be had, and after each of them a next question that is answered;
 - a small file in, changed, and its changed parts out, compared with Node's own SQLite.
 
@@ -78,8 +78,37 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 **Who may have `unsafe`:**
 
 - **`rules.rs`:** `rust/kit-store/src/exports.rs` joins the list, as a file and not as a package. And a new look: each package but the four that speak with the system has `[lints] workspace = true`. Without that line nothing is denied, and the test of today does not see it. Plant a package without it.
-- **`AGENTS.md`:** "`unsafe` is only for `rust/mac`, `rust/mac-dev`, `rust/windows`, `rust/windows-dev`, the two files that a web page calls (`rust/web/src/exports.rs`, `page_exports.rs`) and the one that the plugin kit calls (`rust/kit-store/src/exports.rs`); each use says why it is sound." `docs/design.md` has the same list, and changes with it.
+- **`AGENTS.md`,** once the owner has said so themselves: "`unsafe` is only for `rust/mac`, `rust/mac-dev`, `rust/windows`, `rust/windows-dev`, the two files that a web page calls (`rust/web/src/exports.rs`, `page_exports.rs`) and the one that the plugin kit calls (`rust/kit-store/src/exports.rs`); each use says why it is sound." `docs/design.md` has the same list, and changes with it.
 - **In `exports.rs`** the allowance stands at the one function and not at the top of the file, so that a second use is refused by the compiler.
+
+#### As it was built
+
+1 January 2027, in `rust/kit-store/`. The calls and their numbers stand in `src/program.rs`, and how a statement and its values stand in the room in `src/values.rs`. Step 5 needs both; `tests/plugin-store.mjs` speaks with the program as the kit will, and can be read as a pattern.
+
+**What is otherwise than planned**
+
+- **Two files more:** `src/program.rs` has the calls and `src/store.rs` the database, in place of `src/lib.rs`.
+- **The file's largest size is held below the memory** (S7). Otherwise a database that fills the memory could not even be made smaller.
+- **After SQLite has ended a whole by itself,** every statement is refused until the kit has taken the whole back (call 12). The plan did not have that. `insert or rollback` does it too, and not only the three errors of S1.
+- **`last` is `null`** where the new row's number is beyond `Number.MAX_SAFE_INTEGER`. The change is made, so an error would be wrong.
+- **`changed` is 0** for `create table` and its like. SQLite itself goes on naming the number of the statement before.
+- **The look that is broken off** is tested with pages that the test hands in, since SQLite's table shows a damaged page like any other.
+- **The program gives out more functions than `store`:** ten of `sqlite-wasm-rs`, which SQLite's C code calls. None is ours, and the kit calls none of them.
+- **The npm script in `package.json`** is an input of the page's build, so `leafpeek/host/web/app/built-from.json` changed with it.
+- **`AGENTS.md` is not changed yet.** It is also `CLAUDE.md`, the rules for agents, and its sentence on `unsafe` waits for the owner's own word. The sentence stands above.
+
+**Measured** on the Mac (Apple M5 Max, Node 24.17, load 7.0 to 7.4), three runs of `tests/browser/measure/store.mjs` with 100 hand-overs each, the smallest and the largest:
+
+| | 15 MB | 118 MB | 180 MB |
+|---|---|---|---|
+| a look with its bytes, the middle | 2.0 to 2.2 ms | 13.5 to 18.2 ms | 20.4 to 24.3 ms |
+| the same, 95 of 100 | 2.3 to 2.6 ms | 14.5 to 20.2 ms | 22.1 to 25.9 ms |
+| opening | 19 to 22 ms | 40 to 47 ms | 77 to 89 ms |
+| the check | 24 to 27 ms | 120 to 134 ms | 183 to 221 ms |
+| SQLite's memory | 24 MB | 128 MB | 190 MB |
+| after a new index | 32 MB | 233 MB | 352 MB |
+
+**The number from the Windows PC is still missing** (C28): `node tests/browser/measure/store.mjs --only=180` there.
 
 ### 2. The reader takes changed parts
 
@@ -262,7 +291,7 @@ One block, in step 8. Two things come earlier, with what they describe: step 3 w
 - **`docs/design.md`** [Design-Decision]: "A plugin has no WebAssembly" is replaced, with the measurement and the date; the database, and why not the whole file.
 - **`docs/privacy.md`** [Privacy]: what a plugin may keep.
 - **`docs/compatibility.md`** [Compatibility]: a database in each browser, with its test.
-- **`CONTRIBUTING.md`** [Development-Workflow] and **`AGENTS.md`** [Agent-Rules]: `npm run build:store`, and the one file of `rust/kit-store` that may have `unsafe`. Both already with step 1, and `docs/design.md`'s list of who may have `unsafe` too.
+- **`CONTRIBUTING.md`** [Development-Workflow] and **`AGENTS.md`** [Agent-Rules]: `npm run build:store`, and the one file of `rust/kit-store` that may have `unsafe`. `CONTRIBUTING.md` already with step 1, and `docs/design.md`'s list of who may have `unsafe` too.
 - **`docs/release-notes/upcoming/2026-12-29-the-plugin-kit-has-a-database.md`** [User-Visible]: under "For plugin authors", and one sentence for who has a page of their own: the frame's policy changed.
 
 These do not fire: `README.md`, `docs/for-developers.md` (no command changes), `docs/bundled-plugins.md`, the screenshots, `docs/recordings.md`, `docs/game-data.md`, `docs/items.md`.

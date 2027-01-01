@@ -93,7 +93,7 @@ withStore("a sort that needs too much memory fails, and the next question is ans
   store.rollBack();
   store.change("insert into a values (3)");
   assert.deepEqual(store.ask("select b from a"), [1, 3]);
-  assert.ok(store.memory <= MEMORY);
+  assert.ok(store.memory > 0.8 * MEMORY && store.memory < MEMORY - 8 * MB, `SQLite left nothing for the rest of the program: ${store.memory} bytes`);
 });
 
 withStore("room that is not to be had is said, and the next question is answered", () => {

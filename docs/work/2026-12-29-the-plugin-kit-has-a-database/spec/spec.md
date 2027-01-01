@@ -111,7 +111,7 @@ So the kit needs no bytes as values for this.
 | `"refused"` | wrong SQL, a wrong value, something from the lists above, or no `database: true` in the manifest | as before the statement |
 | `"over"` | it was closed, somebody else changed the file, or SQLite's program broke | no statement is taken any more |
 
-An error within `whole` takes back the whole, unless the function catches it. **After `"full"`, `"too long"` and `"too much"` the whole is always taken back,** since SQLite may have ended the transaction by itself. A text in an error never holds a value that the plugin gave, as with the kit's other errors.
+An error within `whole` takes back the whole, unless the function catches it. **After `"full"`, `"too long"` and `"too much"` the whole is always taken back,** since SQLite may have ended the transaction by itself. Whatever the function then still asks for is refused: otherwise those changes would be kept one by one. A text in an error never holds a value that the plugin gave, as with the kit's other errors.
 
 ### 2. Who may have one
 
@@ -461,11 +461,12 @@ The guide for authors says so: who must know that something is kept waits for `s
 | 1 MB | 5 MB | 66 MB | 1 MB |
 | 120 MB | 125 MB | 186 MB | 120 MB |
 | 180 MB | 186 MB | 247 MB | 180 MB |
-| 120 MB, after a new index over it | 174 MB | 235 MB | 133 MB |
+| 118 MB, after a new index on its largest table | 233 MB | 294 MB | 140 MB |
+| 180 MB, after the same | 352 MB | 413 MB | 214 MB |
 | the most that SQLite's program can have | 403 MB | 464 MB | 180 MB |
 
-- **Where the numbers come from.** SQLite's: measured in Node with 0.95, 118 and 194 MB, and reckoned for 120 and 180. The process: 61 MB more, which is what the first trial had beside SQLite (one run in Chromium). The reader's: the file's size. Step 7 measures them all.
-- **400 MB can be passed.** Filling a new database with 180 MB in one change, or writing nearly every page of a large one, took SQLite's program to 329 to 365 MB in the review's trial. A part of that was the copy, which is no longer there. WebAssembly gives no memory back before the database is opened anew.
+- **Where the numbers come from.** SQLite's: measured in Node with 0.95, 118, 180 and 194 MB, and reckoned for 120. The index is one on a number in every row, 1.7 and 2.7 million of them, measured with the program of step 1; the trial's smaller one came to 171 MB. The process: 61 MB more, which is what the first trial had beside SQLite (one run in Chromium). The reader's: the file's size. Step 7 measures them all.
+- **400 MB can be passed.** A new index on a table of millions of rows does it with 180 MB. Filling a new database with 180 MB in one change, or writing nearly every page of a large one, took SQLite's program to 329 to 365 MB in the review's trial. A part of that was the copy, which is no longer there. WebAssembly gives no memory back before the database is opened anew.
 - **For comparison:** the Rust version has 490 MB for its program alone.
 
 The reader could do without its copy if it only passed the parts on. Then a fault in the plugin would leave nobody with a whole file until the page is loaded again, and two ways of saving would exist. Not now.
@@ -477,7 +478,9 @@ The reader could do without its copy if it only passed the parts on. Then a faul
 - **384 MB for SQLite's program** (times 1,048,576, so 403 million bytes), fixed when it is built, in `rust/kit-store/build.rs` and for this program alone. A sort that needed more gave "out of memory", and the next question was answered (tried). Above that comes the browser's own limit, which ends every plugin at once.
 - **Asking for memory can fail, and then the call fails and not the program.**
   - The program's own code asks with `try_reserve` wherever the size depends on the database, a statement or an answer. An ordinary `Vec` ends the whole program when it is refused.
-  - Inside `rusqlite` there are small requests that cannot fail in that way, such as a copy of the statement's text. So SQLite gets a limit of its own (`hard_heap_limit`), which leaves 16 MB beside the file and SQLite, and each call first asks whether 1 MB is to be had.
+  - Inside `rusqlite` there are small requests that cannot fail in that way, such as a copy of the statement's text. So SQLite gets a limit of its own (`hard_heap_limit`), and each call first asks whether 1 MB is to be had.
+  - **How the 403 are shared:** 16.8 for that side and for answers, as much as the file may become, and the rest for SQLite, 33.6 at least. So a file never becomes larger than 352 MB, whatever the reader allows: with the whole memory full not even a deletion worked (tried in step 1).
+  - With a file that may become 180 MB, SQLite has 206 MB for sorting and for taking back. A change that needs more gives `"too much"`.
   - That makes such an end unlikely and does not rule it out: memory can be there and lie in pieces. Then the plugin gets `"over"`, and what was not handed over is lost.
 - **16 MB for one answer** (16,000,000 bytes). Without that limit an answer that was too large broke the program for good (tried). So the program counts while it writes the answer.
 - **The guard's budget.** A plugin may hand over three times its room in 10 seconds (`TIMES_ITS_ROOM`, `web/library/src/reader/plugins/allowed.ts`). For a database its room is the database's. Each piece has to be answered before the next, so what waits between the two stays small.

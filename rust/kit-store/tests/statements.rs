@@ -235,6 +235,7 @@ fn an_error_holds_no_value_that_was_given() {
         ("insert into a values ('x', ?)", V::T("a secret")),
         ("insert into nowhere values (?)", V::T("a secret")),
         ("insert into a values (?, 1, 'a literal secret')", V::T("a secret")),
+        ("insert into a values (?, no_such_column || 'a literal secret')", V::T("a secret")),
         ("select cast(x'c3' as text) || ?", V::T("a secret")),
     ] {
         let (_, text) = if sql.starts_with("select") { kit.ask(sql, &[value]).map(|_| ()) } else { kit.change(sql, &[value]).map(|_| ()) }.unwrap_err();
@@ -328,7 +329,7 @@ fn a_statement_that_takes_too_long_ends_and_the_next_is_answered() {
 /// The kit's own check and its look go on for as long as they need.
 #[test]
 fn what_the_kit_asks_has_no_limit_of_time() {
-    let file = made(4096, &rows(60_000));
+    let file = made(4096, &rows(200_000));
     let mut kit = Kit::closed();
     kit.step.store(1_000_000, Relaxed);
     kit.call(3, &[(file.len() as u32).to_le_bytes(), (file.len() as u32 * 2).to_le_bytes()].concat()).unwrap();
@@ -337,8 +338,10 @@ fn what_the_kit_asks_has_no_limit_of_time() {
     }
     kit.call(5, &[]).unwrap();
     kit.call(6, &[]).unwrap();
-    kit.look().unwrap();
     assert_eq!(kind(kit.ask("select count(*) from a, a as b", &[])), TOO_LONG, "the same clock ends a plugin's");
+    kit.call(6, &[]).unwrap(); // also after a statement that had a limit
+    kit.change("update a set b = 'x' where id = 7", &[]).unwrap();
+    assert_eq!(kit.look().unwrap().numbers.len(), 2);
 }
 
 #[test]
