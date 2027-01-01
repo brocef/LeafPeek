@@ -96,7 +96,7 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 - **The look that is broken off** is tested with pages that the test hands in, since SQLite's table shows a damaged page like any other.
 - **The program gives out more functions than `store`:** ten of `sqlite-wasm-rs`, which SQLite's C code calls. None is ours, and the kit calls none of them.
 - **The npm script in `package.json`** is an input of the page's build, so `leafpeek/host/web/app/built-from.json` changed with it.
-- **`AGENTS.md` is not changed yet.** It is also `CLAUDE.md`, the rules for agents, and its sentence on `unsafe` waits for the owner's own word. The sentence stands above.
+- **`AGENTS.md` has the sentence.** The owner was asked with the words that the package joins the list there, and allowed it on 1 January 2027.
 
 **Measured** on the Mac (Apple M5 Max, Node 24.17, load 7.0 to 7.4), three runs of `tests/browser/measure/store.mjs` with 100 hand-overs each, the smallest and the largest:
 
