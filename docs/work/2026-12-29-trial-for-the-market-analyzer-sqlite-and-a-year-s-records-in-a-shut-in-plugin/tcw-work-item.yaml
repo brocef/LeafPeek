@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: 'Trial for the Market Analyzer: SQLite and a year''s records in a shut-in plugin'
-stage: request
+stage: review
 priority: medium
 parent: leafpeek.work/2026-12-29-leafpeek-s-own-plugins-are-written-with-the-same-kit-that-other-developers-get-apart-from-the-core-and-not
