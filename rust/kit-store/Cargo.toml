@@ -1,0 +1,23 @@
+[package]
+name = "leafpeek-kit-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "SQLite as a small program in WebAssembly, for the plugin kit's database"
+
+[lints]
+workspace = true
+
+[dependencies]
+# The first feature asks before each statement what it may do, and ends one that takes too long. The second sets how long a text may be
+rusqlite = { workspace = true, features = ["hooks", "limits"] }
+serde.workspace = true
+serde_json.workspace = true
+
+# Only for its clock, which SQLite asks for too. rusqlite brings it in any case
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+sqlite-wasm-rs.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]

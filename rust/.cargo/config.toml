@@ -14,10 +14,13 @@ rustflags = ["-C", "target-feature=+simd128"]
 
 # SQLite, which is written in C, for the browser. The Mac's Clang compiles it; a computer whose Clang cannot make WebAssembly builds everything else.
 # `AR_...`: a script for Node, which web work needs anyway. Apple's `ar` leaves out WebAssembly in silence (tools/wasm-archive.mjs). A path of your own in the same variable goes first.
-# `SQLITE_WASM_RS_FLAGS`: parts of SQLite that no statement of LeafPeek uses are left out, which makes the file for the browser a quarter smaller.
+# `SQLITE_WASM_RS_FLAGS`: parts of SQLite that no statement of LeafPeek uses are left out, which makes the file for the browser a quarter smaller. Its table of the
+# database's pages comes in, for the plugins' database (rust/kit-store): some 6 KB, which no other program of LeafPeek's asks for anything.
 [env]
 AR_wasm32_unknown_unknown = { value = "../tools/wasm-archive.mjs", relative = true }
-SQLITE_WASM_RS_FLAGS = "-USQLITE_ENABLE_FTS5 -USQLITE_ENABLE_RTREE -USQLITE_ENABLE_SESSION -USQLITE_ENABLE_PREUPDATE_HOOK -USQLITE_ENABLE_DBSTAT_VTAB -USQLITE_ENABLE_MATH_FUNCTIONS -USQLITE_ENABLE_COLUMN_METADATA -DSQLITE_OMIT_JSON"
+SQLITE_WASM_RS_FLAGS = "-USQLITE_ENABLE_FTS5 -USQLITE_ENABLE_RTREE -USQLITE_ENABLE_SESSION -USQLITE_ENABLE_PREUPDATE_HOOK -USQLITE_ENABLE_DBSTAT_VTAB -USQLITE_ENABLE_MATH_FUNCTIONS -USQLITE_ENABLE_COLUMN_METADATA -DSQLITE_OMIT_JSON -DSQLITE_ENABLE_DBPAGE_VTAB"
+# The same table for SQLite as it is built for the computer itself: rust/kit-store's tests run there.
+LIBSQLITE3_FLAGS = "-DSQLITE_ENABLE_DBPAGE_VTAB"
 
 # The developers' commands, built quickly and yet fast: `cargo dev test`, `cargo dev look`, in rust/. They have a folder of their own (target/books), so the tests'
 # build never has to replace a program that runs, which Windows refuses.

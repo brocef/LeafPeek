@@ -29,14 +29,14 @@ const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 const at = (tree, name) => readFileSync(join(tree, name), "utf8");
 
 /** Without what only tells developers about the program, such as the names of its functions: the sections of kind 0. */
-export function bare(wasm) {
-  if (!wasm.subarray(0, 8).equals(Buffer.from("\0asm\x01\0\0\0", "latin1"))) throw new Stop(`cargo built no WebAssembly for ${FILE}.`);
+export function bare(wasm, name = FILE) {
+  if (!wasm.subarray(0, 8).equals(Buffer.from("\0asm\x01\0\0\0", "latin1"))) throw new Stop(`cargo built no WebAssembly for ${name}.`);
   const kept = [wasm.subarray(0, 8)];
   for (let begin = 8; begin < wasm.length;) {
     let end = begin + 1, size = 0, factor = 1, byte;
     do { // a whole number as WebAssembly writes it
       byte = wasm[end++];
-      if (byte === undefined) throw new Stop(`${FILE} is cut off.`);
+      if (byte === undefined) throw new Stop(`${name} is cut off.`);
       size += (byte & 127) * factor;
       factor *= 128;
     } while (byte > 127);
@@ -61,17 +61,21 @@ export function archiver(env = process.env, windows = process.platform === "win3
   return { [ARCHIVER]: beside };
 }
 
-/** The program. Places in this computer's folders are not in it: the same source gives the same bytes in any folder.
- * @param more features beside the page's. Such a program is built in a folder of its own, since cargo gives both the same name, and another run may be reading the page's */
-function built(tree, more) {
-  const said = askedWith(tree, archiver(), "cargo", "build", "--release", "--locked", "--quiet", "--message-format=json", "-p", PROGRAM, "--features", [FEATURE, ...more].join(), "--target", TARGET, ...(more.length ? ["--target-dir", join("target", more.join("-"))] : []),
-    "--config", `target.${TARGET}.rustflags=${JSON.stringify(withoutFolders(tree))}`);
-  const made = said.split("\n").filter((line) => line.startsWith("{")).flatMap((line) => JSON.parse(line).filenames ?? []).filter((file) => file.endsWith("leafpeek_web.wasm"));
+/** A program of LeafPeek's in WebAssembly. Places in this computer's folders are not in it: the same source gives the same bytes in any folder.
+ * @param name of the file that it becomes, for what is said of it
+ * @param words more for cargo */
+export function wasmOf(tree, program, name, ...words) {
+  const said = askedWith(tree, archiver(), "cargo", "build", "--release", "--locked", "--quiet", "--message-format=json", "-p", program, "--target", TARGET, ...words, "--config", `target.${TARGET}.rustflags=${JSON.stringify(withoutFolders(tree))}`);
+  const made = said.split("\n").filter((line) => line.startsWith("{")).flatMap((line) => JSON.parse(line).filenames ?? []).filter((file) => file.endsWith(`${program.replaceAll("-", "_")}.wasm`));
   if (!made.length) throw new Stop("cargo did not say where it put the program.");
-  const wasm = bare(readFileSync(made.at(-1)));
-  check(FILE, wasm, telling(homedir(), userName(), [tree]));
+  const wasm = bare(readFileSync(made.at(-1)), name);
+  check(name, wasm, telling(homedir(), userName(), [tree]));
   return wasm;
 }
+
+/** The reader's program.
+ * @param more features beside the page's. Such a program is built in a folder of its own, since cargo gives both the same name, and another run may be reading the page's */
+const built = (tree, more) => wasmOf(tree, PROGRAM, FILE, "--features", [FEATURE, ...more].join(), ...(more.length ? ["--target-dir", join("target", more.join("-"))] : []));
 
 /** JSON in letters of ASCII alone, one space deep. */
 const json = (what) => Buffer.from(`${JSON.stringify(what, null, 1).replace(/[\u0080-\uffff]/g, (one) => `\\u${one.charCodeAt(0).toString(16).padStart(4, "0")}`)}\n`);
