@@ -268,3 +268,14 @@ What turned out otherwise than planned, by step.
 - **The spec's section 5 has fewer cases.** The line is added also when `current.json` with `ended` could not be written. Whether a session is in the list already is asked at the plugin's start alone, and no longer before its line is added or by reading `current.json` back after a refusal.
 - **A session without `ended` is found by its length, and not by the time of its end.** `current.json` has no time of its last moment: only the beginning, and the seconds that counted. The spec says why the one errs and the other does not.
 - **What is taken for put away by its length alone is moved and not removed,** since two files cannot tell surely.
+
+**Step 4a**
+
+- **487 of the book's 491 runs agree, with 19,574 of its 19,744 messages,** their files too. The other four are about saving and come with step 4b: "a session that cannot be saved", and the three in which the list ends in empty lines. `books.test.ts` holds both numbers, and that the four still differ.
+- **`tracker-otherwise.json` comes with step 4b,** since nothing that is otherwise lies outside of these four runs.
+- **The two runs with a click on Start that saves (lines 308 and 1087) agree so far,** because `saving.ts` does not let Start wait yet.
+- **The times of 12 runs are moved.** Their evenings count from 1970, and the kit refuses such a time where one of LeafPeek's own clock belongs. `plugins/test/trackers-book.ts` takes the same whole number from each time. The evenings by chance in step 4b need it too.
+- **The panel and the card are classes of their own** and not parts of the `Tracker`, which knows nothing of what is drawn.
+- **Two lines of the Rust version are left out, since they change no answer:** the 0 that began the rate's clock at a loss of EXP, which the loss itself begins in the same moment, and what the panel forgot when there is no session.
+- **A whole number that is written with .0 in a kept session** is taken here, where Rust refuses it: JavaScript cannot tell it from the same one without. LeafPeek never wrote one.
+- **Of 58 planted faults outside of `saving.ts` and `bag/`** the book and the first tests noticed 49. Three more are noticed since a test for each was added: a gain told late that takes back an absence, "Not now" that holds for one session alone, and the request for the inventory that waits for who is away. The other six change no answer: a length or a time to the next level below 0, what the card's numbers are made anew by beside the time of the last click (two), an absence that ends at a pause without a click, and what is seen after End once another character came, since the session is written within 2 seconds.

@@ -102,8 +102,8 @@ export class Bag {
   /** How many rows further down the end of a larger tab lies than its top, once that is known. */
   rows: number | null = null;
 
-  /** @param start when the session began */
-  constructor(readonly tab: string, readonly start: number) {
+  /** @param start when the session began, or last went on */
+  constructor(readonly tab: string, public start: number) {
     this.collected = tab !== "use";
   }
 

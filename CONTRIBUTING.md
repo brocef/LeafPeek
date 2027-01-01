@@ -124,10 +124,10 @@ which Git ignores. `npm test` does so first.
 **LeafPeek's own plugins** move from Rust to TypeScript, one after the other. They lie in `plugins/<name>/`, each with its manifest `plugin.yaml` and its sources, and use the plugin kit alone, as another developer's would.
 
 - **`npm run build:plugins`** builds each into one file, `plugins/built/<name>.js`, which is committed. Run it after a change below `plugins/`: a test of `leafpeek-dev` fails when a file there is older than its sources, its manifest or `plugins/tsconfig.json`.
-- **What a plugin may use** is held by `tests/node/plugins-use-the-kit.test.mjs`: it takes from its own folder and from `@leafpeek/plugin-kit`, and from nothing else, and knows no name of the browser or of Node. Its folder holds `plugin.yaml` and files in TypeScript (`.ts`) alone.
+- **What a plugin may use** is held by `tests/node/plugins-use-the-kit.test.mjs`: it takes from its own folder and from `@leafpeek/plugin-kit`, and from nothing else, and knows no name of the browser or of Node. Its folder holds `plugin.yaml` and files in TypeScript (`.ts`) alone. While a plugin is being written its manifest is called `plugin.waiting.yaml`: the tests look at it, and nothing builds it or hands it to a player.
   The test is an early warning for who writes a plugin; what really shuts a plugin in is its frame in the browser.
 - **Its answers** are held to its book in `rust/books/`, in `plugins/test/`. `npm test` runs both.
-- **Party Quester is there.** The Debugger, the Market Analyzer and the Progression Tracker are still in `rust/`.
+- **Party Quester is there.** The Debugger, the Market Analyzer and the Progression Tracker are still in `rust/`. The last is being written anew in `plugins/progression_tracker/`, and players get the one in Rust until that is done.
 - **In a web page** the reader's worker loads them beside `leafpeek.wasm` (`web/library/src/reader/plugins/own.ts` has their names) and shuts each in. A test fails when that list and `plugins/built/` differ.
 - **In `leafpeek run`** Node starts them, so without Node 24 on `PATH` such a plugin is off and its page says so. `rust/leafpeek/src/own_plugins.rs` has their names too. A change of one is there after `npm run build:plugins` and a new build of LeafPeek, which holds each one's manifest.
 

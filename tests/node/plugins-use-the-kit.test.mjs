@@ -15,10 +15,12 @@ const TSC = join(TREE, "node_modules", "typescript", "bin", "tsc");
 /** The types that the kit gives a plugin, in one file (npm run build:kit). */
 const KIT = realpathSync(join(TREE, "web", "plugin-kit", "dist", "plugin-kit.d.ts"));
 
-const names = readdirSync(PLUGINS).filter((folder) => existsSync(join(PLUGINS, folder, "plugin.yaml")));
+/** The second is that of a plugin which is being written: no tool finds it by that name, and so no player gets it yet. */
+const MANIFESTS = ["plugin.yaml", "plugin.waiting.yaml"];
+const names = readdirSync(PLUGINS).filter((folder) => MANIFESTS.some((manifest) => existsSync(join(PLUGINS, folder, manifest))));
 const isSource = (file) => file.endsWith(".ts");
 /** The files of a plugin's folder, but for its manifest and what Finder and Explorer leave there. */
-const filesOf = (folder) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && !["plugin.yaml", ".DS_Store", "Thumbs.db"].includes(one.name)).map((one) => join(one.parentPath, one.name));
+const filesOf = (folder) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && ![...MANIFESTS, ".DS_Store", "Thumbs.db"].includes(one.name)).map((one) => join(one.parentPath, one.name));
 
 /** Names by which a plugin reaches every other name. `constructor` is one, since that of any function makes functions from texts. */
 const REACHES_ALL = ["globalThis", "Function", "eval", "constructor"];
@@ -75,7 +77,7 @@ function copyWith(t, name, line = "") {
   return join(folder, name);
 }
 
-test("there are plugins to look at", () => assert.ok(names.includes("party_quester")));
+test("there are plugins to look at", () => assert.deepEqual(["party_quester", "progression_tracker"].filter((name) => !names.includes(name)), []));
 
 for (const name of names) {
   test(`${name} takes from its own folder and the kit alone, and finds nothing of the browser and of Node`, (t) => {
