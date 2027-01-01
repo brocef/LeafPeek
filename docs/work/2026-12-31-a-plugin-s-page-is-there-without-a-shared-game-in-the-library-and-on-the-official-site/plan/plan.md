@@ -123,6 +123,7 @@ Also: `test/plain/overlay.test.ts` and `test/plain/party.test.ts` get a case eac
 
 - **`LeaveCard` and `SharingState` have the mark `startsShare`,** and the button says "Go on without saving" by it.
 - **The share's reader can still say `asking` or `unanswered` for a moment after the looking one is gone,** since the two workers' messages come in no fixed order. So nothing of another tab is said for 3 seconds after that. If another tab stood in line and does not answer, the player reads it then.
+- **The 5 seconds until the check says that it cannot see the game** begin once the share's own reader has loaded, however long the last save of the looking one took.
 - **The log and a problem report** take their lines from whichever of the two readers was made or failed last. A log of a reader that only looked says "No game was shared." in the place of the time until the first values.
 - **The overlay is held back twice:** by the stage, and by the library's link, which sends nothing of a connection that says `not_shared`.
 

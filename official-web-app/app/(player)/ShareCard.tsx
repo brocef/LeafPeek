@@ -10,7 +10,7 @@ import { ANOTHER_WINDOW, BEFORE_TAKING_OVER, BEFORE_THE_PRESS, CANNOT, DELETED, 
 
 /** Each text about what is wrong, as an element of its own. */
 export function Wrong({ state }: { state: SharingState }): ReactNode {
-  const trouble = state.trouble === null ? [] : troubleWords(state.trouble, navigator.platform.startsWith("Mac"));
+  const trouble = state.trouble === null ? [] : troubleWords(state.trouble, navigator.platform.startsWith("Mac"), state.stage === "checking");
   return [...trouble, ...(state.silent === null ? windowWords(state) : []), ...keepingWords(state.keeping)].map((text) => <Alert key={text} text={text} />);
 }
 

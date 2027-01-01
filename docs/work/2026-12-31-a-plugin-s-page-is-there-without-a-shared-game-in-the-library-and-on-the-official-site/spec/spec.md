@@ -145,10 +145,11 @@ It is the way that two tabs use already (`web/library/src/reader/work.ts:137-141
 | What happens | What follows |
 |---|---|
 | The press comes while the looking reader still loads | It has nothing to save and is ended. The game is shared as if nobody had looked |
-| The looking reader fails while the chooser is open, or during its last save | The new reader goes on, and a chosen window is read. The check says that LeafPeek's reader stopped and why, until Start. With the chooser closed, the first card says so, and the new reader ends |
+| The looking reader fails while the chooser is open, or during its last save | The new reader goes on, and a chosen window is read. The check says that LeafPeek's reader stopped and why, and that it has started again for this check, until Start. With the chooser closed, the first card says so, and the new reader ends |
 | The new reader cannot be made or loaded, or fails later | The window is given back, and the page says why. Before `take()` the page that looks stays. After it the first card stands there, once the looking reader has saved |
 | The share ends during the save | The new reader ends. The first card stands there, once the looking one has saved |
 | Another tab takes the data | The window is given back, and the new reader ends. The looking one saves, and the page says that LeafPeek runs in another tab |
+| Another tab asks the new reader, which has the data already, while the question after a fault at the looking one's end still stands | The window is given back, and the new reader ends at once: no plugin ran in it. The question stays, and says that another tab asked. After "Go on" the page says that LeafPeek runs in another tab |
 | The player signs out | The window and the new reader go at once. The looking one saves, with the questions of today |
 | The player deletes their data | Both readers end at once, and none is made afterwards |
 

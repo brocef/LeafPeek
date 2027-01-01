@@ -87,6 +87,11 @@ export class MadeUpReader implements Reader {
     return why;
   });
 
+  /** The reader of a share on this page asks for the data, while this one already saves for `finish`. It says so as the real one does, and the page hears of it. */
+  isAsked(): void {
+    if (["loading", "ready"].includes(this.state.stage)) this.set({ leaving: true });
+  }
+
   /** Another tab asks for the data: the worker ends the share and saves by itself, and the page hears of it. */
   letGo(saves: Promise<string | null>): void {
     this.saves = () => saves;

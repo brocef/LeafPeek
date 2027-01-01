@@ -61,15 +61,16 @@ export function sideBarSays({ stage, leaving, waitsFor, looks }: Pick<SharingSta
 const withStop = (why: string) => (/[.!?]$/.test(why.trim()) ? why.trim() : `${why.trim()}.`);
 
 /** What went wrong, with what to do. More than one text only where the browser does not say which of two things it was.
- * @param onMac whether this computer is a Mac */
-export function troubleWords(trouble: Trouble, onMac: boolean): string[] {
+ * @param onMac whether this computer is a Mac
+ * @param checks whether a window is being checked: then another reader runs already, and no button has to start one */
+export function troubleWords(trouble: Trouble, onMac: boolean, checks = false): string[] {
   switch (trouble.what) {
     case "no window": return ["No window was shared. Press the button to choose one.", ...(onMac ? ["Did no list of windows open? Then macOS does not let this browser record the screen. "
       + "Allow it in System Settings, under Privacy & Security, Screen & System Audio Recording, and open the browser again."] : [])];
     case "ended before Start": return ["Sharing has ended. Share the game again."];
     case "not shared": return [`The browser could not share the window: ${withStop(trouble.why)}`];
     case "not loaded": return [`LeafPeek could not be loaded: ${withStop(trouble.why)} Reload the page and try again.`];
-    case "reader stopped": return [`LeafPeek's reader has stopped: ${withStop(trouble.why)} What it had saved is kept. Press a button to start it again.`];
+    case "reader stopped": return [`LeafPeek's reader has stopped: ${withStop(trouble.why)} What it had saved is kept. ${checks ? "It has started again for this check." : "Press a button to start it again."}`];
   }
 }
 

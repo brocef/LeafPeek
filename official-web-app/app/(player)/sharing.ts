@@ -584,6 +584,7 @@ export class Sharing {
     this.#silent = null;
     const { stage, why, look, keeping, leaving } = run.reader.current();
     if (keeping?.state === "elsewhere") return this.#giveWay(run);
+    if (leaving && run !== this.#holder) return this.#giveWay(run); // the one that looked has let go, and waits for the player or is not heard yet
     if (leaving && !this.#leaving && stage !== "failed" && stage !== "ended") return this.#handOver();
     if (!WITHOUT_THE_PART.has(keeping?.state)) this.#elsewhere = this.#tookOver = false;
     const now = this.#given.now();
@@ -603,7 +604,7 @@ export class Sharing {
       }
     } else if (stage === "ready") {
       run.readyAt ??= now;
-      if (this.#read) this.#read.since ??= now;
+      if (this.#read && run === this.#run) this.#read.since ??= now; // the one that looks reads no share
     }
     if (keeping?.state === "on" && !run.marked) {
       const { mark, part } = this.#given;
@@ -629,10 +630,10 @@ export class Sharing {
     this.#update();
   }
 
-  /** Another tab was quicker. This reader has read nothing, and goes with its share. */
+  /** Another tab was quicker, or asks for what the share's reader has got while the one that looked is not done. No plugin ran in this reader, so it has nothing of the player's that is not saved, and goes with its share. */
   #giveWay(run: Run): void {
     this.#end(run);
-    if (this.#looking) { // it still saves, and now for that tab
+    if (this.#looking) { // what it still saves, or asks the player, is now for that tab
       this.#startsShare = false;
       return this.#update();
     }
