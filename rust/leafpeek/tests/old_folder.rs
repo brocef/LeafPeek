@@ -1,4 +1,5 @@
-//! A player goes from LeafPeek 0.3 to this one with their data folder. `rust/books/old-folders/0.3.0.json` holds a small one that 0.3 wrote on 27 December 2026
+//! A player goes from LeafPeek 0.3 or 0.4 to this one with their data folder. What 0.4 left is `tests/from_0_4_0/folder/`, and what can be left of a session is `tests/kept-sessions.json`. The Progression Tracker needs Node,
+//! so where a test has none it looks at nothing and says so. `rust/books/old-folders/0.3.0.json` holds a small one that 0.3 wrote on 27 December 2026
 //! while it read made-up pictures: every name in it is made up, and its pictures are plain grey. Each file stands there as text, or as `hex`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -11,7 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use common::{Folder, Given, PATIENCE, asked, complaints, run, run_on, when};
+use common::{Folder, Given, PATIENCE, Run, asked, complaints, node, run, run_on, when, with_node};
 use overlay::settings::OverlaySettings;
 use server::page_link::Keys;
 use system::{Action, Canvas, Event, GameWindow, Shape, Size};
@@ -38,8 +39,12 @@ fn old() -> BTreeMap<String, Vec<u8>> {
 }
 
 fn written() -> Folder {
+    written_of(&old())
+}
+
+fn written_of(files: &BTreeMap<String, Vec<u8>>) -> Folder {
     let folder = Folder::new();
-    for (path, content) in old() {
+    for (path, content) in files {
         let path = folder.0.join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, content).unwrap();
@@ -110,16 +115,100 @@ fn plugin(view: &Json, name: &str) -> Json {
     plugins.iter().find(|plugin| plugin.get("name").and_then(Json::text) == Some(name)).unwrap_or_else(|| panic!("no plugin {name}")).clone()
 }
 
+/// Starts LeafPeek on the folder, with that Node. Gives the port of its page too.
+fn started(folder: &Folder, node: &Path) -> (Run, u16) {
+    let words = with_node(node);
+    let run = run(&folder.0, &words.iter().map(String::as_str).collect::<Vec<_>>());
+    assert!(run.lines.recv_timeout(PATIENCE).unwrap().starts_with("Running with "));
+    let port = port_in(&run.lines.recv_timeout(PATIENCE).unwrap());
+    (run, port)
+}
+
+fn port_in(line: &str) -> u16 {
+    line.trim().strip_prefix("The plugins are at http://127.0.0.1:").unwrap().parse().unwrap()
+}
+
+const SESSIONS: &str = "plugin-data/progression_tracker/";
+
+#[test]
+fn a_folder_of_0_4_has_its_session_and_its_settings() {
+    let Some(node) = node() else { return };
+    let mut old = BTreeMap::new();
+    let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/from_0_4_0/folder");
+    every_file(&top, &top, &mut old);
+    let folder = written_of(&old);
+    let (list, current) = (format!("{SESSIONS}sessions.jsonl"), format!("{SESSIONS}current.json"));
+    let (run, port) = started(&folder, &node);
+    let tracker = || plugin(&Json::parse(&asked(port, "GET /view", "").1).unwrap(), "progression_tracker");
+    let clicks = |id: &str| {
+        let button = format!("\"{id}\"");
+        when(id, || tracker().get("panel").is_some_and(|panel| panel.written().contains(&button)).then_some(()));
+        let message = format!(r#"{{"type": "click", "plugin": "progression_tracker", "id": "{id}"}}"#);
+        assert_eq!(asked(port, "POST /send", &message).0, "HTTP/1.0 204 No Content");
+    };
+    clicks("Resume"); // it is paused, as it was last saved
+    assert_eq!(tracker().get("settings").and_then(|own| own.get("away_after_minutes")), Some(&3.into()));
+    clicks("End");
+    when("the session is not put away", || (!folder.0.join(&current).exists()).then_some(()));
+    let text = std::fs::read_to_string(folder.0.join(&list)).unwrap();
+    let added = text.strip_prefix(std::str::from_utf8(&old[&list]).unwrap()).expect("the line before is not as it was");
+    assert!(added.ends_with('\n') && added.lines().count() == 1, "{added}");
+    let (ended, kept) = (Json::parse(added.trim_end()).unwrap(), Json::parse_bytes(&old[&current]).unwrap());
+    for (name, value) in kept.object().unwrap().iter().filter(|(name, _)| *name != "seconds") {
+        assert_eq!(ended.get(name), Some(value), "{name}");
+    }
+    let seconds = |of: &Json| of.get("seconds").and_then(Json::whole).unwrap();
+    assert!(seconds(&ended) >= seconds(&kept) && ended.get("ended").and_then(Json::text).is_some(), "{added}");
+    run.asked.store(true, Ordering::SeqCst);
+    assert_eq!(run.ended.join().unwrap(), 0, "{}", run.errors.lock().unwrap());
+    assert_eq!(complaints(&run.errors), "");
+}
+
+#[test]
+fn whatever_was_left_of_a_session_is_there_once() {
+    let Some(node) = node() else { return };
+    let cases = Json::parse(include_str!("../../../tests/kept-sessions.json")).unwrap();
+    for case in cases.get("cases").and_then(Json::list).unwrap() {
+        let what = case.get("what").and_then(Json::text).unwrap();
+        let files = |name: &str| -> BTreeMap<String, Vec<u8>> {
+            let content = |file: &Json| match file.whole() {
+                Some(size) => [vec![b'a'; size as usize - 1], vec![b'\n']].concat(),
+                None => file.text().unwrap().as_bytes().to_vec(),
+            };
+            case.get(name).and_then(Json::object).unwrap().iter().map(|(file, text)| (format!("{SESSIONS}{file}"), content(text))).collect()
+        };
+        let (folder, after) = (written_of(&files("before")), files("after"));
+        let there = || {
+            let mut there = BTreeMap::new();
+            every_file(&folder.0, &folder.0.join(SESSIONS), &mut there);
+            there
+        };
+        let (run, port) = started(&folder, &node);
+        let says = case.get("says").and_then(Json::text);
+        when(what, || {
+            let now = plugin(&Json::parse(&asked(port, "GET /view", "").1).unwrap(), "progression_tracker");
+            let panel = now.get("panel").map(Json::written).unwrap_or_default();
+            // None of them is shown as one to go on with
+            (panel.contains("Start session") && !panel.contains("Resume") && says.is_none_or(|says| panel.contains(says))).then_some(())
+        });
+        run.asked.store(true, Ordering::SeqCst);
+        assert_eq!(run.ended.join().unwrap(), 0, "{what}: {}", run.errors.lock().unwrap());
+        assert!(there() == after, "{what}: {:?}", there().iter().map(|(name, content)| (name, content.len())).collect::<Vec<_>>());
+    }
+}
+
 #[test]
 fn a_folder_of_0_3_is_played_on_and_nothing_in_it_is_lost() {
+    let Some(node) = node() else { return };
     let (folder, old) = (written(), old());
     let text = |name: &str| std::fs::read_to_string(folder.0.join(name)).unwrap();
     let given = Given { overlay: || Ok(Box::new(Folds::default())), game: Size { width: 1366, height: 768 }, ..Given::default() };
-    let run = run_on(&folder.0, &["run", "--overlay", "--port", "0"], given);
+    let words = [with_node(&node), vec!["--overlay".to_owned()]].concat();
+    let run = run_on(&folder.0, &words.iter().map(String::as_str).collect::<Vec<_>>(), given);
     let running = run.lines.recv_timeout(PATIENCE).unwrap();
     // The player's own plugin is found, and is off since they turned it off
     assert!(running.starts_with("Running with Market Analyzer, Party Quester, Progression Tracker. Turned off: Debugger, Leaf Counter."), "{running}");
-    let port: u16 = run.lines.recv_timeout(PATIENCE).unwrap().trim().strip_prefix("The plugins are at http://127.0.0.1:").unwrap().parse().unwrap();
+    let port = port_in(&run.lines.recv_timeout(PATIENCE).unwrap());
     let view = || Json::parse(&asked(port, "GET /view", "").1).unwrap();
     let send = |message: &str| assert_eq!(asked(port, "POST /send", message).0, "HTTP/1.0 204 No Content", "{message}");
     let shows = |name: &str, part: &str, said: &str| when(said, || plugin(&view(), name).get(part).is_some_and(|part| part.written().contains(said)).then_some(()));

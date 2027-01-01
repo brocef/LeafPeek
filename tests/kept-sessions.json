@@ -1,0 +1,82 @@
+{
+  "about": "What an earlier LeafPeek can have left of the Progression Tracker's sessions, and what its folder has once this one has started on it. A file is its text, or a number: so many bytes, all letters but for the line break at the end. Both ways to run the plugin are held to this: rust/leafpeek/tests/old_folder.rs and tests/browser/progression-tracker-in-a-page.test.mjs.",
+  "cases": [
+    {
+      "what": "a session that has ended and is not in the list gets its line",
+      "before": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n",
+        "current.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}"
+      },
+      "after": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n{\"started\":\"2026-12-10T11:00:00+00:00\",\"seconds\":120,\"exp\":500,\"exp_lost\":20,\"mesos\":1380,\"items\":[{\"name\":\"Leaf\",\"game_id\":4000011,\"count\":2,\"tab\":\"etc\",\"used\":0,\"by_messages\":2}],\"ended\":\"2026-12-10T11:02:30+00:00\"}\n"
+      }
+    },
+    {
+      "what": "a session that has ended and is in the list is not there twice",
+      "before": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}\n",
+        "current.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}"
+      },
+      "after": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}\n"
+      }
+    },
+    {
+      "what": "a session whose end could not be saved, but which is in the list, is set aside",
+      "before": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 125, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}\n",
+        "current.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}]}"
+      },
+      "after": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 125, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}\n",
+        "current-in-the-list.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}]}"
+      }
+    },
+    {
+      "what": "a damaged session is set aside",
+      "before": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n",
+        "current.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"ex"
+      },
+      "after": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n",
+        "current-damaged.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"ex"
+      },
+      "says": "the kept session could not be read; it is kept as current-damaged.json"
+    },
+    {
+      "what": "a list whose last line was cut off gets the next line below it",
+      "before": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\"",
+        "current.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}"
+      },
+      "after": {
+        "sessions.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\"\n{\"started\":\"2026-12-10T11:00:00+00:00\",\"seconds\":120,\"exp\":500,\"exp_lost\":20,\"mesos\":1380,\"items\":[{\"name\":\"Leaf\",\"game_id\":4000011,\"count\":2,\"tab\":\"etc\",\"used\":0,\"by_messages\":2}],\"ended\":\"2026-12-10T11:02:30+00:00\"}\n"
+      }
+    },
+    {
+      "what": "a list that would pass 1 MB gets a number, and a new one begins",
+      "before": {
+        "sessions.jsonl": 999900,
+        "current.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}"
+      },
+      "after": {
+        "sessions-1.jsonl": 999900,
+        "sessions.jsonl": "{\"started\":\"2026-12-10T11:00:00+00:00\",\"seconds\":120,\"exp\":500,\"exp_lost\":20,\"mesos\":1380,\"items\":[{\"name\":\"Leaf\",\"game_id\":4000011,\"count\":2,\"tab\":\"etc\",\"used\":0,\"by_messages\":2}],\"ended\":\"2026-12-10T11:02:30+00:00\"}\n"
+      }
+    },
+    {
+      "what": "a list from before that is larger than 1 MB is moved too, to the number above the highest",
+      "before": {
+        "sessions.jsonl": 1300000,
+        "sessions-2.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n",
+        "current.json": "{\"started\": \"2026-12-10T11:00:00+00:00\", \"seconds\": 120, \"exp\": 500, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T11:02:30+00:00\"}"
+      },
+      "after": {
+        "sessions-3.jsonl": 1300000,
+        "sessions-2.jsonl": "{\"started\": \"2026-12-10T10:00:00+00:00\", \"seconds\": 120, \"exp\": 70, \"exp_lost\": 20, \"mesos\": 1380, \"items\": [{\"name\": \"Leaf\", \"game_id\": 4000011, \"count\": 2, \"tab\": \"etc\", \"used\": 0, \"by_messages\": 2}], \"ended\": \"2026-12-10T10:02:00+00:00\"}\n",
+        "sessions.jsonl": "{\"started\":\"2026-12-10T11:00:00+00:00\",\"seconds\":120,\"exp\":500,\"exp_lost\":20,\"mesos\":1380,\"items\":[{\"name\":\"Leaf\",\"game_id\":4000011,\"count\":2,\"tab\":\"etc\",\"used\":0,\"by_messages\":2}],\"ended\":\"2026-12-10T11:02:30+00:00\"}\n"
+      }
+    }
+  ]
+}
