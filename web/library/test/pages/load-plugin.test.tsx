@@ -48,6 +48,20 @@ describe("before a plugin runs", () => {
     expect(main()).not.toContain("was loaded.");
   });
 
+  it("names the database of one that keeps one, and of no other", async () => {
+    for (const database of [true, false]) {
+      const { plugins, choose, press, unmount } = await shown();
+      await choose();
+      await plugins.looked({ database, keeps: 7_500_000, new: database ? ["database"] : [] });
+      const line = screen.queryByRole("list", { name: "It keeps" }), room = within(question()).getByText("It may keep up to 7.5 MB in this browser.");
+      expect(line?.textContent ?? null).toBe(database ? "Records in a database, within the 7.5 MB below" : null);
+      if (line) expect(line.compareDocumentPosition(room) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      await press("Load");
+      expect(plugins.asked[1]).toEqual(["load", "mine", database ? ["database"] : [], false]);
+      unmount();
+    }
+  });
+
   it("the honest words say each thing that it can do and cannot", () => {
     for (const said of ["does not know who wrote", "has not checked", "internet", "accounts", "files", "wrong numbers", "looks like LeafPeek", "slow your computer"]) expect(HONEST).toContain(said);
   });
@@ -136,6 +150,14 @@ describe("an update", () => {
     expect(within(question()).getByRole("list", { name: "New: it also gets to see" }).textContent).toBe("Your inventory: which items you have, and how many");
     expect(question().textContent).not.toContain("Shops of the game's own");
     expect(all).toContain("Shops of the game's own");
+  });
+
+  it("that begins to keep a database says so before it is loaded", async () => {
+    const { plugins, choose } = await shown();
+    await choose();
+    await plugins.looked({ before: before as never, database: true, new: ["database"] });
+    expect(within(question()).getByRole("list", { name: "New: it also keeps" }).textContent).toBe("Records in a database, within the 5 MB below");
+    expect(question().textContent).not.toContain("nothing that you have not agreed to before");
   });
 
   it.each([["1.10.0", "which is older"], ["1.2.0", "has the same number"]])("says how %s stands to the file", async (version, words) => {
@@ -374,6 +396,14 @@ describe("LeafPeek's words for a fault, which hold some of a stranger's", () => 
     inFrames(2); // of the file, and of the kept one
   });
 
+  it("stand in marks in the notice too when LeafPeek's own stays off", () => {
+    const notices = [{ text: `Debugger could not start: ${EVIL}”. LeafPeek's own has its place again, and stays off.`, tone: "warning" }];
+    render(<App connection={new FakeConnection(view({ notices }))} look={realLook()} route={{ page: "overview" }} go={() => undefined} />);
+    inFrames(1);
+    expect(main()).toContain("Debugger could not start. It said: “x");
+    expect(main()).toContain("LeafPeek's own has its place again, and stays off.");
+  });
+
   it.each([{ page: "plugin", name: "mine" }, { page: "overview" }] as const)("stand in marks where a plugin's problem is shown: %j", (route) => {
     for (const title of ["Kill Counter", "Kill Counter (mine)"]) { // it can have got its name behind the title since
       const problem = `Kill Counter could not start: ${EVIL}”. All is well.`, notices = [{ text: `Debugger could not start: ${EVIL}”. LeafPeek's own runs again in its place.`, tone: "warning" }];
@@ -420,6 +450,24 @@ describe("the list", () => {
     for (const said of ["Debugger: is on, and runs while a game is shared.", "Market Analyzer: is off.", "Progression Tracker: stands aside for the one from a file."]) expect(own).toContain(said);
   });
 
+  it("says all of why one that did not answer was turned off", async () => {
+    await shown({ plugins: [keptOf({ on: false, why: "Kill Counter did not answer, and was turned off. If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough." })] });
+    expect(card(/Kill Counter/).textContent).toContain("Was stopped.");
+    expect(card(/Kill Counter/).textContent).toContain("“Kill Counter” did not answer, and was turned off. If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough.");
+  });
+
+  it("does not say that one runs which is still starting", async () => {
+    const { plugins } = await shown({ plugins: [keptOf({ starting: true })], own: [ownOf({ starting: true })] });
+    const own = () => screen.getByRole("region", { name: "LeafPeek's own plugins" }).textContent;
+    expect(card(/Kill Counter/).textContent).toContain("Is still starting.");
+    expect(own()).toContain("Debugger: is still starting.");
+    await plugins.changes({ plugins: [keptOf({ takes: 12 })], own: [ownOf({ takes: 12 })] });
+    expect(card(/Kill Counter/).textContent).toContain("Runs. Needs");
+    expect(own()).toContain("Debugger: runs. Needs");
+    await plugins.changes({ plugins: [keptOf({ starting: true, why: "Kill Counter was not ready after 60 seconds" })] });
+    expect(card(/Kill Counter/).textContent).toContain("Is on, but has a problem.");
+  });
+
   it("shows what a plugin said when it could not start, and has the places in its code folded away", async () => {
     await shown({ plugins: [keptOf({ on: false, why: "Kill Counter could not start: Error: no prices at default (kill.js:8:30) at new Running (blob:null/b25c:4529:18) at blob:null/b2" })] });
     const folded = card(/Kill Counter/).querySelector("details")!;
@@ -427,6 +475,13 @@ describe("the list", () => {
     folded.remove();
     expect(card(/Kill Counter/).textContent).toContain("could not start. It said: “Error: no prices”");
     expect(card(/Kill Counter/).textContent).not.toContain("blob:");
+  });
+
+  it("asks for the database that a kept one would now keep, before it starts", async () => {
+    const { plugins, press } = await shown({ plugins: [keptOf({ on: false, asks: ["database"], why: "It is off: it would get more than you have agreed to." })] });
+    expect(within(card(/Kill Counter/)).getByRole("list", { name: "New: it also keeps" }).textContent).toBe("Records in a database"); // no number stands below it here
+    await press("Agree and start it");
+    expect(plugins.asked).toEqual([["start", "mine", ["database"]]]);
   });
 
   it("asks for what a kept one would now get, before it starts", async () => {

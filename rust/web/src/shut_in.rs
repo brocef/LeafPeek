@@ -13,7 +13,7 @@
 //! caught up. So one that hangs holds up the views of one step and not of all.
 //!
 //! **Whether a plugin hangs** is found by its guard, the small worker beside it, which the page's worker asks once a second. Each answer of the guard while the plugin itself
-//! owes one counts, and ten in a row are a hang. Whether the guard itself is silent is the page's worker's to find out. What follows from an end is decided in
+//! owes one counts, and ten in a row are a hang. A plugin that keeps a database has sixty until it is ready, since it opens that first. Whether the guard itself is silent is the page's worker's to find out. What follows from an end is decided in
 //! `blame.rs` of the host.
 //!
 //! **Its files** lie in LeafPeek's folder like any other (`own_files.rs`). It may ask for them before it is ready and while it ends.
@@ -31,7 +31,7 @@ use host::driven::Outside;
 use host::given::{Clock, PluginLog};
 use host::plugins::loaded::{NOT_AGREED, NOT_APART};
 use host::plugins::room::Room as AllRoom;
-use host::plugins::{End, Intake, LONGEST, Loaded, MOST_SHARE, Manifest, PATIENCE, Run, Start, Starts};
+use host::plugins::{End, GaveUp, Intake, LONGEST, Loaded, MOST_SHARE, Manifest, OPENS_WITHIN, PATIENCE, Run, Start, Starts};
 use host::settings::declarations;
 use types::protocol::send;
 use types::{Json, Object};
@@ -49,6 +49,7 @@ const MOST_SAID: i64 = 1_000;
 const MOST_SAID_BYTES: i64 = 600 * LONGEST_SAID as i64;
 
 /// So many answers of its guard in a row, one second apart, while the plugin itself leaves one out: it hangs. As long as a program may read nothing.
+/// One with a database has `OPENS_WITHIN` until it is ready.
 const HANGS_AFTER: u32 = 10;
 /// Seconds. When looking into a plugin's drawing took longer, no other one of it is looked into before the next step. Reading the heaviest text that is taken needs some 30 ms on a quick computer, and without this two
 /// could come right after each other: for the step's view, and for the one more.
@@ -335,7 +336,7 @@ impl Starts for ShutIn {
         let local = settings.iter().filter(|setting| setting.local).map(|setting| setting.name.as_str()).collect();
         let its = Object::new().with("events", list(manifest.events.iter().map(String::as_str).collect())).with("reads", reads).with("localSettings", list(local));
         let tables = manifest.package.iter().flat_map(|package| &package.tables).map(String::as_str).collect();
-        let own_files = own_files::Folder { files: self.held.clone(), path: start.data_folder.to_path_buf(), room: self.room.clone() };
+        let own_files = own_files::Folder::new(self.held.clone(), start.data_folder.to_path_buf(), self.room.clone());
         let asks = asks
             .with("start", channel)
             .with(file.0, file.1)
@@ -351,8 +352,10 @@ impl Starts for ShutIn {
             channel,
             name: manifest.name.clone(),
             own: manifest.own,
+            keeps_a_database: manifest.keeps_a_database(),
             files: own_files,
             lacks: Mutex::new(None),
+            gave_up: Mutex::new(None),
             intake: Intake::new(manifest, start.on_collect, start.hide, start.core_log, start.clock.clone()),
             log: Mutex::new(start.log),
             room: Mutex::new(Room::new()),
@@ -512,9 +515,12 @@ struct Shut {
     name: String,
     /// It comes with LeafPeek.
     own: bool,
+    keeps_a_database: bool,
     files: own_files::Folder,
     /// The last file for which there was no room, until there is.
     lacks: Mutex<Option<own_files::Lacks>>,
+    /// What it gave up of its database, the first time.
+    gave_up: Mutex<Option<GaveUp>>,
     intake: Intake,
     /// None once the run is silenced, and where there is no log.
     log: Mutex<Option<Arc<dyn PluginLog>>>,
@@ -537,6 +543,9 @@ impl Shut {
             if text == READY.as_bytes() {
                 (state.ready, state.left_out) = (true, 0);
                 state.sent.pop_front(); // the hello
+                if let Some(asked_at) = &mut state.asked_at {
+                    *asked_at = now; // the state lay there while it started, and its drawing did not take that long
+                }
             }
             return Came::Nothing;
         }
@@ -601,7 +610,10 @@ impl Shut {
     }
 
     fn answers(&self, came: own_files::Came) {
-        let own_files::Came { told, read, lacks, settled } = came;
+        let own_files::Came { told, read, lacks, settled, gave_up } = came;
+        if let Some(gave_up) = gave_up {
+            locked(&self.gave_up).get_or_insert(gave_up);
+        }
         if lacks.is_some() {
             *locked(&self.lacks) = lacks;
         } else if settled.is_some() {
@@ -777,6 +789,7 @@ impl Shut {
     /// Every end comes through here, and only the first counts. What waited for it is done now, with nothing locked.
     fn over(&self, how: &str) {
         self.tell_left_out(); // before the host's own words on the end
+        self.files.let_go();
         let afterwards = {
             let mut state = locked(&self.state);
             state.over.get_or_insert_with(|| how.to_owned());
@@ -812,7 +825,12 @@ impl Run for Shut {
     /// One that has ended does not hang: how it ended says more, such as who can be to blame.
     fn stuck(&self) -> bool {
         let state = locked(&self.state);
-        state.over.is_none() && state.left_out >= HANGS_AFTER
+        let may = if self.keeps_a_database && !state.ready { OPENS_WITHIN } else { HANGS_AFTER };
+        state.over.is_none() && state.left_out >= may
+    }
+
+    fn not_in_time(&self) -> bool {
+        self.keeps_a_database && !locked(&self.state).ready
     }
 
     fn end_of_it(&self) -> End {
@@ -829,6 +847,10 @@ impl Run for Shut {
 
     fn no_room(&self) -> bool {
         locked(&self.lacks).is_some()
+    }
+
+    fn gave_up(&self) -> Option<GaveUp> {
+        locked(&self.gave_up).clone()
     }
 
     fn takes(&self) -> Option<u32> {

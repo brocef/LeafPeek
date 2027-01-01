@@ -203,7 +203,7 @@ Some pages have "Manage plugins", where you can load a plugin from a file. LeafP
 | **It may keep** | up to 5 MB in this browser. You delete that on "Manage plugins". If you remove a plugin and keep its data, another one with the same name can get them, and you are asked first |
 
 - **A plugin in the place of one of LeafPeek's own** can begin with a copy of what that one has kept, such as your sessions. You are asked, with a box that is ticked at first: take the tick away if you do not want it. There is no copy of what the Market Analyzer has kept, since sellers' names are in it.
-- **What it can still do:** show you wrong numbers, draw something that looks like LeafPeek, and slow your computer down. What it draws can be seen by whoever sees your screen, as in a stream.
+- **What it can still do:** show you wrong numbers, draw something that looks like LeafPeek, and slow your computer down. Your browser may go on working on it even after LeafPeek has turned it off or you have removed it, until all tabs with LeafPeek are closed. It gets nothing to see by that. What it draws can be seen by whoever sees your screen, as in a stream.
 - **What it writes into its log** stands in your browser's own tools for developers too, until you close the page, and can hold what it sees, such as your character's name. Nobody else gets it.
 - **It is your browser that shuts it in.** A fault in the browser could let something out. Safari does not keep such plugins apart from each other, so LeafPeek loads none there.
 

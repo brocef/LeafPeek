@@ -26,10 +26,12 @@ export function problemOf({ title, from, problem }: Whose & Pick<ViewPlugin, "pr
   return problem.startsWith(title) ? <><Sign />{problem}</> : <><Named plugin={{ title, from }} />{`: ${problem}`}</>;
 }
 
-const IN_ITS_PLACE = ". LeafPeek's own runs again in its place.";
+/** Whether LeafPeek's own runs again, or the player had turned it off. */
+const ENDINGS = [". LeafPeek's own runs again in its place.", ". LeafPeek's own has its place again, and stays off."];
 
 /** A notice of LeafPeek's. One tells why a plugin from a file gave its place back (`put_back_failed` in rust/host/src/core/mod.rs), and holds what that one said. */
 export function noticeOf(text: string): ReactNode {
-  const start = text.endsWith(IN_ITS_PLACE) ? saidAtStart(text.slice(0, -IN_ITS_PLACE.length)) : null;
-  return start ? <><Sign />{start.title} could not start. It said: <Stranger>{start.said}</Stranger>{IN_ITS_PLACE}</> : text;
+  const ending = ENDINGS.find((one) => text.endsWith(one));
+  const start = ending ? saidAtStart(text.slice(0, -ending.length)) : null;
+  return start ? <><Sign />{start.title} could not start. It said: <Stranger>{start.said}</Stranger>{ending}</> : text;
 }

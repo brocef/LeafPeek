@@ -6,7 +6,7 @@ try {
   const kit = (script) => `${shares}\npostMessage('{"type":"ready"}'); (async () => { postMessage(String(${script})); })();`;
   await step("asks the reader");
   does("apart", { name: "reader" });
-  const apart = await next("reader", "apart"), frames = document.querySelectorAll("iframe").length;
+  const { does: apart, description } = await next("reader", "apart"), frames = document.querySelectorAll("iframe").length;
 
   await step("starts two plugins");
   does("start", { name: "one", file: "", kit: kit("await leaves()") });
@@ -20,7 +20,7 @@ try {
   const asks = (worker, question) => new Promise((settle, fail) => { worker.onmessage = ({ data }) => settle(data); worker.onerror = ({ message }) => fail(new Error(message)); worker.postMessage(question); });
   const one = new Worker("/shares-control.js"), left = await asks(one, null), control = await asks(new Worker("/shares-control.js"), left);
   reader.end();
-  await tell("/told", { apart, frames, plugins, control });
+  await tell("/told", { apart, descriptions: [description, navigator.userAgent], frames, plugins, control });
 } catch (error) {
   await tell("/failed", String(error?.stack ?? error));
 }

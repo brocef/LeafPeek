@@ -1,7 +1,9 @@
 //! The test plays the page's worker, and the plugins too: it takes what is to be done for them, and answers at once, late or not at all.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
+mod databases;
 mod loaded;
+mod slow_start;
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -558,7 +560,7 @@ fn a_plugin_from_a_file_that_was_ended_waits_45_seconds_and_is_off_after_the_thi
     played.time_is_over();
     assert_eq!(
         (on(&played, "one"), played.problem("one").as_str(), again(&played, "one")),
-        (false, "Title of one was ended: it sent more than 200 messages a second, and was turned off", Some(2))
+        (false, format!("Title of one was ended: it sent more than 200 messages a second, and was turned off. {}", loaded::MAY_GO_ON).as_str(), Some(2))
     );
     assert_eq!((on(&played, "two"), again(&played, "two")), (true, None));
     let log = played.log("plugins/one");
@@ -681,6 +683,20 @@ fn an_end_counts_before_a_hang_that_nobody_has_looked_at_yet() {
     assert!(played.log("plugins/ours").contains("crashed: is silent"));
 }
 
+/// The guard's answers count, and not the clock: one that draws after the computer slept begins anew.
+#[test]
+fn a_sleep_of_eight_hours_ends_no_plugin_that_owes_an_answer() {
+    let played = running(&["one"]);
+    played.step();
+    assert_eq!(ends(&Told { view: false, plugins: played.guard_answers(1, 9) }), [0; 0]);
+    played.later(8.0 * 3600.0);
+    assert_eq!(ends(&played.step()), [0; 0]);
+    played.draws(1, "after the sleep");
+    played.step();
+    assert_eq!(ends(&Told { view: false, plugins: played.guard_answers(1, 9) }), [0; 0]);
+    assert_eq!(ends(&Told { view: false, plugins: played.guard_answers(1, 1) }), [1]);
+}
+
 #[test]
 fn a_plugin_that_answers_or_owes_nothing_never_hangs() {
     let played = running(&["one"]);
@@ -749,20 +765,23 @@ fn a_plugin_is_told_why_its_drawing_was_refused_once_for_the_same_words() {
 
 #[test]
 fn a_plugin_whose_files_do_not_load_is_never_turned_off_for_it() {
-    let played = Played::of(&[file("one", "")]);
-    let mut told = played.step();
-    for (channel, wait) in (1..=12).zip([10.0, 20.0, 40.0, 80.0].into_iter().chain(std::iter::repeat(160.0))) {
-        assert_eq!(starts(&told), [("one".to_owned(), channel)]);
-        played.gone(channel, "not loaded", "plugin-kit.js could not be loaded (404).", &[]);
-        assert_eq!(starts(&played.step()), []);
-        assert_eq!(played.entry("one").get("on"), Some(&Json::Bool(true)));
-        assert_eq!(
-            played.problem("one"),
-            "Title of one could not be loaded: plugin-kit.js could not be loaded (404). LeafPeek tries it again. If that does not help, load the page anew."
-        );
-        played.later(wait - 0.3);
-        assert_eq!(starts(&played.step()), []);
-        told = played.step();
+    // From a file, and LeafPeek's own
+    for ours in [0, 1] {
+        let played = Played::with(&[file("one", "")], ours, false);
+        let mut told = played.step();
+        for (channel, wait) in (1..=12).zip([10.0, 20.0, 40.0, 80.0].into_iter().chain(std::iter::repeat(160.0))) {
+            assert_eq!(starts(&told), [("one".to_owned(), channel)]);
+            played.gone(channel, "not loaded", "plugin-kit.js could not be loaded (404).", &[]);
+            assert_eq!(starts(&played.step()), []);
+            assert_eq!(played.entry("one").get("on"), Some(&Json::Bool(true)));
+            assert_eq!(
+                played.problem("one"),
+                "Title of one could not be loaded: plugin-kit.js could not be loaded (404). LeafPeek tries it again. If that does not help, load the page anew."
+            );
+            played.later(wait - 0.3);
+            assert_eq!(starts(&played.step()), []);
+            told = played.step();
+        }
     }
 }
 
@@ -1196,6 +1215,14 @@ fn the_limits_and_the_names_of_files_are_those_of_the_kit() {
         }
     }
     assert_eq!(played.lies(), []);
+    for name in names("a database") {
+        for (does, bytes, refused) in [("write", Some(1), "a database"), ("append", Some(1), "a database"), ("read", None, ""), ("remove", None, "")] {
+            assert_eq!(played.refuses(&wanted(does, &name, bytes), &b"x"[..bytes.unwrap_or(0)]), refused, "{does} {name:?}");
+        }
+        let asked = played.call(vec!["room_asked".into(), 1.into(), wanted("write", &name, Some(1)).into()]);
+        assert!(asked.contains("a database"), "{asked}");
+    }
+    assert_eq!(played.lies(), []);
     for no_text in [r#"{"type":"file","does":"read"}"#, r#"{"type":"file","does":"read","name":["a.txt"]}"#] {
         assert_eq!(played.refuses(no_text, b""), "no name");
     }
@@ -1211,7 +1238,9 @@ fn what_comes_of_a_file_is_what_the_kit_says() {
         };
         let played = running(&["one"]);
         for (name, size) in sizes("there") {
-            assert_eq!(played.refuses(&wanted("write", &name, Some(size)), &vec![b'x'; size]), "");
+            let folder = Path::new("/leafpeek-data").join(ITS);
+            played.files.make_folders(&folder).unwrap();
+            played.files.write(&folder.join(name), &vec![b'x'; size]).unwrap();
         }
         for step in run.get("steps").and_then(Json::list).unwrap() {
             let does = step.get("does").and_then(Json::text).unwrap();

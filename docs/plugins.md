@@ -314,7 +314,7 @@ Each gives a promise.
 
 - **It is there whole or not at all.** When the plugin or the browser ends in the middle of a `write` or an `append`, the file is as it was before.
 - **It is the plugin's alone.** No other plugin can read it, and there is no way to a folder or to another file.
-- **A name is one word with an ending,** such as `list.json`, of at most 100 of the letters `a` to `z`, digits, `_` and `-`. It begins with a letter or a digit. There are no capital letters, since Windows and a Mac take `List.json` and `list.json` for one file. The names that Windows keeps for itself, such as `con.json`, do not work anywhere.
+- **A name is one word with an ending,** such as `list.json`, of at most 100 of the letters `a` to `z`, digits, `_` and `-`. It begins with a letter or a digit. There are no capital letters, since Windows and a Mac take `List.json` and `list.json` for one file. The names that Windows keeps for itself, such as `con.json`, do not work anywhere. A name that ends in `.sqlite3` is kept for databases: `write` and `append` refuse it, and `move` gives a file this ending only if it had it before. None of the three makes a file whose name ends in `.sqlite3-journal`, `.sqlite3-wal` or `.sqlite3-shm`.
 - **At most 1 MB for a file, 5 MB for all, and 200 files.** What is too much is refused with an error, and the old file stays. A file can always be written smaller, or removed.
 - **In a browser there can be less.** All that LeafPeek keeps there has a limit, and plugins from files have at most 50 MB and 200 files together, the plugins themselves and their settings among them. Your plugin is then refused with the same error, "there is no room for it", also below its own 5 MB, and its page tells the player. So catch the error, and go on without what you could not save.
 
@@ -344,7 +344,11 @@ A page or a player can still lose them: when the player deletes LeafPeek's data 
 - **An error can hold a name.** The kit's own errors never say what your plugin gave where that can be another player's name: they say its kind and its place, and call a field that LeafPeek does not know `field 2`. JavaScript's own can: `Cannot read properties of undefined (reading 'MadeUpPlayer')`. So keep names out of the
   keys of objects, and use a `Map`.
 - **`play` says more** (below): also why LeafPeek would refuse a drawing.
-- **In a browser a plugin is ended** when it gives no drawing for 10 seconds, or sends far too much. It starts again after 45 seconds, and the third end in 10 minutes turns it off. An error while it starts turns it off at once, and so does filling the memory. "Manage plugins" says why, and there you start it again.
+- **In a browser a plugin from a file is turned off at once** when it gives no drawing for 10 seconds, when it is not ready 10 seconds after its start (60 with `database: true`, and then only at the third time in a row), at an error while it starts, and when it fills the memory. One that sends far too much is ended, starts again after 45 seconds, and is off at the third end in 10 minutes. "Manage plugins" says why, and there the player starts it again.
+- **So never work for long at one go,** and think of a computer that is many times slower than yours. These are known to take too long there:
+  - a large table that is made before the plugin is ready. Make it in parts, later;
+  - more than some 200 small file operations at the start. The kit holds the next ones back for up to 10 seconds then, on a quick computer too. Keep what belongs together in one file;
+  - several slow questions to the database in one drawing. Ask one for each drawing, and keep the answers.
 
 ### What the kit has
 

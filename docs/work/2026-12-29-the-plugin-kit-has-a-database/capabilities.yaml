@@ -1,0 +1,13 @@
+new: []
+changed:
+  - leafpeek.capabilities/plugins/write-one
+  - leafpeek.capabilities/plugins/load-from-file
+  - leafpeek.capabilities/host/isolation
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/plugin-database
+  changed:
+    - leafpeek.taxonomy/app/manifest
+    - leafpeek.taxonomy/plugin-kit
+  removed: []
