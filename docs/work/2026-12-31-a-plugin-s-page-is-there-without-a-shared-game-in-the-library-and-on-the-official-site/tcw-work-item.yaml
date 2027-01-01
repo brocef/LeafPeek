@@ -1,5 +1,5 @@
 tcw-version: 4.5.0
 title: A plugin's page is there without a shared game, in the library and on the official
   site
-stage: review
+stage: qa
 priority: medium
