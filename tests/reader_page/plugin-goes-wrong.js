@@ -5,21 +5,26 @@ import { BrowserReader } from "/lib/reader/index.js";
 const tell = (where, what) => fetch(where, { method: "POST", body: JSON.stringify(what) });
 /** The plugins that run, in the order in which their frames were made and stand in the page. */
 const frames = [];
-let guards = 0;
+/** How often each plugin was started. */
+const starts = {};
+let guards = 0, reads = 0;
 const worker = (address) => {
   const made = new Worker(address, { type: "module" });
   made.addEventListener("message", ({ data }) => {
     if (data.type === "start_plugin" && data.handed.plugin === null) guards += 1;
+    if (data.type === "start_plugin" && data.handed.plugin) starts[data.handed.plugin.given.name] = (starts[data.handed.plugin.given.name] ?? 0) + 1;
     if (data.type === "start_plugin") frames.push({ id: data.id, name: data.handed.plugin?.given.name ?? "a new guard" });
     if (data.type === "end_plugin" && frames.some(({ id }) => id === data.id)) frames.splice(frames.findIndex(({ id }) => id === data.id), 1);
   });
   return made;
 };
 const channel = new BroadcastChannel("breaks");
+const storage = new BroadcastChannel("storage");
+storage.addEventListener("message", ({ data }) => { if (data.read) reads += 1; });
 const asks = (what) => new Promise((settle) => { channel.addEventListener("message", ({ data }) => settle(data), { once: true }); channel.postMessage(what); });
 
 let reader, before = "";
-const said = (view) => Object.fromEntries(view.plugins.map(({ name, on, problem, started_again: again, panel, from }) => [name, { on, problem, again: again ?? 0, draws: panel.length > 0, from }]));
+const said = (view) => Object.fromEntries(view.plugins.map(({ name, on, problem, started_again: again, panel, from, no_room: noRoom, not_kept: notKept }) => [name, { on, problem, again: again ?? 0, draws: panel.length > 0, from, noRoom: noRoom ?? false, notKept: notKept ?? null }]));
 
 globalThis.play = {
   start() {
@@ -69,6 +74,27 @@ globalThis.play = {
     const count = () => reader.connection.current().view.plugins.find((one) => one.name === name).data?.count ?? 0, from = count();
     return new Promise((settle) => { const stop = reader.connection.subscribe(() => { if (count() >= from + by) { stop(); settle(count()); } }); });
   },
+  /** What a plugin says in its data, once it has this in it. */
+  says(name, what) {
+    const now = () => reader.connection.current().view?.plugins.find((one) => one.name === name)?.data;
+    return new Promise((settle) => { const look = () => { if (now()?.[what] !== undefined) { stop(); settle(now()); } }, stop = reader.connection.subscribe(look); look(); });
+  },
+  /** The same once it has this no longer, since it runs anew. */
+  gone(name, what) {
+    const now = () => reader.connection.current().view?.plugins.find((one) => one.name === name)?.data;
+    return new Promise((settle) => { const look = () => { if (now()?.done && now()[what] === undefined) { stop(); settle(now()); } }, stop = reader.connection.subscribe(look); look(); });
+  },
+  /** Settles once this plugin was started so many times, and its new run has drawn. */
+  comes: (name, times) => new Promise((settle) => {
+    const look = () => { const its = reader.connection.current().view?.plugins.find((one) => one.name === name); if (starts[name] >= times && its?.panel.length > 0 && its.data?.count < 20) { stop(); settle(); } }, stop = reader.connection.subscribe(look);
+    look();
+  }),
+  /** Settles once LeafPeek has given out a whole database so many times. */
+  read: (times) => new Promise((settle) => { const look = () => { if (reads >= times) { storage.removeEventListener("message", look); settle(); } }; storage.addEventListener("message", look); look(); }),
+  seen: (plugin) => reader.connection.send({ type: "seen", plugin }),
+  starts: () => starts,
+  /** LeafPeek's program breaks over the next picture. */
+  breaks: () => asks({ inside: "page_picture", at: 1, how: "panic" }),
   forward: (seconds) => asks({ forward: seconds * 1000 }),
   anew: () => asks({ anew: true }),
   held: async () => (await asks({ held: true })).held,

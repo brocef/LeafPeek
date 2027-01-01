@@ -12,9 +12,9 @@ export const TABLE_FILES = ["equipment.json", "items.json", "maps.json", "pictur
 
 const SCRIPT = /<script>([^]*)<\/script>/;
 
-/** What a frame with this script may load: that script, and code that it is handed as text. It allows no WebAssembly: in WebKit an endless loop there went on for more than 40 seconds after its worker was ended. It has no word on connections, so `default-src 'none'` holds for them. A worker that is made from a text has the policy of what made
+/** What a frame with this script may load: that script, and code that it is handed as text. `'wasm-unsafe-eval'` lets WebAssembly run, which a plugin's database needs (SQLite), and no text as a script. It has no word on connections, so `default-src 'none'` holds for them. A worker that is made from a text has the policy of what made
  * it, so all of this holds for the guard and the plugin too. */
-const loads = (script) => `default-src 'none'; script-src 'sha256-${createHash("sha256").update(script).digest("base64")}' blob:; worker-src blob:`;
+const loads = (script) => `default-src 'none'; script-src 'sha256-${createHash("sha256").update(script).digest("base64")}' blob: 'wasm-unsafe-eval'; worker-src blob:`;
 
 /** The frame's file from its form. The policy stands in the file too, so that a plugin cannot reach the internet where a server forgets to send it. */
 export function frameOf(form, script) {

@@ -131,11 +131,11 @@ the page ── hidden frame, sandbox="allow-scripts"
 **The policy:**
 
 ```
-default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts
+default-src 'none'; script-src 'sha256-…' blob: 'wasm-unsafe-eval'; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts
 ```
 
 - **The checksum** is that of the one script in the file. It changes with the version. `framePolicy` in `tools/plugin-files.mjs` gives the whole policy for a file.
-- **It allows no WebAssembly.** An endless loop in WebAssembly went on in WebKit for more than 40 seconds after its worker was ended. Those in JavaScript that were tried there had ended after 4 seconds.
+- **It allows WebAssembly,** since 2027-01-01, which [a plugin's database](#a-plugins-files) needs. `'wasm-unsafe-eval'` allows no text to be run as a script, and WebAssembly reaches nothing that the plugin's JavaScript does not. An endless loop in it can go on for a while after the plugin has ended. In Chromium and Firefox one in JavaScript goes on as long. In WebKit it is longer, and there no plugin of a stranger runs.
 - **The first three parts stand in the file itself too,** so a plugin cannot reach the internet where a server forgets the header. The last two count only in the header.
 - **A server that cannot work out a checksum** may write `'unsafe-inline'` in the header in its place. The browser holds to the file's own policy as well, and that one names the checksum, so no other script runs. Leave out nothing else.
 
@@ -213,6 +213,14 @@ A plugin has up to 5 MB of its own ([docs/plugins.md](plugins.md#files)). They l
 - **When LeafPeek ends** the plugins are told first, and have 2 seconds to save. What there was to save before that is saved meanwhile, so one that is slow to end puts off nobody else's. One that has not ended by then is ended, and its log says so. A tab that is closed may give them less.
 
 - **How much there is room for** also depends on what everybody else has (below). The guard knows with how many bytes a write can have room. It asks the reader before it hands over more, with the text alone, so what is refused never reaches the reader's process.
+
+**A database** (a plugin whose manifest says `database: true`, since 2027-01-01). SQLite runs in the plugin's own worker and has the whole file in its memory. LeafPeek has the file too, and both keep to this:
+
+- **What changed goes over,** in parts of 4,096 bytes and in pieces of at most 1,000,000. All of one hand-over is of one moment. LeafPeek gathers the pieces beside the file and puts them in with the last one, in one step. So a plugin that ends in the middle leaves the old file.
+- **Each hand-over names the version of the file on which it rests.** LeafPeek refuses one that rests on another. After an answer that did not come or was no clear yes, the kit asks how the file stands before it does anything else.
+- **The last changes go over at the goodbye.** For them the kit keeps back as much as the plugin may have in all, out of the three times of the table above. For one of LeafPeek's own with a database that room is 185 MB, and for one from a file 5 MB as before.
+- **What had no room is told to the player.** When the plugin closes its database or ends and LeafPeek never took its last changes, the log says so, and the plugin's page says since when nothing was kept, until the player presses "OK" there. It is noted in `<folder>.not-kept.json` beside the plugin's folder, so a reload does not lose it.
+- **After a very large change or question the plugin is started anew, once.** SQLite's memory never becomes smaller. So when it has more than 100 MB beyond the file and everything was taken, LeafPeek ends the plugin as if it were turned off, and starts it again. Nobody counts that as a fault, and events that come meanwhile wait.
 
 ### Plugins from files
 

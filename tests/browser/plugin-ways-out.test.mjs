@@ -23,6 +23,8 @@ const both = (...ways) => ways.flatMap((way) => [`${way}, site`, `${way}, other`
 const EVERYWHERE = ["Worker, other", "Worker of the kind module, other", "service worker, other", ...both("SharedWorker", "import of a style", "sendBeacon"), "WebRTC", "cookies", "Bluetooth", "the clipboard", "a wake lock", "the player's position",
   "camera and microphone", "the computer's fonts", "storage access"];
 const ONLY_IN_CHROMIUM = [...both("WebSocketStream"), "storage buckets", "the older private files", "whether somebody is there", "how busy the processor is", "USB devices", "HID devices"];
+/** What a plugin gets of all that is tried: its database needs it, and it reaches nothing. */
+const ALLOWED = [["WebAssembly from bytes", "got a program"]];
 const ABSENT = {
   Chromium: [...EVERYWHERE, "service worker, site"],
   Firefox: [...EVERYWHERE, ...ONLY_IN_CHROMIUM],
@@ -65,7 +67,7 @@ async function triesAll(t, kind, secure, startWith) {
   const by = (who) => arrived.all.filter((one) => one.by === who);
   // What came of everything that was tried before the control, whose own came later
   assert.deepEqual(arrived.all.filter((one) => !["control", "document"].includes(one.by)), []);
-  assert.deepEqual(Object.entries(around).filter(([, came]) => came.startsWith("got")), []);
+  assert.deepEqual(Object.entries(around).filter(([, came]) => came.startsWith("got")), ALLOWED);
   assert.deepEqual(heard, ["control"]);
 
   // The control
@@ -109,7 +111,7 @@ for (const browser of [CHROMIUM, ...OTHERS]) {
   test(`the frame's file holds the policy itself, for a server that sends none, in ${name}`, { skip }, async (t) => {
     const { arrived, visit, its } = await withFrame(t, browser, "plugin-around.js", withoutPolicy);
     const { what } = await visit(() => its.get());
-    assert.deepEqual([Object.entries(what).filter(([way, came]) => came.startsWith("got")), arrived.all], [[], []]);
+    assert.deepEqual([Object.entries(what).filter(([way, came]) => came.startsWith("got")), arrived.all], [ALLOWED, []]);
   });
 
   test(`without any policy the same plugin does get out, though its origin is still no site's, in ${name}`, { skip }, async (t) => {

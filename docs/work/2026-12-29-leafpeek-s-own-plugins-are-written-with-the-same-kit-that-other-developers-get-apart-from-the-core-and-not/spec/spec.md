@@ -102,7 +102,7 @@ default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:;
 frame-ancestors 'self'; sandbox allow-scripts
 ```
 
-The checksum is that of the one script in the file (in the measurement `'unsafe-inline'` stood in its place). `blob:` is code that the frame was handed. `'wasm-unsafe-eval'`, which WebAssembly needs, is not there: in WebKit an endless loop in WebAssembly went on for more than 40 seconds after its worker was ended (tried on 30 December 2026). The kit's database needs it, and has to decide then what holds in WebKit. There is no `connect-src`, so `default-src 'none'` holds for every connection. `sandbox` stands there a second time so that the file is also shut in when somebody opens its address directly.
+The checksum is that of the one script in the file (in the measurement `'unsafe-inline'` stood in its place). `blob:` is code that the frame was handed. `'wasm-unsafe-eval'`, which WebAssembly needs, is not there: in WebKit an endless loop in WebAssembly went on for more than 40 seconds after its worker was ended (tried on 30 December 2026). The kit's database needs it, and has to decide then what holds in WebKit. (**Changed on 1 January 2027** with the kit's database: the word stands there now, for every plugin. In Chromium and Firefox loops in JavaScript go on as long after the end as those in WebAssembly, and in WebKit no plugin of a stranger runs. See section 2 of that item's spec, `2026-12-29-the-plugin-kit-has-a-database`.) There is no `connect-src`, so `default-src 'none'` holds for every connection. `sandbox` stands there a second time so that the file is also shut in when somebody opens its address directly.
 
 **The site's own policy** (`official-web-app/shared/policy.ts`) gets one entry: `frame-src <host>/reader/<version>/plugin-frame.html`. Today no frame is allowed at all. `'self'` would be too wide: a frame could then lead itself to any address of the site, with data in it. That was tried, and the request arrived, in WebKit with the site's cookie. With the narrow entry the frame loaded and that request did not arrive, in Chromium and in WebKit, over http and over https. The rules for the reader's files are made in `shared/reader-files.ts` and a second time in the Caddyfile. Both have to give this one file its own policy **in place of** the one for the reader's files. A browser applies two policies both, and the older one forbids the frame's script. Tried: with both, the script did not run.
 
@@ -124,7 +124,7 @@ The checksum is that of the one script in the file (in the measurement `'unsafe-
 - **Why:** all plugins share the browser's `caches` there. What one writes, another can read, and "Delete my data" does not reach it.
 - **LeafPeek's own run there.** They do not use it.
 - **LeafPeek asks what the browser can do,** and not for its name: whether any storage opens in a worker of such a frame (`keepsPluginsApart` in `web/library/src/reader/plugins/keeps-apart.ts`). Without an answer it is a no.
-- **Endless loops were the second reason.** Those that went on after the end were in WebAssembly, which no plugin has now. In JavaScript every one that was tried had ended within 4 seconds in WebKit.
+- **Endless loops were the second reason.** Those that went on after the end were in WebAssembly, which no plugin has now (since 1 January 2027 every plugin may run it, and `keepsPluginsApart` says no in WebKit by itself, also once its storage is apart). In JavaScript every one that was tried had ended within 4 seconds in WebKit.
 - **When a new WebKit keeps `caches` apart,** the function says yes by itself, and `tests/browser/plugin-apart.test.mjs` fails. Then somebody has to look at the loops again.
 
 **Further precautions,** which the design does not rest on: the kit takes away `Worker` before the plugin's code runs, so that it cannot start more threads. Measured: it cannot be got back.
@@ -682,7 +682,7 @@ This is too much for one item. The plan stage should make an item of each step. 
 - "To sell" and "Character Info" stay in local development until the browser can read them, and move with the Market Analyzer.
 - The kit is not given out on npm at first. Its types are one file to download.
 - Loading on the official site waits for the texts of its Terms and Privacy Policy, and for the owner.
-- Strangers' plugins are not loaded in Safari at first, and no plugin has WebAssembly until the kit has its database (30 December 2026, section 1).
+- Strangers' plugins are not loaded in Safari at first, and no plugin has WebAssembly until the kit has its database (30 December 2026, section 1). It has one since 1 January 2027, and with it WebAssembly.
 - A plugin from a file has the word "file" as its sign, and no button "Report issue" (the overlay's spec).
 
 ## Open for the owner

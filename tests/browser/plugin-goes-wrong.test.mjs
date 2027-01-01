@@ -77,7 +77,7 @@ test("ends that lie apart: the loaded plugin is stopped at the first, and all of
 });
 
 /** Lets a plugin reach the channel itself, as one could that got around the kit. */
-const around = (its) => { its["plugin-kit.js"] = `setTimeout.around = { post: postMessage.bind(self), MessageChannel };\n${its["plugin-kit.js"]}`; };
+const around = (its) => { its["plugin-kit.js"] = `setTimeout.around = { post: postMessage.bind(self), MessageChannel, WebAssembly };\n${its["plugin-kit.js"]}`; };
 /** Loaded in the place of one of LeafPeek's own each, what is said of them once they have given it back, and after how many ends they do. */
 const FAILS_AT = {
   own_a: ['throw new Error("made to fail"); export default () => {};', /^Title of own_a could not start: .*made to fail/, 1],
@@ -114,6 +114,21 @@ test("loaded in the place of LeafPeek's own, a plugin that fails at its start, l
     assert.match(ended[0], /hangs: it owed an answer for 10 seconds .*; it stays off until the player turns it on again/);
     assert.deepEqual([files.own_d.on, files.own_d.why, state().own_d.from, state().own_d.again], [true, "", "file", 0]);
     assert.equal(isAgain(state(), ["counts"]), 0);
+  });
+});
+
+/** A program with one function, `f`, which is an endless loop. */
+const LOOP = [0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 7, 5, 1, 1, 102, 0, 0, 10, 9, 1, 7, 0, 3, 64, 12, 0, 11, 11];
+
+test("a plugin from a file with an endless loop in WebAssembly is ended as one in JavaScript, and all others go on", { skip }, async (t) => {
+  const loops = `const { WebAssembly } = setTimeout.around; export default (leafpeek) => { let count = 0; const { f } = new WebAssembly.Instance(new WebAssembly.Module(new Uint8Array([${LOOP}]))).exports;
+    leafpeek.draw(() => { count += 1; if (count === 3) f(); return [{ type: "notice", text: "here" }]; }); };`;
+  await opened(t, { files: { loops, counts: COUNTS }, change: around }, async ({ run, draws, until, state }) => {
+    await draws();
+    await until(({ loops: its }) => !its.on, 30);
+    assert.match(state().loops.problem, /^Title of loops did not answer, and was turned off\. If your computer stays busy, close all tabs with LeafPeek\./);
+    await run('grows("counts", 5)');
+    assert.equal(isAgain(state(), [...OURS, "counts"]), 0);
   });
 });
 
