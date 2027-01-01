@@ -138,6 +138,14 @@ test("a page's reader starts again by itself, and ends with a last save when it 
   assert.deepEqual(seen.afterwards, [null, "ended"]);
 });
 
+test("a reader that looks at what is kept starts again by itself, and the other plugins are held back in that one too", { skip }, async (t) => {
+  const { before, after, refused, finished } = await played(t, filesOfAPage(script("looking.js"), scripts("reader-that-breaks.js")), folderFor(t), LIMIT);
+  const looks = { stage: "ready", restarted: false, state: "not_shared", notices: [], plugins: [["debugger", false, false, false], ["market_analyzer", true, true, true], ["party_quester", false, true, false], ["progression_tracker", false, true, false]] };
+  assert.deepEqual([before, after], [looks, { ...looks, restarted: true, notices: [{ text: RESTARTED, tone: "warning" }] }]);
+  const why = { taken: false, reason: "Progression Tracker does not run while no game is shared, so nothing of it can be changed now" };
+  assert.deepEqual([refused, finished], [[why, why], [null, "ended"]]);
+});
+
 test("in Node its files can be read wherever the browser gives it no more memory", { skip: inNode }, async (t) => {
   const kept = [["plugin-data/market_analyzer/large.bin", 3_000_000], ...Array.from({ length: 1500 }, (_, number) => [`plugin-data/a_plugin/${number}.json`, 300])]; // nearly as many files as are kept
   const windows = Array.from({ length: 63 }, (_, n) => 250 + 20 * n), steps = ["picture", "setting", "click", "walk"], folder = folderFor(t);

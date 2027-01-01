@@ -40,7 +40,11 @@ No new package. Nothing under `web/library/src/share/` or `rust/link/`.
 | `web/library/src/reader/reader.ts` | The option `looking`. `read()` stops the share and refuses. `begin()` throws. The connection says `not_shared`, with the view once the reader is ready. `looking` together with `checking` or `waits` throws in the constructor. A timer takes the sentence after a fault away |
 | `web/library/src/connection/connection.ts` | The comment on `not_shared`: a view beside it is drawn only for plugins that say `without_game` |
 
-**Tests:** `web/library/test/reader/reader.test.ts` (8, 12), `reading.test.ts` (6) and `rust.test.ts` (the call). `tests/browser/after-a-fault.test.mjs` gets one case with the real program: after a fault the Tracker is still held (6).
+**Tests:** `web/library/test/reader/reader.test.ts` (8, 12), `reading.test.ts` (6) and `rust.test.ts` (the call). `work.test.ts`: the program is made as one that checks. `tests/browser/after-a-fault.test.mjs` gets one case with the real program in Chromium: after a fault the Tracker is still held, and a change of it is refused (6).
+
+`tests/browser/looking.test.mjs` is new, and runs the compiled program in Node on `tests/from_0_4_0/folder`: the records are drawn and can be searched and unfolded (1), a second opening changes no file (7), and a program that begins has the key nowhere (5).
+
+Then `npm run build:app`, since the worker's file is given out with the repository.
 
 **Done when** `npm test` passes.
 

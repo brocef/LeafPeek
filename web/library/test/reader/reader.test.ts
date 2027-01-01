@@ -314,6 +314,58 @@ describe("BrowserReader", () => {
     expect(reader.connection.current().view).toEqual({ level: 2, notices: [own] });
   });
 
+  it("that only looks at what is kept shows it without a share, and never takes one", async () => {
+    const { reader, tell, sent, worker } = started({ keep: "a-part", looking: true });
+    expect(sent("load")).toEqual([{ type: "load", checking: false, keep: "a-part", looking: true }]);
+    expect(reader.connection.current()).toEqual({ view: null, state: "not_shared", failures: 0 });
+    tell({ type: "ready" });
+    expect(reader.connection.current()).toEqual({ view: null, state: "not_shared", failures: 0 });
+    const heard = vi.fn();
+    reader.connection.subscribe(heard);
+    tell({ type: "view", view: '{"level": 1}' });
+    expect([reader.connection.current(), heard.mock.calls.length]).toEqual([{ view: { level: 1 }, state: "not_shared", failures: 0 }, 1]);
+
+    const given = share();
+    await expect(reader.read(given)).rejects.toThrow("This LeafPeek only looks at what is kept.");
+    expect(given.stop).toHaveBeenCalledTimes(1);
+    expect(() => reader.begin()).toThrow("LeafPeek is not checking.");
+    expect([sent("share"), sent("begin"), reader.current().sharing, worker.terminate.mock.calls.length]).toEqual([[], [], false, 0]);
+    expect(reader.connection.current().state).toBe("not_shared");
+
+    // It answers what is typed, and ends like any other
+    const typed = reader.connection.send({ type: "input" });
+    tell({ type: "answer", ask: sent("send")[0].ask, reason: null });
+    expect(await typed).toEqual({ taken: true });
+    const last = reader.finish();
+    tell({ type: "finished", why: null });
+    expect([await last, reader.connection.current().state]).toEqual([null, "lost"]);
+  });
+
+  it.each([{ checking: true }, { keep: "a-part", waits: true }] as const)("cannot look and have %o too", (more) => {
+    expect(() => started({ ...more, looking: true })).toThrow("A reader with `looking` has neither `checking` nor `waits`.");
+  });
+
+  it("that looks takes the sentence after a fault away by itself, five minutes after the last one", () => {
+    vi.useFakeTimers();
+    try {
+      const { reader, tell } = started({ looking: true }), own = { text: "its own", tone: "info" };
+      const says = () => [reader.current().restarted, (reader.connection.current().view as { notices: { text: string }[] }).notices.map(({ text }) => text)];
+      tell({ type: "ready" }, { type: "view", view: JSON.stringify({ notices: [own] }) }, { type: "restarted" });
+      expect(says()).toEqual([true, [RESTARTED, "its own"]]);
+      vi.advanceTimersByTime(RESTARTS.within - 1000);
+      tell({ type: "restarted" });
+      vi.advanceTimersByTime(RESTARTS.within - 1);
+      expect(says()).toEqual([true, [RESTARTED, "its own"]]);
+      vi.advanceTimersByTime(1);
+      expect(says()).toEqual([false, ["its own"]]);
+      tell({ type: "restarted" });
+      reader.end();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the last 2,000 lines, each cut at 2,000 characters, also after it failed", () => {
     const { reader, tell } = started();
     const heard = vi.fn();

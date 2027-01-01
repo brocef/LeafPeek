@@ -66,8 +66,8 @@ export type NotHanded = "not running" | "names";
 
 export type ToReader =
   /** With `checking`, no plugin starts before `begin`. With `keep`, LeafPeek's files are kept in that part of the browser's storage, and no two readers of a browser that name the same part run at once. With `waits`, the part
-   * is asked for only after `take`. */
-  | { type: "load"; checking: boolean; keep?: string; waits?: true }
+   * is asked for only after `take`. With `looking`, LeafPeek shows what is kept, and of its plugins only those run that are of use without a game. */
+  | { type: "load"; checking: boolean; keep?: string; waits?: true; looking?: true }
   /** Asks whoever has the part to let it go, as soon as LeafPeek is loaded. */
   | { type: "take" }
   /** The answer to the reader's `marked`: `marked` of `ReaderOptions` as it is at that moment. */

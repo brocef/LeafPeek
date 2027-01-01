@@ -159,6 +159,30 @@ test("a plugin that runs shut in gets what LeafPeek has for it on its own channe
   await until(() => told.some(({ type }) => type === "finished"));
 });
 
+test("a LeafPeek that looks is made as one that checks, so that no plugin runs before it is told to look", async () => {
+  vi.stubGlobal("location", { href: "https://example.org/reader/1/worker.js" });
+  const step = JSON.stringify({ view: null, refused: null, error: null, per_second: 2 });
+  const did = async (load: object) => {
+    vi.resetModules();
+    const done: unknown[] = [];
+    let ready!: () => void;
+    const comes = new Promise<void>((settle) => (ready = settle));
+    vi.stubGlobal("postMessage", ({ type }: FromReader) => { if (type === "ready") ready(); });
+    const { work } = await import("../../src/reader/work.js");
+    const make = (checking: boolean) => {
+      done.push(checking);
+      return { ...none, ...Object.fromEntries(["step", "begin", "look"].map((name) => [name, () => (done.push(name), step)])) } as unknown as Called;
+    };
+    work(async () => ({ format: 1, folder: {}, make }) as unknown as Program);
+    (globalThis as unknown as { onmessage(event: { data: unknown }): void }).onmessage({ data: { type: "load", ...load } });
+    await comes;
+    return done;
+  };
+  expect(await did({ checking: false, looking: true })).toEqual([true, "look", "step"]);
+  expect(await did({ checking: true })).toEqual([true, "step"]);
+  expect(await did({ checking: false })).toEqual([false, "step"]);
+});
+
 test("LeafPeek is told how a plugin went that did not run any more", async () => {
   vi.resetModules();
   const told: FromReader[] = [];
