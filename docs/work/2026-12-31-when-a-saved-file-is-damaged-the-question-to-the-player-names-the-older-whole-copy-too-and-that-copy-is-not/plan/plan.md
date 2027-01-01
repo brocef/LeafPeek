@@ -80,7 +80,8 @@ Run `npm run library` in `official-web-app/` first.
 ## 5. The real browser
 
 - **Changed:** `tests/reader_page/kept.js` and `tests/browser/reader.test.mjs` (criterion 14). After the part on the copy of version 0.4: `harm` gives the first copy a list whose count is three higher and whose time is later, and `loses` takes the settings out of it. The reader tells `other`, gets the answer, and ends. `stored()` already fails if the copies differ.
-- **Changed:** `official-web-app/test/browser/share.test.ts` (criteria 13 and 15), in the test "data of a newer LeafPeek, damaged ones and deleted ones are told": `inOneCopy` gets a way to set the second copy's count three lower and its time earlier. The first copy loses the settings, and the page shows texts and buttons. "Try again" is pressed and the question comes back. After "Use the older copy" the setting is there. Then the same start with "Go on without them".
+- **Changed:** `official-web-app/test/browser/share.test.ts` (criteria 13 and 15), in the test "data of a newer LeafPeek, damaged ones and deleted ones are told": `inOneCopy` gets a way to set the second copy's count three lower and its time two hours and a quarter earlier. The first copy loses the settings, and the page shows texts and buttons. "Try again" is pressed and the question comes back. After "Use the older copy" the setting is there. Then the same start with "Go on without them".
+- **Changed** (found while building): `tests/browser/large-files.test.mjs`, which lists every field of `keeping`, gets `other: null`.
 - Wait for states and texts with the helpers that are there (`until`, `says`), never for a time.
 
 **Done when:** `npm run build`, `npm run build:reader-page` and `npm run test:browser` at the root pass with nothing skipped, and so does `npm run test:full` in `official-web-app/`.
@@ -91,7 +92,8 @@ Run `npm run library` in `official-web-app/` first.
 |---|---|---|
 | `docs/displays.md` | Public-Display-API | The row `damaged`: `other`, the third answer, `otherCopyWords`. What a page must show before it sends "without the lost files": that an older copy is overwritten, or that one could not be looked at. The button for the older copy only with its times. The row of `goOn`. "How much is written": also a file that one copy could not give |
 | `docs/design.md` | Design-Decision | 12.5, "A copy that is behind is written first" (the repair) and "At the start the copy with the higher count is taken" (the offer, why nothing is mixed, why the older copy is written even if the damaged one refuses), with the date |
-| `docs/release-notes/upcoming/<folder>.md` | User-Visible | "Changed": when a saved file is damaged, LeafPeek says whether an older copy is there and from when it is, and you can use it |
+| `official-web-app/docs/design.md` | (added while building) | The line on what the card asks for damaged data |
+| `docs/release-notes/upcoming/<folder>.md` | User-Visible | "Fixed": the second copy no longer stays old because of one file. "Changed": when a saved file is damaged, LeafPeek says whether an older copy is there and from when it is, and you can use it |
 | `docs/capabilities/apps/reader-in-browser/`, `docs/capabilities/official-web-app/kept-between-visits/` | `capabilities.yaml` | One sentence each, by `tcw capabilities procedure create` |
 
 The others do not fire. `docs/privacy.md`: what is kept, where and for how long stays the same. `README.md`, `docs/plugins.md` and `docs/compatibility.md`: nothing they describe changes. `docs/screenshots/`: no picture shows this question.
