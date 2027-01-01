@@ -46,6 +46,8 @@ export interface ViewPlugin {
   started_again: number;
   /** It wanted to keep a file for which there is no room, neither its own nor LeafPeek's. */
   no_room: boolean;
+  /** It keeps a database, and has not begun for some seconds since it opens that. No problem. False also from a host that does not say it. */
+  starting: boolean;
   /** Milliseconds that it needs for a drawing, on average over the last ones. Null for one that is in LeafPeek's program, and while it is not known. */
   takes: number | null;
   own_page: boolean;
@@ -172,7 +174,7 @@ function plugin(entry: Dict, view: Dict): ViewPlugin | null {
   const explains = new Set(Array.isArray(entry.explains) ? entry.explains : []);
   const excerpt = explains.size === 0 || !Array.isArray(entry.panel) ? panel : read({ ...entry, panel: entry.panel.filter((_, at) => !explains.has(at)) }).panel;
   return {
-    name, title: s(entry.title) ?? name, from: sourceOf(entry, view), on: b(entry.on), problem: s(entry.problem) ?? "", started_again: again(entry.started_again), no_room: b(entry.no_room), takes: again(entry.takes) || null, own_page: b(entry.own_page),
+    name, title: s(entry.title) ?? name, from: sourceOf(entry, view), on: b(entry.on), problem: s(entry.problem) ?? "", started_again: again(entry.started_again), no_room: b(entry.no_room), starting: b(entry.starting), takes: again(entry.takes) || null, own_page: b(entry.own_page),
     settings: dict(entry.settings), entry, panel, excerpt, web_panel, overview,
   };
 }

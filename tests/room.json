@@ -172,6 +172,37 @@
       ]
     },
     {
+      "what": "a database of LeafPeek's own beside small files: each has the room of its own row, and the small ones go on where the database may not grow",
+      "files": {"plugin-data/one/scans.sqlite3": [1, 170000000], "plugin-data/one/#.json": [5, 1000000]},
+      "writes": [
+        ["plugin-data/one/scans.sqlite3", 175000000, true],
+        ["plugin-data/one/scans.sqlite3", 175000001, false],
+        ["plugin-data/one/0.json", 46000000, true],
+        ["plugin-data/one/0.json", 46000001, false],
+        ["plugin-data/two/scans.sqlite3", 5000000, true],
+        ["plugin-data/two/scans.sqlite3", 5000001, false]
+      ]
+    },
+    {
+      "what": "a database of a plugin from a file has the room of its other files, and that of all plugins from files",
+      "files": {"loaded/one/data/a.sqlite3": [1, 3000000], "loaded/one/data/a.json": [1, 1000000], "loaded/two/data/a.bin": [1, 44000000]},
+      "writes": [
+        ["loaded/one/data/a.sqlite3", 5000000, true],
+        ["loaded/one/data/a.sqlite3", 5000001, false],
+        ["loaded/one/data/a.json", 3000001, false]
+      ]
+    },
+    {
+      "what": "a damaged database that was put aside keeps its row: the new one has what it leaves, and settings are still saved",
+      "files": {"plugin-data/one/scans-damaged.sqlite3": [1, 120000000], "plugin-data/one/scans.sqlite3": [1, 59000000]},
+      "writes": [
+        ["plugin-data/one/scans.sqlite3", 60000000, true],
+        ["plugin-data/one/scans.sqlite3", 60000001, false],
+        ["plugin-data/one/scans-damaged.sqlite3", 119999999, true],
+        ["settings/plugins/one.yaml", 1000000, true]
+      ]
+    },
+    {
       "what": "a store that is held back counts as it is kept, however large it has become in memory",
       "files": {"plugin-data/market_analyzer/scans.sqlite3": [1, 260000000], "plugin-data/market_analyzer/new.sqlite3": [1, 5000000]},
       "held": {"plugin-data/market_analyzer/scans.sqlite3": 179000000, "plugin-data/market_analyzer/new.sqlite3": null},

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use files::Memory;
+use files::{Found, Memory};
 use types::Json;
 
 use super::locked;
@@ -22,10 +22,6 @@ pub struct Most {
 impl Most {
     fn and(self, other: Self) -> Self {
         Self { bytes: self.bytes + other.bytes, files: self.files + other.files }
-    }
-
-    fn is_within(self, most: Self) -> bool {
-        self.bytes <= most.bytes && self.files <= most.files
     }
 }
 
@@ -125,10 +121,20 @@ impl Room {
         *locked(&self.held) = held.iter().filter_map(one).collect();
     }
 
-    /// The sizes of all files that are kept. One that is held back counts as it is kept: how large it has become in memory takes nothing from the others. What lies in the folder `but` counts as it is in
-    /// memory, since that is what would have to be saved for a write there.
-    fn kept(&self, but: Option<&str>) -> BTreeMap<String, u64> {
-        let mut all: BTreeMap<String, u64> = self.files.walk(&self.folder).into_iter().map(|file| (file.path, file.size)).collect();
+    /// Every file of LeafPeek's as it is now.
+    fn now(&self) -> Vec<Found> {
+        self.files.walk(&self.folder)
+    }
+
+    /// The folder in which all of this lies.
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// The sizes of all files that are kept, where `now` are those that there are. One that is held back counts as it is kept: how large it has become in memory takes nothing from the others. What lies in
+    /// the folder `but` counts as it is in memory, since that is what would have to be saved for a write there.
+    fn kept(&self, now: &[Found], but: Option<&str>) -> BTreeMap<String, u64> {
+        let mut all: BTreeMap<String, u64> = now.iter().map(|file| (file.path.clone(), file.size)).collect();
         for (path, size) in locked(&self.held).iter().filter(|(path, _)| but.is_none_or(|folder| !path.starts_with(folder))) {
             match size {
                 Some(size) => all.insert(path.clone(), *size),
@@ -146,23 +152,47 @@ impl Room {
 
     /// Whether the file at this path may have so many bytes now. One that gets no larger always may.
     pub fn has(&self, path: &Path, size: u64) -> bool {
-        let Some(path) = self.below(path) else { return true };
-        let Some(row) = Row::of(&path) else { return true };
-        let all = self.kept(folder_of(&path).filter(|_| matches!(row, Row::FromFiles | Row::Databases)));
+        self.has_among(&self.now(), path, size)
+    }
+
+    /// The same for whoever knows already which files there are below `folder`.
+    pub fn has_among(&self, now: &[Found], path: &Path, size: u64) -> bool {
+        let (old, most) = self.limits(now, path);
+        old.is_some_and(|old| size <= old) || most.is_some_and(|most| size <= most)
+    }
+
+    /// How large the file at this path may become. Never less than it is.
+    pub fn most_of(&self, path: &Path, now: &[Found]) -> u64 {
+        let (old, most) = self.limits(now, path);
+        old.max(most).unwrap_or_default()
+    }
+
+    /// Whether only its row says how large this file may be, and none of the limits that a plugin has for its small files: a database of LeafPeek's own plugins.
+    pub fn goes_by_its_row(&self, path: &Path) -> bool {
+        self.below(path).and_then(|path| Row::of(&path)) == Some(Row::Databases)
+    }
+
+    /// What is kept of the file now, and up to how many bytes it may grow, where it may grow at all.
+    fn limits(&self, now: &[Found], path: &Path) -> (Option<u64>, Option<u64>) {
+        let Some(path) = self.below(path) else { return (None, Some(u64::MAX)) };
+        let Some(row) = Row::of(&path) else { return (None, Some(u64::MAX)) };
+        let all = self.kept(now, folder_of(&path).filter(|_| matches!(row, Row::FromFiles | Row::Databases)));
         let old = all.get(&path).copied();
-        if old.is_some_and(|old| size <= old) {
-            return true;
-        }
         let (own, theirs) = sums(&all);
-        let then = |sum: Most| Most { bytes: sum.bytes - old.unwrap_or_default() + size, files: sum.files + u64::from(old.is_none()) };
-        let both = then(own.and(theirs));
-        both.is_within(ALL) && if row == Row::FromFiles { both.is_within(row.most()) && then(theirs).is_within(FROM_FILES) } else { then(own).is_within(row.most()) }
+        // Without this file, and with it as a file of no bytes
+        let left = |sum: Most, most: Most| {
+            let (files, others) = (sum.files + u64::from(old.is_none()), sum.bytes - old.unwrap_or_default());
+            most.bytes.checked_sub(others).filter(|_| files <= most.files)
+        };
+        let both = own.and(theirs);
+        let its = if row == Row::FromFiles { left(both, row.most()).min(left(theirs, FROM_FILES)) } else { left(own, row.most()) };
+        (old, its.min(left(both, ALL)))
     }
 
     /// What is missing before the plugin from a file with this folder, such as `loaded/kill_counter`, may have so much more than now. None: there is room.
     pub fn lacks(&self, folder: &Path, more: Most) -> Option<Most> {
         let its = self.below(folder).map(|path| format!("{path}/")).unwrap_or_default();
-        let all = self.kept(Some(&its));
+        let all = self.kept(&self.now(), Some(&its));
         let missing = |sum: Most, most: Most| Most { bytes: sum.bytes.saturating_sub(most.bytes), files: sum.files.saturating_sub(most.files) };
         let (own, theirs) = sums(&all);
         let of_all = missing(own.and(theirs).and(more), Row::FromFiles.most());
@@ -175,7 +205,7 @@ impl Room {
     pub fn left(&self, folder: &Path) -> u64 {
         let Some(path) = self.below(folder).map(|path| format!("{path}/")) else { return u64::MAX };
         let row = if is_loaded(&path) { Row::FromFiles } else { Row::Small };
-        let all = self.kept(folder_of(&path).filter(|_| row == Row::FromFiles));
+        let all = self.kept(&self.now(), folder_of(&path).filter(|_| row == Row::FromFiles));
         let (own, theirs) = sums(&all);
         let left = |most: Most, sum: Most| most.bytes.saturating_sub(sum.bytes);
         let both = own.and(theirs);

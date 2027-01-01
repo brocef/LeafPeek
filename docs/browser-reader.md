@@ -219,7 +219,7 @@ The reader's worker looks at such a file, loads it, goes back from it and remove
 | | What |
 |---|---|
 | `plugin.js` | its file, as the player chose it |
-| `agreed` | what the player agreed to that it gets, as a list of words such as `reads:shop` and `events:died` |
+| `agreed` | what the player agreed to that it gets, as a list of words such as `reads:shop`, `events:died` and `database` |
 | `settings.yaml` | its settings |
 | `data/` | what it keeps |
 | `copy` | only until a copy of LeafPeek's own plugin's files is made for it (below) |
@@ -282,9 +282,10 @@ All that LeafPeek keeps for one player in a browser has a limit. Four rows say w
 | An error in one of its functions | is written into its log, and it goes on | the same |
 | An error while it starts | off, and its page says why | the same |
 | It hangs: it owes a drawing, and its guard has answered 10 questions meanwhile, one second apart | started again; nobody else is blamed | started again after 45 seconds |
+| It keeps a database and is not ready after 60 such answers ([below](#a-plugin-with-a-database-has-longer-to-start)) | started again; off at the fifth time in a row | started again after 45 seconds; off at the third time in a row |
 | It ended, and its guard with it | started again | off |
 | Its guard ended it for what it sent | started again; off at the fifth time in 10 minutes | started again after 45 seconds |
-| Any end | see the pauses below | off at the third in 10 minutes |
+| Any other end | see the pauses below | off at the third in 10 minutes |
 
 - **All plugins share one process of the browser,** so one that fills its memory ends every other. Nobody can see which one it was. When one of LeafPeek's own ends with its guard while a plugin from a file runs, those from files are stopped first and stay off until the player starts them again. LeafPeek's own come back at once.
 - **LeafPeek's own wait before a new start:** not at all after the first end, then 5, 15, 30 and 60 seconds, and 60 from there on. After five minutes without an end this begins anew. While a plugin from a file runs, and for a minute after it stopped, they wait for nothing after such an end and the pause does not grow.
@@ -313,6 +314,16 @@ A question that the reader itself asked more than half a second late does not co
 - **It ends nothing,** and nothing is ended sooner for it. So a wrong guess costs one sentence for a moment, as where the site takes more than 15 seconds to give out the file.
 - **A frame that runs** is never said not to start. When its plugin hangs then, or its guard is silent, the rules above count, with their own words.
 
+#### A plugin with a database has longer to start
+
+A plugin whose manifest says `database: true` opens its records before it is ready, and has the whole file checked. That takes long with very many records or on a slow computer.
+
+- **It has 60 answers of its guard in place of 10** (`OPENS_WITHIN` in `rust/host/src/plugins/run.rs`), until it has said that it is ready. From then on the 10 hold for it too. A plugin without that line has 10 from the beginning.
+- **From the third second on** the view has `starting: true` for it. "Manage plugins" says "Is still starting." in place of "Runs." Its page and its card on the Overview then say in the place of the empty panel: "It is still starting. With many records this can take up to a minute." It is no problem. It is left out while the browser does not seem to start the frame, since the page says that then.
+- **When the time is over** it is ended, and its page says that it was not ready after 60 seconds. Such ends are counted in a row, also for LeafPeek's own: a check that always needs longer would else keep a processor core busy for ever. The clock has no part in it, since on a busy computer the guard answers late and one try can take many minutes. The count ends when the plugin was ready once, or when the player turns it on.
+- **While it is tried again,** its page keeps the sentence that it was not ready, and no longer says when it starts again.
+- **Once it is off for that,** its page says: "Its records could not be opened in time. They are kept as they are." The player can turn it on again, and then it is counted anew.
+
 What a page hears of a frame, measured on a Mac on 2026-12-31 by `node tests/browser/measure/frame-starts.mjs`, five times each, in milliseconds after it was made. "Ready" came only from the frames that ran, and within 6 milliseconds of `load`.
 
 | The frame | Chromium | Firefox | WebKit |
@@ -335,16 +346,16 @@ So the sentence is there after about 5 seconds, and where the table says "nothin
 | LeafPeek's own plugins | run | run |
 | Plugins from files, by strangers | may run | **are not loaded at first** |
 
-**Why not in Safari:** in WebKit, its engine, all plugins share the browser's `caches`. What one writes there another can read, also after the browser was started anew, and it stays when the player deletes LeafPeek's data. So a plugin could keep something that nobody knows of, or hand it to another plugin. LeafPeek's own do not use `caches`.
+**Why not in Safari,** for two reasons. In WebKit, its engine, all plugins share the browser's `caches`. What one writes there another can read, also after the browser was started anew, and it stays when the player deletes LeafPeek's data. So a plugin could keep something that nobody knows of, or hand it to another plugin. LeafPeek's own do not use `caches`. And an endless loop in WebAssembly goes on there after its worker has ended, which no page can see or stop.
 
-**The browser is asked, and not its name:** `keepsPluginsApart` in `web/library/src/reader/plugins/keeps-apart.ts` makes a frame, tries in its worker whether any storage opens, and removes it. It says no as well when no answer comes. Where the answer is no, no plugin from a file runs: LeafPeek's own run in their places, and one that stands in for none says why it is off. Nothing of them is lost.
+**The browser is asked, and not its name, but for WebKit:** `keepsPluginsApart` in `web/library/src/reader/plugins/keeps-apart.ts` makes a frame, tries in its worker whether any storage opens, and removes it. It says no as well when no answer comes. In WebKit it says no without trying, also should a newer one keep storage apart: a site that is online would else load strangers' plugins there at once, loops and all. It knows WebKit by the browser's description of itself, which has `AppleWebKit/` and not `Chrome/`, also in a worker. This no stays until somebody has measured those loops in that WebKit; `tests/browser/plugin-apart.test.mjs` says what. Every browser on an iPhone is WebKit too. Where the answer is no, no plugin from a file runs: LeafPeek's own run in their places, and one that stands in for none says why it is off. Nothing of them is lost.
 
 ### The tests
 
 They run in Chromium, and in the Firefox and WebKit that Playwright keeps, where they are on the computer.
 
 - **`tests/browser/plugin-ways-out.test.mjs`** has a hostile plugin try every way out that we know, in a worker that still has all its names. It tries each way in an ordinary worker too, to show that the test would have seen it. In Chromium and Firefox the site has the player's permissions there, such as that for notifications, and the plugin has none of them. These tests can give WebKit neither permissions nor a certificate, so there it is tried without them and over http alone.
-- **`tests/browser/plugin-apart.test.mjs`** has two plugins look for what they share.
+- **`tests/browser/plugin-apart.test.mjs`** has two plugins look for what they share, and asks each browser how it describes itself.
 - **`tests/browser/plugin-channel.test.mjs`** has plugins send what they should not, loop without end, and be honest while everybody else stands still.
 - **`tests/browser/built-as-a-strangers.test.mjs`** has Party Quester draw beside a copy of its built file that counts as a stranger's: both draw the same, and only LeafPeek's own gets the names of a party.
 - **`tests/browser/party-quester-in-a-page.test.mjs`** has all that a page, an overlay and a player do with it, a new version on the site while a page is open, and a browser that shows no frame.

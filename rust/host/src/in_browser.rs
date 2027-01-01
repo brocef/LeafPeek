@@ -433,8 +433,8 @@ impl BrowserReader {
         Ok(())
     }
 
-    /// What a file holds, as JSON, for what the player is asked: `{"name", "title", "version", "checksum", "stands_in_for", "reads", "events", "every_picture", "keeps", "before", "left_by", "new", "copy", "why_no_copy"}`. Nothing
-    /// is changed. `stands_in_for`: the title of LeafPeek's own plugin whose place it takes, or null. `reads`: the panels. `keeps`: bytes. `sees_names`: whether it gets other players' names. `before`: title and
+    /// What a file holds, as JSON, for what the player is asked: `{"name", "title", "version", "checksum", "stands_in_for", "reads", "events", "every_picture", "sees_names", "database", "keeps", "before", "left_by", "new", "copy", "why_no_copy"}`. Nothing
+    /// is changed. `stands_in_for`: the title of LeafPeek's own plugin whose place it takes, or null. `reads`: the panels. `keeps`: bytes. `sees_names`: whether it gets other players' names. `database`: whether it keeps one. `before`: title and
     /// version of the one that is there, or null, and `new` then what this one asks for beyond that (`Look::new`). `left_by`: the title of an earlier plugin of this name, whose data are still there, or null. `copy`: whether what LeafPeek's own has kept can be copied for it. An error says why it is not taken.
     pub fn look_at_plugin(&self, content: &[u8]) -> Result<String, String> {
         let loaded = self.loaded_apart()?;
@@ -451,6 +451,7 @@ impl BrowserReader {
             .with("events", list(&mut manifest.events.iter()))
             .with("every_picture", manifest.every_picture())
             .with("sees_names", loaded.sees_names(manifest))
+            .with("database", manifest.keeps_a_database())
             .with("keeps", EACH.bytes as i64)
             .with("before", look.before.as_ref().map(|(title, version)| Object::new().with("title", title.as_str()).with("version", version.as_str())))
             .with("left_by", look.left_by.as_deref())
@@ -516,17 +517,17 @@ impl BrowserReader {
         loaded.remove(name, data)
     }
 
-    /// What is kept of plugins from files (`Loaded::list`), and with it `own`, LeafPeek's own plugins: `[{"name", "title", "on", "replaced", "problem", "takes"}]`. `replaced`: one from a file has its place.
+    /// What is kept of plugins from files (`Loaded::list`), and with it `own`, LeafPeek's own plugins: `[{"name", "title", "on", "replaced", "problem", "starting", "takes"}]`. `replaced`: one from a file has its place.
     pub fn plugins_from_files(&self) -> Result<String, String> {
         let (loaded, host) = (self.loaded()?, self.host.host());
         let now = |name: &str, own: bool| {
             let plugin = host.plugin(name).filter(|plugin| plugin.manifest().own == own)?;
-            Some(Now { on: plugin.on(), called: plugin.titles().0, problem: plugin.shown_problem(), takes: plugin.takes() })
+            Some(Now { on: plugin.on(), called: plugin.titles().0, problem: plugin.shown_problem(), starting: plugin.still_starting(), takes: plugin.takes() })
         };
         let own = loaded.all_own().iter().map(|own| {
             let (now, replaced) = (now(&own.name, true).unwrap_or_default(), host.is_from_a_file(&own.name));
             let found = Object::new().with("name", own.name.as_str()).with("title", own.title.as_str()).with("on", now.on).with("replaced", replaced);
-            Json::from(found.with("problem", now.problem).with("takes", now.takes.map(i64::from)))
+            Json::from(found.with("problem", now.problem).with("starting", now.starting).with("takes", now.takes.map(i64::from)))
         });
         let own = own.collect::<Json>();
         let mut list = loaded.list(|name| now(name, false));

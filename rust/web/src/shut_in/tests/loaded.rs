@@ -361,6 +361,61 @@ fn one_that_stands_in_and_cannot_start_gives_the_own_one_its_place_back_and_the_
     assert_eq!((played.from(OWN).as_str(), played.why_kept(OWN)), ("file", (false, String::new())));
 }
 
+/// The reason does not name the plugin, and a notice stands on every page.
+#[test]
+fn one_that_stands_in_and_is_never_ready_in_time_gives_the_own_one_its_place_back_and_the_notice_names_it() {
+    let played = played();
+    played.loads(&file(OWN, "database: true\n"), false);
+    let mut theirs = starts(&played.leaves(1))[0].1;
+    for _ in 0..2 {
+        played.guard_answers(theirs, 60);
+        played.later(45.0);
+        theirs = starts(&played.step())[0].1;
+    }
+    let told = Told { view: false, plugins: played.guard_answers(theirs, 61) };
+    played.begins(&told, OWN);
+    assert_eq!((played.from(OWN).as_str(), on(&played, OWN)), ("leafpeek", true));
+    let notices = played.view.borrow().get("notice").and_then(Json::text).unwrap().to_owned();
+    assert!(notices.contains("Title of party_quester: Its records could not be opened in time. They are kept as they are. LeafPeek's own runs again in its place."), "{notices}");
+    assert_eq!(played.why_kept(OWN), (true, "Its records could not be opened in time. They are kept as they are.".to_owned()));
+}
+
+#[test]
+fn one_that_was_off_since_it_was_never_ready_in_time_stays_so_when_the_page_is_loaded_again() {
+    let played = played();
+    let mut channel = starts(&played.loads(&file("one", "database: true\n"), false))[0].1;
+    for _ in 0..2 {
+        played.guard_answers(channel, 60);
+        played.later(45.0);
+        channel = starts(&played.step())[0].1;
+    }
+    played.guard_answers(channel, 60);
+    let why = (false, "Its records could not be opened in time. They are kept as they are.".to_owned());
+    assert_eq!(played.why_kept("one"), why);
+    let again = reloaded(&played);
+    assert_eq!(starts(&again.asks(vec!["apart".into(), true.into()])), []);
+    assert_eq!(again.why_kept("one"), why);
+    assert_eq!(starts(&again.turns("one", true)).len(), 1, "the player's word starts it");
+}
+
+/// An update that the page kept without asking, as by an older LeafPeek that did not know the line.
+#[test]
+fn a_kept_plugin_that_begins_to_ask_for_a_database_waits_for_the_player_s_word() {
+    let played = played();
+    played.begins(&played.loads(&file("one", ""), false), "one");
+    let update = file("one", "database: true\n");
+    assert_eq!((played.looks_at(&update).get("database"), strings(played.looks_at(&update).get("new"))), (Some(&Json::Bool(true)), vec!["database".to_owned()]));
+    played.files.write(Path::new("/leafpeek-data/loaded/one/plugin.js"), update.as_bytes()).unwrap();
+    let again = reloaded(&played);
+    assert_eq!(starts(&again.asks(vec!["apart".into(), true.into()])), []);
+    again.later(100.0);
+    assert_eq!(starts(&again.step()), []);
+    assert_eq!(strings(again.kept("one").unwrap().get("asks")), ["database"]);
+    assert!(again.problem("one").contains("it would get more than you have agreed to"), "{}", again.problem("one"));
+    let told = again.asks(vec!["start_kept".into(), "one".into(), vec![Json::from("database")].into()]);
+    again.begins(&told, "one");
+}
+
 /// Such as one that asks for something which a newer LeafPeek does not give any more.
 #[test]
 fn a_kept_file_that_leafpeek_cannot_use_does_not_run_and_leafpeek_s_own_does() {
@@ -956,6 +1011,22 @@ fn one_that_stands_aside_or_was_stopped_or_turned_off_starts_again_without_its_f
     );
     played.begins(&starts_kept(&played, "one", &[]), "one");
     assert_eq!(played.why_kept("one"), (false, String::new()));
+}
+
+/// What the page "Manage plugins" goes by, which shows LeafPeek's own plugins too.
+#[test]
+fn the_list_says_of_each_plugin_whether_it_is_still_starting() {
+    let played = played();
+    let step = played.loads(&file("one", "database: true\n"), false);
+    let [(_, channel)] = starts(&step)[..] else { panic!("one plugin starts") };
+    let says = || played.kept("one").unwrap().get("starting").cloned();
+    assert_eq!(says(), Some(Json::Bool(false)));
+    played.guard_answers(channel, 4);
+    assert_eq!(says(), Some(Json::Bool(true)));
+    let list = Json::parse(&played.call(vec!["plugins_from_files".into()])).unwrap();
+    assert_eq!(list.get("own").and_then(Json::list).unwrap()[0].get("starting"), Some(&Json::Bool(false)));
+    played.says(channel, READY);
+    assert_eq!(says(), Some(Json::Bool(false)));
 }
 
 #[test]

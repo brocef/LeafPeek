@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
-use super::{Changed, Memory};
+use super::{Changed, Memory, NotPut, Now, Parts};
 use crate::Files;
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
@@ -22,6 +22,15 @@ pub fn asks(bytes: Option<usize>) -> io::Result<()> {
     let left = GIVEN.get().checked_sub(1).ok_or(ErrorKind::OutOfMemory)?;
     GIVEN.set(left);
     Ok(())
+}
+
+thread_local! {
+    /// Bytes that were compared, old ones with new ones.
+    static COMPARED: Cell<usize> = const { Cell::new(0) };
+}
+
+pub fn compares(bytes: usize) {
+    COMPARED.set(COMPARED.get() + bytes);
 }
 
 /// Does it with files made anew each time, first with no memory given, then with one piece, and so on until nothing is refused. After each refusal `check` looks at the files. Gives how often it
@@ -145,5 +154,89 @@ fn a_first_piece_that_is_refused_for_its_form_asks_for_nothing() -> Tried {
         })?;
         assert!(asked.is_empty() && done.is_err_and(|error| error.kind() == ErrorKind::InvalidInput), "{asked:?}");
     }
+    Ok(())
+}
+
+const PART: usize = 4096;
+
+/// Parts of a file that is to have `size` bytes, each full of its own number.
+fn parts(size: usize, numbers: &[usize]) -> io::Result<Parts> {
+    let mut parts = Parts::new(size, numbers.len())?;
+    numbers.iter().try_for_each(|number| parts.add(*number, &[*number as u8; PART]))?;
+    Ok(parts)
+}
+
+fn failed(error: NotPut<io::Error>) -> io::Error {
+    match error {
+        NotPut::Failed(error) | NotPut::Refused(error) => error,
+        NotPut::OtherVersion => io::Error::other("another version"),
+    }
+}
+
+#[test]
+fn memory_that_is_refused_for_changed_parts_leaves_the_file_as_it_was() -> Tried {
+    let path = Path::new("/a");
+    let make = || {
+        let files = Memory::new(|| 0.0);
+        files.write(path, &[1; 10 * PART])?;
+        Ok(files)
+    };
+    let was = make()?.walk(Path::new("/"));
+    let numbers: Vec<usize> = (9..60).collect();
+    let does = |files: &Memory| files.change_parts(path, Some(1), &parts(60 * PART, &numbers)?, |_| Ok(())).map(drop).map_err(failed);
+    let times = refused(make, does, |files| {
+        assert_eq!(files.walk(Path::new("/")), was);
+        assert!(files.read(path)? == [1; 10 * PART]);
+        assert_eq!(files.changed_since(path, 1)?, Changed { all: false, parts: vec![] });
+        Ok(())
+    })?;
+    assert!(times >= 9, "the numbers, four pieces that gather, and the file's own: {times}");
+    Ok(())
+}
+
+#[test]
+fn parts_ask_for_all_their_memory_at_once_in_small_pieces_and_for_none_when_there_are_too_many() -> Tried {
+    let mut gathers = None;
+    let asked = asked_for(|| {
+        gathers = Some(Parts::new(100 * PART, 40)?);
+        Ok(())
+    })?;
+    let (bytes, largest) = (asked.iter().sum::<usize>(), asked.iter().max().copied().unwrap_or_default());
+    assert!((40 * PART..40 * PART + 100_000).contains(&bytes) && largest == 65_536, "{asked:?}");
+    let mut gathers = gathers.ok_or("there is none")?;
+    assert!(asked_for(|| (0..40).try_for_each(|number| gathers.add(number, &[0; PART])))?.is_empty());
+    let mut done = None;
+    assert!(
+        asked_for(|| {
+            done = Some(Parts::new(100 * PART, 101));
+            Ok(())
+        })?
+        .is_empty()
+    );
+    assert!(done.is_some_and(|done| done.is_err()));
+    Ok(())
+}
+
+#[test]
+fn a_part_that_was_not_given_is_not_looked_at() -> Tried {
+    let (files, path) = (Memory::new(|| 0.0), Path::new("/a"));
+    files.write(path, &[1; 1000 * PART])?;
+    COMPARED.set(0);
+    files.change_parts(path, Some(1), &parts(1001 * PART, &[7, 500, 1000])?, |_| Ok(())).map_err(failed)?;
+    assert_eq!(COMPARED.get(), 2 * PART, "the third is new");
+    Ok(())
+}
+
+#[test]
+fn nobody_else_gets_at_the_folder_between_the_last_question_and_the_change() -> Tried {
+    let (files, path) = (Memory::new(|| 0.0), Path::new("/a"));
+    files.write(path, &[1; PART])?;
+    let look = |now: &Now| {
+        assert!(files.all.try_lock().is_err());
+        assert_eq!(now.walk(Path::new("/")).len(), 1);
+        Ok(())
+    };
+    files.change_parts(path, Some(1), &parts(2 * PART, &[1])?, look).map_err(failed)?;
+    assert!(files.all.try_lock().is_ok());
     Ok(())
 }

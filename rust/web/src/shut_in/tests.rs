@@ -1,7 +1,9 @@
 //! The test plays the page's worker, and the plugins too: it takes what is to be done for them, and answers at once, late or not at all.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
+mod databases;
 mod loaded;
+mod slow_start;
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -1196,6 +1198,14 @@ fn the_limits_and_the_names_of_files_are_those_of_the_kit() {
         }
     }
     assert_eq!(played.lies(), []);
+    for name in names("a database") {
+        for (does, bytes, refused) in [("write", Some(1), "a database"), ("append", Some(1), "a database"), ("read", None, ""), ("remove", None, "")] {
+            assert_eq!(played.refuses(&wanted(does, &name, bytes), &b"x"[..bytes.unwrap_or(0)]), refused, "{does} {name:?}");
+        }
+        let asked = played.call(vec!["room_asked".into(), 1.into(), wanted("write", &name, Some(1)).into()]);
+        assert!(asked.contains("a database"), "{asked}");
+    }
+    assert_eq!(played.lies(), []);
     for no_text in [r#"{"type":"file","does":"read"}"#, r#"{"type":"file","does":"read","name":["a.txt"]}"#] {
         assert_eq!(played.refuses(no_text, b""), "no name");
     }
@@ -1211,7 +1221,9 @@ fn what_comes_of_a_file_is_what_the_kit_says() {
         };
         let played = running(&["one"]);
         for (name, size) in sizes("there") {
-            assert_eq!(played.refuses(&wanted("write", &name, Some(size)), &vec![b'x'; size]), "");
+            let folder = Path::new("/leafpeek-data").join(ITS);
+            played.files.make_folders(&folder).unwrap();
+            played.files.write(&folder.join(name), &vec![b'x'; size]).unwrap();
         }
         for step in run.get("steps").and_then(Json::list).unwrap() {
             let does = step.get("does").and_then(Json::text).unwrap();

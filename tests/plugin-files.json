@@ -1,11 +1,12 @@
 {
-  "about": "What a plugin may do with its files, and what comes of it. The core (rust/web/src/shut_in/tests.rs) and the kit in each place where it runs (web/plugin-kit/test/files.test.ts) are held to this. In runs: `there` are the files at the beginning, by their sizes; of each step `size` is the number of bytes that are handed over, and `came` what came of it: why it was refused, the size of the file that was read or null for none, the list, or true. `left` are the files at the end.",
+  "about": "What a plugin may do with its files, and what comes of it. The core (rust/web/src/shut_in/tests.rs) and the kit in each place where it runs (web/plugin-kit/test/files.test.ts) are held to this. In runs: `there` are the files at the beginning, by their sizes; of each step `size` is the number of bytes that are handed over, and `came` what came of it: why it was refused, the size of the file that was read or null for none, the list, or true. `left` are the files at the end. The plugin of these cases is one from a file: a database of LeafPeek's own plugins does not count among its 5 MB (tests/room.json). In `names`, those of `a database` can be read, moved and removed, and not written.",
   "largest": 1000000,
   "room": 5000000,
   "names": {
-    "taken": ["a.b", "list.json", "current-damaged-2.json", "scans.sqlite3", "sessions.jsonl", "0.x", "a.tar.gz", "console.log", "com10.txt", "a.con", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"],
+    "taken": ["a.b", "list.json", "current-damaged-2.json", "scans.sqlite3-old", "sqlite3.json", "sessions.jsonl", "0.x", "a.tar.gz", "console.log", "com10.txt", "a.con", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"],
     "no name": ["", ".", "..", "../x.json", "..\\x.json", "a/b.json", "a\\b.json", "/a.json", "\\a.json", "c:a.json", "c:\\a.json", "a.json:stream", "list", ".json", "list.", "a..json", "a.json.", "a.json ", " a.json", "a b.json", "a.json\n", "a\u0000.json", "\u0000", "List.json", "list.JSON", "\u00e9.json", "\u212a.json", "a\u202e.json", "%2e%2e/x.json", "~a.json", "a.json~", "-a.json", "_a.json", "a*.json", "a?.json", "a|b.json", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"],
-    "name of Windows": ["con.json", "nul.txt", "prn.a", "aux.b.c", "com1.json", "lpt9.json"]
+    "name of Windows": ["con.json", "nul.txt", "prn.a", "aux.b.c", "com1.json", "lpt9.json"],
+    "a database": ["scans.sqlite3", "scans-damaged-2.sqlite3", "a.json.sqlite3", "0.sqlite3", "scans.sqlite3-journal", "scans.sqlite3-wal", "scans.sqlite3-shm"]
   },
   "runs": [
     {
@@ -59,6 +60,51 @@
         {"does": "write", "name": "f.txt", "size": 1000, "came": true}
       ],
       "left": {"a.txt": 999000, "b.txt": 1000000, "c.txt": 1000000, "d.txt": 1000000, "e.txt": 1000000, "f.txt": 1000}
+    },
+    {
+      "what": "a database is listed, read, moved and removed like any file, nothing is written into it, and its ending stays its own",
+      "there": {"a.json": 5, "scans.sqlite3": 8192},
+      "steps": [
+        {"does": "write", "name": "scans.sqlite3", "size": 1, "came": "a database"},
+        {"does": "write", "name": "scans.sqlite3", "size": 1000001, "came": "a database"},
+        {"does": "append", "name": "scans.sqlite3", "size": 1, "came": "a database"},
+        {"does": "write", "name": "new.sqlite3", "size": 0, "came": "a database"},
+        {"does": "move", "name": "a.json", "to": "a.sqlite3", "came": "a database"},
+        {"does": "move", "name": "scans.sqlite3", "to": "scans.json", "came": "a database"},
+        {"does": "move", "name": "scans.sqlite3", "to": "scans.sqlite3-old", "came": "a database"},
+        {"does": "write", "name": "scans.sqlite3-journal", "size": 0, "came": "a database"},
+        {"does": "append", "name": "scans.sqlite3-wal", "size": 1, "came": "a database"},
+        {"does": "move", "name": "a.json", "to": "a.sqlite3-shm", "came": "a database"},
+        {"does": "move", "name": "scans.sqlite3", "to": "scans.sqlite3-journal", "came": "a database"},
+        {"does": "move", "name": "none.sqlite3", "to": "other.sqlite3", "came": "not there"},
+        {"does": "move", "name": "scans.sqlite3", "to": "scans-damaged.sqlite3", "came": true},
+        {"does": "read", "name": "scans-damaged.sqlite3", "came": 8192},
+        {"does": "list", "came": [{"name": "a.json", "size": 5}, {"name": "scans-damaged.sqlite3", "size": 8192}]},
+        {"does": "remove", "name": "scans-damaged.sqlite3", "came": true}
+      ],
+      "left": {"a.json": 5}
+    },
+    {
+      "what": "what SQLite has left beside a database is listed, read and removed, and nothing is written into it",
+      "there": {"scans.sqlite3": 4096, "scans.sqlite3-journal": 512},
+      "steps": [
+        {"does": "write", "name": "scans.sqlite3-journal", "size": 1, "came": "a database"},
+        {"does": "append", "name": "scans.sqlite3-journal", "size": 1, "came": "a database"},
+        {"does": "move", "name": "scans.sqlite3-journal", "to": "scans.sqlite3-wal", "came": "a database"},
+        {"does": "read", "name": "scans.sqlite3-journal", "came": 512},
+        {"does": "list", "came": [{"name": "scans.sqlite3", "size": 4096}, {"name": "scans.sqlite3-journal", "size": 512}]},
+        {"does": "remove", "name": "scans.sqlite3-journal", "came": true}
+      ],
+      "left": {"scans.sqlite3": 4096}
+    },
+    {
+      "what": "a database counts among the 5 MB",
+      "there": {"scans.sqlite3": 4500480},
+      "steps": [
+        {"does": "write", "name": "a.json", "size": 499521, "came": "no room"},
+        {"does": "write", "name": "a.json", "size": 499520, "came": true}
+      ],
+      "left": {"a.json": 499520, "scans.sqlite3": 4500480}
     }
   ]
 }

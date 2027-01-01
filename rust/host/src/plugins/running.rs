@@ -11,7 +11,7 @@ use types::{Json, Object};
 
 use super::blame::{End, Ended, Past, REST, Stands, Then, Whose, Why, judge};
 use super::flag::Flag;
-use super::{Drawing, Loaded, Manifest, NAMES_OF_OTHERS, NamesOfOthers, PART, Portion, Run, Start, Starts, VERSION, locked, shown_titles, threads};
+use super::{Drawing, Loaded, Manifest, NAMES_OF_OTHERS, NamesOfOthers, OPENS_WITHIN, PART, Portion, Run, Start, Starts, VERSION, locked, shown_titles, threads};
 use crate::core::as_json;
 use crate::given::{Clock, Hide, Level, Log, PluginLog, say};
 use crate::settings::{ADDED, Value};
@@ -29,6 +29,10 @@ const NOT_HANDED: &str =
     "The page has something for this plugin, and LeafPeek does not pass it on: other players' names may be in it, and a plugin from a file does not get those.";
 /// What the page of a plugin says while the browser does not seem to start it. That is known long before it counts as one that could not be loaded.
 const UNSTARTED: &str = "The browser does not seem to start it. LeafPeek goes on trying.";
+/// What the page of a plugin says that is off, since it was not ready in time again and again (`End::NotInTime`).
+const NOT_OPENED: &str = "Its records could not be opened in time. They are kept as they are.";
+/// Seconds after which a page says that a plugin with a database is still starting.
+const STILL_STARTING: f64 = 3.0;
 /// Seconds a plugin has to end.
 pub const PATIENCE: f64 = 2.0;
 /// Seconds until a plugin is tried again that never began though nothing is wrong with it.
@@ -191,6 +195,8 @@ struct State {
     /// Off, whatever its settings say, until `release`.
     held: bool,
     problem: String,
+    /// The end of `problem` that says when it starts again. It goes once it has.
+    announced: String,
     events: Option<Arc<dyn Events>>,
     process: Option<Arc<dyn Run>>,
     /// The number of the last look that this run was told, when it asked for every picture.
@@ -264,6 +270,7 @@ impl Running {
             on,
             held,
             problem: stopped.unwrap_or_default(),
+            announced: String::new(),
             events,
             process: None,
             told_look: None,
@@ -379,6 +386,16 @@ impl Running {
     /// Whether it wanted to keep a file for which there is no room.
     pub fn no_room(&self) -> bool {
         self.process().is_some_and(|process| process.no_room())
+    }
+
+    /// Whether it keeps a database and has not begun for a while: it opens its records. That is no problem. Where the browser does not seem to start it, the page says that (`shown_problem`).
+    pub fn still_starting(&self) -> bool {
+        let (process, started_at) = {
+            let state = locked(&self.state);
+            (state.process.clone(), state.started_at)
+        };
+        let starts = |process: Arc<dyn Run>| process.running() && !process.has_begun() && !process.seems_unstarted();
+        self.manifest.keeps_a_database() && process.is_some_and(starts) && (self.given.clock)() - started_at >= STILL_STARTING
     }
 
     /// How many milliseconds it needs for a drawing, for one that a page shuts in, once that is known.
@@ -694,6 +711,10 @@ impl Running {
         if process.never_began().is_some() {
             return None; // that is no fault of its own: `step` tries it again
         }
+        if process.stuck() && process.not_in_time() {
+            let told = format!("hangs: it was not ready after {OPENS_WITHIN} seconds while its guard went on answering, so it was ended");
+            return Some(Trouble { how: End::NotInTime, at: now, why: format!("was not ready after {OPENS_WITHIN} seconds"), told: Some(told) });
+        }
         if process.stuck() {
             let told = if self.whose == Whose::Program {
                 "read nothing for 10 seconds, so it was ended"
@@ -832,6 +853,10 @@ impl Running {
             let mut state = locked(&self.state);
             if state.on && !state.closed {
                 (state.process, state.told_look, state.started_at) = (Some(process.clone()), None, now);
+                let announced = std::mem::take(&mut state.announced);
+                if let Some(rest) = state.problem.strip_suffix(&announced).map(str::to_owned) {
+                    state.problem = rest;
+                }
                 if std::mem::take(&mut state.comes_back) && self.whose != Whose::Program {
                     state.again += 1;
                 }
@@ -887,8 +912,13 @@ impl Running {
 
     /// How it stands, for the rule of `blame.rs`.
     fn stands(&self) -> Stands {
+        let was_ready = self.process().is_some_and(|process| process.has_begun());
         let state = locked(&self.state);
-        Stands { whose: self.whose, runs: state.on && state.process.is_some(), ran_until: state.ran_until, past: state.past.clone() }
+        let mut past = state.past.clone();
+        if was_ready {
+            past.was_ready();
+        }
+        Stands { whose: self.whose, runs: state.on && state.process.is_some(), ran_until: state.ran_until, past }
     }
 
     /// Ends its run and does what was judged. `trouble`: what was wrong with it; None for one that is stopped because of another one's end.
@@ -907,11 +937,16 @@ impl Running {
         };
         let ends = if self.whose == Whose::Program { "crashes" } else { "ends" };
         const FOR_GOOD: &str = "it stays off until the player turns it on again";
+        let mut announced = String::new();
         let (problem, next) = match then {
             Then::Again(0.0) => (why, "starting it again at once".to_owned()),
-            Then::Again(wait) if self.whose != Whose::Program => (format!("{why}. It starts again {wait} seconds after that."), format!("starting it again in {wait} seconds")),
+            Then::Again(wait) if self.whose != Whose::Program => {
+                announced = format!(". It starts again {wait} seconds after that.");
+                (why + &announced, format!("starting it again in {wait} seconds"))
+            }
             Then::Again(wait) => (why, format!("starting it again in {wait} seconds")),
             Then::Off(Why::Often(count)) => (why + ", and was turned off", format!("turned off after {count} {ends} in 10 minutes")),
+            Then::Off(Why::NotInTime(count)) => (NOT_OPENED.to_owned(), format!("turned off after {count} ends in a row")),
             Then::Off(Why::DidNotStart) => (why, FOR_GOOD.to_owned()),
             Then::Off(Why::Silent) => {
                 (format!("{title} ended without a word, and was turned off. It may have used too much memory. Start it again if you trust it."), FOR_GOOD.to_owned())
@@ -923,7 +958,7 @@ impl Running {
         }
         {
             let mut state = locked(&self.state);
-            state.problem = problem;
+            (state.problem, state.announced) = (problem, announced);
             match then {
                 Then::Again(wait) => {
                     (state.start_at, state.comes_back) = (now + wait, true);

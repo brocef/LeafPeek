@@ -14,7 +14,7 @@
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
 // 53cffc260db08e3e02493a1b2fdbf40534de49bfb3fe59d8f1d97b1571859ac9 web/plugin-kit/src/files-on-disk.ts
-// d61b5394b91acb43c3402837ea247cf598be293b46dbfa64b967360e32ad1245 web/plugin-kit/src/files.ts
+// b934a70be63d2f293acd7b04a8f70423161ce96a25fbe775e53a71096fd38f78 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
 // bd12549e3047343fd95860a7f34a56325c7806f22a9697ba099f7c2eb7b99143 web/plugin-kit/src/helpers/covered.ts
@@ -46,7 +46,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// ce1d8c1e79bd76bf5ddcb86830cf607c07fee2ca3a9d867c40abcfc4ea245810 the rest of this file
+// 3c6791192002f7ba23ce777307ab613f4f144ff4ab476638a8907060533c4e4b the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -282,6 +282,7 @@ var notNamed = (panels, { reads }) => reads === "all" ? [] : panels.filter((pane
 var WHY = {
 	"no name": "a file's name is one word with an ending, such as \"list.json\": it has the letters a to z, digits, _ and -, begins with a letter or a digit, and has at most 100 letters. It has no capital letters, since Windows and a Mac take \"List.json\" and \"list.json\" for one file, and no folder",
 	"name of Windows": "Windows keeps this name for itself, also with an ending, as con, nul and com1",
+	"a database": "a name that ends in \".sqlite3\" is kept for databases, also with \"-journal\", \"-wal\" or \"-shm\" behind it. Nothing is written into such a file here, and no file gets or loses this ending when it is moved. Nothing has changed",
 	"too large": "a file has at most 1,000,000 bytes, and this one would have more. The old one is still there",
 	"no room": "there is no room for it: a plugin's files have at most 5,000,000 bytes together, and all that LeafPeek keeps in a browser has a limit too. Remove what is no longer needed. Nothing has changed",
 	"too many": "a plugin has at most 200 files, and there is no room for another. Remove what is no longer needed",
@@ -300,11 +301,17 @@ function wrongName(name) {
 	if (typeof name !== "string" || name.length > LONGEST_NAME || !/^[a-z0-9][a-z0-9_-]*(\.[a-z0-9_-]+)+$/.test(name)) return "no name";
 	return OF_WINDOWS.test(name.slice(0, name.indexOf("."))) ? "name of Windows" : null;
 }
+/** By this ending LeafPeek knows which room a file counts in. */
+var isDatabase = (name) => name.endsWith(".sqlite3");
+/** Also the names of what SQLite lays beside a database. They count in the same room, so no small file may have one. */
+var isKeptForDatabases = (name) => /\.sqlite3(-journal|-wal|-shm)?$/.test(name);
 /** Why nothing may come of this beside the files that are there, or null. What only becomes smaller always has room. */
 function refusal(wanted, there) {
 	if (wanted.does === "list") return null;
 	const wrong = wrongName(wanted.name) ?? (wanted.does === "move" ? wrongName(wanted.to) : null);
 	if (wrong) return wrong;
+	if (wanted.does === "move" && (isDatabase(wanted.name) !== isKeptForDatabases(wanted.to) || isDatabase(wanted.name) !== isDatabase(wanted.to))) return "a database";
+	if ("bytes" in wanted && isKeptForDatabases(wanted.name)) return "a database";
 	const old = there.find(({ name }) => name === wanted.name);
 	if (wanted.does === "move") return !old ? "not there" : there.some(({ name }) => name === wanted.to) ? "there already" : null;
 	if (wanted.does !== "write" && wanted.does !== "append") return null;

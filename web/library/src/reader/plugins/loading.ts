@@ -19,13 +19,15 @@ export interface PluginFile {
   every_picture: boolean;
   /** It gets the names of other players. */
   sees_names: boolean;
+  /** It keeps a database. */
+  database: boolean;
   /** Bytes that it may keep. */
   keeps: number;
   /** The one with this name that is loaded already, or null. */
   before: { title: string; version: string } | null;
   /** The title of an earlier plugin with this name, whose file is gone and whose data or settings are still there, or null. This one would get them. */
   left_by: string | null;
-  /** What it asks for beyond that one, or all that it asks for when there is none: `reads:shop`, `events:died`, `every_picture`, `names`; `title`, when it has another one than that; and `data`, with `left_by`. The player has to see each. */
+  /** What it asks for beyond that one, or all that it asks for when there is none: `reads:shop`, `events:died`, `every_picture`, `names`, `database`; `title`, when it has another one than that; and `data`, with `left_by`. The player has to see each. */
   new: string[];
   /** Whether what LeafPeek's own plugin has kept can be copied for it. */
   copy: boolean;
@@ -50,6 +52,8 @@ export interface PluginKept {
   on: boolean;
   /** The title under which LeafPeek shows it and with which `why` can begin. Null while it has no place. */
   called: string | null;
+  /** It keeps a database and has not begun for a while: it opens its records. No problem. */
+  starting: boolean;
   /** Milliseconds that it needs for a drawing, on average over the last ones. Null while that is not known. */
   takes: number | null;
   /** Its file is there, and not only what it had kept. */
@@ -67,6 +71,8 @@ export interface PluginOwn {
   replaced: boolean;
   /** Empty when there is none. */
   problem: string;
+  /** As above. */
+  starting: boolean;
   takes: number | null;
 }
 

@@ -1,0 +1,241 @@
+# Plan: the plugin kit has a database
+
+The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" its criterion 3.
+
+## Order
+
+| Step | What | After | Waits for the owner? |
+|---|---|---|---|
+| 1 | SQLite as a small program | – | **yes: question 3, `unsafe`** |
+| 2 | The reader takes changed parts | – | no |
+| 3 | The manifest's line, more time to start, and WebKit's no | – | no |
+| 4 | Endless loops, measured three times | – | no |
+| 5 | The kit's database, in the memory and in tests | 1, 2 | by step 1 |
+| 6 | The whole way in a browser; the frame's policy last | 2, 3, 4, 5 | **yes: question 2,** open again since 1 January 2027; and by step 1 |
+| 7 | Measured in the browsers | 6 | no |
+| 8 | Example, documents, records | 6 | no |
+| 9 | With Node, on the disk | 5, 8 | no |
+
+- **Steps 2, 3 and 4 can begin now.** All others need the program of step 1.
+- **Step 6 also needs the choice between the two ways of S2.** It is written here for way A, any plugin that asks. S2 has a table of what way B, LeafPeek's own alone, changes in it, in step 8, in the criteria and in the documents. Of step 3, which is built, B leaves the player's word `database` without use.
+- **Each step is merged by itself.** The numbers of 4 and 7 are comments on the item.
+- **Side by side:** what 2 and 3 change by hand lies in different places of the code. Both touch the built files (`web/plugin-kit/built/`, `web/library/reader/worker.js`, `leafpeek/host/web/app/`). Whoever is merged second runs the build commands again and commits what they write. Step 4 changes no file of the product.
+- **Until step 6 no plugin has a database in a browser:** `open` says that it is not there yet. Until step 9 it says so with Node too.
+- **The policy changes in step 6 and not before.** Until then no frame allows WebAssembly.
+- **The riskiest step is 6.** All its parts are tested by themselves before it.
+
+**Each step:** one agent, `npm ci` in its worktree first, the tests it names while building, then one full run before the merge, on a Mac and on the Windows PC. Heavy runs take turns with `lockf -k /tmp/mac-heavy-tests.lock`. The trial's code (commit 6e7913421) may be read and not copied unseen: S1 lists what it gave wrongly.
+
+## Steps
+
+### 1. SQLite as a small program
+
+- **New:** `rust/kit-store/Cargo.toml`, `build.rs`, `sqlite-asks.txt`, `src/lib.rs` (the calls from JavaScript), `src/pieces.rs` (SQLite's file layer, which notes the changed parts), `src/answers.rs` (values in and out, 16 MB at most), `src/allowed.rs` (which statements and pragmas, by SQLite's own authorizer). `tools/build-store.mjs`, which writes `web/plugin-kit/built/plugin-store.wasm`.
+- **Changed:** `rust/Cargo.toml` and `rust/Cargo.lock` (the package), `.gitignore` (the built file), the root's `package.json` (`build:store`), `rust/dev/tests/repository/rules.rs` and `AGENTS.md` (who may have `unsafe`, after the owner's word on question 3; the step does not begin before it). `tools/build-reader.mjs` and the new tool share what both need: Clang, the archiver, the list of licences.
+- **Tests,** in `rust/kit-store/tests/`, run on the computer itself and not as WebAssembly: each row of S1's table of values, with `Number.MAX_SAFE_INTEGER` and the number after it; broken text found and mended by `hex()`, and a row that refers to a missing one (C24); each refused statement; two statements in one; the changed parts after a change, after one taken back and after the file grew, compared with the whole file before and after; a full database; the time limit with a clock that the test sets. `tests/node/plugin-store.test.mjs` loads the built file: size (C14), the memory's limit, "out of memory" and then a next question.
+- **On Windows:** the same, with LLVM's archiver.
+
+### 2. The reader takes changed parts
+
+- **Changed:**
+  - `rust/files/src/memory.rs` and `memory/pieces.rs`: `change_parts(path, change)`. It gets its memory before the lock. Version and room are looked at under the same lock as the putting in, since another change can come between; a look before it only saves work. It compares only the parts it was given, and gives one a new number only when its bytes differ. What is being gathered is kept for each caller apart, and not in the one place that `take` has.
+  - `rust/host/src/plugins/room.rs`: LeafPeek's own databases go by their row alone; how large a database may become.
+  - `rust/web/src/shut_in/own_files.rs`: three things.
+    - The message `change`, in pieces. Name, version, size, room and the number of parts are looked at with the first piece, before memory is taken, and in `asked` too, for a piece that the guard holds back. With the last piece all of it, with the header.
+    - The question `stands`: version, size, how large it may become, and of the last hand-over that was taken its number and the version after it. With a wanted size it also notes that the plugin lacks room.
+    - The version in the answer of `read`.
+    - That a plugin gave up changes, and since when (S6, point 7).
+  - `rust/web/src/shut_in.rs`: what a plugin had gathered goes with its end.
+  - **The rules for names that end in `.sqlite3`, on both sides at once:** `own_files.rs`, `web/plugin-kit/src/files.ts` and `tests/plugin-files.json`, which holds both to the same cases. `write` and `append` refuse such a name. `move` leaves the ending as it is. The kit's built files go with it.
+  - `tests/room.json`: cases of a database beside small files, for own plugins and for those from files, and of one that was put aside.
+- **Tests:**
+  - `rust/files/tests/parts.rs`: random changes against a plain copy, and `changed_since` after each; each refusal of C7 with the file unchanged; memory refused in the middle; a part that was not given is not looked at.
+  - `rust/web/src/shut_in/tests.rs`:
+    - an end after the first piece, and another version;
+    - two plugins that hand over in turns;
+    - **two that hand over when there is room for one (C22):** the second is refused, at its first piece when the room went before that, and at its last when it went in between;
+    - **a lost answer (C18):** `stands` after a hand-over that was taken, after one that was not, and after a change by somebody else;
+    - a size without room is refused before memory is asked for.
+  - `web/library/test/reader/room.test.ts` and `web/plugin-kit/test/files.test.ts` take the new cases.
+- **On Windows:** `cargo dev test` and `npm test` have all of it.
+
+#### As it was built
+
+31 December 2026. The reader's side is in `rust/files/src/memory/parts.rs`, `Memory::change_parts` and `rust/web/src/shut_in/own_files/database.rs`.
+
+**The messages,** for steps 5 and 6. Each text begins with `"type":"file"`, as for any file.
+
+| `does` | What else stands in it | The answer |
+|---|---|---|
+| `change` | `name`, `number`, `version` (`null`: no file yet), `size`, `parts` (how many in all), `before` (how many came before this piece), `bytes` | after the last piece `version` and `may_become`; after any other nothing |
+| `stands` | `name`, and `wants` where a size is wanted | `version` (missing where there is no file), `size`, `may_become`, and `taken` with `number` and `version` once one was taken |
+| `gave_up` | `name` | nothing |
+| `read` | as before | `version` too, and for a database `may_become` |
+
+- **A piece:** how many parts, their numbers, then their bytes. The count and each number have four bytes, the lowest first.
+- **Refused as:** `"another version"`, `"no room"`, `"too many"` (files), `"no database"` (the name), and `"failed"` for all else, also for want of memory.
+
+**What is otherwise than planned**
+
+- **A part that cannot be is refused with its own piece,** not only with the last one: one that comes twice, goes backwards or lies beyond the end.
+- **A refused piece ends the hand-over.** What had gathered is gone, and the next one begins with its first piece. Other questions about files may come between two pieces.
+- **A hand-over's number has to be higher than that of the last one taken.** Otherwise `stands` could not tell two of them apart.
+- **The memory for the parts is asked for before the lock.** That by which the file itself grows is asked for under it, as for every other write: by a call that gives an error and leaves the file as it was.
+- **Only the last answer of a hand-over, `stands` and `read` say how large the database may become.** After a refusal the kit asks `stands`.
+- **Pages of every size that SQLite has are taken,** not only those of 4,096 bytes.
+- **A word more for `leafpeek.files`:** `"a database"`, for a write to such a name and for a move that would change the ending. `docs/plugins.md` has a sentence on it already, since it holds from now on.
+- **Names that end in `.sqlite3-journal`, `.sqlite3-wal` and `.sqlite3-shm` are refused too,** for `write`, `append` and the target of `move`. They go by the row of databases, so a small file with such a name got around the 5 MB and 200 files of LeafPeek's own plugins. `read` and `remove` take them: step 5 looks for a journal.
+- **`gave_up` is kept with the run** (`Run::gave_up`), and the first time stays. The reader takes the time from the file, and not from the plugin.
+
+**Left for later steps**
+
+- **What was given up is gone with the run.** The step that shows it to the player has to keep it beyond that, if the plugin ends before the player has looked. The line in the log is not written yet either.
+- **The kit's own `refusal` counts a database among the 5 MB,** which is right for a plugin from a file. With Node one of LeafPeek's own would be refused small files beside a large store (steps 5 and 9).
+
+### 3. The manifest's line, more time to start, and WebKit's no
+
+- **Changed:**
+  - `rust/host/src/plugins/package.rs`, `web/plugin-kit/src/declared.ts` and `tests/plugin-manifests.json`: `database`, true or false.
+  - `rust/host/src/plugins/loaded.rs`: the word `database` in what the player agrees to. `web/library/src/pages/plugin-words.ts`: its sentence, in a group of its own, "It keeps".
+  - `rust/web/src/shut_in.rs`: 60 answers of the guard in place of 10 (`HANGS_AFTER`) until such a plugin is ready. `rust/host/src/plugins/running.rs`: the log names the right number of seconds. `rust/host/src/plugins/blame.rs`: an end while it opens its records counts like `End::Sent` (S5).
+  - `rust/host/src/core/view.rs`, `web/library/src/read/view.ts`, `web/library/src/pages/PluginPage.tsx` and `Overview.tsx`: that such a plugin is still starting, after 3 seconds, with S5's sentence in the place of the empty panel.
+  - `web/library/src/reader/plugins/keeps-apart.ts`: no in WebKit, whatever the look at the storage finds (S2).
+- **Tests:**
+  - `rust/host/tests/loaded.rs`: an update that begins to ask waits for the player's word (C10).
+  - `rust/web/src/shut_in/tests.rs`, with answers of the guard and a clock that the test sets, and no waiting: ready after 30, ended after 60, without the line ended after 10, and ended after 10 once it was ready (C21). Ended after 60 again and again: it stays off, and the player's word starts it anew (C20).
+  - `rust/host/tests/` and the tests of both pages: the word that it is still starting comes after 3 seconds, goes when the plugin is ready, and never comes for a plugin without the line (C21).
+  - `web/library/test/reader/plugins.test.ts`: a look that finds all shut, with each browser's description of itself (C23).
+  - `tests/browser/plugin-apart.test.mjs`: the same answer in the three browsers themselves. There it also shows that a worker gets the description that S2 assumes. If it does not, the step stops and the lead decides. The test says at that place what has to be measured before WebKit's no may go.
+- **On Windows:** the tests in a browser, with Chrome's engine.
+
+#### As it was built
+
+- **`End::NotInTime`** is an end of its own in `blame.rs`. It is counted in a row and not within 10 minutes (changed after the review), and is the plugin's own fault, so no plugin from a file is stopped for it.
+- **What the page says between two tries** is "… was not ready after 60 seconds. It starts again 5 seconds after that." The second sentence goes when it has started again. The spec's sentence on the records comes once the plugin is off.
+- **The sentence that it is still starting is left out while the browser does not seem to start the frame,** which the page says then. The two would contradict each other.
+- **In WebKit the look at the storage is not made at all,** since its answer would change nothing. A worker gets the same description as its page in all three browsers.
+- **In the question to the player** the line under "It keeps" is "Records in a database, within the 5 MB below". On "Manage plugins", where a kept plugin asks for it anew and no number stands below, it is "Records in a database". "Keeps a database" under that title would say "keeps" twice.
+- **The notice that LeafPeek's own plugin runs again in the place of one from a file** now names the plugin where the reason does not. That also changes the one for a plugin that was stopped because others ended.
+- **The records of what was given up** (`Run::gave_up`) are still shown nowhere.
+
+### 4. Endless loops, measured three times
+
+- **New:** `tests/browser/measure/loops.mjs`, run by hand, with a page and a policy of its own. So the product's policy is not touched.
+- **What:** in Chromium, Firefox and WebKit three runs each of a plain loop, one that writes to memory, and one of long `memory.fill` calls (512 MB each). The worker is nested as the guard nests the plugin's. The frame is removed, and the processor time of the browser's processes is looked at until the loop has ended, for 60 seconds at most.
+- **Done when** the numbers are a comment on this item (C25). If a loop in Chromium or Firefox goes on for more than 45 seconds, the policy does not change, and the lead decides.
+
+#### As it was built
+
+1 January 2027. The numbers are in the comment of that day. **The limit does not hold for long `memory.fill` calls,** so the policy stays as it is until the lead has decided.
+
+- **A second plugin's frame stays** while the loop's frame is removed. Chromium runs both in one process and can then not end the loop by ending the process. Without it both kinds of `memory.fill` ended after 10 seconds there (one run), and the limit would have seemed to hold.
+- **Four loops and not three:** the fourth has 20,000 `memory.fill` calls one after the other, without a loop around them, and so no place at which a browser looks whether it is to stop.
+- **The four loops of a browser run side by side,** each in a browser of its own, so that three runs take about three and a half minutes.
+- **Chromium is the whole one** and not the small one that the other tests use, which gave the same in one run.
+- **JavaScript can do the same** (measured afterwards, on the same day, with the product's own policy; the second comment). Long `fill` and `copyWithin` calls in a row went on for more than 60 seconds in Chromium and Firefox. `loops.mjs --in=JavaScript` measures it, and `--then=tab`, `reload`, `all` or `anew` what ends such a loop.
+- **WebKit runs from a copy** in the measurement's folder. Its helpers are started by the system, and nothing else tells them apart from those of another WebKit.
+
+### 5. The kit's database, in the memory and in tests
+
+- **New:** `web/plugin-kit/src/database.ts` (what the plugin calls, and its errors), `web/plugin-kit/src/database-program.ts` (loads the program and speaks with it), `web/plugin-kit/src/database-opening.ts` (S5: journal, length, header, check), `web/plugin-kit/src/database-saving.ts` (S4: the copy of one moment, one hand-over at a time, and the question how the file stands), `tests/plugin-database.json` (the cases of C2), `web/plugin-kit/test/database.test.ts`.
+- **Changed:** `leafpeek.ts` and `index.ts` (the types), `kit.ts` (hands it over, by the manifest's line), `files.ts` (`move` and `remove` refuse the one that is open), `files-in-memory.ts`, `stage.ts` and `testing.ts` (a plugin with a database can be played), `limits.ts`.
+- **One small inner interface** for "read the file", "hand over this piece" and "how does it stand". The memory has it here, the guard in step 6, the disk in step 9.
+- **Tests:**
+  - all cases of `tests/plugin-database.json`, and the store of 0.4.0 against `node:sqlite` (C1);
+  - each file of C6, unchanged afterwards;
+  - `whole` within `whole`, with a promise, with an error that the plugin catches, and with `saved()` called inside it;
+  - **a change between two pieces of a hand-over above 1 MB (C17),** to a part that has left and to one that has not;
+  - **an answer that is replaced by an error (C18),** after the hand-over was taken, after it was not, and after somebody else's change;
+  - a refused hand-over: `saved()` fails with its reason, the next change gives `"full"`, and both ways out of it work (C22);
+  - `"not saved"`, and the same parts in the next hand-over;
+  - **a plugin without `database: true` that opens one gets the error that names the line (C10);**
+  - the clock (C12).
+- **On Windows:** `npm test`.
+
+### 6. The whole way in a browser
+
+- **Changed:**
+  - `tools/plugin-files.mjs` and `tools/build-reader.mjs`: `plugin-store.wasm` among the reader's files, with its licences.
+  - **The policy, as the last change of the step and only once step 4's numbers are there:** `'wasm-unsafe-eval'` for the plugins' frame in `tools/plugin-files.mjs`, `official-web-app/shared/reader-files.ts` and `official-web-app/Caddyfile`. In the same commit dated notes in the parent's spec, at its lines 105, 127 and 685, which say that no plugin has WebAssembly.
+  - `web/library/src/reader/plugins/files.ts` and `handed.ts`: the program goes only to a plugin that asks. `allowed.ts`: the budget by the database's room.
+  - `web/library/src/reader/rust.ts` and `work.ts`: the version with a file that is read, and the answer to `stands`.
+  - `web/plugin-kit/src/shut-in/files.ts`, `worker.ts` and `guard.ts`: the hand-over in pieces; the last one at the goodbye; the kit takes `WebAssembly` for itself before the name goes.
+  - `web/plugin-kit/built/`, `web/library/reader/worker.js` and `leafpeek/host/web/app/`, each by its command (`build:kit`, `build:shut-in`, `build:app`).
+- **Tests that change on purpose:** "WebAssembly from bytes" (`tests/reader_page/ways-out.js:56`, for `plugin-ways-out.test.mjs` here and in `official-web-app/test/browser/`); the policies in `tests/node/plugin-files.test.mjs`, `tests/node/reader-page.test.mjs`, `official-web-app/test/plain/reader-files.test.ts` and `official-web-app/test/container/compose.test.ts`.
+- **New:** `tests/browser/plugin-goes-wrong.test.mjs` gets an endless loop in WebAssembly in a plugin from a file, which is ended like one in JavaScript. And `tests/browser/plugin-database.test.mjs`: the cases of C2 and C1 in three browsers; an end after the first and after the last piece (C3); the random changes with a reload (C4); the bytes that the storage gets (C5); the files of C6; full (C8); no end and too much (C9); a plugin from a file over a reload, and one without the line (C10); **a plugin that is turned off during the check, and the file afterwards (C20)**; the reader's program broken right after it took a hand-over (C19); **two plugins that save when there is room for one, and what the page says (C22)**; a page without such a plugin does not load the program (C14).
+- **Also run:** all of `npm run test:browser`, and nothing skipped. `plugin-ways-out` in three browsers is C11. `npm test` and `npm run test:full` in `official-web-app/`, after `npm run library`.
+- **During the check** is found without waiting: the test gives the plugin a store whose check is long, and turns the plugin off when the kit has said that the check has begun. For that the kit tells the reader so in a message of its own, which also the page's word can use. The same once more with the 60 seconds over, by the guard's answers: no byte of the file differs, and nothing was handed over (C20).
+- **A first look at the time:** opening 120 MB and one hand-over, on the Mac and in Chrome on the Windows PC. An opening above 5 seconds stops the step, and the lead decides.
+
+### 7. Measured in the browsers
+
+- **New:** `tests/browser/measure/database.mjs`, run by hand, and its line in `docs/browser-reader.md`. The large stores are made by `tests/made-database.mjs`, which gets sizes of 120 and 180 MB.
+- **What:** the table in S8, without its column for Node, which step 9 measures. Three runs each, load below 4 before each, the smallest and the largest written down.
+- **Done when** the numbers are a comment on this item and on the Market Analyzer's, with each limit held or named as missed (C16).
+
+### 8. Example, documents, records
+
+- **New:** `examples/plugins/boss-log.js`, a plugin with a database, and its test beside those of the other examples (C15).
+- **Changed:** the documents below; the records that `capabilities.yaml` names, by `tcw capabilities` and `tcw taxonomy`.
+- **Also:** the sentence in the parent's spec, section 6, that up to 15 seconds can be lost becomes what S4 says.
+
+### 9. With Node, on the disk
+
+- **Changed:** `web/plugin-kit/src/files-on-disk.ts` (the inner interface: whole file, flushed, renamed; the look at size and time before it, and of the new file before it is renamed), `node.ts` (reads the program beside `node.mjs`, and says `npm run build:store` where it is missing), `web/plugin-kit/built/node.mjs`, and a few lines on it in `docs/plugins.md`.
+- **Tests:** in `web/plugin-kit/test/database.test.ts` with folders of the test's own: the cases of C2 and C1; a file that somebody else changed meanwhile is not written over; a write that fails leaves the old file; an error after the renaming, and the kit knows its own file again (C18); the pace, with a clock that the test sets. `tests/node/plugin-in-node.test.mjs`: a plugin with a database, run as `leafpeek run` does it, ended in the middle of changes and started again.
+- **Measured:** Node's column of S8.
+- **C13** is looked at here, at the end: a comparison with `main` of the three files that it names.
+- **On Windows:** the same. The rename over an open file is the place to look at.
+
+## Files that others touch too
+
+The Progression Tracker's plan is on the branch `tracker-in-typescript`. The Debugger's was not there to read, so its column is assumed.
+
+| File | Here | Tracker | Debugger |
+|---|---|---|---|
+| `web/plugin-kit/built/`, `web/library/reader/worker.js`, `leafpeek/host/web/app/` | 2, 3, 5, 6, 9 | yes | probably |
+| `web/plugin-kit/src/files.ts`, `files-in-memory.ts`, `index.ts` | 2, 5 | its steps 1 and 2 | perhaps |
+| `rust/host/src/plugins/room.rs`, `tests/room.json` | 2 | yes | no |
+| `rust/web/src/shut_in.rs`, `shut_in/tests.rs` | 2, 3 | yes | perhaps |
+| `rust/Cargo.toml`, `rust/Cargo.lock` | 1 | yes | probably |
+| `docs/plugins.md`, `docs/design.md`, `docs/browser-reader.md` | 3, 6, 8, 9 | yes | probably |
+
+**The built files are never merged by hand:** whoever merges second runs the build commands again. The Tracker's step 1 gives an error of `leafpeek.files` a field `reason`. Step 5 here uses it if it is in `main` by then.
+
+## Documentation Sync
+
+One block, in step 8. Two things come earlier, with what they describe: step 3 writes the longer start, the new word of the view and WebKit's no into `docs/browser-reader.md` and `docs/displays.md`, and step 6 the policy into `docs/browser-reader.md` and `docs/design.md`.
+
+- **`docs/plugins.md`** [Public-Plugin-API]: "A database", the manifest's line, and "What the kit has". Also what S8 lists for authors: `saved()`, `"full"`, opening while the plugin starts, broken text.
+- **`docs/browser-reader.md`** (the guide that `docs/displays.md` points to): the policy and why the word is back, how changes are handed over, the room, the tests, the new file among the reader's files.
+- **`docs/displays.md`** [Public-Display-API]: the new word `database` in what a page shows before loading, and the view's word that a plugin is still starting.
+- **`docs/design.md`** [Design-Decision]: "A plugin has no WebAssembly" is replaced, with the measurement and the date; the database, and why not the whole file.
+- **`docs/privacy.md`** [Privacy]: what a plugin may keep.
+- **`docs/compatibility.md`** [Compatibility]: a database in each browser, with its test.
+- **`CONTRIBUTING.md`** [Development-Workflow] and **`AGENTS.md`** [Agent-Rules]: `npm run build:store`, and `unsafe` in `rust/kit-store`.
+- **`docs/release-notes/upcoming/2026-12-29-the-plugin-kit-has-a-database.md`** [User-Visible]: under "For plugin authors", and one sentence for who has a page of their own: the frame's policy changed.
+
+These do not fire: `README.md`, `docs/for-developers.md` (no command changes), `docs/bundled-plugins.md`, the screenshots, `docs/recordings.md`, `docs/game-data.md`, `docs/items.md`.
+
+## Verification
+
+What the tests cannot show:
+
+- **The numbers** of step 7.
+- **Safari itself.** The tests have Playwright's WebKit. The owner can try it with the Market Analyzer, when that is moved.
+- **A computer with little memory.** Nobody has one here. The comment of step 7 says so.
+- **The four scenarios of the QA plan,** in its later comment.
+
+## Each criterion and its step
+
+| C | Step | C | Step | C | Step |
+|---|---|---|---|---|---|
+| 1 | 5, 6, 9 | 10 | 3, 5, 6 | 19 | 6 |
+| 2 | 5, 6, 9 | 11 | 6 | 20 | 3, 6 |
+| 3 | 2, 6 | 12 | 5 | 21 | 3 |
+| 4 | 2, 6 | 13 | 9 | 22 | 2, 5, 6 |
+| 5 | 6 | 14 | 1, 6 | 23 | 3 |
+| 6 | 5, 6 | 15 | 8 | 24 | 1, 5 |
+| 7 | 2 | 16 | 7, 9 | 25 | 4 |
+| 8 | 1, 2, 6 | 17 | 5, 6 | | |
+| 9 | 1, 6 | 18 | 2, 5, 9 | | |

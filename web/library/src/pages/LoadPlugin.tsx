@@ -39,13 +39,15 @@ function List({ title, lines }: { title: string; lines: readonly string[] }) {
   );
 }
 
-/** What words of a manifest let a plugin see, and when it is told something. */
-export function Asks({ words, seesNames, isNew = false }: { words: readonly string[]; seesNames: boolean; isNew?: boolean }) {
-  const { sees, told } = inWords(words, seesNames);
+/** What words of a manifest let a plugin see, when it is told something, and what it keeps.
+ * @param room bytes that it may keep, where the page says that further down */
+export function Asks({ words, seesNames, room, isNew = false }: { words: readonly string[]; seesNames: boolean; room?: number; isNew?: boolean }) {
+  const { sees, told, keeps } = inWords(words, seesNames, room);
   return (
     <>
       <List title={isNew ? "New: it also gets to see" : "It gets to see"} lines={isNew ? sees : [`${ALWAYS}.`, ...sees]} />
       <List title={isNew ? "New: it is also told when" : "It is told when"} lines={told} />
+      <List title={isNew ? "New: it also keeps" : "It keeps"} lines={keeps} />
     </>
   );
 }
@@ -67,7 +69,7 @@ function Question({ stage: { name, looked, loading, why }, asleep, stands, load,
   useEffect(() => {
     if (why !== null && isLost(document.activeElement)) (button.current?.disabled ? heading : button).current?.focus();
   }, [why]);
-  const all = <Asks words={allOf(file)} seesNames={file.sees_names} />;
+  const all = <Asks words={allOf(file)} seesNames={file.sees_names} room={file.keeps} />;
   return (
     <section className="lp-card" aria-labelledby={id} aria-busy={loading}>
       <h2 ref={heading} id={id} tabIndex={-1} className="lp-card-title lp-ask-title">{before ? "Load this version?" : "Load this plugin?"}</h2>
@@ -85,7 +87,7 @@ function Question({ stage: { name, looked, loading, why }, asleep, stands, load,
       )}
       {before ? (
         <>
-          {file.new.some((word) => word !== "title") ? <Asks words={file.new} seesNames={file.sees_names} isNew /> : <p className="lp-card-text">It asks for nothing that you have not agreed to before.</p>}
+          {file.new.some((word) => word !== "title") ? <Asks words={file.new} seesNames={file.sees_names} room={file.keeps} isNew /> : <p className="lp-card-text">It asks for nothing that you have not agreed to before.</p>}
           <details className="lp-more"><summary>All that it gets</summary><div className="lp-told">{all}</div></details>
         </>
       ) : all}

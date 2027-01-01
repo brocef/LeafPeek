@@ -17,10 +17,18 @@ const TRIES = `onmessage = async ({ ports: [reader] }) => {
   reader.postMessage({ answer: all.every(Boolean) ? 1 : 0 });
 };`;
 
+/** Whether a browser describes itself as WebKit, the engine of Safari and of every browser on an iPhone. Chrome and Edge keep WebKit's word in their descriptions too, beside their own.
+ *
+ * Elsewhere LeafPeek asks what a browser can do, and not for its name. Here it cannot: in WebKit an endless loop in WebAssembly goes on after its worker has ended, and no page sees that. So this stays a no, also once WebKit keeps
+ * storage apart, until somebody has measured such loops in that WebKit (tests/browser/plugin-apart.test.mjs says what). */
+const isWebKit = (description: string): boolean => description.includes("AppleWebKit/") && !description.includes("Chrome/");
+
 const LONGEST = 30_000; // milliseconds. In a hidden page on a busy computer a worker's answer took up to 4.5 s, and here a frame has to be made first
 
-/** Tries it in a frame that is made for this and goes again. Without an answer it is a no, so ask anew when the player tries again. Keep the answer nowhere: the browser can be a newer one next time. */
-export function keepsPluginsApart(channels: Pick<Channels, "start">, longest = LONGEST): Promise<boolean> {
+/** Tries it in a frame that is made for this and goes again. Without an answer it is a no, so ask anew when the player tries again. Keep the answer nowhere: the browser can be a newer one next time.
+ * @param description the browser's own of itself */
+export function keepsPluginsApart(channels: Pick<Channels, "start">, longest = LONGEST, description = navigator.userAgent): Promise<boolean> {
+  if (isWebKit(description)) return Promise.resolve(false);
   return new Promise((settle) => {
     const over = (does: boolean): void => {
       clearTimeout(late);
