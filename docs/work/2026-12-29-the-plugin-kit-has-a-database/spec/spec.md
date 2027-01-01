@@ -55,7 +55,7 @@ await db.saved();
 |---|---|
 | `open(name)` | a promise. The name ends in `.sqlite3`. One database is open at a time |
 | `ask(sql, values?)` | one statement that only reads; gives an object for each row |
-| `change(sql, values?)` | one statement, all of it or nothing; gives `{ changed, last }`: how many rows, and after an `insert` the last new row's number (`null` when nothing was changed) |
+| `change(sql, values?)` | one statement, all of it or nothing; gives `{ changed, last }`: how many rows, and after an `insert` the last new row's number (`null` when that is 0) |
 | `run(sql)` | one or more statements without values, for the tables; all or none |
 | `whole(does)` | all changes in the function, or none when it throws. It cannot be `async` or give a promise, which the types refuse too, nor stand within another |
 | `saved()` | a promise, kept when the reader has all changes made before the call. **It does not say that the browser's storage has them** (section 4). It fails when they were refused |
@@ -404,7 +404,7 @@ Lost are at most the changes of the last second, and with a page that closes tho
 
 In this order. Nothing is written until all of it is right.
 
-1. **Journals.** A file of that name with `-journal` or `-wal` at its end, and not empty: `"journal"`, with "Version 0.4.0 of LeafPeek was stopped while it wrote. Start it once with this folder; it puts that right." So does a header that says WAL: SQLite cannot open it here (tried). Version 0.4.0 never wrote such a one, so its error names `pragma journal_mode = delete` in the program that made it.
+1. **Journals.** A file of that name with `-journal` or `-wal` at its end, and not empty: `"journal"`, with a sentence that the file alone may be half written, and that the program which wrote it puts that right, such as version 0.4.0. It says "may", since some programs leave their journal there after every change. So does a header that says WAL: SQLite cannot open it here (tried). Version 0.4.0 never wrote such a one, so its error names `pragma journal_mode = delete` in the program that made it.
 2. **An empty file** counts as a new database, as in SQLite.
 3. **The length.** SQLite does not see a page too many: with 4 KB of zeros at the end its check said "ok" (tried). So the kit compares the length with the header's number of pages, where the header says that this number is right.
 4. **SQLite's `quick_check`,** each time, as 0.4.0 does (`rust/market/src/store/opening.rs:153`). It found a file cut off in a page and one without its last page (tried).
