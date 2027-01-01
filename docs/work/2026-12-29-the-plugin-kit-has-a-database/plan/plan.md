@@ -117,7 +117,7 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 - **Each look begins by emptying SQLite's cache.** After a deletion the bytes were refused though nothing had changed since the look.
 - **`tests/parts.rs` has 600 changes by chance** in a database larger than that cache, with a fixed seed. Every byte is compared, also in unused pages. It takes some 2.5 seconds.
 - **A call within a call is refused** and no longer ends the program.
-- **A name that is no valid UTF-8** is refused at opening, as `"damaged"`.
+- **A file whose tables, views or indexes were made by a statement that is no valid UTF-8** is refused at opening, as `"damaged"`.
 
 Measured on the same Mac before and after, 180 MB, three runs each, load 3.7 to 4.6:
 
@@ -268,10 +268,11 @@ Measured on the same Mac before and after, 180 MB, three runs each, load 3.7 to 
     - `web/plugin-kit/src/shut-in/`: the kit's word `start_anew`, sent when S6's conditions hold.
     - `rust/web/src/shut_in/own_files.rs` and `own_files/database.rs`: the word and its answer. A piece of a hand-over takes the wish back.
     - `rust/web/src/shut_in.rs` and `rust/host/src/plugins/run.rs`: a run says that it wants it, and only once it is ready. A start says whether it is still possible.
-    - `rust/host/src/plugins/running.rs`: at the end of a step, after the events were passed on, the goodbye by `let_end`, then `listens`. That it was done stays with `Running`. `comes_back` stays false, so that the page counts nothing.
+    - `rust/host/src/plugins/running.rs`: at the end of a step in which the events were passed on (not with more than `MOST_WAITING` on their way), the goodbye by `let_end`, then `listens`. That it was done stays with `Running`. `comes_back` stays false, so that the page counts nothing.
   - **Tests without a browser,** in `rust/web/src/shut_in/tests.rs`, where the test plays the plugin:
     - the word, the goodbye, a hand-over after it that is taken, "bye", and the new start;
     - an event that comes between the goodbye and the new start reaches the new run, and what the page had handed over comes again;
+    - with more than 100 messages on their way the new start waits, and no event is lost;
     - no new start before the plugin is ready, after a hand-over that took the wish back, for a second word, and for one after the player turned it off and on;
     - a plugin that the player turns off after its word stays off;
     - one from a file that does not say "bye" rests;

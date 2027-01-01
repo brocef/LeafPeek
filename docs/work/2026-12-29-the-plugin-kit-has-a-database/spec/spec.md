@@ -104,7 +104,7 @@ So the kit needs no bytes as values for this.
 
 | `kind` | When | The database afterwards |
 |---|---|---|
-| `"damaged"` | it is no database, is cut off, a page is wrong, or a table, view or index has a name that is no valid UTF-8 | not opened; nothing was changed |
+| `"damaged"` | it is no database, is cut off, a page is wrong, or a statement that made a table, view or index is no valid UTF-8 (section 5) | not opened; nothing was changed |
 | `"journal"` | a journal lies beside it (section 5) | not opened; nothing was changed |
 | `"full"` | a change has no room, or a hand-over was refused for want of room (section 6) | as before the change; after a refused hand-over see section 6 |
 | `"not saved"` | only from `saved()` and `close()`: the reader could not take the changes, for instance for want of memory | goes on; the changes go with the next hand-over |
@@ -405,7 +405,7 @@ In this order. Nothing is written until all of it is right.
 2. **An empty file** counts as a new database, as in SQLite.
 3. **The length.** SQLite does not see a page too many: with 4 KB of zeros at the end its check said "ok" (tried). So the kit compares the length with the header's number of pages, where the header says that this number is right.
 4. **SQLite's `quick_check`,** each time, as 0.4.0 does (`rust/market/src/store/opening.rs:153`). It found a file cut off in a page and one without its last page (tried).
-5. **The names of tables, columns, views and indexes** are valid UTF-8. `quick_check` does not look at that, and `rusqlite` ends the whole program at such a column. The program looks when it opens the file, and answers `"damaged"`. No statement of a plugin's can make such a name later, since a statement is valid text as a whole.
+5. **The statements that made its tables, views and indexes** are valid UTF-8, for the names in them. `quick_check` does not look at that, and `rusqlite` ends the whole program at a column whose name is not. The program looks when it opens the file, and answers `"damaged"`. It looks at each statement as a whole, which is simpler than to take the names out. So a file with broken text in a comment or a default value there is refused too, though it would do no harm. LeafPeek never made such a file. Broken text in rows is another matter: it can be found and mended (section 1). No statement of a plugin's can make such a name later, since a statement is valid text as a whole.
 
 | With 121.9 MB | |
 |---|---|
@@ -506,7 +506,7 @@ Decided on 1 January 2027: **the reader ends the plugin and starts it once more,
 1. **The kit tells the reader,** since only the kit knows how much SQLite's program has. It looks after each hand-over that was taken, and after a statement that made that memory grow. The message is one about files like `stands`: `{"type":"file","does":"start_anew","name":"scans.sqlite3"}`. So it passes the guard as it is.
 2. **The reader notes it with the run and answers at once** whether it will. When the plugin was started anew before, the answer is no, and the kit does not ask again in this run.
 3. **A hand-over that begins before the reader has acted takes the wish back.** The kit tells once more when that one was taken.
-4. **At its next step,** which comes within about a second, the reader passes on the events that wait. Then it says goodbye to the plugin by the same way as when the player turns it off (`Running::let_end`), and subscribes at once to the events for the next run (`Running::listens`).
+4. **At its next step,** which comes within about a second, the reader passes on the events that wait. It does so only with at most 100 messages on their way to the plugin (`MOST_WAITING`); with more it also leaves the new start for a later step, since the events that still wait would be lost with their subscription. Then it says goodbye to the plugin by the same way as when the player turns it off (`Running::let_end`), and subscribes at once to the events for the next run (`Running::listens`).
 5. **The next run starts by itself** at the first step after the old one has ended: `ShutIn::ready` says no as long as one of that name still runs. So there are never two.
 
 The page's part does not change. It gets the goodbye, the end and the start as it knows them, and removes the old frame with its workers.
@@ -613,7 +613,7 @@ An opening above 5 seconds anywhere is a finding for the lead. So is one above 2
 26. **Refused, and then something else changes:** a hand-over is refused, then a change in another part is taken. The reader's file equals SQLite's own, byte for byte. The same when the file became shorter after the refusal, and when two hand-overs in a row were refused.
 27. **Nothing uncommitted:** a look while a transaction is open is refused, and after a rollback nothing is handed over.
 28. **The number that decides** (section 8) is measured on the Windows PC before step 5 rests on step 1. **Met on 1 January 2027:** 34.2 ms at most, with a limit of 100.
-29. **Started anew:** after a change or a question that leaves SQLite's program more than 100 MB beyond the file's size, the plugin is ended and runs again by itself, and has all its rows. What it changed between its word and the goodbye is there too. It stays on, its page shows no problem and no "Started again", and its log has the line. It does not happen before the plugin is ready, while changes wait to be taken, or a second time.
+29. **Started anew:** after a change or a question that leaves SQLite's program more than 100 MB beyond the file's size, the plugin is ended and runs again by itself, and has all its rows. A row that it changed between its word and the goodbye is there too, as far as the 2 seconds of the goodbye suffice (Risks). It stays on, its page shows no problem and no "Started again", and its log has the line. It does not happen before the plugin is ready, while changes wait to be taken, or a second time.
 
 ## Risks
 

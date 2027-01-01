@@ -355,12 +355,14 @@ impl Store {
     }
 }
 
-/// rusqlite ends the program at a column whose name is no valid UTF-8. Every name of a table's, a view's or an index's stands in the statement that made it. Later none can come in: a plugin's statement is valid text as a whole.
+/// rusqlite ends the program at a column whose name is no valid UTF-8. Every name stands in the statement that made its table or view, so each of these has to be
+/// valid as a whole, also in a comment or a value within it. That refuses more than it must, but LeafPeek never made such a file. Later none can come in: a plugin's statement is valid text.
 fn names_are_text(db: &Connection) -> Answered<()> {
     let mut statement = db.prepare("select sql from sqlite_schema where sql is not null")?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
-        std::str::from_utf8(row.get_ref(0)?.as_bytes()?).map_err(|_| Trouble::new(Kind::Damaged, "The database names its tables in text that is no valid UTF-8."))?;
+        std::str::from_utf8(row.get_ref(0)?.as_bytes()?)
+            .map_err(|_| Trouble::new(Kind::Damaged, "A statement that made one of its tables, views or indexes is no valid UTF-8."))?;
     }
     Ok(())
 }

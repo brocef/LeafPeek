@@ -501,6 +501,7 @@ fn a_name_that_is_no_valid_text_is_not_opened() {
         "create table \"NAME\"(b)",
         "create table a(b); create view v as select b as \"NAME\" from a",
         "create table a(b); create index \"NAME\" on a(b)",
+        "create table a(b default 'NAME')",
     ] {
         assert_eq!(kind(broken(sql)), DAMAGED, "{sql}");
     }
