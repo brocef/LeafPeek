@@ -5,8 +5,8 @@ use reader::analysis::ALL;
 use reader::tables::maps;
 use types::protocol::{Hello, send};
 use types::{
-    CharacterInfo, Description, DraggedItem, EquipmentNumbers, Event, FromJson, GainLine, Inventory, Json, Map, MapTitle, Object, PlayerShop, ReadArea, Shop, Snapshot,
-    ToSell, UnreadPart, Value,
+    CharacterInfo, Description, DraggedItem, EquipmentNumbers, Event, FromJson, GainLine, Inventory, Json, Map, MapTitle, Object, PlayerShop, ReadArea, Shop, Snapshot, ToSell,
+    UnreadPart, Value,
 };
 
 use super::playing::Of;
