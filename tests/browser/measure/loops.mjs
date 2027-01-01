@@ -1,28 +1,33 @@
-// By hand, on a Mac: how long an endless loop in WebAssembly goes on after the frame of its plugin was removed, by the use of the processor. The numbers stand in the work item "The plugin kit has a database".
+// By hand, on a Mac: how long an endless loop in WebAssembly or JavaScript goes on after the frame of its plugin was removed, by the use of the processor. The numbers stand in the work item "The plugin kit has a database".
 //
-//     lockf -k /tmp/mac-heavy-tests.lock node tests/browser/measure/loops.mjs [Chromium] [Firefox] [WebKit]
+//     lockf -k /tmp/mac-heavy-tests.lock node tests/browser/measure/loops.mjs [--in=WebAssembly|JavaScript] [--only=2,9] [--rounds=1] [--then=tab|reload|all|anew] [Chromium] [Firefox] [WebKit]
 //
-// The frame is LeafPeek's own, and a worker in it makes a second one, as the guard makes the plugin's. Only its policy is another: it allows WebAssembly. A second frame with a worker that rests stays, as other plugins do: a browser may run
-// both in one process, and then it cannot end the loop by ending that process. Of each browser all loops run side by side, each in a browser of its own, and that three times.
+// The frame is LeafPeek's own, and a worker in it makes a second one, as the guard makes the plugin's. For WebAssembly its policy allows that; for JavaScript it is the product's, unchanged. A second frame with a worker that rests stays, as other
+// plugins do: a browser may run both in one process, and then it cannot end the loop by ending that process. Of each browser up to four loops run side by side, each in a browser of its own, and that three times.
+//
+// With `--then` the frame is removed, and 5 seconds later the tab is closed, or the page loaded anew, or all frames are removed, or that and a new one is made at once, as when LeafPeek's reader starts anew. The time then counts from there.
 //
 // It looks at programs that it started, and ends no others: each browser's own number, those whose parent is known, and those with this measurement's own folder in their command. WebKit's helpers are started by the system and have no
 // such parent, so WebKit runs from a copy in that folder. A second small program ends them all once this one is gone, in whatever way that was.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { cpus, loadavg, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as pause } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { FRAME, framePolicy, pluginFiles } from "../../../tools/plugin-files.mjs";
+import { start } from "../../../tools/browser.mjs";
 import { listening } from "../../../tools/reader-page.mjs";
 import { OTHERS, WHOLE_CHROMIUM } from "../other-browsers.mjs";
 
-const ROUNDS = 3, LONGEST = 60, LIMIT = 45; // seconds after the frame is gone, and those that the spec allows
+const LONGEST = 60, LIMIT = 45; // seconds after the frame is gone, and those that the spec allows
 const EVERY = 250; // milliseconds between two looks. Nothing tells of the end of a loop, so the processor's time has to be asked for
 const QUIET = 3; // seconds without a busy program after which a loop counts as ended
 const BUSY = 0.5; // of one core, for one program
+const AT_ONCE = 4; // loops side by side
+const BEFORE_THEN = 5; // seconds between the frame's end and what `--then` names
 const TO_BEGIN = 30; // seconds until a browser has the page and its loop runs
 
 // The programs
@@ -79,7 +84,7 @@ async function watches() {
   if (left.length) process.stdout.write(`still there: ${left.map(({ pid, command }) => `${pid} ${command}`).join("; ")}\n`);
 }
 
-// The loops, as WebAssembly
+// The loops in WebAssembly
 
 const number = (value) => { // as WebAssembly writes a whole number with a sign
   const bytes = [];
@@ -99,7 +104,7 @@ function program(code) {
 }
 const endless = (code) => [0x03, 0x40, ...code, 0x0c, 0, 0x0b];
 const FILL = [0x41, 0, 0x41, 1, 0x41, ...number(0x20000000), 0xfc, 0x0b, 0]; // all 512 MB
-const LOOPS = {
+const WEB_ASSEMBLY = {
   "a plain loop": program(endless([])),
   "writes to memory": program(endless([0x20, 0, 0x20, 0, 0x36, 2, 0, 0x20, 0, 0x41, 4, 0x6a, 0x41, ...number(0x1ffffffc), 0x71, 0x21, 0])),
   "long memory.fill, in a loop": program(endless(FILL)),
@@ -107,9 +112,29 @@ const LOOPS = {
   "long memory.fill, 20,000 in a row": program(Array(20_000).fill(FILL).flat()),
 };
 
+// The loops in JavaScript: what is made before, and what then goes on. Only what the language itself has, which every plugin keeps (web/plugin-kit/src/shut-in/take-away.ts)
+
+const HALF_A_GB = "const a = new Uint8Array(2 ** 29);", NUMBERS = "const a = Array.from({ length: 3e7 }, (_, at) => (at * 7919) % 30000001);";
+const JAVASCRIPT = {
+  "Uint8Array.fill of 512 MB, in a loop": [HALF_A_GB, "for (;;) a.fill(1);"],
+  "Uint8Array.fill of 512 MB, 20,000 in a row": [HALF_A_GB, "a.fill(1);".repeat(20_000)],
+  "copyWithin of 512 MB, in a loop": [HALF_A_GB, "for (;;) a.copyWithin(0, 1);"],
+  "copyWithin of 512 MB, 20,000 in a row": [HALF_A_GB, "a.copyWithin(0, 1);".repeat(20_000)],
+  "Array.sort of 30 million numbers, in a loop": [NUMBERS, "for (;;) a.slice().sort();"],
+  "Array.join of 30 million numbers, in a loop": [NUMBERS, "for (;;) a.join();"],
+  "a regular expression that goes back for ever": ['const a = "a".repeat(60) + "b";', "/^(a+)+$/.test(a);"],
+  "JSON.stringify of 30 million numbers, in a loop": [NUMBERS, "for (;;) JSON.stringify(a);"],
+  // One call alone. The text has the end of what is looked for at every place, and its beginning at none
+  "indexOf of 1 million letters in 268 million, once": ['const a = "a".repeat(2 ** 28), b = "b" + "a".repeat(1e6);', "a.indexOf(b);"],
+  "Float64Array.sort of 512 MB, in a loop": ["const a = new Float64Array(2 ** 26).map((_, at) => (at * 7919) % 67108859);", "for (;;) a.slice().sort();"],
+  "Array.lastIndexOf on what says it is 2^53 - 1 long, once": ["const a = { length: 2 ** 53 - 1 };", "Array.prototype.lastIndexOf.call(a, 1);"],
+};
+
 // The page
 
-const plugin = (bytes) => (bytes ? `WebAssembly.instantiate(new Uint8Array([${bytes}])).then(({ instance }) => { postMessage("begins"); instance.exports.run(); postMessage("has come to its end"); }, (error) => postMessage(String(error)));` : 'postMessage("begins");');
+const inJavaScript = ([before, does]) => `${before} postMessage("begins"); ${does} postMessage("has come to its end");`;
+const plugin = (loop) => (typeof loop?.[0] === "string" ? inJavaScript(loop) : inWebAssembly(loop));
+const inWebAssembly = (bytes) => (bytes ? `WebAssembly.instantiate(new Uint8Array([${bytes}])).then(({ instance }) => { postMessage("begins"); instance.exports.run(); postMessage("has come to its end"); }, (error) => postMessage(String(error)));` : 'postMessage("begins");');
 const guard = (bytes) => `onmessage = ({ ports: [port] }) => {
   const worker = new Worker(URL.createObjectURL(new Blob([${JSON.stringify(plugin(bytes))}])));
   worker.onmessage = ({ data }) => port.postMessage(data);
@@ -126,29 +151,44 @@ const makes = (guard) => new Promise((settle) => {
   document.body.append(frame);
 });
 const [rests, loops] = await (await fetch("/guards.json")).json();
-const [, beside] = await makes(rests), [frame, said] = await makes(loops);
+const [resting, beside] = await makes(rests), [frame, said] = await makes(loops);
 await tell("/begins", { beside, said, browser: navigator.userAgent }); // answered once the loop is to end
 frame.remove();
-await tell("/removed", null);`;
+await tell("/removed", null);
+const then = await (await tell("/then", null)).text(); // answered when it is to happen, if at all
+if (then === "tab") close();
+if (then === "reload") location.reload();
+if (then === "all" || then === "anew") resting.remove();
+if (then === "anew") await makes(rests);`;
+// Only a tab that a page opened can be closed by a page. The one that stays is a file, so of another site, as a player's other tabs are: Firefox keeps a program for each site, and ends it with its last tab
+const opens = (address) => `<!doctype html><body><script>open("${address}tab", "", "noopener");</script>`;
 
 /** One browser with one loop. How many seconds the loop went on after the frame was gone, 0 when the first look found it ended, or null when it had not ended in `LONGEST`. */
-async function measured(browser, bytes, { folder, mark, known, told }, name) {
-  const frame = pluginFiles()[FRAME], policy = framePolicy(frame), allowed = policy.replace(" blob:;", " blob: 'wasm-unsafe-eval';");
-  if (allowed === policy) throw new Error("the frame's policy has another form than this expects");
+async function measured(browser, loop, { folder, mark, known, told }, name, then) {
+  const widened = (text) => (typeof loop[0] === "string" ? text : text.replace(" blob:;", " blob: 'wasm-unsafe-eval';"));
+  const frame = pluginFiles()[FRAME], policy = framePolicy(frame), allowed = widened(policy);
+  if (allowed === policy && typeof loop[0] !== "string") throw new Error("the frame's policy has another form than this expects");
   // The policy stands in the file too
-  const file = String(frame).replace(" blob:;", " blob: 'wasm-unsafe-eval';"), heard = {}, came = Object.fromEntries(["begins", "removed"].map((what) => [what, new Promise((settle) => { heard[what] = settle; })]));
+  const file = widened(String(frame)), heard = {}, came = Object.fromEntries(["begins", "removed", "then"].map((what) => [what, new Promise((settle) => { heard[what] = settle; })]));
   const answers = (answer, kind, text, more = {}) => answer.writeHead(200, { "Content-Type": kind, "Cache-Control": "no-store", ...more }).end(text);
+  let loads = 0;
   const server = createServer(async (asked, answer) => {
     if (asked.url === `/${FRAME}`) return answers(answer, "text/html; charset=utf-8", file, { "Content-Security-Policy": allowed });
-    if (asked.url === "/guards.json") return answers(answer, "application/json", JSON.stringify([guard(null), guard(bytes)]));
+    if (asked.url === "/guards.json") return answers(answer, "application/json", JSON.stringify([guard(null), guard((loads += 1) === 1 ? loop : null)]));
     if (asked.url === "/page.js") return answers(answer, "text/javascript", PAGE);
     if (asked.method !== "POST") return answers(answer, "text/html; charset=utf-8", '<!doctype html><body><script type="module" src="/page.js"></script>');
     let text = "";
     for await (const some of asked) text += some;
-    heard[asked.url.slice(1)]?.({ what: JSON.parse(text), goOn: () => answers(answer, "text/plain", "") });
+    heard[asked.url.slice(1)]?.({ what: JSON.parse(text), goOn: (more = "") => answers(answer, "text/plain", more) });
   });
   const address = `http://127.0.0.1:${await listening(server)}/`, its = new Set();
-  const child = browser.start(browser.program)(join(folder, name), address, {});
+  const profile = join(folder, name), first = then === "tab" ? pathToFileURL(join(folder, `${name}.html`)).href : address;
+  if (then === "tab") writeFileSync(join(folder, `${name}.html`), opens(address));
+  if (then === "tab" && browser.name === "Firefox") {
+    mkdirSync(profile, { recursive: true });
+    writeFileSync(join(profile, "prefs.js"), 'user_pref("dom.disable_open_during_load", false);\nuser_pref("dom.allow_scripts_to_close_windows", true);\n');
+  }
+  const child = then === "tab" && browser.name === "Chromium" ? start(browser.program, profile, first, { more: ["--disable-popup-blocking"] }) : browser.start(browser.program)(profile, first, {});
   try {
     const own = running().find(({ pid }) => pid === child.pid);
     if (!own) throw new Error("the browser did not start");
@@ -179,8 +219,17 @@ async function measured(browser, bytes, { folder, mark, known, told }, name) {
     }
     const programs = before.size;
     goOn();
-    await Promise.race([came.removed, pause(TO_BEGIN * 1000, null, { ref: false }).then(() => { throw new Error("the page did not remove the frame"); })]);
-    const gone = performance.now(), since = () => (at - gone) / 1000;
+    const { goOn: asksOn } = await Promise.race([came.removed, pause(TO_BEGIN * 1000, null, { ref: false }).then(() => { throw new Error("the page did not remove the frame"); })]);
+    let gone = performance.now();
+    asksOn();
+    if (then) {
+      const { goOn: now } = await Promise.race([came.then, pause(TO_BEGIN * 1000, null, { ref: false }).then(() => { throw new Error("the page does not ask what comes then"); })]);
+      while (performance.now() - gone < BEFORE_THEN * 1000) await looks();
+      if (busy < BUSY) throw new Error("the loop had ended before");
+      now(then);
+      gone = performance.now();
+    }
+    const since = () => (at - gone) / 1000;
     let last = 0, there = programs;
     while (since() < LONGEST && since() - last < QUIET) {
       there = await looks();
@@ -195,7 +244,11 @@ async function measured(browser, bytes, { folder, mark, known, told }, name) {
   }
 }
 
-async function measures(wanted) {
+async function measures(words) {
+  const options = Object.fromEntries(words.filter((word) => word.startsWith("--")).map((word) => word.slice(2).split("="))), wanted = words.filter((word) => !word.startsWith("--")), { then } = options;
+  const rounds = Number(options.rounds ?? 3), only = options.only?.split(",").map(Number), every = { WebAssembly: WEB_ASSEMBLY, JavaScript: JAVASCRIPT }[options.in ?? "WebAssembly"];
+  if (!every || !(rounds > 0) || !["tab", "reload", "all", "anew", undefined].includes(then)) throw new Error("the words at the top of this file are the ones it knows");
+  const loops = Object.entries(every).filter((_, at) => !only || only.includes(at + 1));
   if (process.platform !== "darwin") throw new Error("this runs on a Mac alone: it asks its ps for hundredths of a second");
   const second = spawn(process.execPath, [fileURLToPath(import.meta.url), "--watches"], { detached: true, stdio: ["pipe", "pipe", "inherit"] }), told = (what) => second.stdin.write(`${JSON.stringify(what)}\n`);
   let left = "";
@@ -210,18 +263,19 @@ async function measures(wanted) {
     const all = [WHOLE_CHROMIUM, ...OTHERS].filter(({ name }) => wanted.length === 0 || wanted.includes(name));
     for (const browser of all) {
       if (!browser.program) throw new Error(`there is no ${browser.name} on this computer`);
-      const found = new Map(Object.keys(LOOPS).map((name) => [name, []]));
+      const found = new Map(loops.map(([name]) => [name, []]));
       let agent = "";
-      for (let round = 1; round <= ROUNDS; round += 1) {
-        await Promise.all(Object.entries(LOOPS).map(async ([name, bytes], at) => {
-          const run = `${browser.name.replace(/\W+/g, "-")}-${round}-${at}`;
+      for (let round = 1; round <= rounds; round += 1) {
+        for (let first = 0; first < loops.length; first += AT_ONCE) await Promise.all(loops.slice(first, first + AT_ONCE).map(async ([name, loop], at) => {
+          const run = `${browser.name.replace(/\W+/g, "-")}-${round}-${first + at}`;
           let its = browser;
           if (browser.name === "WebKit") {
             const whole = browser.program.slice(0, browser.program.indexOf("/Playwright.app/")), copy = join(folder, `${run}-program`);
             if (spawnSync("/bin/cp", ["-Rc", whole, copy]).status !== 0) throw new Error("WebKit could not be copied"); // -c: the same blocks of the disk, so it takes no room
             its = { ...browser, program: join(copy, browser.program.slice(whole.length)) };
           }
-          const { seconds, there, agent: said } = await measured(its, bytes, with_, run);
+          const { seconds, there, agent: said, error } = await measured(its, loop, with_, run, then).catch((error) => ({ error }));
+          if (error) return void found.get(name).push(`not measured: ${error.message}`);
           agent = said;
           found.get(name).push(`${seconds === null ? `more than ${LONGEST}` : seconds === 0 ? "under 0.3" : seconds.toFixed(1)} s (${there} programs left)`);
           if (seconds === null || seconds > LIMIT) found.get(name).missed = true;

@@ -2,7 +2,7 @@
 
 31 December 2026. "Trial" means the numbers of the trial item (Apple M5 Max, Chromium 159, a made-up store of 121.9 MB). "Tried" means that it was asked of the trial's SQLite program in Node 24 on the same computer while this was written. What is assumed says so.
 
-Changed on the same day after two reviews: sections 1, 2, 4, 5, 6 and 7, and criteria 7, 8, 10 and 17 to 25.
+Changed on the same day after two reviews: sections 1, 2, 4, 5, 6 and 7, and criteria 7, 8, 10 and 17 to 25. Changed on 1 January 2027 after the loops were measured: section 2 has two ways and no choice, and open question 2 waits for an answer. The rest is written for way A of section 2, which also says what way B changes.
 
 ## Capability changes
 
@@ -123,25 +123,104 @@ An error within `whole` takes back the whole, unless the function catches it. **
 | Firefox (Playwright's) | ends at once |
 | WebKit (Playwright's) | still one full core after 48 seconds, when the look ended |
 
-So the danger is in WebKit alone. Chromium and Firefox treat such a loop like one in JavaScript.
+So the danger seemed to be in WebKit alone. Chromium and Firefox treat such a loop like one in JavaScript. **That is not the whole of it:** see the measurement of 1 January 2027 below the next table.
 
 | Way | What it costs a player | What it costs an author |
 |---|---|---|
 | **LeafPeek's own alone** | no stand-in for the Market Analyzer | no database; and LeafPeek's own plugins would have something that others cannot get, against the parent's section 9 |
-| **Any plugin that asks; policy with the word for all frames** (proposed) | nothing new in WebKit, where strangers' plugins are not loaded | one line in the manifest |
+| **Any plugin that asks; policy with the word for all frames** (proposed until 1 January 2027) | nothing new in WebKit, where strangers' plugins are not loaded | one line in the manifest |
 | The same, with a second frame file for those that ask | the same | the same; and everybody with a page of their own adds a second address to its policy |
 | Any, but none in WebKit | no Market Analyzer in Safari | another case to handle |
 | SQLite in a worker apart | nothing; but the frame, and so its policy, is the same | each question waits for a message. The Market Analyzer asks while it draws, and drawing cannot wait |
 | SQLite turned into JavaScript | slower (assumed: several times) | none; but it needs a tool from outside |
 
-**Proposed: any plugin whose manifest says `database: true`.** The frame's policy gets `'wasm-unsafe-eval'` again, for all plugins.
+**Open again since 1 January 2027.** Until then this section proposed the second way of the table, any plugin that asks, under one condition: in Chromium and Firefox every loop in WebAssembly has ended 45 seconds after the frame is gone. That is how long a plugin from a file waits before it is started again (`REST`, `rust/host/src/plugins/blame.rs`). Two measurements came out otherwise. The table above, with one plain loop in each browser, shows neither.
 
-**This departs from the trial's proposal,** which was to allow it for LeafPeek's own plugin alone. Its reason was the endless loop in WebKit. The measurement above came after it, and shows that loop in WebKit alone, where strangers' plugins are not loaded. Against the trial's way stands the parent's section 9: LeafPeek's own plugins have nothing that others cannot get. The owner is asked (open question 2).
+**What was measured on 1 January 2027.** A second plugin's frame stays, as other plugins do. Three runs each, and all numbers are in the two comments of that day.
 
-- **The policy changes last,** in the step that first uses it, and only after three runs in each browser. The table above has one run each. The three runs also have loops of long `memory.fill` calls: each is one instruction, and a browser may not be able to stop within it.
-- **What they must show:** in Chromium and Firefox every loop has ended 45 seconds after the frame is gone. That is how long a plugin from a file waits before it is started again (`REST`, `rust/host/src/plugins/blame.rs`), so that one plugin never keeps more than one core busy. If a run shows more, the policy stays as it is and the lead decides.
-- **What they showed, on 1 January 2027:** it does not hold. Beside another plugin's frame, loops of 512 MB `memory.fill` calls went on for more than 60 seconds in Chromium, and as a long row of such calls in Firefox too. Plain loops and those that write ended within 3 seconds. The numbers are in the comment of that day. So the policy stays as it is. The table above, with one plain loop in each browser, does not show this.
-- **Why not a second frame for those that ask.** It would keep nobody out: a hostile plugin writes the line in its manifest. Its cost is real, in the site, in the library and for every page's author.
+| Goes on for more than 60 seconds after the frame is gone | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| WebAssembly: `memory.fill` of 512 MB, in a loop | yes | no, under 0.3 s | yes, as every loop in WebAssembly |
+| WebAssembly: the same, 20,000 in a row without a loop | yes | yes | yes |
+| **JavaScript:** `Uint8Array.fill` or `copyWithin` of 512 MB, 20,000 in a row without a loop | **yes** | **yes** | no, under 0.3 s (one run) |
+| **JavaScript:** one single `Array.prototype.lastIndexOf.call({ length: 2 ** 53 - 1 }, 1)` | **yes** | no, under 0.3 s (one run) | no, under 0.3 s (one run) |
+
+**So in Chromium and Firefox a plugin can do the same without WebAssembly,** with the policy as it is today and with names that every plugin has. There the ban on WebAssembly protects nobody from this. In WebKit it does make a difference, but strangers' plugins are not loaded there.
+
+**This is so today, without any database.** One plugin from a file can already keep a core busy after its end, and after each new start one more: up to three, until it is off at the third end in ten minutes (reckoned, not measured). The last part of this section says what LeafPeek could do.
+
+#### The two ways, side by side
+
+Neither is chosen here. The lead and the owner decide.
+
+| | A: any plugin that asks | B: LeafPeek's own alone, for now |
+|---|---|---|
+| **The policy** | `'wasm-unsafe-eval'` in the one frame, for all plugins | the frame of today stays as it is; a second file, `plugin-own-frame.html`, has the word |
+| **Against a hostile plugin, in Chromium and Firefox** | no worse than today, as far as was measured | the same as today |
+| **What a hostile plugin gets besides** | WebAssembly itself: a larger part of the browser in which a fault can lie (not measured) | nothing |
+| **A player** | can load a stand-in for the Market Analyzer, or any plugin with records | cannot: such a file is refused, with a sentence that says so |
+| **An author** | one line in the manifest | no database. A plugin that needs one waits |
+| **The parent's section 9,** by which ours have nothing that others cannot get | holds | a dated exception, which ends when the browsers end such loops or the owner decides otherwise |
+| **Who has a page of their own** | a new policy for the frame's file | that, for a second file, and a second address in `frame-src` |
+| **Work** | as planned | more in step 6, less in step 3's words (below) |
+
+**What speaks for each.** For A: the reason for the ban is gone in the browsers where strangers' plugins run. For B: WebAssembly can be given later and hardly be taken away again, and nobody has asked yet.
+
+#### How way B would be built
+
+- **Two files with one script.** `tools/plugin-files.mjs` makes both from the same form, and only `loads` differs by the word.
+- **Who chooses: LeafPeek's program, by where the file came from, and never by the manifest's text.** `Manifest::own` in `rust/host` is no line of a manifest. It is set by the list in which the page handed the file over (`ours`, `web/library/src/reader/rust.ts:288`; `rust/web/src/plugins.rs:77`), and `one_apart` sets it to false for every file that the player loads (`rust/host/src/plugins/manifest.rs:241`).
+- **So `ShutIn::start` gets a word more for the worker,** `own_frame`: true only for `Source::OfThePage` with `manifest.own` and `database`. The worker hands it on with `start_plugin`, and the page's `Frames`, which knows one address today (`reader.ts:379`), takes the second one by it. That a start has `file` and not `kept` is not enough: a page can also bring files that are not LeafPeek's own, as our tests do.
+- **A stand-in for the Market Analyzer** has the same name, but is `Source::Kept` with `own` false, so it comes into the frame of today. The name plays no part in the choice.
+- **No way from one frame to the other.** A plugin runs in a worker, which can neither make a frame nor lead one to another address. The page's `frame-src` would name both files; the only script that could use that is LeafPeek's own in the frame.
+- **`database: true` in a plugin from a file is refused when it is looked at,** before the player is asked, and again when it is started: "This plugin keeps a database. For now only LeafPeek's own plugins can." The reader of manifests stays one for both (`rust/host/src/plugins/package.rs`); the refusal stands where a file is loaded (`loaded.rs`) and in `ShutIn::start`.
+- **With Node and in tests** the kit opens one for any plugin, so that an author can try it. The guide says at that place that LeafPeek does not load such a plugin yet.
+
+| What changes under B | |
+|---|---|
+| Goal 4 | waits |
+| C10 | a plugin from a file with the line is refused with the sentence, in all browsers; one of LeafPeek's own keeps rows over a reload |
+| C11 | `plugin-ways-out` passes in both frames; in today's frame "WebAssembly from bytes" says the same as before |
+| C22 | with two of LeafPeek's own |
+| a new one | a stand-in with the Market Analyzer's name, and a file that the page brings and that is not LeafPeek's own, both get the frame without the word, where WebAssembly is refused; a kept file whose manifest was given the line afterwards is refused at its start |
+| Step 3, which is built | the word `database` in the player's list, its group "It keeps" and the question after an update wait: no such file gets so far. The longer start, the word that a plugin is still starting, and WebKit's no are needed as they are, the last for storage |
+| Step 6 | the second file; `rust/web/src/shut_in.rs`; `files.ts` (asks whether the right one is there), `frames.ts`, `work.ts`, `messages.ts`, `reader.ts` |
+| Step 8 | the example `boss-log.js` can only be run with Node and in tests |
+| The site | `official-web-app/shared/reader-files.ts` (`FRAME`, `frameOf`, `policyOf`, `ASKED_FOR`), `shared/policy.ts` (`frame-src`), `Caddyfile` (four patterns), and their tests; `tools/reader-page.mjs` |
+| Documents | `docs/plugins.md` (who may have a database), `docs/browser-reader.md` (the second file, and the page's own policy), `docs/design.md` and the parent's section 9 (the exception with its date), `docs/displays.md`, the release notes |
+| Capabilities | `plugins/load-from-file` says that such a file is refused; `plugins/write-one` says for whom a database is |
+
+#### What changes under way A
+
+- **The policy changes in the step that first uses it,** as before.
+- **C25 cannot stay as it is.** It would become: no loop in WebAssembly goes on longer than the worst in JavaScript does in the same browser, in Chromium and Firefox. That holds by the numbers above, as far as "more than 60 seconds" can be compared.
+- **Why not a second frame for those that ask.** It would keep nobody out: a hostile plugin writes the line in its manifest.
+- All else in this spec is written for way A.
+
+#### What ends such a plugin, and what LeafPeek could do
+
+Measured with the worst call in JavaScript, 5 seconds after the frame was removed:
+
+| What the player or LeafPeek does | Chromium | Firefox |
+|---|---|---|
+| the tab is closed | ends after 4.5 s (3 runs) | ends after 1.2 s (3 runs) |
+| the tab is closed while another tab of the same site stays | ends after 5 s (1 run) | **goes on for more than 60 s** (1 run) |
+| the page is loaded anew | **goes on** (1 run) | **goes on** (1 run) |
+| LeafPeek's reader starts anew: all frames go, and new ones come at once | **goes on** (1 run) | **goes on** (1 run) |
+| all frames go, and no new one comes | ends after 10 s (3 runs) | **goes on** (1 run) |
+
+A page cannot see that a worker that it ended still runs, and no call ends it for certain. So LeafPeek cannot tell a player that it is so, only that it can be. What is possible, for an item of its own and for both ways:
+
+1. **A word on the page,** when a plugin from a file was ended because it did not answer: "It did not stop by itself. Your browser may go on working on it. To be sure, close all tabs with LeafPeek and open it again; loading the page anew is not enough."
+2. **Off at the first such end** in place of the third, for plugins from files. Then one plugin keeps one core at most until the player turns it on again. The cost: an honest plugin that hangs once stays off.
+3. **In Chromium alone, a pause for all:** LeafPeek removes every plugin's frame, waits some 15 seconds and starts them again. The cost: no plugin draws for that time, for a fault that LeafPeek only suspects. It does not help in Firefox.
+
+The first is cheap and true in both browsers. The new start of the reader by itself helps in neither.
+
+**What `REST` says today is wrong,** and so are the sentences that rest on it: "up to 40 seconds more", "the old one is gone by then" and "one plugin never keeps more than one core busy" (`rust/host/src/plugins/blame.rs:19`, `docs/browser-reader.md`, `docs/design.md`, the parent's sections 2 and 7). They came from a sort of 30 million numbers. This item does not change them yet.
+
+#### What holds for both ways
+
 - **WebKit: strangers' plugins are not loaded there.** LeafPeek's own run there, and their only WebAssembly is the kit's SQLite. It ends each statement by time (section 7).
 - **`keepsPluginsApart` says no in WebKit by itself,** whatever its look at the storage finds (`web/library/src/reader/plugins/keeps-apart.ts`). Today it asks about storage alone. Should a new WebKit keep storage apart, a site that is online would load strangers' plugins there at once, loops and all, and no test of ours would reach it in time. The no stays until somebody has measured loops in WebAssembly in that WebKit.
 - **How it knows WebKit:** by the browser's own description of itself, which has `AppleWebKit/` and not `Chrome/` (assumed for a worker; tried in all three browsers in the step that builds it). Elsewhere LeafPeek asks what a browser can do, and not for its name. Here it cannot: a page does not see whether a worker that it ended still runs.
@@ -356,7 +435,7 @@ Limits: opening 120 MB within 2 seconds; a hand-over of one visit within 50 ms i
 22. **Room for one:** two plugins change their databases when there is room for one. One hand-over is taken. The other's `saved()` fails with `"full"`, its next change gives `"full"`, and its page says that it has no room. After `close()` and `open()` it has the rows of its last hand-over that was taken, and a deletion and an insert work, and its page says since when nothing was kept. When room comes instead, the changes are handed over by themselves.
 23. **WebKit:** `keepsPluginsApart` says no there also when its look at the storage finds all of it shut.
 24. **Broken text and links:** a store with a world that is no valid text is mended by the two statements of section 1. A row that refers to a missing one is taken, since foreign keys are off.
-25. **Loops:** three runs in each browser, with a plain loop, one that writes, and one of long `memory.fill` calls, stand in the item before the policy changes. In Chromium and Firefox each has ended within 45 seconds.
+25. **Loops:** three runs in each browser, with a plain loop, one that writes, and one of long `memory.fill` calls, stand in the item before the policy changes. In Chromium and Firefox each has ended within 45 seconds. **Measured on 1 January 2027, and not met.** The same calls in JavaScript do not meet it either, so the criterion is to be changed or dropped with the choice in section 2.
 
 ## Risks
 
@@ -372,5 +451,5 @@ Limits: opening 120 MB within 2 seconds; a hand-over of one visit within 50 ms i
 ## Open questions for the owner
 
 1. **May plugins from files have more than 5 MB for a database?** Suggested: no for now. It is one number (`EACH`), and nobody has asked yet.
-2. **May strangers' plugins run WebAssembly outside Safari?** That follows from section 2, and is more than the trial proposed. **Assumed until the owner answers: yes,** after three runs in each browser, and as the last step before it is used.
+2. **May strangers' plugins run WebAssembly outside Safari?** That follows from section 2, and is more than the trial proposed. **Nothing is assumed any more.** The assumed yes rested on loops that end, and they do not. But JavaScript, which every plugin has, goes on just as long in Chromium and Firefox. Section 2 has both ways side by side. Step 6 waits for the answer; steps 1 and 5 do not.
 3. **May `rust/kit-store` have `unsafe`?** It changes a line of `AGENTS.md`. Suggested: yes. SQLite cannot be called without it. Nothing is assumed here: the program is not begun before the answer.

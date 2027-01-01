@@ -11,12 +11,13 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 | 3 | The manifest's line, more time to start, and WebKit's no | – | no |
 | 4 | Endless loops, measured three times | – | no |
 | 5 | The kit's database, in the memory and in tests | 1, 2 | by step 1 |
-| 6 | The whole way in a browser; the frame's policy last | 2, 3, 4, 5 | by step 1; question 2 is assumed to be a yes |
+| 6 | The whole way in a browser; the frame's policy last | 2, 3, 4, 5 | **yes: question 2,** open again since 1 January 2027; and by step 1 |
 | 7 | Measured in the browsers | 6 | no |
 | 8 | Example, documents, records | 6 | no |
 | 9 | With Node, on the disk | 5, 8 | no |
 
 - **Steps 2, 3 and 4 can begin now.** All others need the program of step 1.
+- **Step 6 also needs the choice between the two ways of S2.** It is written here for way A, any plugin that asks. S2 has a table of what way B, LeafPeek's own alone, changes in it, in step 8, in the criteria and in the documents. Of step 3, which is built, B leaves the player's word `database` without use.
 - **Each step is merged by itself.** The numbers of 4 and 7 are comments on the item.
 - **Side by side:** what 2 and 3 change by hand lies in different places of the code. Both touch the built files (`web/plugin-kit/built/`, `web/library/reader/worker.js`, `leafpeek/host/web/app/`). Whoever is merged second runs the build commands again and commits what they write. Step 4 changes no file of the product.
 - **Until step 6 no plugin has a database in a browser:** `open` says that it is not there yet. Until step 9 it says so with Node too.
@@ -131,6 +132,7 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 - **Four loops and not three:** the fourth has 20,000 `memory.fill` calls one after the other, without a loop around them, and so no place at which a browser looks whether it is to stop.
 - **The four loops of a browser run side by side,** each in a browser of its own, so that three runs take about three and a half minutes.
 - **Chromium is the whole one** and not the small one that the other tests use, which gave the same in one run.
+- **JavaScript can do the same** (measured afterwards, on the same day, with the product's own policy; the second comment). Long `fill` and `copyWithin` calls in a row went on for more than 60 seconds in Chromium and Firefox. `loops.mjs --in=JavaScript` measures it, and `--then=tab`, `reload`, `all` or `anew` what ends such a loop.
 - **WebKit runs from a copy** in the measurement's folder. Its helpers are started by the system, and nothing else tells them apart from those of another WebKit.
 
 ### 5. The kit's database, in the memory and in tests
