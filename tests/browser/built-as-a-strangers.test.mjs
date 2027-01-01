@@ -1,7 +1,10 @@
 // LeafPeek's own plugin and a copy of its built file under another name, which counts as a stranger's: both draw the same. So a stranger can build what LeafPeek builds, and LeafPeek's own gets nothing that a stranger's does not,
 // but for other players' names (`NAMES_OF_OTHERS` in rust/host/src/plugins/names_of_others.rs): what a page hands over, such as a party, does not reach a stranger's.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { TREE } from "../../tools/program-parts.mjs";
 import { filesOf, folderFor, noBrowser, noLibrary, noReader, pageWith, picture, played, reader, scripts } from "./page.mjs";
 
 const skip = noBrowser() || noLibrary() || noReader();
@@ -53,4 +56,13 @@ test("debugger draws what a copy of its built file draws, but for what needs oth
   const [its, copied] = covered.map(({ panel }) => JSON.stringify(panel));
   assert.match(its, /2\. Blue Moon, 1 for 1,111 mesos, 5 left, from \d+ s ago/);
   assert.match(copied, /2\. covered/);
+});
+
+test("progression_tracker draws what a copy of its built file draws", { skip }, async (t) => {
+  const [before, after] = [1, 2].map((number) => readFileSync(join(TREE, `rust/books/pictures/story-panels-00${number}-own-mac.png`))); // the second has a message of mesos more, and the inventory
+  const { both, from } = await played(t, beside("progression_tracker", "progression-tracker.js", {}, { "picture.png": before, "before.png": before, "after.png": after }), folderFor(t));
+  assert.deepEqual([from, both.map(([what]) => what)], [["leafpeek", "file"], ["the start", "a session", "the gains", "a pause", "the end"]]);
+  for (const [what, [its, copied]] of both) assert.deepEqual(copied, its, what);
+  assert.equal(new Set(both.map(([, [{ panel }]]) => JSON.stringify(panel))).size, 5);
+  assert.deepEqual(both.at(-1)[1][0].gained.mesos, 1380);
 });

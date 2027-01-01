@@ -55,8 +55,8 @@ pub const RECORDER: &str = "recorder";
 pub const DEVELOPMENT: &str = "development";
 /// The file of the reports, which names their folders.
 const EVENTS: &str = "tasks/events.jsonl";
-/// So many plugins run in development mode, without Party Quester, which would need Node. Without that mode there is one fewer.
-const ALL: usize = 5;
+/// So many plugins run in development mode, without Party Quester and the Progression Tracker, which would need Node. Without that mode there is one fewer.
+const ALL: usize = 4;
 
 /// What the capture gives when it is asked for a picture.
 #[allow(clippy::large_enum_variant)] // there are a few hundred of them
@@ -790,11 +790,6 @@ fn speak(name: &str, director: &Arc<Director>, input: File, output: File, errors
     match name {
         shows_everything::NAME => serve(ShowsEverything, name, director, input, &send, errors, &time),
         "market_analyzer" => serve(market::analyzer::Analyzer::new(Rc::new(move || DAY + day.get())), name, director, input, &send, errors, &time),
-        "progression_tracker" => {
-            let shared = director.clone();
-            let date = Arc::new(move || Moment { seconds: DAY + shared.held().now, offset: 60 }.iso());
-            serve(tracker::Progression::new(tracker::Outside { date, web_page: false }), name, director, input, &send, errors, &time);
-        }
         DEVELOPMENT => serve(development::Development::new(1), name, director, input, &send, errors, &time),
         _ => hear(name, director, input, |_, _| Vec::new(), &send),
     }

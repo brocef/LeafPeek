@@ -169,6 +169,7 @@ Your page has to take part, with `@leafpeek/web/overlay` ([displays.md](displays
 Your program starts `leafpeek host-process FOLDER`, hands it pictures of the game's window, and gets what was read. ["On a server of your own"](#on-a-server-of-your-own) has the example, and it works on the player's computer in the same way.
 
 - **What comes back** is the view: every value, and what the plugins show. Events go to plugins alone, so a program that wants them brings a small plugin of its own (`--plugins FOLDER`).
+- **It needs Node 24** on `PATH` for the plugins that are written with the kit: the Progression Tracker, Party Quester and the Debugger. Without it these are off and their `problem` says so.
 - **It takes no pictures itself.** Where LeafPeek shall take them, write a plugin: then `leafpeek run` does.
 - **More:** [the README](../README.md#values-and-events) lists the values and events.
 
@@ -323,7 +324,10 @@ console.log(view.values.level);                          // { value: 41, age: nu
 
 for (const plugin of view.plugins) console.log(plugin.title, plugin.on ? "on" : "off", plugin.problem);
 
-send("M", Buffer.from(JSON.stringify({ type: "click", plugin: "progression_tracker", id: "Start session" })));
+const tracker = view.plugins.find((plugin) => plugin.name === "progression_tracker");
+if (JSON.stringify(tracker?.panel ?? []).includes('"id":"Start session"')) {   // it has drawn this button; before that a click is lost
+  send("M", Buffer.from(JSON.stringify({ type: "click", plugin: "progression_tracker", id: "Start session" })));
+}
 ```
 
 - **On a web page,** `@leafpeek/web` has the finished parts in React: single tables, charts and figures (`Parts`), or all pages (`App`).

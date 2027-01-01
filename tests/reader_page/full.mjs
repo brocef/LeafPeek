@@ -5,9 +5,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { readWhole, writeWhole } from "./whole-files.mjs";
 
-const { wasm, library, picture, files, rooms, windows, steps } = JSON.parse(readFileSync(process.argv[2], "utf-8"));
+const { wasm, library, picture, files, rooms, windows, steps, plugin } = JSON.parse(readFileSync(process.argv[2], "utf-8"));
 const { programOf } = await import(pathToFileURL(`${library}/reader/rust.js`));
 for (const how of ["log", "warn", "error"]) console[how] = () => undefined;
+const SESSION = new Uint8Array(20_000).fill(65).buffer;
 let now;
 performance.now = () => now;
 Date.now = () => 1_798_400_000_000 + now;
@@ -41,7 +42,7 @@ const withPages = limited(readFileSync(wasm)), frame = new Uint8ClampedArray(rea
 
 function begun(module) {
   now = 1000;
-  const program = programOf(module);
+  const program = programOf(module, [plugin], [0]);
   for (const [path, size] of files) writeWhole(program.folder, path, new Uint8Array(size).fill(65));
   const reader = program.make(false);
   reader.step();
@@ -61,7 +62,8 @@ const settings = (days) => JSON.stringify({ type: "setting", owner: "market_anal
 const STEPS = {
   picture: (reader) => reader.picture(frame, picture.width, picture.height),
   setting: (reader) => { reader.send(settings(21)); reader.handle(); },
-  click: (reader) => { reader.send(JSON.stringify({ type: "click", plugin: "progression_tracker", id: "Start session" })); reader.handle(); },
+  /** A plugin that runs shut in hands over a file. Its worker would do it; no such worker runs here. */
+  file: (reader) => reader.file_heard(1, JSON.stringify({ type: "file", does: "write", name: "current.json", bytes: SESSION.byteLength }), SESSION),
   walk: (_, program) => program.folder.walk(),
 };
 /** What became of the files after a fault: all are read, and a new program goes on with them. */

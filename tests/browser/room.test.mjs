@@ -19,7 +19,7 @@ const sum = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /** Has a new browser do these things one after the other, and gives what came of each. */
 async function does(t, steps, files = {}) {
-  const folder = folderFor(t), inside = { ...triedReader().files, ...scripts("room-worker.js", "shut-in-worker.js", "breaks.mjs"), ...filesOf("lib/"), "plugins.json": '{"ours": [], "files": []}' };
+  const folder = folderFor(t), inside = { ...triedReader().files, ...scripts("room-worker.js", "shut-in-worker.js", "breaks.mjs"), ...filesOf("lib/"), "plugins.json": '{"ours": ["own-progression_tracker.js"], "files": []}' };
   const page = { "index.html": pageWith("/room.js", '<body><script src="/tells.js"></script>'), "room.js": script("room.js"), "what.json": JSON.stringify(steps), "shop.png": picture("shop.png"), ...filesOf("lib/"), ...version04(), ...files };
   return played(t, { ...page, ...Object.fromEntries(Object.entries(inside).map(([name, data]) => [`reader/1-0/${name}`, data])) }, folder, LIMIT);
 }
@@ -47,16 +47,16 @@ test("a store of 199 MB of version 0.4.0 opens and shows prices, it alone gets n
 });
 
 test("a session that ends while the records are full is there at the next visit, also when the list of sessions passes 1 MB with it", { skip }, async (t) => {
-  const LIST = "plugin-data/progression_tracker/sessions.jsonl", line = readFileSync(join(TESTS, "from_0_4_0", "folder", LIST), "utf8").trimEnd() + "\n", bytes = fullRecords(folderFor(t), 199_000_000);
-  const list = Buffer.from(line.repeat(Math.floor(1_000_000 / Buffer.byteLength(line)))), END = ["send", { type: "click", plugin: "progression_tracker", id: "End" }], NEW = ["shows", "progression_tracker", "Start session"];
-  const said = await does(t, [["keeps", [[RECORDS, "/records"], [LIST, "/list"]]], ["starts"], ["heldBack", FULL], START, RUNS, ["kept", [SESSION]], END, ["grown", LIST, list.length], ["finish"], ["last", LIST], ["copies", [SESSION, RECORDS]], ["starts"], NEW, ["finish"], ["last", LIST]], { records: bytes, list });
-  const [, begun, , , , , , grown, finished, last, copies, , , , atTheEnd] = said;
+  const LIST = "plugin-data/progression_tracker/sessions.jsonl", FULL_LIST = "plugin-data/progression_tracker/sessions-1.jsonl", line = readFileSync(join(TESTS, "from_0_4_0", "folder", LIST), "utf8").trimEnd() + "\n", bytes = fullRecords(folderFor(t), 199_000_000);
+  const lines = line.repeat(Math.floor(1_000_000 / Buffer.byteLength(line))), list = Buffer.from(lines.slice(0, -1) + " ".repeat(1_000_000 - Buffer.byteLength(lines)) + "\n"), END = ["send", { type: "click", plugin: "progression_tracker", id: "End" }], NEW = ["shows", "progression_tracker", "Start session"];
+  const said = await does(t, [["keeps", [[RECORDS, "/records"], [LIST, "/list"]]], ["starts"], ["heldBack", FULL], START, RUNS, ["kept", [SESSION]], END, ["kept", [FULL_LIST]], ["finish"], ["last", LIST], ["copies", [SESSION, RECORDS, FULL_LIST]], ["starts"], NEW, ["finish"], ["last", LIST]], { records: bytes, list });
+  const [, begun, , , , , , , finished, last, copies, , , , atTheEnd] = said;
   assert.deepEqual([begun.lost, finished], [[], null]);
-  assert.ok(list.length <= 1_000_000 && grown > 1_000_000, `from ${list.length} to ${grown} bytes`);
+  assert.equal(list.length, 1_000_000);
   const [session] = last.map((one) => JSON.parse(one));
   assert.ok(Math.abs(Date.now() - Date.parse(session.ended)) < 3_600_000, `${session.ended} is no session of this test`);
   assert.deepEqual([last[1], ...atTheEnd], [last[0], last[0], last[0]]); // in both copies, once and for good
-  for (const { found } of copies) assert.deepEqual(found, { [SESSION]: null, [RECORDS]: [bytes.length, sum(bytes)] });
+  for (const { found } of copies) assert.deepEqual(found, { [SESSION]: null, [RECORDS]: [bytes.length, sum(bytes)], [FULL_LIST]: [list.length, sum(list)] });
 });
 
 test("with 1,995 files ten new ones of settings and sessions are kept, and a new picture of an item is not until there is room", { skip }, async (t) => {
@@ -66,7 +66,7 @@ test("with 1,995 files ten new ones of settings and sessions are kept, and a new
     ["heldBack", [{ what: "pictures", plugin: null }]], ["kept", [SETTINGS]], ["copies", [PICTURE]],
     ["write", few("items/#.png", 40).map(([path]) => [path, null])], ["kept", [PICTURE]], ["heldBack", []], ["finish"]], { "small.js": SMALL });
   const [, begun, refused, , , , kept, , , told, , copies, , later, , finished] = said;
-  assert.deepEqual([begun.state, begun.files], ["on", 1995]);
+  assert.ok(begun.state === "on" && begun.files >= 1995 && begun.files < 2000, JSON.stringify(begun)); // the first save can have come already, with LeafPeek's own few
   assert.match(refused, /^LeafPeek has no room for it in this browser: it already keeps too many files, by \d+\.$/);
   assert.deepEqual(kept, names.map(() => 100));
   assert.equal(told.state, "on");

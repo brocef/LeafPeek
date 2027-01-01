@@ -41,6 +41,25 @@ export class Asks {
     this.#socket.close();
   }
 
+  /** Has the browser clear up the JavaScript of each plugin's frame and of the workers in it, the guard and the plugin. Else a count tells mostly how long ago it last did so by itself. */
+  async clears() {
+    const workers = [], hear = (method, params) => { if (method === "Target.attachedToTarget" && params.targetInfo.type === "worker") workers.push(params.sessionId); };
+    const findsIts = (session) => this.ask("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, session);
+    this.#hears.add(hear);
+    const frames = [];
+    for (const { type, url, targetId } of (await this.ask("Target.getTargets")).targetInfos) {
+      if (type !== "iframe" || !url.endsWith("/plugin-frame.html")) continue;
+      const { sessionId } = await this.ask("Target.attachToTarget", { targetId, flatten: true });
+      frames.push(sessionId);
+      await findsIts(sessionId);
+    }
+    for (let at = 0; at < workers.length; at += 1) await findsIts(workers[at]); // a worker in a worker is found by it, so the list grows meanwhile
+    this.#hears.delete(hear);
+    if (frames.length === 0 || workers.length < 2 * frames.length) throw new Error(`the browser showed ${workers.length} workers in ${frames.length} plugins' frames, and each has two: what was not cleared up would be counted`);
+    for (const session of [...frames, ...workers]) await this.ask("HeapProfiler.collectGarbage", {}, session);
+    for (const sessionId of frames) await this.ask("Target.detachFromTarget", { sessionId });
+  }
+
   /** The memory of the page's process and of that in which the plugins run, as the browser's own Task Manager counts it: what each has for itself alone. */
   async memory(session) {
     const events = [];

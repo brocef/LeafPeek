@@ -10,7 +10,7 @@ import { ASKS, ASKS_AGAIN, ASKS_AGAIN_SHORT, ASKS_SHORT, named } from "../progre
 import { duration, grouped, groupedWhole, inMinutes, rounded } from "../progression_tracker/texts.js";
 
 const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-const given = { manifest: read("plugins/progression_tracker/plugin.waiting.yaml"), tables: tableTexts(["items"], (file) => read(`leafpeek/tables/${file}`)), where: "program" as const };
+const given = { manifest: read("plugins/progression_tracker/plugin.yaml"), tables: tableTexts(["items"], (file) => read(`leafpeek/tables/${file}`)), where: "program" as const };
 const click = (id: string): ToPlugin => ({ type: "click", id });
 /** All texts of the panel. */
 const panelOf = (drawing: Draw | null | undefined): string => JSON.stringify(drawing?.panel);
