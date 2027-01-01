@@ -2,12 +2,12 @@
 // all it can get (docs/browser-reader.md, "Who gives up room first").
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { plugin } from "./beside-the-reader.mjs";
 import { filesOf, folderFor, noBrowser, noLibrary, noReader, pageWith, picture, played, script, scripts, TESTS, triedReader } from "./page.mjs";
+import { fullRecords } from "./records.mjs";
 import { noVersion04, version04 } from "./version-04.mjs";
 
 const skip = noBrowser() || noLibrary() || noReader() || noVersion04();
@@ -15,28 +15,6 @@ const LIMIT = 60, LONGEST_LOOK = 50; // seconds for one word of the browser, and
 const RECORDS = "plugin-data/market_analyzer/scans.sqlite3", SESSION = "plugin-data/progression_tracker/current.json", SETTINGS = "settings/plugins/market_analyzer.yaml";
 const FULL = [{ what: "databases", plugin: "market_analyzer" }], START = ["send", { type: "click", plugin: "progression_tracker", id: "Start session" }];
 
-/** Records of version 0.4.0 with old visits on top, until the file has nearly so many bytes and not more. */
-function records(folder, most) {
-  const path = join(folder, "records.sqlite3");
-  writeFileSync(path, readFileSync(join(TESTS, "from_0_4_0", "folder", RECORDS)));
-  const database = new DatabaseSync(path), size = () => database.prepare("select page_count * page_size as size from pragma_page_count, pragma_page_size").get().size;
-  const now = Date.now() / 1000;
-  database.exec("pragma synchronous = off; begin");
-  database.prepare("update visits set started = started - 1.8e9 + ?1, seen = seen - 1.8e9 + ?1").run(now - 86_400);
-  const first = database.prepare("select max(id) as id from visits").get().id + 1, count = 1000;
-  for (let from = first; size() < most - 3_000_000; from += count) {
-    const numbers = `with recursive n(i) as (select 0 union all select i + 1 from n where i < ${count - 1})`;
-    database.exec(`${numbers} insert into visits select ${from} + i, 'Seller ' || i, 'Windia', 1, 'Free Market', 'Made-up wares', ${now} - 4e7, ${now} - 4e7, 1, 0, 1 from n`);
-    database.exec(`${numbers}, m(j) as (select 0 union all select j + 1 from m where j < 19) insert into listings select ${from} + i, 'Made-up item ' || (i * 20 + j), null, 'Etc', 1000 + j, 1, 1, 0, 1, null from n, m`);
-  }
-  // What the shop in the picture sells for 33,333 has sold for more lately
-  database.exec(`insert into sales select id, 'Moon Rock', null, 'Etc', 44444, 5, ${now - 90_000} from visits where id < 4`);
-  database.exec("commit");
-  database.close();
-  const bytes = readFileSync(path);
-  assert.ok(bytes.length <= most && bytes.length > most - 3_000_000, `${bytes.length} bytes`);
-  return bytes;
-}
 const sum = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /** Has a new browser do these things one after the other, and gives what came of each. */
@@ -52,7 +30,7 @@ const SMALL = plugin("small", "export default () => {};");
 const SETS = ["send", { type: "setting", owner: "market_analyzer", name: "lookback_days", value: 14 }];
 
 test("a store of 199 MB of version 0.4.0 opens and shows prices, it alone gets nothing new and the player is told so, and settings and sessions are kept", { skip }, async (t) => {
-  const bytes = records(folderFor(t), 199_000_000), own = [bytes.length, sum(bytes)];
+  const bytes = fullRecords(folderFor(t), 199_000_000), own = [bytes.length, sum(bytes)];
   const visit = [["starts"], PRICES, ["heldBack", FULL]], load = ["refuses", "/small.js"], after = [["kept", [SETTINGS, SESSION]], ["copies", [RECORDS]]];
   const said = await does(t, [["keeps", [[RECORDS, "/records"]]], ...visit, load, ["anew"], SETS, START, RUNS, ...after, ["longest"], ["finish"], ...visit, RUNS, DAYS, ["finish"], ["copies", [RECORDS]]], { records: bytes, "small.js": SMALL });
   const [, begun, , told, refused, , , , , kept, copies, longest, finished, , , again, , days, last, atTheEnd] = said;
@@ -69,7 +47,7 @@ test("a store of 199 MB of version 0.4.0 opens and shows prices, it alone gets n
 });
 
 test("a session that ends while the records are full is there at the next visit, also when the list of sessions passes 1 MB with it", { skip }, async (t) => {
-  const LIST = "plugin-data/progression_tracker/sessions.jsonl", line = readFileSync(join(TESTS, "from_0_4_0", "folder", LIST), "utf8").trimEnd() + "\n", bytes = records(folderFor(t), 199_000_000);
+  const LIST = "plugin-data/progression_tracker/sessions.jsonl", line = readFileSync(join(TESTS, "from_0_4_0", "folder", LIST), "utf8").trimEnd() + "\n", bytes = fullRecords(folderFor(t), 199_000_000);
   const list = Buffer.from(line.repeat(Math.floor(1_000_000 / Buffer.byteLength(line)))), END = ["send", { type: "click", plugin: "progression_tracker", id: "End" }], NEW = ["shows", "progression_tracker", "Start session"];
   const said = await does(t, [["keeps", [[RECORDS, "/records"], [LIST, "/list"]]], ["starts"], ["heldBack", FULL], START, RUNS, ["kept", [SESSION]], END, ["grown", LIST, list.length], ["finish"], ["last", LIST], ["copies", [SESSION, RECORDS]], ["starts"], NEW, ["finish"], ["last", LIST]], { records: bytes, list });
   const [, begun, , , , , , grown, finished, last, copies, , , , atTheEnd] = said;
@@ -104,7 +82,7 @@ const GREEDY = `export default ({ data, draw, files }) => { let wrote = 0, why =
 // With more than 175 MB it would not be let in. So there are some more records once it is there
 for (const [much, most, more, fits] of [["10 MB", 10_000_000, [], [5, 5]], ["175 MB", 174_900_000, [["plugin-data/market_analyzer/more.sqlite3", 3_100_000]], [1, 4]]]) {
   test(`beside a plugin from a file that writes until it is refused, with ${much} of LeafPeek's own, the running session is saved and there after a reload`, { skip }, async (t) => {
-    const bytes = records(folderFor(t), most);
+    const bytes = fullRecords(folderFor(t), most);
     const said = await does(t, [["keeps", [[RECORDS, "/records"]]], ["starts"], PRICES, ["loads", "/greedy.js"], ["write", more], ["shows", "greedy", "Go"], ["send", { type: "click", plugin: "greedy", id: "go" }], ["data", "greedy", "why"], ["noRoom", "greedy"],
       START, RUNS, ["kept", [SESSION, "loaded/greedy/data/0.txt"]], ["finish"], ["starts"], RUNS, ["finish"]], { records: bytes, "greedy.js": plugin("greedy", GREEDY) });
     const [, , , , , , , { wrote, why }, , , , kept, finished, , , last] = said;

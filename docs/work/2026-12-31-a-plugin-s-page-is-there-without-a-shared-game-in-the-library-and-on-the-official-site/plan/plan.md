@@ -77,6 +77,11 @@ Then `npm run build:app`, and commit what it writes.
 
 Write the numbers into the spec, section 7, in place of those of the trial. **Stop and report** when a round needs more than 1.5 GB, or the way to the check takes more than 2 seconds longer than without looking.
 
+**As it was built:**
+
+- It also plays five shares without looking, once with a new reader for each and once with the same reader, and counts the memory afterwards: at once, after a minute, and after the browser was told to clear up. So it shows what comes from looking and what does not.
+- The memory is counted as `gate.mjs` counts it. That part moved from there to `tests/browser/measure/devtools.mjs`, and what makes a full store moved from `room.test.mjs` to `tests/browser/records.mjs`.
+
 ## Step 5: the official site
 
 | File | Change |

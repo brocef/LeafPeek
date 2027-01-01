@@ -158,19 +158,32 @@ It is the way that two tabs use already (`web/library/src/reader/work.ts:137-141
 
 **Before the press: nothing.** No file is loaded, no memory is used and no other tab is kept from the data. The press loads what "Share the game" loads, about 3 MB the first time.
 
-**After it,** measured in a Chromium without a window on the owner's Mac, with a load of 3 and the files on the same computer. All four plugins ran, since `looking` is not built yet, so one alone should need no more.
+**After it,** measured on 1 January 2027 by `node tests/browser/measure/looking.mjs`, with the real option `looking`, in a Chromium without a window on the owner's Mac, at a load of 3 to 5 and with the files on the same computer. Not measured on Windows.
 
-| Records kept | Memory of the tab's process | Until the page is there | From the window to the check's first look | The same without looking before |
+| Records kept | Memory while it looks, first time | Until the page is there | From the window to the check's first look | The same without looking before |
 |---|---|---|---|---|
-| 0.07 MB | 174 MB | 0.07 s | 0.32 s | 0.07 s |
-| 196 MB, a full store | 1.1 GB | 1.5 s | 0.50 s | 0.05 s |
+| 0.07 MB | 50 MB (160 MB) | 0.05 to 0.07 s | 0.32 to 0.34 s | 0.06 to 0.16 s |
+| 196 MB, a full store | 836 MB (944 MB) | 1.4 to 1.5 s | 0.49 to 0.54 s | 0.04 to 0.12 s |
 
-- **Memory** is the only real cost, and only for a player with very many records. Sharing the game opens the same records today. The first opening after version 0.4.0 took 1.3 GB for the full store. The reader that waits added less than 5 MB.
-- **It grew with each change to sharing and back:** to 1.4 GB at the fifth in one page. Whether the browser gives that back later was not seen.
-- **Ending one reader and then making the other** took 0.36 and 0.52 s: hardly longer, with files on the same computer.
+The first number is what the page's process has for itself alone, as the browser's Task Manager counts it. In brackets is what the system says that it holds, which includes memory that was given back and that no other program has needed yet.
+
+**Five rounds of looking and sharing in one page,** a few seconds each, with the full store, in MB:
+
+| Round | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| While it looks | 836 (944) | 915 (1087) | 937 (1124) | 952 (1155) | 978 (1187) |
+| While the share is read after it | 972 (1144) | 993 (1183) | 1012 (1214) | 1033 (1246) | 1051 (1278) |
+| The most that the system said in the round | 1202 | 1255 | 1286 | 1322 | 1353 |
+| The same most without looking, a new reader for each share | 1195 | 1255 | 1289 | 1323 | 1356 |
+
+- **Memory** is the only real cost, and only for a player with very many records. Sharing the game opens the same records today. The first opening after version 0.4.0 took 1000 MB at most. The reader that waits added 8 MB at most.
+- **It grows with each round, and not because of looking:** without it the numbers are the same, and one reader that reads five shares one after the other grows too, to 1311 MB. The browser clears up by itself: a minute later the process had 959 MB for itself while the reader went on, and 80 to 100 MB once no reader ran. Telling the browser to clear up gave little beyond that.
+- **The system's number falls less:** to 1242 MB while the reader went on, and to 330 to 390 MB without one. The next reader uses that room again.
+- **More than five rounds** within a minute were not measured. At some 35 MB a round the system's number would pass 1.5 GB at about the tenth, if the browser did not clear up before.
+- **Ending one reader and then making the other** took 0.36 and 0.52 s in the trial before: hardly longer.
 - **The processor** has less than 1 ms of work each second, measured in Node.
 
-**Limits for the builder,** with a full store, before the site is changed: at most 1.5 GB in each of five rounds, and at most 2 seconds more from the window to the check than without looking. Beyond either, the builder stops and reports.
+**The limits,** with a full store: at most 1.5 GB in each of five rounds, and at most 2 seconds more from the window to the check than without looking. Both hold, with 1353 MB and 0.45 s more.
 
 **The memory is why a press is asked for.** A page that opened the records by itself could take over 1 GB from somebody who only came to share the game, and the data from another tab.
 
