@@ -16,6 +16,8 @@ They show LeafPeek's own web page and overlay. `cargo dev readme-pictures` makes
 | `market-analyzer.png` | The Market Analyzer's page, with an open shop |
 | `item-history.png` | One item in the Market Analyzer's page: its prices of the last 7 days, and who lists it now |
 
+`overlay-tracker.png`, `overlay-settings.png` and `overview.png` are from before 1 January 2027 and stay as they are. They show the Progression Tracker, which the command cannot start any more: it is a file for a browser or for Node.
+
 ## Names
 
 **No name of a real player may be readable in a picture here.** This repository is public, and what was once published cannot be taken back.
@@ -34,7 +36,7 @@ The owner allowed the real game in these pictures on 2026-12-26, for the README 
 After a page or the overlay has changed, in the folder `rust/`:
 
 ```sh
-cargo dev readme-pictures            # all of them
+cargo dev readme-pictures            # all but the three that stay
 cargo dev readme-pictures overlay    # only this one
 ```
 

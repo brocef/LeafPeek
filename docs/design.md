@@ -2568,7 +2568,8 @@ recordings and debug pictures by itself, and `font_set`, which chooses the lette
 (section 9). The core's `data_folder` setting can put the data folder (what is collected) somewhere
 other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keeps the settings, `overlay.json` and the player's own
 plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
-The plugins that come with LeafPeek are the Debugger, the Progression Tracker, the Market Analyzer and Party Quester.
+The plugins that come with LeafPeek are the Debugger, the Progression Tracker, the Market Analyzer and Party Quester. The Market Analyzer is written in Rust (`rust/market/`), and since 1 January 2027
+the other three in TypeScript alone (`plugins/`).
 
 **One LeafPeek for each data folder.** Two would write into the same sessions and records. So LeafPeek holds the file `running.lock` in the folder while it runs, and a second one with the same folder says so and ends.
 
@@ -2761,12 +2762,12 @@ Work item `2026-12-26-party-quester-the-player-s-own-count`.
 **The Progression Tracker counts items from the messages and from the inventory** (decided by the owner, 2026-12-24). The messages miss many gains, most of all in a party; the bag misses none but does not say how
 they came. While the inventory is closed each message counts at once. A tab in sight sets its items right, up or down.
 
-- **The rule** is `rust/tracker/src/bag/mod.rs`, one `Bag` for each of equip, use and etc. It knows no clock, no panel and no file. Each look at a tab is compared with the first one. For what is only
+- **The rule** is `plugins/progression_tracker/bag/index.ts`, one `Bag` for each of equip, use and etc. It knows no clock, no panel and no file. Each look at a tab is compared with the first one. For what is only
   collected the rise in the bag is the count. In the use tab the larger of the messages and the rise was gained, and what is missing then was used or is gone.
 - **What was thrown down and picked up again** is no gain: a message within 3 minutes after as many were seen to go, whatever came between. In etc and equip the whole tab has the last word: what was told beyond its rise was
   only picked up. In the use tab arrows, throwing stars and potions go several at a time and arrows drop by the bundle.
   So there only a stack counts of which more left between two pictures than anybody uses in that time (10 a second), and only a message of as many. Else what was told is always a gain.
-- **A look** needs each of the 30 places read alike in two pictures in a row. `looks.rs` gives it each new picture once.
+- **A look** needs each of the 30 places read alike in two pictures in a row. `looks.ts` gives it each new picture once.
 - **A tab of more than 30 places** is compared as a whole when its top and its end were read within 10 seconds and fit in just one way, with 3 different names in common. How far down the end lies is then kept for the session.
   The two are not joined when something was moved or landed between their readings. Else each part is compared with itself alone, and can only raise a count. What the parts had found before the tab was first whole stays counted.
 - **What ends the comparing:** a shop, the Pause button, a restart and another character. What was found stays.
@@ -4160,7 +4161,7 @@ LeafPeek/
     engine/                # accepted values, stints, events, learned items, and the loop
     helpers/               # level-ups, EXP progress, deaths, gains, rates, covered parts of a list
     plugin/                # what a plugin builds on
-    debugger/  market/  tracker/   # the bundled plugins that are written in Rust
+    market/                # the Market Analyzer, the one bundled plugin that is still written in Rust. The others are in plugins/
     development/           # the Development plugin, for the developers' program alone
     files/  yaml/          # files on the disk or, in a browser, in memory; settings files
     look/                  # the look's values, made from leafpeek/look/look.json
@@ -4195,7 +4196,7 @@ LeafPeek/
   docs/
 ```
 
-**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and the three plugins in Rust know neither a disk nor a system, so that they run in a browser; only `mac`, `windows`, `mac-dev` and `windows-dev` call the system. `around`, `screen` and `link` use neither `host` nor `engine`, so that the overlay is a program without them. `overlay-program` may use `around`, `screen`, `link`, `overlay`, `look`, `picture`, `files`, `python`, `system`, `telling`, `types`, `yaml` (to build `telling`), and `mac` or `windows`; a test compares.
+**Which package may use which:** `types` uses none of LeafPeek's own but `python`; `reader`, `engine`, `helpers`, `plugin` and `market` know neither a disk nor a system, so that they run in a browser; only `mac`, `windows`, `mac-dev` and `windows-dev` call the system. `around`, `screen` and `link` use neither `host` nor `engine`, so that the overlay is a program without them. `overlay-program` may use `around`, `screen`, `link`, `overlay`, `look`, `picture`, `files`, `python`, `system`, `telling`, `types`, `yaml` (to build `telling`), and `mac` or `windows`; a test compares.
 
 **Packages from outside** are those in `rust/approved.toml`, each with its reason, and no others: `leafpeek check-rules rust/` fails on any other. The owner approves each before it is added. Their exact versions are in
 `rust/Cargo.lock`, and their licences go out with the overlay, for the packages that it holds. Whoever only plays needs none of this, and no Rust.

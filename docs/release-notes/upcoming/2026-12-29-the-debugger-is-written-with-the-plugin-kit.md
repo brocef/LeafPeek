@@ -1,3 +1,7 @@
+## For developers
+
+- In `leafpeek run` and `leafpeek host-process` the Debugger needs Node 24. Without it the Debugger is off, and once you turn it on its page says so.
+
 ## For plugin authors
 
 - **`RememberedShop` and `ShopSlots` have `copy()`.** It gives another one that knows the same, and what either is given
