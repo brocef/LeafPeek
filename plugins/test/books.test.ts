@@ -31,11 +31,11 @@ function otherwise({ shows, card }: Otherwise, book: Drawing, before: Drawing): 
   if (shows === "the drawing before") {
     if (card === undefined) return before;
     const last: Part = { ...before.overview.at(-1)!, pieces: [{ text: card }] };
-    return { ...before, panel: before.panel.filter(({ pieces }) => !pieces?.some(({ button }) => button === "Finish")), overview: before.overview.with(-1, last) };
+    return { ...before, panel: before.panel.filter(({ pieces }) => !pieces?.some(({ button }) => button === "Finish")), overview: [...before.overview.slice(0, -1), last] };
   }
   const panel = book.panel.filter((row) => !isNotice(row)), at = before.panel.findIndex(isNotice);
   if (at >= 0) panel.splice(at, 0, before.panel[at]!);
-  return { ...book, panel, overview: book.overview.with(-1, before.overview.at(-1)!) }; // the card has one line for a notice and for what else it says
+  return { ...book, panel, overview: [...book.overview.slice(0, -1), before.overview.at(-1)!] }; // the card has one line for a notice and for what else it says
 }
 
 const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -127,7 +127,7 @@ describe("the Progression Tracker's book", () => {
       const book = withoutOldRows(wholeRun(run)[at]!.answer) as Drawing;
       if (shows === "the notice before") expect([data, panel.filter((row) => !isNotice(row))]).toEqual([book.data, book.panel.filter((row) => !isNotice(row))]);
       const other = { ...lines[at]!, answer: { ...(lines[at]!.answer as Drawing), data: { ...(data as object), exp: 1 } } };
-      const { different } = await played(lines.with(at, other));
+      const { different } = await played(lines.map((one, place) => (place === at ? other : one)));
       expect(different.map((one) => [one.line - 2 + first, one.why.startsWith("answer/data/exp: ")])).toEqual([[line, true]]);
     }
     expect(entryOf(1087).card).toBe("at least 1 item gained"); // the one whose words no line of the book has
