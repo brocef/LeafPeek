@@ -124,7 +124,8 @@ export class Pair {
     // Only the very save before may take the place of a damaged one. How old another is nobody knows, so then the player is asked (keeping.ts).
     // It may be of a lower format, as after the first save of a new version: each LeafPeek opens older data. But of a newest one with a format that is too new for this LeafPeek nobody here can say that it is damaged.
     const mayStandIn = others.format === its.format || its.format !== undefined && its.format <= this.format && others.format !== undefined && others.format < its.format;
-    const helps = !its.whole && others.whole && mayStandIn, taken = helps && !byTime && others.count >= its.count - 1 ? older : newest;
+    const helps = others.whole && mayStandIn, taken = helps && !its.whole && !byTime && others.count >= its.count - 1 ? older : newest;
+    // Also beside a newest one that is whole so far: its files can be read once more for LeafPeek's folder, and one can fail only then.
     const offer: Older | null = helps && taken === newest ? {
       savedAt: others.savedAt, files: others.files,
       take: () => { [older.behind, newest.behind, this.chosen] = [false, true, older.copy]; },
@@ -146,7 +147,7 @@ export class Pair {
     }
   }
 
-  /** The same store, whose questions have the time limit. Once it was silent it is not asked again: with 2,000 files that would take hours. */
+  /** The same store, whose questions have the time limit, and which tries a file that could not be read once more. Once it was silent it is not asked again: with 2,000 files that would take hours. */
   private patient(store: Store): Store {
     let silent: Silent | null = null;
     const within = async <T>(ask: () => Promise<T>): Promise<T> => {
@@ -159,7 +160,7 @@ export class Pair {
       }
     };
     /** The time begins anew with each piece. After the limit no piece is handed on. */
-    const read: Store["read"] = (path, size, take) => new Promise((done, fail) => {
+    const once: Store["read"] = (path, size, take) => new Promise((done, fail) => {
       if (silent) return fail(silent);
       let over = false, stop = () => undefined as void;
       const wait = () => {
@@ -179,7 +180,8 @@ export class Pair {
     return {
       list: () => within(() => store.list()),
       paths: () => within(() => store.paths()),
-      read,
+      // One reading that failed is not yet a lost file: for that a whole copy would be given up, or the player asked. After a silence or a lost connection the second try fails at once.
+      read: (path, size, take) => once(path, size, take).catch(() => once(path, size, take)),
       asOneValue: () => store.asOneValue(),
       save: (changed, gone, list) => store.save(changed, gone, list),
       lost: () => store.lost(),

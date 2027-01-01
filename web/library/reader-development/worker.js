@@ -6,7 +6,7 @@
 // 7f674920e2bd11f1e1ba2b531a7698e428356b2cc0089adfc5ea58bc96401365 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
-// bbf8860605663c2af640322cc111d5f78621c7aa0b17797c063ebd9674718819 web/library/src/reader/pair.ts
+// fba4dcd71a345b19275f4d9279f8afbd5ee700c4d040014704dfdc2e23cafc64 web/library/src/reader/pair.ts
 // 2cafa3883b5f6123603e1439be2e73dab9e7d04d131740b6169c2cac75bcb342 web/library/src/reader/pixels.ts
 // 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
 // 37abf4e7579d74ba64fc01ba983b282f3aaa915ec61dfd64ab547b419a58977f web/library/src/reader/plugins/between-steps.ts
@@ -23,13 +23,13 @@
 // aa97edd0eb3379d6a27d465fe80d6353574ecb006b0bad1142913d59f847c923 web/library/src/reader/room.ts
 // 743c139d8dfa9d78d564d1707297f062b4e4d49edce3b77c6789624e9560a12c web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
-// 1733dbb2f377ec5c89e27b72ba552b7a8a0b5bfe502ae85732a6f22f079e9ffa web/library/src/reader/store.ts
+// 561bc1ff629b172ac1cb1c02e835c1c5a7a136ceac1627c4e007d24cde224d91 web/library/src/reader/store.ts
 // 27751d2bdef46164a1e2213c01de26867cc494ba26bcc09813a0496431650698 web/library/src/reader/work.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // 584049e03fd04221fcdfdc34013f5a2cc5a1627e486fb135d3069ce6ddc00596 web/local-app/reader/development/results.ts
 // 2fd6a400a01ee1f630af924d1316b448ed7ca00d77606561ba8f7e89a889d1ed web/local-app/reader/development/worker.ts
 // 4ddce95ca1c7e2b869667852748a0a61d38029360704f835d8638c1c3218cc0f web/local-app/reader/worker.config.ts
-// 0314bdef77dba257c99ac2cbcf38461922fd3283dde6c12ce64e55614c81c855 the rest of this file
+// 292a2885884892f5c424ead4a772f645f103ad6937cef6c9c356528372f42e23 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -1472,7 +1472,7 @@ var Pair = class {
 		const newest = ones.find(({ copy, store }) => store && copy === this.chosen) ?? (!first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first), older = newest === first ? second : first;
 		const [its, others] = newest === first ? [one, two] : [two, one];
 		const mayStandIn = others.format === its.format || its.format !== void 0 && its.format <= this.format && others.format !== void 0 && others.format < its.format;
-		const helps = !its.whole && others.whole && mayStandIn, taken = helps && !byTime && others.count >= its.count - 1 ? older : newest;
+		const helps = others.whole && mayStandIn, taken = helps && !its.whole && !byTime && others.count >= its.count - 1 ? older : newest;
 		const offer = helps && taken === newest ? {
 			savedAt: others.savedAt,
 			files: others.files,
@@ -1499,7 +1499,7 @@ var Pair = class {
 			return false;
 		}
 	}
-	/** The same store, whose questions have the time limit. Once it was silent it is not asked again: with 2,000 files that would take hours. */
+	/** The same store, whose questions have the time limit, and which tries a file that could not be read once more. Once it was silent it is not asked again: with 2,000 files that would take hours. */
 	patient(store) {
 		let silent = null;
 		const within = async (ask) => {
@@ -1512,7 +1512,7 @@ var Pair = class {
 			}
 		};
 		/** The time begins anew with each piece. After the limit no piece is handed on. */
-		const read = (path, size, take) => new Promise((done, fail) => {
+		const once = (path, size, take) => new Promise((done, fail) => {
 			if (silent) return fail(silent);
 			let over = false, stop = () => void 0;
 			const wait = () => {
@@ -1532,7 +1532,7 @@ var Pair = class {
 		return {
 			list: () => within(() => store.list()),
 			paths: () => within(() => store.paths()),
-			read,
+			read: (path, size, take) => once(path, size, take).catch(() => once(path, size, take)),
 			asOneValue: () => store.asOneValue(),
 			save: (changed, gone, list) => store.save(changed, gone, list),
 			lost: () => store.lost(),

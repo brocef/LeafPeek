@@ -51,7 +51,7 @@ export interface Store {
   /** The path of each file that lies there, listed or not. */
   paths(): Promise<string[]>;
   /** Hands the file over in pieces, in their order, and says whether it is there whole with this size. An empty file has one piece without bytes. What `take` gets is a view that may lie in a larger piece of memory.
-   * Of a file that is not whole some pieces can have come, but never the last one. */
+   * Of a file that is not whole some pieces can have come, but never the last one. When a reading fails and is tried again (pair.ts), all pieces come anew, from the first one on. */
   read(path: string, size: number, take: (at: number, bytes: Uint8Array) => void): Promise<boolean>;
   /** The files that lie there as one value, small ones too. Of these a save needs all parts. It changes only with a save that is confirmed. */
   asOneValue(): ReadonlySet<string>;

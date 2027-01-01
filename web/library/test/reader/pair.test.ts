@@ -5,9 +5,9 @@ import { type Answer, Keeping } from "../../src/reader/keeping.js";
 import type { Keeping as Told } from "../../src/reader/messages.js";
 import { Pair } from "../../src/reader/pair.js";
 import { type After, Silent } from "../../src/reader/silent.js";
-import { type Changed, cut, IN_ONE, type List, PART, type Store } from "../../src/reader/store.js";
+import { type Changed, cut, IN_ONE, type List, PART, type Store, wholeOf } from "../../src/reader/store.js";
 import { MadeUpFolder } from "./made-up-folder.js";
-import { bytes, MadeUpStore, Place, settled } from "./made-up-store.js";
+import { bytes, MadeUpStore, Place, settled, text } from "./made-up-store.js";
 
 const listOf = (files: Record<string, string>, savedAt = 100): List => ({ format: 1, savedAt, files: new Map(Object.entries(files).map(([path, what]) => [path, what.length])) });
 const map = (files: Record<string, string>) => new Map(Object.entries(files).map(([path, what]) => [path, cut(bytes(what))]));
@@ -944,6 +944,95 @@ describe("the newest copy is damaged, and the other one is older", () => {
     await step();
     expect([first.there!.all(), second.there!.all(), folder.all()]).toEqual(Array(3).fill({ a: "old", b: "two" }));
     expect(first.there!.held).toEqual(second.there!.held);
+  });
+
+  /** From the second reading of this file on it cannot be read: the first one is that of the comparison. */
+  const failsLater = (place: Place, file: string) => {
+    const there = place.there!, { read } = there;
+    let times = 0;
+    there.read = async (path, size, take) => {
+      if (path === file && ++times === 2) there.unreadable.add(file);
+      return read(path, size, take);
+    };
+  };
+
+  it("the older one is offered too when the newest was whole while the two were compared, and a file of it fails only when it is read for the folder", async () => {
+    first.holds(3, { a: "old", b: "two" });
+    second.holds(8, { a: "new", b: "two" });
+    failsLater(second, "b");
+    await visit();
+    expect(state()).toMatchObject({ state: "damaged", lost: ["b"], other: { savedAt: 3, newest: 8, has: ["b"] } });
+    await choose("the older copy");
+    await step();
+    expect([first.there!.all(), second.there!.all(), folder.all()]).toEqual(Array(3).fill({ a: "old", b: "two" }));
+  });
+
+  it("one that was taken without a question is not offered in place of itself when a file of it fails after that", async () => {
+    first.holds(8, { a: "new", b: "two" }).files.delete("b");
+    second.holds(7, { a: "old", b: "two" });
+    failsLater(second, "b");
+    await visit();
+    expect(state()).toMatchObject({ state: "damaged", lost: ["b"], other: null });
+  });
+
+  describe("one reading of a file fails, and the next one does not", () => {
+    /** The reading with this number, from 1, hands over a piece and fails then. Gives how often the file was asked for. */
+    const failsOnce = (place: Place, file: string, which: number) => {
+      const there = place.there!, { read } = there, times = { asked: 0 };
+      there.read = async (path, size, take) => {
+        if (path !== file || ++times.asked !== which) return read(path, size, take);
+        take(0, bytes("?"));
+        throw new Error("NotReadableError");
+      };
+      return times;
+    };
+    const B = { a: "new", b: "two", "only in the last save": "one" };
+
+    it.each([["first", () => [first, second]], ["second", () => [second, first]]] as const)("of the newest, in the %s place, while the two are compared: the save before does not take its place, and nothing of the last save is lost", async (_, places) => {
+      const [newest, older] = places();
+      newest.holds(8, B);
+      older.holds(7, { a: "old", b: "two" });
+      failsOnce(newest, "b", 1);
+      await visit();
+      expect([told.map(({ state }) => state), folder.all()]).toEqual([["on"], B]);
+      await step();
+      expect([first.there!.all(), second.there!.all()]).toEqual([B, B]);
+    });
+
+    it("of the newest, for LeafPeek's folder: nothing is asked", async () => {
+      first.holds(3, { a: "old", b: "two" });
+      second.holds(8, B);
+      failsOnce(second, "b", 2);
+      await visit();
+      expect([told.map(({ state }) => state), folder.all()]).toEqual([["on"], B]);
+    });
+
+    it("of the older one, while the newest is damaged: it is offered all the same, and can be taken", async () => {
+      first.holds(8, B).files.delete("b");
+      second.holds(3, { a: "old", b: "two" });
+      failsOnce(second, "b", 1);
+      await visit();
+      expect(state()).toMatchObject({ state: "damaged", lost: ["b"], other: { has: ["b"] } });
+      failsOnce(second, "a", 1);
+      await choose("the older copy");
+      expect([state().state, folder.all()]).toEqual(["on", { a: "old", b: "two" }]);
+    });
+
+    it("of the only copy, where a browser has no second storage", async () => {
+      first.holds(8, B);
+      failsOnce(first, "b", 1);
+      const store = await new Pair([first], { clock: () => now, after, warn }).open();
+      expect(text((await wholeOf(store, "b", 3))!)).toBe("two");
+    });
+
+    it("but one that fails twice counts as lost, and one that is not whole is not asked for again", async () => {
+      first.holds(8, B).unreadable.add("b");
+      first.there!.files.set("a", bytes("cut short"));
+      const asked = vi.spyOn(first.there!, "read"), store = await new Pair([first], { clock: () => now, after, warn }).open();
+      await expect(store.read("b", 3, () => undefined)).rejects.toThrow("NotReadableError");
+      expect(await store.read("a", 3, () => undefined)).toBe(false);
+      expect(asked.mock.calls.map(([path]) => path)).toEqual(["b", "b", "a"]);
+    });
   });
 
   describe("and the second one cannot be looked at", () => {

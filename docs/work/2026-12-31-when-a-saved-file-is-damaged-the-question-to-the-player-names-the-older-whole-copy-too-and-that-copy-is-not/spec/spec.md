@@ -38,13 +38,15 @@ Step 3 needs no change by the player: the lost file counts as one to take away (
 | damaged | the same save, damaged in another file | the same | the same (Non-goals) |
 | damaged | no database there, or it holds nothing | asked | the same: nothing can be offered |
 | **damaged** | **did not open** | **asked; lost at the next visit** | **asked, with a warning** |
-| damaged | whole, but of a higher format | asked | the same: this LeafPeek cannot read it |
+| damaged | whole, but of a higher format than the newest one | asked | the same (below) |
 | files without a list | also without a list, or nothing | asked | the same |
 | files without a list, or gone | whole, however old | the other is taken without a question | the same (Non-goals) |
 | nothing there | nothing there | LeafPeek begins empty | the same |
 | of a format that is too new | any | "from a newer LeafPeek", nothing is changed | the same |
 
+- **A higher format is one above that of the newest copy,** and not one that this LeafPeek cannot read (`mayStandIn`, `pair.ts:119`). So a whole copy of format 2 beside a damaged newest one of format 1 is not offered, though a LeafPeek of format 2 could read it. That needs several rare things together: an older LeafPeek that runs again after an update while the second copy does not open, or a first copy that has refused every save since the update and a clock that was set back. Then a file must be damaged too.
 - **The place matters in two cases.** If the first copy does not open, nothing is kept in this visit and nothing is changed. If the first copy is empty because an old page deleted it, the second is deleted too (`pair.ts:104-109`).
+- **The save before takes the place of a damaged newest copy without a question,** as today. A file that was made in the very last save is then gone, also if it is whole in the damaged copy, and nobody is told.
 - **When one of two lists has no count,** the times decide which is newest, and a damaged newest is never replaced by itself (`pair.ts:114-120`). There the other copy is offered as well, if it is whole.
 
 ## Goals
@@ -94,6 +96,8 @@ When the copy that is behind is made whole, all its files are tried. Each that t
 | `null` | Nothing is known that could help |
 
 `goOn` takes one more answer, `"the older copy"`. It does nothing unless `other` is the first of these.
+
+**The other copy is also kept in mind while the newest looks whole** (added after the code review). When the newest lies in the second place, its files are read for the comparison and once more for the folder. One that failed only then was asked about without a word of the older copy.
 
 ### 4. What each answer does
 
@@ -153,6 +157,17 @@ How the words are made:
 
 Both parts of the reader were tried out in a copy of the code. The repair adds 20 lines and takes 5 away, the offer 64 and 19. Of today's tests in `test/reader` one failed, which lists every field of `keeping`.
 
+### 8. A reading that fails is tried once more
+
+Added after the code review, from runs by chance in which single readings failed. One such failure counted as damage, though the next reading would have been good:
+
+- **Of the newest copy:** the save before took its place without a question, and a file made in the last save was gone.
+- **Of the older copy:** it did not count as whole, so a question about the newest one did not offer it.
+
+So `Pair` tries a reading that failed once more, at once, in the one place through which all readings go (`patient`). A file that is missing or has another size is not read again, since that is an answer and no failure. After a silence of the browser, or when the connection has ended, the second try fails at once. A file that really cannot be read costs one more reading of it.
+
+Whether a browser ever fails one reading and not the next is not known. Nothing was measured with real damage.
+
 ## Acceptance criteria
 
 Tests 1 to 11 use the made-up copies, with the real `Pair` and `Keeping`.
@@ -172,6 +187,9 @@ Tests 1 to 11 use the made-up copies, with the real `Pair` and `Keeping`.
 13. **Real presses.** On the small page each button is pressed in a test and sends its own answer. On the official site this is done in Chromium.
 14. **In Chromium,** with the real program and databases: the newest copy lacks the Market Analyzer's settings, and the other is whole and three saves older. The reader tells of it, takes it and has that copy's setting, and both copies are alike after the end.
 15. **On the official site in Chromium:** the same with a press on "Use the older copy", and once more with "Go on without them".
+
+16. **A reading that fails once** changes nothing: not in the comparison, whichever copy it is in, and not when the folder is filled. No question comes, and nothing of the last save is lost. A file that fails twice counts as lost. One that is not whole is read once.
+17. **A file of the newest copy that fails only when the folder is filled:** an older whole copy is offered. One that was taken without a question is never offered in place of itself.
 
 ## Risks
 
