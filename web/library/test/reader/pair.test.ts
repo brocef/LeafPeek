@@ -1031,6 +1031,8 @@ describe("the newest copy is damaged, and the other one is older", () => {
       await expect(store.read("b", 3, () => undefined)).rejects.toThrow("NotReadableError");
       expect(await store.read("a", 3, () => undefined)).toBe(false);
       expect(asked.mock.calls.map(([path]) => path)).toEqual(["b", "b", "a"]);
+      await visit();
+      expect([state(), folder.all()]).toMatchObject([{ state: "damaged", lost: ["a", "b"], other: null }, { "only in the last save": "one" }]); // and so the player is asked
     });
   });
 
