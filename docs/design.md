@@ -4901,8 +4901,6 @@ The reviews of the code found six kinds of saves whose sizes, parts and list did
 
 **Development mode in the browser, reviews (2026-12-31)**: they found that the panel hid why nothing can be saved when no task was listed, that a question without an answer emptied a good list, that one request without an end held up all later ones, that an answer of 500 was told as "nothing was saved", and that LeafPeek's own plugin could not collect any more after a file had stood in for it. A test in a real browser found that a browser sends a request a second time by itself when its connection ends without an answer, so each has a name of its own (section 12.5).
 
-<<<<<<< HEAD
 **The Progression Tracker in TypeScript, the change-over (2027-01-01)**: it runs shut in now, and its files are saved with answers that come later. So an ended session is written as ended, added to the list, and only then removed from `current.json`, and a start finishes what was cut off. Seven states in which an older version or a crash can leave the files are opened in a browser and under `leafpeek run` (`tests/kept-sessions.json`): every session is in the list once. Older tests in the browser had clicked before the plugin had drawn, and that click was lost; a player cannot do so, for there is no button yet. Since every plugin of a page is in one process, what runs beside a measured plugin counts in its memory, so the measurement leaves it out there.
-=======
+
 **The older whole copy, reviews of the spec and plan (2026-12-31 and 2027-01-01)**: the review of saving only the changed parts found by reading that going on without damaged files could destroy the last whole copy of them, and a trial with the reader's own code proved it. Two reviews of the spec found two shorter ways to the same loss: one refused save and one file that cannot be read, and a second copy that does not open for one visit (section 12.5).
->>>>>>> main
