@@ -212,8 +212,8 @@ export class BrowserReader {
     this.post({ type: "take" });
   }
 
-  /** The player's answer while `keeping.state` is `newer` or `damaged`: LeafPeek waits for it. "without the lost files" keeps the others and forgets those; "keep nothing" leaves everything as it is,
-   * and nothing new is kept. To look once more, end this reader and make another. */
+  /** The player's answer while `keeping.state` is `newer` or `damaged`: LeafPeek waits for it. "without the lost files" keeps the others and forgets those, and the next save overwrites the
+   * other copy too, so say first what `keeping.other` tells of it. "the older copy" takes that copy as it is, and does nothing where `keeping.other` tells of none. "keep nothing" leaves everything as it is, and nothing new is kept. To look once more, end this reader and make another. */
   goOn(answer: Answer): void {
     this.post({ type: "go_on", answer });
   }

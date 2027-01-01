@@ -49,6 +49,9 @@ export interface Keeping {
   why: string | null;
   /** The files that could not be read, in `damaged`. */
   lost: string[];
+  /** In `damaged`, what is known of the other copy that the browser has of everything. An older one that is whole: when it was saved and when the newest one was, in milliseconds since 1970, and which of the lost files
+   * it has. `did not open`: the lost files may be whole there, but nobody could look. Null: nothing that could help is known, and so in every other state. */
+  other: { savedAt: number; newest: number; has: string[] } | "did not open" | null;
   /** Nothing was there, and nothing has been saved since. */
   empty: boolean;
   /** What gets nothing new for want of room. All else is saved, so `state` can be `on` meanwhile. It is saved again by itself once there is room. */
@@ -73,8 +76,8 @@ export type ToReader =
   /** The answer to the reader's `marked`: `marked` of `ReaderOptions` as it is at that moment. */
   | { type: "marked"; is: boolean | undefined }
   | { type: "begin" }
-  /** The player's answer, while `keeping` is `newer` or `damaged`. */
-  | { type: "go_on"; answer: "without the lost files" | "keep nothing" }
+  /** The player's answer, while `keeping` is `newer` or `damaged`. `the older copy` does nothing where `other` tells of none. */
+  | { type: "go_on"; answer: "without the lost files" | "the older copy" | "keep nothing" }
   /** LeafPeek ends: each plugin saves, and then the reader does. */
   | { type: "finish" }
   /** `surface` as the share says it when it is handed over. A share of the page's own may leave it out. */

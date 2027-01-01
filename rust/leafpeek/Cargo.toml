@@ -13,7 +13,6 @@ workspace = true
 
 [dependencies]
 around.workspace = true
-debugger.workspace = true
 development.workspace = true
 engine.workspace = true
 files.workspace = true

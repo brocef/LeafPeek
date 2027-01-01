@@ -299,6 +299,22 @@ fn the_view_waits_until_all_have_answered() {
     assert_eq!(played.panels(["one", "two", "three"]), ["of 1", "of 2", "of 3"]);
 }
 
+/// A plugin that only starts holds up no view. So of two that start together the first one's drawing brings one more view, and the other's is in that of the next step.
+#[test]
+fn of_two_that_start_together_the_second_one_s_first_drawing_is_in_the_next_step_s_view() {
+    let played = Played::of(&[file("one", ""), file("two", "")]);
+    let step = played.step();
+    assert_eq!((step.view, starts(&step).len()), (true, 2));
+    for (channel, comes) in [(1, true), (2, false)] {
+        played.says(channel, READY);
+        assert_eq!((played.draws(channel, "first").view, played.waits()), (comes, false), "{channel}");
+    }
+    assert_eq!(played.panels(["one", "two"]), ["first", ""]);
+    played.step();
+    played.time_is_over();
+    assert_eq!(played.panels(["one", "two"]), ["first", "first"]);
+}
+
 #[test]
 fn one_that_never_answers_holds_up_one_view_and_no_more() {
     let played = running(&["one", "two"]);
@@ -923,8 +939,9 @@ fn what_waits_for_a_busy_plugin_and_an_answer_about_a_file_both_arrive() {
     assert_eq!(later.iter().filter(|one| is_handed(one, "1029")).count(), 1, "the newest, and once");
 }
 
-/// The page's worker hands it over with those of LeafPeek's (`web/library/src/reader/plugins/own.ts`).
+/// The page's worker hands them over with those of LeafPeek's (`web/library/src/reader/plugins/own.ts`).
 const PARTY_QUESTER: &str = include_str!("../../../../plugins/built/party_quester.js");
+const DEBUGGER: &str = include_str!("../../../../plugins/built/debugger.js");
 
 /// Each plugin in the view's order: its name, its title and where it comes from.
 fn listed(played: &Played) -> Vec<[String; 3]> {
@@ -940,8 +957,8 @@ fn own(name: &str, title: &str) -> [String; 3] {
 /// Whoever looks at the page or the overlay sees LeafPeek's plugins as before, in the same order, with one sign for all.
 #[test]
 fn an_own_plugin_that_is_a_file_stands_among_the_others_and_is_no_stranger() {
-    let played = Played::with(&[PARTY_QUESTER.to_owned(), file("other", "")], 1, false);
-    assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1)]);
+    let played = Played::with(&[DEBUGGER.to_owned(), PARTY_QUESTER.to_owned(), file("other", "")], 2, false);
+    assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1)], "the Debugger is off at first");
     let others = ["other", "Title of other", "file"].map(str::to_owned);
     assert_eq!(
         listed(&played),
@@ -950,6 +967,17 @@ fn an_own_plugin_that_is_a_file_stands_among_the_others_and_is_no_stranger() {
     let view = played.view.borrow();
     let its = view.get("plugins").and_then(Json::list).unwrap().get(2).unwrap();
     assert_eq!((its.get("short_title").and_then(Json::text), its.get("on")), (Some("Party"), Some(&Json::Bool(true))));
+}
+
+/// The Debugger has nothing to show while no game is shared, and says so with an empty drawing. That is an answer, for which nobody waits any longer.
+#[test]
+fn a_plugin_from_a_file_starts_once_ours_has_drawn_be_it_nothing() {
+    let played = Played::with(&[file("ours", ""), file("other", "")], 1, false);
+    assert_eq!(starts(&played.step()), [("ours".to_owned(), 1)]);
+    played.says(1, READY);
+    assert_eq!(starts(&played.step()), [], "ours has not answered yet");
+    played.says(1, r#"{"type":"draw","shapes":[],"panel":[],"data":null}"#);
+    assert_eq!(starts(&played.step()), [("other".to_owned(), 2)]);
 }
 
 /// It keeps none yet. When it does, they lie where those of LeafPeek's other plugins do.
@@ -963,12 +991,15 @@ fn an_own_plugin_that_is_a_file_has_its_files_in_its_own_folder() {
 
 #[test]
 fn a_file_with_the_name_of_an_own_plugin_takes_its_place() {
-    let played =
-        Played::with(&[PARTY_QUESTER.to_owned(), file("party_quester", ""), file("debugger", "on: false\n"), file("other", "").replace("Title of other", "Debugger")], 1, false);
+    let played = Played::with(
+        &[PARTY_QUESTER.to_owned(), DEBUGGER.to_owned(), file("party_quester", ""), file("debugger", "on: false\n"), file("other", "").replace("Title of other", "Debugger")],
+        2,
+        false,
+    );
     let started = played.step();
     assert_eq!(starts(&started), [("party_quester".to_owned(), 1)], "one of the two runs");
     let file = started.plugins.iter().find_map(|one| one.get("file")?.whole());
-    assert_eq!(file, Some(1), "the stranger's");
+    assert_eq!(file, Some(2), "the stranger's");
     let stranger = |name: &str, title: &str| [name, title, "file"].map(str::to_owned);
     assert_eq!(
         listed(&played),

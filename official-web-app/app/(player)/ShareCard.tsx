@@ -1,11 +1,11 @@
 // What stands on each of the library's pages while nothing is drawn from the game: the way from the button to Start (sharing.ts).
-import { BROKE_AT_ITS_END } from "@leafpeek/web/reader";
-import type { ReactNode } from "react";
+import { BROKE_AT_ITS_END, otherCopyWords } from "@leafpeek/web/reader";
+import { useId, type ReactNode } from "react";
 import { Alert } from "../Problem.tsx";
 import { SaveLog } from "./SaveLog.tsx";
 import type { Sharing, SharingState } from "./sharing.ts";
 import { ANOTHER_WINDOW, BEFORE_TAKING_OVER, BEFORE_THE_PRESS, CANNOT, DELETED, elsewhereWords, GO_ON, GO_ON_WITHOUT, HANDS_OVER, KEEP_NOTHING, keepingWords, keptQuestion, LEAVE_UNSAVED, LET_GO_UNSAVED,
-  LOADING, LOST_BY_IT, NO_ANSWER, NO_PICTURE_LEAVES, notSaved, RELOAD, SAVING, SEEN, seenWords, SHARE, silentWords, START, START_AGAIN, START_WITHOUT, STOP, troubleWords, TRY_AGAIN, USE_IT_HERE,
+  LOADING, LOST_BY_IT, NO_ANSWER, NO_PICTURE_LEAVES, notSaved, RELOAD, SAVING, SEEN, seenWords, SHARE, silentWords, START, START_AGAIN, START_WITHOUT, STOP, troubleWords, TRY_AGAIN, USE_IT_HERE, USE_OLDER,
   WAITS_FOR_THE_SAVE, WHAT_IS_KEPT, WHAT_IT_SEES, windowWords } from "./sharing-words.ts";
 
 /** Each text about what is wrong, as an element of its own. */
@@ -54,6 +54,17 @@ export function LeaveCard({ sharing, leaving, handsOver }: { sharing: Sharing; l
   );
 }
 
+/** A button with what it does beside it. */
+function Choice({ name, does, disabled, press }: { name: string; does: string; disabled?: boolean; press: () => void }) {
+  const text = useId();
+  return (
+    <>
+      <button type="button" className="lp-button" aria-describedby={text} disabled={disabled} onClick={press}>{name}</button>
+      <p className="lp-card-text" id={text}>{does}</p>
+    </>
+  );
+}
+
 /** @param stop ends the share at the player's press, in the check and while LeafPeek waits for another tab */
 export function ShareCard({ sharing, state, stop }: { sharing: Sharing; state: SharingState; stop: () => void }) {
   const { stage, cannot, elsewhere, choosing, trouble } = state;
@@ -61,7 +72,20 @@ export function ShareCard({ sharing, state, stop }: { sharing: Sharing; state: S
   if (state.leaving) return null;
   const question = keptQuestion(state.keeping);
   if (question !== null) {
-    const newer = state.keeping!.state === "newer";
+    const newer = state.keeping!.state === "newer", words = newer ? null : otherCopyWords(state.keeping!);
+    if (words) {
+      return (
+        <div className="site-share">
+          <Alert text={question} />
+          {words.about.map((text) => <p key={text} className="site-promise">{text}</p>)}
+          <div className="site-choices">
+            <Choice name={TRY_AGAIN} does={words.tryAgain} disabled={choosing} press={() => void sharing.again()} />
+            {words.useOlder !== null && <Choice name={USE_OLDER} does={words.useOlder} press={() => sharing.goOn("the older copy")} />}
+            <Choice name={GO_ON_WITHOUT} does={words.goOn} press={() => sharing.goOn("without the lost files")} />
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="site-share">
         <Alert text={question} />

@@ -64,7 +64,7 @@ All five colours of the Debugger have a tone: `good`, `bad`, `remembered`, `info
 - **The function refuses what it does not know:** another field, another tone, another `mark` or `anchor`. So a drawing with something more in it cannot pass as the old one.
 - **Rows on parts that do not read stay as they are.** The Debugger writes them with a type and `wrap` already today (`rust/debugger/src/lib.rs:91`), and so they stand in the book.
 - **The kit's `playBook` compares by itself,** so it gets one parameter more: what is done with an answer before it is compared. It is marked as internal, as `textForChecksum` is, and is no part of what authors are told.
-- **Where only a checksum stands,** a failure shows the plugin's drawing and not the expected one. While the Rust version is there, it can tell the rest: `cargo dev debugger-book show <line>` writes its answer in the new forms.
+- **Where only a checksum stands,** a failure shows the plugin's drawing and not the expected one. The book of pictures between two looks plays the same runs and has every drawing whole, so it shows what is missing there. (Until step 6 the Rust version could tell it too, by `cargo dev debugger-book show <line>`.)
 - **Weighed against it:** the first version of this spec had a second book with all answers in the new forms, and a comparison of the two books in Rust. It is not needed, and would be two things more that have to be right.
 
 **A second book for the pictures between two looks.** The old one has no message `now` at all, so `between.rs` is not covered by it. `rust/books/debugger-pictures.jsonl.gz`, of the same format 1, with every answer whole and in the new forms, recorded while the Rust version still runs:

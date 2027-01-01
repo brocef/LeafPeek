@@ -602,8 +602,8 @@ export class Sharing {
   #keeping(run: Run | null): SharingState["keeping"] {
     const keeping = run?.reader.current().keeping;
     if (!keeping) return null;
-    const { state, why, lost, files, bytes, heldBack } = keeping;
-    return { state, why, lost, files, bytes, heldBack };
+    const { state, why, lost, other, files, bytes, heldBack } = keeping;
+    return { state, why, lost, other, files, bytes, heldBack };
   }
 
   #update(): void {

@@ -243,6 +243,22 @@ async function second() {
   seen.older = { asked: passed.includes("damaged"), finished: await finish(reader), days: await daysKept(), format: (await stored()).format };
   end();
 
+  begins("the newest copy is damaged, and the other one is three saves older");
+  // Only the newest one has a file that came since then
+  const since = new TextEncoder().encode("made up"), SINCE = "plugin-data/progression_tracker/made-up-since";
+  await harm(async (store, list) => store.save(new Map([[SINCE, cut(since)]]), [], { ...list, savedAt: list.savedAt + 3000, count: list.count + 3, files: new Map(list.files).set(SINCE, since.length) }), 0);
+  await loses(SETTINGS, 0);
+  const each = async () => JSON.stringify(await Promise.all(copiesOf(PART).map(holds))), untouched = await each();
+  reader = made(versions[1]);
+  const asked = await until(reader, (state) => state.keeping.state === "damaged" && state);
+  const { savedAt, newest, has } = asked.keeping.other ?? {};
+  seen.chosen = { lost: asked.keeping.lost, stage: asked.stage, older: newest - savedAt, has, same: untouched === await each() };
+  reader.goOn("the older copy");
+  await ready(reader);
+  const now = reader.current().keeping;
+  Object.assign(seen.chosen, { state: now.state, other: now.other, finished: await finish(reader) });
+  Object.assign(seen.chosen, { since: (await stored()).paths.includes(SINCE), days: await daysKept() }); // `stored` fails when the two differ
+
   begins("one file is gone");
   // One file is gone, from both copies.
   await loses(SETTINGS);
