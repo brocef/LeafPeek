@@ -64,8 +64,8 @@ impl Starts for InProgram {
             leafpeek: Some(self.version.clone()),
             data_folder: start.data_folder.display().to_string(),
             settings,
-            tasks_folder: None,
-            pictures_from: None, // nothing can be collected here
+            tasks_folder: start.tasks_folder.map(|folder| folder.display().to_string()),
+            pictures_from: start.pictures_from.clone(),
             development: start.development,
         };
         let run = Direct {

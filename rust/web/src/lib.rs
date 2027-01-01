@@ -7,6 +7,8 @@
 compile_error!("start cargo inside rust/, so that it reads rust/.cargo/config.toml, which turns the vector instructions on");
 
 // The single reader, for the comparisons and the measuring; a page gets the whole host in its place
+#[cfg(feature = "development")]
+mod development;
 #[cfg(any(not(feature = "page"), feature = "proof"))]
 mod exports;
 #[cfg(feature = "page")]

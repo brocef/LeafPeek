@@ -673,6 +673,7 @@ name = "leafpeek-web"
 version = "0.5.0-dev"
 dependencies = [
  "leafpeek-debugger",
+ "leafpeek-development",
  "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-helpers",

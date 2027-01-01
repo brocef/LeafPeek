@@ -201,11 +201,16 @@ fn what_runs_a_plugin_in_node_is_built_from_its_sources() {
 
 #[test]
 fn the_reader_s_worker_is_built_from_its_sources_and_loads_only_what_lies_beside_it() {
-    let built = source("web/library/reader/worker.js");
-    assert_eq!(changed(&built, source), Vec::<String>::new(), "run npm run build:app, which builds the worker first");
-    for name in ["web/library/src/reader/worker.ts", "web/library/src/reader/work.ts", "web/library/src/share/newest.ts", "web/local-app/reader/worker.config.ts"] {
+    is_the_worker(&source("web/library/reader/worker.js"), "web/library/src/reader/worker.ts");
+    is_the_worker(&source("web/library/reader-development/worker.js"), "web/local-app/reader/development/results.ts");
+}
+
+/// `own`: a source that this one alone has.
+fn is_the_worker(built: &str, own: &str) {
+    assert_eq!(changed(built, source), Vec::<String>::new(), "run npm run build:app, which builds the workers first");
+    for name in [own, "web/library/src/reader/work.ts", "web/library/src/share/newest.ts", "web/local-app/reader/worker.config.ts"] {
         assert!(built.contains(&format!(" {name}\n")), "{name}");
-        assert_eq!(changed(&built, |path| source(path) + if path == name { "//" } else { "" }), [name]);
+        assert_eq!(changed(built, |path| source(path) + if path == name { "//" } else { "" }), [name]);
     }
     assert_eq!(changed(&format!("{built}\n"), source), [ITSELF]);
     for word in ["http://", "https://", "WebSocket", "XMLHttpRequest", "sendBeacon", "eval(", "new Function("] {

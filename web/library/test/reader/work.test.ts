@@ -343,3 +343,51 @@ test("a plugin that the player loaded runs with the text that lies in LeafPeek's
   expect(told.filter(({ type }) => type === "handed")).toEqual([null, "not running", "names"].map((why, ask) => ({ type: "handed", ask, why })));
   vi.doUnmock("../../src/reader/plugins/keeps-apart.js");
 });
+
+/** A LeafPeek that hands out what lies in `waits`, and notes what is handed in. */
+async function handing(takes: boolean) {
+  vi.resetModules();
+  const told: FromReader[] = [], heard = new Map<string, () => void>();
+  vi.stubGlobal("postMessage", (message: FromReader) => { told.push(message); heard.get(message.type)?.(); });
+  for (const how of ["warn", "log", "error"] as const) vi.spyOn(console, how).mockImplementation(() => undefined);
+  const { work } = await import("../../src/reader/work.js"), { Broke: Breaks } = await import("../../src/reader/broke.js");
+  const step = (view: string | null = null) => JSON.stringify({ view, refused: null, error: null, per_second: 2 });
+  const waits: ArrayBuffer[] = [], handedIn: [program: number, text: string][] = [], out = vi.fn(() => waits.shift() ?? null);
+  let made = 0;
+  const make = () => {
+    const number = (made += 1);
+    return { ...none, step: () => step(), handle: () => step(), close: () => undefined, send: (message: string) => { if (message === '"break"') throw new Breaks("", "unreachable"); return "null"; }, handed_out: out,
+      handed_in: (text: string) => (handedIn.push([number, text]), step(`after ${text}`)) } as unknown as Called;
+  };
+  const more = vi.fn();
+  work(async () => ({ format: 1, folder: {}, make, anew: () => undefined }) as unknown as Program, takes ? more : undefined);
+  const say = (data: unknown) => (globalThis as unknown as { onmessage(event: { data: unknown }): void }).onmessage({ data });
+  const ready = new Promise<void>((settle) => heard.set("ready", settle));
+  say({ type: "load", checking: false });
+  await ready;
+  return { say, told, waits, handedIn, out, more, click: (message: unknown = {}) => say({ type: "send", ask: 1, message }) };
+}
+
+test("what LeafPeek hands out goes to the one that the worker was started with, all of it with one step, and the answer reaches the LeafPeek that runs then", async () => {
+  const { told, waits, handedIn, more, click } = await handing(true), two = [new ArrayBuffer(1), new ArrayBuffer(2)];
+  expect(more).not.toHaveBeenCalled();
+  waits.push(...two);
+  click();
+  expect(more.mock.calls.map(([bytes]) => bytes)).toEqual(two);
+  const [first, second] = more.mock.calls.map(([, answer]) => answer as (text: string) => void);
+  first!("one");
+  expect(told.at(-1)).toEqual({ type: "view", view: "after one" });
+  click("break");
+  second!("two");
+  expect(handedIn).toEqual([[1, "one"], [2, "two"]]);
+});
+
+test("a worker as the players have it asks for nothing of the kind, and no message of the page brings an answer in", async () => {
+  const { say, waits, handedIn, out, click } = await handing(false);
+  waits.push(new ArrayBuffer(1));
+  click();
+  const answer = '{"answers": [{"type": "collected", "text": "made up"}]}';
+  for (const message of [{ type: "handed_in", text: answer }, { type: "answer", ask: 1, text: answer }, { type: "take", text: answer }, { type: "hand", plugin: "nobody", data: answer }, JSON.parse(answer)]) say(message);
+  click();
+  expect([out.mock.calls.length, handedIn]).toEqual([0, []]);
+});

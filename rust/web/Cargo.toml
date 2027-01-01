@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 debugger = { workspace = true, optional = true }
+development = { workspace = true, optional = true }
 files = { workspace = true, optional = true }
 look = { workspace = true, optional = true }
 overlay = { workspace = true, optional = true }
@@ -35,6 +36,8 @@ page = ["dep:debugger", "dep:files", "dep:host", "dep:market", "dep:plugin", "de
 proof = ["dep:engine", "dep:files", "dep:helpers", "dep:look", "dep:market", "dep:miniz_oxide", "dep:overlay", "dep:plugin", "dep:python", "dep:system", "dep:tracker", "market/proof"]
 # One function more, for the test of what is kept in a browser (tests/browser/whole-chain.test.mjs): it changes the files as LeafPeek does. Never in what is given out.
 tried = ["page"]
+# LeafPeek for development: the Development plugin, whose requests go out to the worker (src/development.rs). Never in what is given out.
+development = ["page", "dep:development", "dep:engine"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

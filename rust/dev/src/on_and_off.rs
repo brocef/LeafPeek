@@ -90,6 +90,7 @@ impl Page {
             version: "0".to_owned(),
             system: "a test".to_owned(),
             checking: false,
+            development: None,
         })?;
         reader.shared_from("Google Chrome 159 on MacIntel", Some("window"));
         let mut page = Self { reader, now, view: Json::Null };

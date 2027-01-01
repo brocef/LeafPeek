@@ -130,6 +130,8 @@ struct Told {
     hidden: Vec<(Unfit, i64)>,
     /// Folders of results without a task file.
     leftovers: i64,
+    /// The host has told of the task files, so that there being none says something.
+    listed: bool,
 }
 
 #[derive(Default)]
@@ -186,12 +188,19 @@ impl Panel {
         Self { from: pictures_from.and_then(Computer::of), told, next, ..Self::default() }
     }
 
-    /// The host's message `tasks`. The panel stays on the task that it shows.
+    /// The host's message `tasks`. The panel stays on the task that it shows. One without a list of tasks says only why nothing can be saved: a page's worker makes it when the local site does not answer,
+    /// and what was told before stays.
     pub fn told(&mut self, message: &Object) {
+        if message.get("tasks").is_none() {
+            self.told.get_or_insert_default().why = message.get("why").and_then(Json::text).map(str::to_owned);
+            self.confirming = None;
+            return;
+        }
         let text = |name: &str| message.get(name).and_then(Json::text).unwrap_or_default().to_owned();
         let list = |name: &str| message.get(name).and_then(Json::list).unwrap_or_default();
         let yes = |name: &str| message.get(name).and_then(Json::truth) == Some(true);
         let pictures = Sort::of(&text("pictures")).unwrap_or(Sort::Exact);
+        self.from = Computer::of(&text("pictures_from")).or(self.from); // a page knows it only once a share has begun, after this plugin's start
         let mut unfit = Vec::new();
         let mut tasks: Vec<_> = list("tasks").iter().filter_map(Listed::of).collect();
         tasks.retain(|listed| {
@@ -215,6 +224,7 @@ impl Panel {
             problems: list("problems").iter().filter_map(Json::text).map(str::to_owned).collect(),
             hidden: hidden.into_iter().filter(|(_, count)| *count > 0).collect(),
             leftovers: message.get("leftovers").and_then(Json::whole).unwrap_or(0),
+            listed: true,
         });
     }
 
@@ -272,7 +282,8 @@ impl Panel {
                 _ if !told.hidden.is_empty() => "No collection tasks for these pictures.".to_owned(),
                 _ => "No collection tasks.".to_owned(),
             };
-            rows.push(said(nothing));
+            rows.extend(told.why.as_deref().map(|why| said(why).tone("bad")));
+            rows.extend((told.listed || told.why.is_none()).then(|| said(nothing)));
             rows.extend(not_shown.chain(leftover).chain(problems).chain(answer));
             return rows;
         };
@@ -507,6 +518,48 @@ mod tests {
             Piece::Button(button) => format!("[{}]", button.text),
         };
         panel.rows(now).iter().map(|row| row.parts.iter().map(piece).collect::<Vec<_>>().join(" ")).collect()
+    }
+
+    /// As a page's worker makes it (`web/local-app/reader/development/results.ts`).
+    fn no_answer(why: &str) -> Object {
+        Object::new().with("type", "tasks").with("collects", false).with("why", why)
+    }
+
+    fn tone_of(panel: &mut Panel, words: &str) -> Option<String> {
+        let is = |row: &Row<Action>| matches!(row.parts.as_slice(), [Piece::Text(text)] if text == words);
+        panel.rows(1.0).into_iter().find(is).unwrap().tone.map(|tone| tone.to_string())
+    }
+
+    #[test]
+    fn why_nothing_can_be_saved_is_said_in_red_without_a_task_too() {
+        let mut panel = Panel::new(true, None, 100);
+        panel.told(&no_answer("The site is away."));
+        assert_eq!(
+            (shown(&mut panel, 1.0), tone_of(&mut panel, "The site is away.")),
+            (vec!["The site is away.".to_owned()], Some("bad".to_owned())),
+            "it is not known that there is no task"
+        );
+        let none = tasks(&[]).with("collects", false).with("why", "Another LeafPeek collects.");
+        panel.told(&none);
+        assert_eq!(
+            (shown(&mut panel, 1.0), tone_of(&mut panel, "Another LeafPeek collects.")),
+            (vec!["Another LeafPeek collects.".to_owned(), "No collection tasks.".to_owned()], Some("bad".to_owned()))
+        );
+        panel.told(&tasks(&[]));
+        assert_eq!(shown(&mut panel, 1.0).last().unwrap(), "No collection tasks.");
+    }
+
+    #[test]
+    fn a_question_for_the_tasks_without_an_answer_leaves_the_list_and_says_why() {
+        let mut panel = Panel::new(true, None, 100);
+        panel.told(&tasks(&[("a", 1), ("b", 0)]));
+        panel.act(Action::Next);
+        panel.act(Action::AskDiscard);
+        panel.told(&no_answer("The site is away."));
+        let rows = shown(&mut panel, 1.0);
+        assert_eq!(rows, ["Development: task 2 of 2 [Previous] [Next]", "(Capture x2) T: 0 of 2", "The site is away.", "Do."]);
+        panel.told(&tasks(&[("a", 1), ("b", 0)]));
+        assert!(shown(&mut panel, 1.0).iter().any(|row| row.contains("[Capture]")), "the next answer gives its buttons back");
     }
 
     #[test]
