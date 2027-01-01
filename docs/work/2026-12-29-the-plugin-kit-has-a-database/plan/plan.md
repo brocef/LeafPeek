@@ -10,13 +10,13 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 | 2 | The reader takes changed parts | – | no |
 | 3 | The manifest's line, more time to start, and WebKit's no | – | no |
 | 4 | Endless loops, measured three times | – | no |
-| 5 | The kit's database, in the memory and in tests | 1 with its number from Windows, 2 | no |
+| 5 | The kit's database, in the memory and in tests | 1 (its number from Windows is there), 2 | no |
 | 6 | The whole way in a browser; the frame's policy last | 2, 3, 4, 5 | **yes: question 2,** open again since 1 January 2027 |
 | 7 | Measured in the browsers | 6 | no |
 | 8 | Example, documents, records | 6 | no |
 | 9 | With Node, on the disk | 5, 8 | no |
 
-- **Steps 1 to 4 can begin at once.** All others need the program of step 1, and the number from the Windows PC that says whether its way stays (S8).
+- **Steps 1 to 4 can begin at once.** All others need the program of step 1. The number from the Windows PC is there since 1 January 2027, and its way stays (S8). So step 5 may begin.
 - **The Market Analyzer's change-over** waits for the owner's answer on 400 MB (the spec's question 4). Nothing here does.
 - **Step 6 also needs the choice between the two ways of S2.** It is written here for way A, any plugin that asks. S2 has a table of what way B, LeafPeek's own alone, changes in it, in step 8, in the criteria and in the documents. Of step 3, which is built, B leaves the player's word `database` without use.
 - **Each step is merged by itself.** The numbers of 4 and 7 are comments on the item.
@@ -109,7 +109,24 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 | SQLite's memory | 24 MB | 128 MB | 190 MB |
 | after a new index | 32 MB | 233 MB | 352 MB |
 
-**The number from the Windows PC is still missing** (C28): `node tests/browser/measure/store.mjs --only=180` there.
+**The number from the Windows PC is there, and the way stays** (C28): 33.0, 34.2 and 32.8 ms at 95 of 100 with 180 MB, where the limit is 100. S8 has the rest. It was taken with program 84f23001e8b8, before the mends below.
+
+**Mended after two reviews,** on 1 January 2027, each with a test that failed before:
+
+- **A plugin's statement is made anew each time.** `ask` gave the old names of the columns after a table had changed, and the kit's own statements could be reached in their very words.
+- **Each look begins by emptying SQLite's cache.** After a deletion the bytes were refused though nothing had changed since the look.
+- **`tests/parts.rs` has 600 changes by chance** in a database larger than that cache, with a fixed seed. Every byte is compared, also in unused pages. It takes some 2.5 seconds.
+- **A call within a call is refused** and no longer ends the program.
+- **A name that is no valid UTF-8** is refused at opening, as `"damaged"`.
+
+Measured on the same Mac before and after, 180 MB, three runs each, load 3.7 to 4.6:
+
+| | before | after |
+|---|---|---|
+| a look with its bytes, the middle | 18.2, 18.2, 18.2 ms | 17.5, 17.3, 17.3 ms |
+| 95 of 100 | 19.2, 18.8, 19.0 ms | 17.9, 17.7, 18.5 ms |
+| after a new index | 31.4, 31.4, 32.2 ms | 31.8, 31.5, 31.6 ms |
+| SQLite's memory | 190 MB | 190 MB |
 
 ### 2. The reader takes changed parts
 
@@ -213,7 +230,6 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 
 ### 5. The kit's database, in the memory and in tests
 
-- **Opening anew after a large change** (spec, section 6, "Memory"): when SQLite's program has more than 100 MB beyond the file's size, nothing waits to be taken and no `whole` is open. Test: every row changed, all taken, the memory is given back, and the next question is answered; nothing is opened anew while something is not taken.
 - **New:** `web/plugin-kit/src/database.ts` (what the plugin calls, and its errors), `web/plugin-kit/src/database-program.ts` (loads the program and speaks with it), `web/plugin-kit/src/database-opening.ts` (S5: journal, length, header, check), `web/plugin-kit/src/database-saving.ts` (S4: the copy of one moment, one hand-over at a time, and the question how the file stands), `tests/plugin-database.json` (the cases of C2), `web/plugin-kit/test/database.test.ts`.
 - **Changed:** `leafpeek.ts` and `index.ts` (the types), `kit.ts` (hands it over, by the manifest's line), `files.ts` (`move` and `remove` refuse the one that is open), `files-in-memory.ts`, `stage.ts` and `testing.ts` (a plugin with a database can be played), `limits.ts`.
 - **One small inner interface** for "read the file", "hand over this piece" and "how does it stand". The memory has it here, the guard in step 6, the disk in step 9.
@@ -228,7 +244,8 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
   - **a plugin without `database: true` that opens one gets the error that names the line (C10);**
   - **a refused hand-over and then a change elsewhere (C26),** through the kit's own saving;
   - the clock (C12).
-- **Two things that the program leaves to this step:**
+- **Three things that the program leaves to this step:**
+  - **After any trap, and after an error of JavaScript's own in the middle of a call, that copy of the program is never called again** (S4). The plugin gets `"over"`. Test: a clock that throws within a question.
   - A text with half a letter (a lone surrogate) is refused here, by `isWellFormed`. `TextEncoder` would put a replacement sign in its place without a word.
   - The limit of 5 seconds goes by the same clock as `datetime('now')`. A test whose clock stands still has no limit then, and the guide for authors says so.
 - **On Windows:** `npm test`.
@@ -246,12 +263,27 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 - **New:** `tests/browser/plugin-goes-wrong.test.mjs` gets an endless loop in WebAssembly in a plugin from a file, which is ended like one in JavaScript. And `tests/browser/plugin-database.test.mjs`: the cases of C2 and C1 in three browsers; an end after the first and after the last piece (C3); the random changes with a reload (C4); the bytes that the storage gets (C5); the files of C6; full (C8); no end and too much (C9); a plugin from a file over a reload, and one without the line (C10); **a plugin that is turned off during the check, and the file afterwards (C20)**; the reader's program broken right after it took a hand-over (C19); **two plugins that save when there is room for one, and what the page says (C22)**; a page without such a plugin does not load the program (C14).
 - **Also run:** all of `npm run test:browser`, and nothing skipped. `plugin-ways-out` in three browsers is C11. `npm test` and `npm run test:full` in `official-web-app/`, after `npm run library`.
 - **During the check** is found without waiting: the test gives the plugin a store whose check is long, and turns the plugin off when the kit has said that the check has begun. For that the kit tells the reader so in a message of its own, which also the page's word can use. The same once more with the 60 seconds over, by the guard's answers: no byte of the file differs, and nothing was handed over (C20).
+- **Started anew after a large change** (S6, C29):
+  - **Changed for it:**
+    - `web/plugin-kit/src/shut-in/`: the kit's word `start_anew`, sent when S6's conditions hold.
+    - `rust/web/src/shut_in/own_files.rs` and `own_files/database.rs`: the word and its answer. A piece of a hand-over takes the wish back.
+    - `rust/web/src/shut_in.rs` and `rust/host/src/plugins/run.rs`: a run says that it wants it, and only once it is ready. A start says whether it is still possible.
+    - `rust/host/src/plugins/running.rs`: at the end of a step, after the events were passed on, the goodbye by `let_end`, then `listens`. That it was done stays with `Running`. `comes_back` stays false, so that the page counts nothing.
+  - **Tests without a browser,** in `rust/web/src/shut_in/tests.rs`, where the test plays the plugin:
+    - the word, the goodbye, a hand-over after it that is taken, "bye", and the new start;
+    - an event that comes between the goodbye and the new start reaches the new run, and what the page had handed over comes again;
+    - no new start before the plugin is ready, after a hand-over that took the wish back, for a second word, and for one after the player turned it off and on;
+    - a plugin that the player turns off after its word stays off;
+    - one from a file that does not say "bye" rests;
+    - the view has no problem and no count.
+  - **A test in `tests/browser/plugin-database.test.mjs`:** a plugin whose sort takes 200 MB in a small database is started anew once, has its rows, and is not started anew by the same sort once more.
+  - **What was given up** (`Run::gave_up`) must outlive the run by then, or a new start takes the player's notice away.
 - **A first look at the time:** opening 120 MB and one hand-over, on the Mac and in Chrome on the Windows PC, there with 180 MB too (the number that decides, now in the browser). An opening above 5 seconds stops the step, and the lead decides.
 
 ### 7. Measured in the browsers
 
 - **New:** `tests/browser/measure/database.mjs`, run by hand, and its line in `docs/browser-reader.md`. The large stores are made by `tests/made-database.mjs`, which gets sizes of 120 and 180 MB.
-- **What:** the table in S8, without its column for Node, which step 9 measures. Three runs each, load below 4 before each, the smallest and the largest written down.
+- **What:** the table in S8, without its column for Node, which step 9 measures. And the memory after a change to every row, before and after the plugin was started anew (S6): that the browser gives it back is only assumed so far. Three runs each, load below 4 before each, the smallest and the largest written down.
 - **Done when** the numbers are a comment on this item and on the Market Analyzer's, with each limit held or named as missed (C16).
 
 ### 8. Example, documents, records
@@ -287,7 +319,7 @@ The Progression Tracker's plan is on the branch `tracker-in-typescript`. The Deb
 
 One block, in step 8. Two things come earlier, with what they describe: step 3 writes the longer start, the new word of the view and WebKit's no into `docs/browser-reader.md` and `docs/displays.md`, and step 6 the policy into `docs/browser-reader.md` and `docs/design.md`.
 
-- **`docs/plugins.md`** [Public-Plugin-API]: "A database", the manifest's line, and "What the kit has". Also what S8 lists for authors: `saved()`, `"full"`, opening while the plugin starts, broken text.
+- **`docs/plugins.md`** [Public-Plugin-API]: "A database", the manifest's line, and "What the kit has". Also what S8 lists for authors: `saved()`, `"full"`, opening while the plugin starts, broken text. And three sentences: temporary tables are never saved; large changes to the tables belong to the plugin's start; after a large change or question LeafPeek may end the plugin and start it again, once, so what matters is saved and not only kept in memory.
 - **`docs/browser-reader.md`** (the guide that `docs/displays.md` points to): the policy and why the word is back, how changes are handed over, the room, the tests, the new file among the reader's files.
 - **`docs/displays.md`** [Public-Display-API]: the new word `database` in what a page shows before loading, and the view's word that a plugin is still starting.
 - **`docs/design.md`** [Design-Decision]: "A plugin has no WebAssembly" is replaced, with the measurement and the date; the database, and why not the whole file.
@@ -320,3 +352,4 @@ What the tests cannot show:
 | 7 | 2 | 16 | 7, 9 | 25 | 4 |
 | 8 | 1, 2, 6 | 17 | 5, 6 | 26 | 1, 5 |
 | 9 | 1, 6 | 18 | 2, 5, 9 | 27, 28 | 1 |
+| | | | | 29 | 6 |
