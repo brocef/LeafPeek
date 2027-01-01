@@ -39,8 +39,8 @@ export interface PlayedInTurn extends PlayedBook {
 
 type Fields = Record<string, unknown>;
 
-/** The value that a change makes of the one before: `{"~": {name or place: change}, "-": [names that are gone]}`. Anything else stands for itself. */
-function changed(before: unknown, change: unknown): unknown {
+/** The value that a change makes of the one before: `{"~": {name or place: change}, "-": [names that are gone]}`. Anything else stands for itself. @internal */
+export function changed(before: unknown, change: unknown): unknown {
   if (!isFields(change) || !isFields(change["~"])) return change;
   if (Array.isArray(before)) {
     const found: unknown[] = [...before];

@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
 import { textForChecksum } from "../../web/plugin-kit/src/book.js";
 import quester from "../party_quester/index.js";
 import tracker from "../progression_tracker/index.js";
-import { BOOK as TRACKERS, bookOf } from "./trackers-book.js";
+import { BOOK as TRACKERS, type Line, bookOf, wholeRun } from "./trackers-book.js";
 
 const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const tables = tableTexts(["items"], (file) => read(`leafpeek/tables/${file}`));
@@ -55,23 +55,40 @@ test.each(OTHERWISE)("line $line is still another answer than the book's: $reaso
 test("no more than three are named", () => expect(OTHERWISE.map(({ line }) => line)).toEqual([1754, 1763, 2333]));
 
 describe("the Progression Tracker's book", () => {
-  /** These hold what the Tracker does when a file is refused, or when its list ends in empty lines. They come with the plan's step 4b, which writes the saving (docs/work/2026-12-29-the-progression-tracker-is-written-with-the-plugin-kit/). */
-  const LATER = [
-    "a session that cannot be saved",
-    "the kept session is the last line, which ends in two line ends", "the kept session is the last line, which ends in CR and LF twice", "the kept session is the last line, which ends in LF and CR",
-  ];
-  const played = (lines: typeof TRACKERS.lines) => playBookInTurn(tracker, bookOf(lines), { manifest: read("plugins/progression_tracker/plugin.waiting.yaml"), tables, sha256 });
+  /** The only answers and files that are not the book's, each with what the Tracker answers and writes there. All have to do with a file whose answer comes later, but for three in which a session was in the list already. */
+  const TRACKER_OTHERWISE = JSON.parse(read("plugins/test/tracker-otherwise.json")) as { line: number; run: string; reason: string; answer?: Record<string, unknown>; files?: Record<string, unknown> }[];
+  const RUNS = [...new Set(TRACKER_OTHERWISE.map(({ run }) => run))];
+  const played = (lines: readonly Line[]) => playBookInTurn(tracker, bookOf(lines), { manifest: read("plugins/progression_tracker/plugin.waiting.yaml"), tables, sha256 });
+  /** The lines of a run, with what is otherwise in the place of the book's. */
+  function mended(run: string, without?: number): Line[] {
+    const from = TRACKERS.lines.findIndex((line) => line.run === run) + 2; // as the book's own lines are counted
+    return wholeRun(run).map((line, at) => {
+      const other = TRACKER_OTHERWISE.find((one) => one.line === from + at && one.line !== without);
+      if (!other) return line;
+      expect(other.run).toBe(run);
+      return { ...line, ...(other.answer && { answer: { sha256: sha256(textForChecksum(other.answer)) } }), ...(other.files && { files: other.files }) };
+    });
+  }
 
-  test("has 491 runs with 19,744 messages", () => expect([TRACKERS.head, TRACKERS.lines.length]).toEqual([expect.objectContaining({ runs: 491, messages: 19_744 }), 19_744]));
-
-  test("every answer is the book's in all runs but the four that are about saving", async () => {
-    const { leftOut, ...found } = await played(TRACKERS.lines.filter(({ run }) => !LATER.includes(run)));
-    expect(found).toEqual({ runs: 487, messages: 19_574, different: [] });
-    // What the system said in Rust, where the kit has words of its own
-    expect(new Set(leftOut.map(({ now }) => now))).toEqual(new Set(["LeafPeek could not read the file"]));
+  test("has 491 runs with 19,744 messages, and every answer is the book's, but for those that are named", async () => {
+    expect([TRACKERS.head.runs, TRACKERS.head.messages]).toEqual([491, 19_744]);
+    const { leftOut, ...found } = await played([...TRACKERS.lines.filter(({ run }) => !RUNS.includes(run)), ...RUNS.flatMap((run) => mended(run))]);
+    expect(found).toEqual({ runs: 491, messages: 19_744, different: [] });
+    // What the system said in Rust, where the kit has words of its own. Each tells what really happened: in the one run a folder lies in the place of current.json, and in the other in the place of both files
+    const words = (run: string): string[] => [...new Set(leftOut.filter((one) => one.run === run).map(({ now }) => now))];
+    expect([...new Set(leftOut.map(({ run }) => run))].sort()).toEqual(["a kept session that cannot be opened", "a session that cannot be saved"]);
+    expect([words("a kept session that cannot be opened"), words("a session that cannot be saved")]).toEqual([["LeafPeek could not read the file"], ["LeafPeek could not write the file"]]);
   }, 60_000);
 
-  test.each(LATER)("%s: it is still another answer than the book's", async (run) => {
-    expect((await played(TRACKERS.lines.filter((line) => line.run === run))).different).toHaveLength(1);
+  test.each(TRACKER_OTHERWISE)("line $line is still otherwise than in the book: $reason", async ({ line, run }) => {
+    const first = TRACKERS.lines.findIndex((one) => one.run === run) + 2, { different } = await played(mended(run, line));
+    expect(different.map((one) => one.line - 2 + first)).toEqual([line]);
+  });
+
+  test("they are in six of the seven runs that the spec names, for the seventh is the book's but for the system's words", () => {
+    expect(RUNS).toEqual([
+      "the kept session is the last line, which ends in two line ends", "the kept session is the last line, which ends in CR and LF twice", "the kept session is the last line, which ends in LF and CR",
+      "another session in the same moment has numbers of its own", "evening 435", "a session that cannot be saved",
+    ]);
   });
 });

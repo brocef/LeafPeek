@@ -2,10 +2,10 @@
 import type { Event, LeafPeek, Reading, State } from "@leafpeek/plugin-kit";
 import type { KeptSession } from "./kept.js";
 import { type Ends, bagOf, ends } from "./looks.js";
-import { Saving } from "./saving.js";
+import { Saving, isAboutSaving } from "./saving.js";
 import { Session, type Used } from "./session.js";
 
-/** Seconds. */
+/** Seconds, also until what was refused is tried again. */
 const SAVE_EVERY = 10;
 /** Seconds for which events from before the click on End may still arrive. */
 const LATE = 2;
@@ -16,6 +16,18 @@ export type Status = "ended" | "waits" | "running" | "paused";
 
 /** The functions behind the buttons. Each is made once, since the same button stands on the panel and on the card. */
 export type Press = Readonly<Record<"start" | "clear" | "pause" | "resume" | "end" | "finish" | "notNow", () => void>>;
+
+/** A click on "Start session" or "Clear", with what was known then. */
+interface Click {
+  readonly does: "start" | "clear";
+  /** The date, for the file. */
+  readonly date: string;
+  readonly now: number;
+  readonly oldExp: Reading<number> | null;
+  readonly pictures: boolean;
+  /** How much of `#later` had come before it. */
+  readonly after: number;
+}
 
 export class Tracker {
   session: Session | null = null;
@@ -32,8 +44,8 @@ export class Tracker {
   asksAgain = false;
 
   readonly press: Press = {
-    start: () => this.#start(),
-    clear: () => this.#clear(),
+    start: () => this.#leaves("start"),
+    clear: () => this.#leaves("clear"),
     pause: () => { this.#clicked(); this.#pause(); },
     resume: () => { this.notice = ""; this.#goOn(); },
     end: () => this.#end(),
@@ -50,6 +62,14 @@ export class Tracker {
   #savedAt = 0;
   /** When an ended session is added to the list, or null. */
   #writeAt: number | null = null;
+  /** Is kept once the ended session is put away or that was refused. null while nothing of it goes on. */
+  #putting: Promise<void> | null = null;
+  /** The events and states that came meanwhile, in their order. Which session they belong to is known only then. */
+  #later: (() => void)[] = [];
+  /** The last click that waits for it. */
+  #click: Click | null = null;
+  /** When the copy of a session that is in the list is tried to be removed again. */
+  #cleanAt = -Infinity;
   /** The click on End. */
   #endedAt = 0;
   /** The same as a date, for the file. */
@@ -63,22 +83,19 @@ export class Tracker {
 
   constructor(leafpeek: Used & Pick<LeafPeek, "clock" | "settings" | "files">) {
     this.#leafpeek = leafpeek;
-    this.#saving = new Saving(leafpeek.files, () => { this.notice = "could not save the session: LeafPeek could not write the file"; });
+    this.#saving = new Saving(leafpeek.files, (notice) => { if (notice !== "" || isAboutSaving(this.notice)) this.notice = notice; });
   }
 
   /** A session that was kept goes on, paused. */
   async open(): Promise<void> {
-    const { kept, notice } = await this.#saving.open();
-    this.notice = notice;
+    const kept = await this.#saving.open();
     if (!kept) return;
     this.#beginWith(Session.ofKept(this.#leafpeek, kept));
     if (!kept.ended) return;
     // LeafPeek stopped after the click on End and before the session was in the list, or before its kept copy was gone
-    [this.ended, this.#endedDate, this.notice] = [true, kept.ended, ""];
-    if (await this.#saving.isInTheList(kept)) this.#saving.clear();
-    else this.#saving.putAway(this.#keptNow()!);
-    this.session = null;
-    await this.#saving.done();
+    [this.ended, this.#endedDate, this.#writeAt] = [true, kept.ended, 0];
+    this.#leaves("clear");
+    await this.#isOver();
   }
 
   #beginWith(session: Session): void {
@@ -86,11 +103,17 @@ export class Tracker {
     [this.session, this.ended] = [session, false];
   }
 
-  /** The end of the plugin. Keeps the session for the next time, paused. One that is paused already was kept then. */
-  close(): Promise<void> {
+  /** The end of the plugin. Puts an ended session away, and keeps another for the next time, paused. One that is paused already was kept then, unless that was refused. */
+  async close(): Promise<void> {
+    this.#click = null; // its session had not begun
+    await this.#isOver();
     this.#write();
     if (!this.ended && this.session?.runningSince != null) this.#pause();
-    return this.#saving.done();
+    await this.#isOver();
+    await this.#saving.done();
+    if (!this.ended && this.#saving.owes) this.#keep(); // perhaps it can be written now
+    if (this.ended) this.#clean();
+    await this.#saving.done();
   }
 
   // Clicks
@@ -99,17 +122,30 @@ export class Tracker {
     this.session?.clicked(this.now);
   }
 
-  #start(): void {
+  /** "Start session" or "Clear": the ended session leaves the screen once it is put away. Until then it stays, so that it cannot be lost. */
+  #leaves(does: Click["does"]): void {
+    // The button was drawn before a click that waited has begun another session
+    if (!this.ended) return;
+    const click: Click = { does, date: this.#leafpeek.clock.date(), now: this.now, oldExp: this.#oldExp, pictures: this.#pictures, after: this.#later.length };
     this.#write();
-    this.#beginWith(new Session(this.#leafpeek, this.#leafpeek.clock.date()));
-    this.#notNow = false;
-    this.#goOn();
+    if (this.#putting) {
+      this.#click = click;
+      return;
+    }
+    this.#clean();
+    this.#does(click);
   }
 
-  /** Takes an ended session off the screen. It stays in the list. */
-  #clear(): void {
-    this.#write();
-    this.session = null;
+  #does({ does, date, now, oldExp, pictures }: Click): void {
+    if (does === "clear") {
+      this.session = null; // it stays in the list
+      return;
+    }
+    [this.now, this.#oldExp, this.#pictures, this.#notNow] = [now, oldExp, pictures, false];
+    this.#beginWith(new Session(this.#leafpeek, date));
+    this.#goOn();
+    // Written over the copy at once: if LeafPeek stopped before, the next start would find the copy alone
+    if (this.#saving.copyIsLeft) this.#keep();
   }
 
   /** The session runs from now on. */
@@ -167,12 +203,45 @@ export class Tracker {
 
   // Saving
 
-  /** Adds an ended session to the list. */
+  /** Begins to put an ended session away, unless that goes on already. */
   #write(): void {
     const ended = this.#writeAt === null ? null : this.#keptNow();
     if (!ended) return;
-    [this.#waitsFor, this.#looksOn, this.#writeAt, this.notice] = [[], false, null, ""];
-    this.#saving.putAway(ended);
+    [this.#waitsFor, this.#looksOn, this.#writeAt] = [[], false, null];
+    this.#putting = this.#saving.putAway(ended).then((isPutAway) => this.#wasPut(isPutAway));
+  }
+
+  /** The ended session is in the list, or that was refused. Then it stays, and a click that waited is forgotten. */
+  #wasPut(isPutAway: boolean): void {
+    const click = this.#click;
+    [this.#putting, this.#click, this.#cleanAt] = [null, null, this.now + SAVE_EVERY];
+    if (!isPutAway) this.#writeAt = this.now + SAVE_EVERY;
+    else if (click) {
+      this.#later.splice(0, click.after); // from before the click, so not of a new session
+      this.#does(click);
+    }
+    // One of them can begin the next try, which the others then wait for
+    while (!this.#putting) {
+      const next = this.#later.shift();
+      if (!next) return;
+      try {
+        next();
+      } catch (error) {
+        this.#leafpeek.log(`what came while a session was saved could not be taken in: ${String(error)}`); // nobody else would tell of it here
+      }
+    }
+  }
+
+  /** Is kept once no ended session is being put away. */
+  async #isOver(): Promise<void> {
+    while (this.#putting) await this.#putting;
+  }
+
+  /** Tries once more to get the copy of a session out of the way that is in the list already. */
+  #clean(): void {
+    if (!this.#saving.copyIsLeft) return;
+    this.#cleanAt = this.now + SAVE_EVERY;
+    void this.#saving.clean();
   }
 
   #keptNow(): KeptSession | null {
@@ -190,6 +259,10 @@ export class Tracker {
   // What LeafPeek tells
 
   add(event: Event): void {
+    if (this.#putting) {
+      this.#later.push(() => this.add(event));
+      return;
+    }
     const { session } = this;
     if (!session || (this.ended && this.#writeAt === null)) return;
     if (event.kind === "stint_started") {
@@ -211,6 +284,11 @@ export class Tracker {
     // `visible` says only that it was read, also when the reading was not accepted (docs/design.md, section 7.3). It is what is left without `picture_time`: when no picture arrives, where nothing is visible, or with an
     // older LeafPeek. No EXP at all is not an old one, since the first one accepted is no gain
     this.#oldExp = exp && !(picture === null ? exp.visible : exp.read_at >= picture) ? exp : null;
+    if (this.#putting) {
+      this.#later.push(() => this.takeIn(state));
+      return;
+    }
+    if (this.ended && time >= this.#cleanAt) this.#clean();
     const { session } = this;
     if (!session) return;
     if (this.#pictures) session.picture(picture ?? time);
@@ -225,7 +303,7 @@ export class Tracker {
       this.#ask(); // shown once it is closed
     }
     if (this.stillWaitsFor()?.length === 0) this.#finish();
-    if (((!this.ended && isRunning) || this.#waitsFor.length > 0) && time - this.#savedAt >= SAVE_EVERY) this.#keep();
+    if (((!this.ended && (isRunning || this.#saving.owes)) || this.#waitsFor.length > 0) && time - this.#savedAt >= SAVE_EVERY) this.#keep();
     if (this.#writeAt !== null && time >= this.#writeAt) this.#write();
   }
 
