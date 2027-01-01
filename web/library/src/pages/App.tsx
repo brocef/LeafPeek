@@ -10,9 +10,12 @@ import { ItemIconsProvider } from "../parts/icons.js";
 import { heldBackWords } from "../read/held-back.js";
 import { readView, type ViewNotice } from "../read/view.js";
 import type { HeldBack } from "../reader/messages.js";
+import type { PluginsFromFiles } from "../reader/plugins/from-files.js";
 import { Banner } from "./Banner.js";
 import { Controls } from "./Controls.js";
+import { ManagePlugins } from "./ManagePlugins.js";
 import { Missing } from "./Missing.js";
+import { noticeOf } from "./Named.js";
 import { NavigationContext } from "./navigation.js";
 import { NotShared } from "./NotShared.js";
 import { Overview } from "./Overview.js";
@@ -53,16 +56,19 @@ export interface AppProps {
   overlayTooOldForFiles?: boolean;
   /** What gets no more room in the browser (`current().keeping.heldBack` of `@leafpeek/web/reader`): every page then says what is full, what still works and what the player can do. Leave it out where the app says so itself, with `heldBackWords`. */
   heldBack?: readonly HeldBack[];
+  /** `plugins` of a `BrowserReader`: the app then has the page "Manage plugins", on which the player loads plugins from files, updates and removes them. Leave it out, and nothing of that is shown. */
+  plugins?: PluginsFromFiles;
   /** The app's own page, drawn while `route` is null, whatever the connection does. */
   children?: ReactNode;
 }
 
-export function App({ connection, look, route: asked, go, href = hashFromRoute, foot, version: ofApp, howToShare, says, top, notices = [], overlayTooOldForFiles, heldBack = [], children }: AppProps) {
+export function App({ connection, look, route: asked, go, href = hashFromRoute, foot, version: ofApp, howToShare, says, top, notices = [], overlayTooOldForFiles, heldBack = [], plugins, children }: AppProps) {
   const snapshot = useSnapshot(connection);
   const shared = snapshot.state !== "not_shared";
   const view = useMemo(() => readView(snapshot.view), [snapshot.view]);
-  // An address for Controls where the program has none, as in a reader inside the browser, shows the Overview.
-  const route: Route | null = asked?.page === "controls" && view.controls === null ? { page: "overview" } : asked;
+  // An address for Controls where the program has none, as in a reader inside the browser, shows the Overview, and so does one for plugins from files where the app takes none.
+  const route: Route | null = (asked?.page === "controls" && view.controls === null) || (asked?.page === "plugins" && !plugins) ? { page: "overview" } : asked;
+  const manages = route?.page === "plugins"; // it needs no game, and what is begun on it goes on when one is shared
   const given = useRef(new Set<string>()); // the plugins that have given a card since the page was opened, whatever page was shown then
   for (const plugin of view.plugins) if (plugin.overview !== null) given.current.add(plugin.name);
   const sender = useMemo(() => senderOf(connection), [connection]);
@@ -77,9 +83,9 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
   const banner = sentence.banner ? <Banner text={sentence.text} tone={sentence.tone} /> : null;
   const strip = top == null ? null : <div className="lp-top">{top}</div>;
   const full = heldBackWords(heldBack, (name) => view.plugins.find((one) => one.name === name)?.title ?? name).map((text): ViewNotice => ({ text, tone: "warning" }));
-  const banners = (list: readonly ViewNotice[]) => list.map(({ text, tone }, place) => <Banner key={place} text={text} tone={tone} />);
+  const banners = (list: readonly ViewNotice[], drawn: (text: string) => ReactNode = (text) => text) => list.map(({ text, tone }, place) => <Banner key={place} text={drawn(text)} tone={tone} />);
 
-  if (route !== null && (look === null || (shared && snapshot.view === null))) {
+  if (route !== null && (look === null || (shared && snapshot.view === null && !manages))) {
     return (
       <LookProvider look={look ?? {}}>
         <div className="lp-app">
@@ -96,12 +102,14 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
   let page: ReactNode;
   if (route === null) {
     page = children;
+  } else if (route.page === "plugins") {
+    page = plugins && <ManagePlugins plugins={plugins} listed={shared ? view.plugins : []} />;
   } else if (!shared) {
     page = <NotShared page={route.page} title={sentence.text} howToShare={howToShare} />;
   } else if (route.page === "plugin") {
     const plugin = view.plugins.find((p) => p.name === route.name);
     // Keyed by name: another plugin's page keeps nothing of this one's (typed text, folded sections, its own page's frame).
-    page = plugin ? <PluginPage key={plugin.name} plugin={plugin} send={send} overlayTooOldForFiles={overlayTooOldForFiles} /> : <Missing name={route.name} />;
+    page = plugin ? <PluginPage key={plugin.name} plugin={plugin} send={send} overlayTooOldForFiles={overlayTooOldForFiles} manages={plugins !== undefined} /> : <Missing name={route.name} />;
   } else if (route.page === "settings") {
     page = <Settings owner={route.owner} view={view} send={send} />;
   } else if (route.page === "controls" && view.controls !== null) {
@@ -109,18 +117,18 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
   } else {
     page = <Overview plugins={view.plugins} given={given.current} areas={view.areas} now={view.now} not_needed={view.not_needed} silent={view.silent} reading={view.reading} values={view.values} send={send} />;
   }
-  const live = route !== null && shared; // a page drawn from the view
+  const live = route !== null && shared && !manages; // a page drawn from the view
   return (
     <LookProvider look={look ?? {}}>
       <NavigationContext.Provider value={navigation}>
         <div className="lp-app">
-          <Sidebar plugins={shared ? view.plugins : null} route={route} sentence={sentence} controls={view.controls} foot={foot} version={version} pace={pace} />
+          <Sidebar plugins={shared ? view.plugins : null} manages={plugins !== undefined} route={route} sentence={sentence} controls={view.controls} foot={foot} version={version} pace={pace} />
           <main className={`lp-main${live && !usable ? " lp-dimmed" : ""}`}>
             {strip}
             {banners(notices)}
             {banners(full)}
-            {route !== null && banner}
-            {live && banners(view.notices)}
+            {route !== null && !manages && banner}
+            {live && banners(view.notices, noticeOf)}
             {live && banners(view.controls?.told ?? [])}
             {live ? <ItemIconsProvider versions={view.icons} send={send}>{page}</ItemIconsProvider> : page}
           </main>

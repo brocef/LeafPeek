@@ -16,12 +16,12 @@ use reader::{plain_view, showable};
 use telling::logs::Moment;
 use types::{Json, Object};
 
-use crate::core::{Options, Reads, Refused, Reporting, Wanted, locked};
+use crate::core::{Host, Options, Reads, Refused, Reporting, Wanted, locked};
 use crate::driven::{Driven, Either, InProgram, Makes, Outside, Steps};
 use crate::given::{Clock, Level, Log, say};
 use crate::held::Shelf;
 use crate::joining::{Console, CoreLogs, Places, Prints, Reader, Sentences, for_engine};
-use crate::plugins::loaded::{Copying, NOT_APART};
+use crate::plugins::loaded::{Copying, NOT_APART, Now};
 use crate::plugins::room::{EACH, Room};
 use crate::plugins::{Loaded, Manifest, Starts};
 
@@ -471,7 +471,11 @@ impl BrowserReader {
         let look = loaded.take(content, checksum, &agreed, copy)?;
         // One whose copy was never made can have settings already, which the player may have changed since
         let from = loaded.own(&look.manifest.name).filter(|own| copy && !loaded.has_settings(&own.name));
-        self.host.host().put(look.manifest, from);
+        let (host, name) = (self.host.host(), look.manifest.name.clone());
+        host.put(look.manifest, from);
+        if look.before.is_none() {
+            turned_on(host, &name)?; // the player has just said that they want it, also when its file says "on: false". An update stays as they have it
+        }
         Ok(())
     }
 
@@ -479,6 +483,19 @@ impl BrowserReader {
     pub fn go_back(&self, name: &str) -> Result<(), String> {
         self.loaded()?;
         if self.host.host().go_back(name, "") { Ok(()) } else { Err("No plugin from a file runs in the place of one of LeafPeek's own under this name.".to_owned()) }
+    }
+
+    /// The player starts the plugin that is kept under this name, without its file: one that LeafPeek's own runs in the place of, that was stopped, or that would get more than was agreed to. `agreed`, a JSON list: what of `asks`
+    /// in `plugins_from_files` the player has seen. Nothing happens to one that is on.
+    pub fn start_kept(&self, name: &str, agreed: &Json) -> Result<(), String> {
+        let (loaded, host) = (self.loaded_apart()?, self.host.host());
+        let agreed: Vec<&str> = agreed.list().unwrap_or_default().iter().filter_map(Json::text).collect();
+        let manifest = loaded.take_again(name, &agreed)?;
+        if !host.plugin(name).is_some_and(|plugin| !plugin.manifest().own && plugin.on()) {
+            host.put(manifest, None);
+            turned_on(host, name)?; // also when the player had turned it off
+        }
+        Ok(())
     }
 
     /// Takes a plugin from a file away. With `data`, all that it has kept goes too, and then it cannot save any more. LeafPeek's own, if there is one, runs again.
@@ -499,9 +516,24 @@ impl BrowserReader {
         loaded.remove(name, data)
     }
 
-    /// What is kept of plugins from files (`Loaded::list`).
+    /// What is kept of plugins from files (`Loaded::list`), and with it `own`, LeafPeek's own plugins: `[{"name", "title", "on", "replaced", "problem", "takes"}]`. `replaced`: one from a file has its place.
     pub fn plugins_from_files(&self) -> Result<String, String> {
-        Ok(self.loaded()?.list().written())
+        let (loaded, host) = (self.loaded()?, self.host.host());
+        let now = |name: &str, own: bool| {
+            let plugin = host.plugin(name).filter(|plugin| plugin.manifest().own == own)?;
+            Some(Now { on: plugin.on(), called: plugin.titles().0, problem: plugin.shown_problem(), takes: plugin.takes() })
+        };
+        let own = loaded.all_own().iter().map(|own| {
+            let (now, replaced) = (now(&own.name, true).unwrap_or_default(), host.is_from_a_file(&own.name));
+            let found = Object::new().with("name", own.name.as_str()).with("title", own.title.as_str()).with("on", now.on).with("replaced", replaced);
+            Json::from(found.with("problem", now.problem).with("takes", now.takes.map(i64::from)))
+        });
+        let own = own.collect::<Json>();
+        let mut list = loaded.list(|name| now(name, false));
+        if let Json::Object(list) = &mut list {
+            list.set("own", own);
+        }
+        Ok(list.written())
     }
 
     /// This reader takes the place of one that broke, whose plugins were ended just now (`Plugins::rest`).
@@ -525,6 +557,11 @@ impl BrowserReader {
         let path = self.folder.join(path);
         self.files.read(&path).map_err(|error| said(&error, &path))
     }
+}
+
+/// Turns a plugin on as the player's own switch does, so that it is kept.
+fn turned_on(host: &Host, name: &str) -> Result<(), String> {
+    host.send(&Object::new().with("type", "turn").with("plugin", name).with("on", true).into())
 }
 
 /// Puts a piece of a file into the folder (`Memory::take`), which then has the folders that the file lies in. The file is there with its last piece. This is no part of `BrowserReader`: what a

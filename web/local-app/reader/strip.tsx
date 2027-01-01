@@ -17,11 +17,25 @@ export function aboutTheGame(view: unknown): string | null {
   return null;
 }
 
+/** What the player has to know of the files that LeafPeek keeps in this browser, or null when all is well. */
+export function aboutKeeping({ keeping }: ReaderState): string | null {
+  if (keeping === null) return null;
+  const { state, why, lost } = keeping;
+  if (state === "elsewhere" || state === "asking" || state === "unanswered") return "LeafPeek is open in another tab of this browser. Close that tab, and this one goes on by itself.";
+  if (state === "newer") return "What this browser has kept is from a newer LeafPeek. Load this page anew. If you go on without it, it stays as it is, and nothing new is kept.";
+  if (state === "damaged") return `This browser cannot read ${lost.length === 1 ? "1 file" : `${lost.length} files`} that LeafPeek had kept.`;
+  if (state === "failing") return `What is new could not be saved: ${why} It is tried again.`;
+  if (state === "full") return `There is too much to keep: ${why}`;
+  return state === "off" ? `Nothing new is kept in this browser: ${why}` : null;
+}
+
 /** What is wrong now, in sentences. */
 export function troubles(state: ReaderState, view: unknown, silent: number): string[] {
   const found: string[] = [];
   if (state.stage === "failed") found.push(`The reader has failed: ${state.why} Start a new one.`);
   if (silent >= SILENT) found.push(`The reader has said nothing for ${Math.round(silent / 1000)} seconds. Wait, or start a new one.`);
+  const kept = state.stage === "failed" || state.stage === "ended" ? null : aboutKeeping(state);
+  if (kept) found.push(kept);
   if (!state.sharing || !state.look) return found;
   if (state.look.problem) found.push(`The last picture was not read: ${state.look.problem}`);
   else {
@@ -84,6 +98,12 @@ export function Strip({ reader, address, anew }: { reader: BrowserReader; addres
       )}
       {lacking.length > 0 && <p className="trouble">LeafPeek reads the game in Chrome or Edge on a computer. This browser has no {lacking.join(" and no ")}.</p>}
       {troubles(state, view, silent).map((text) => <p className="trouble" key={text}>{text}</p>)}
+      {state.stage === "loading" && (state.keeping?.state === "newer" || state.keeping?.state === "damaged") && (
+        <p>
+          {state.keeping.state === "damaged" && <button className="lp-button" onClick={() => reader.goOn("without the lost files")}>Go on without these files</button>}
+          <button className="lp-button" onClick={() => reader.goOn("keep nothing")}>Go on and keep nothing</button>
+        </p>
+      )}
       {state.look && (
         <details open>
           <summary>What an overlay would write on the game</summary>

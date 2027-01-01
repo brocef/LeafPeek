@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use types::protocol::RENAMED;
-use types::ui::check::{LONGEST_GROUP, LONGEST_NAME, LONGEST_TITLE, MOST_GROUPS, SHORT_TITLE, is_plugin_name};
+use types::ui::check::{LONGEST_GROUP, LONGEST_NAME, LONGEST_TITLE, MOST_GROUPS, SHORT_TITLE, is_plugin_name, is_title};
 use yaml::{Data, Id, Item};
 
 use super::manifest::{told_from, word};
@@ -287,8 +287,14 @@ fn read(text: &str, path: &Path) -> Result<Manifest, String> {
     }
     let title = field("title").and_then(word).and_then(Result::ok).filter(|title| (1..=LONGEST_TITLE).contains(&title.chars().count()));
     let title = title.ok_or_else(|| format!("it needs a \"title\", of 1 to {LONGEST_TITLE} letters"))?;
+    // As in a plugin.yaml: such a title could name nobody or read as another one, and the overlay takes no view with it
+    let unseen = |field: &str| format!("its \"{field}\" has to have letters that can be seen, and no line break or hidden sign, such as one that turns the writing direction");
+    if !is_title(&title) {
+        return Err(unseen("title"));
+    }
     let short_title = match field("short_title") {
         None | Some(Item::Null) => None,
+        Some(Item::Text(short)) if !short.is_empty() && short.chars().count() <= SHORT_TITLE && !is_title(short) => return Err(unseen("short_title")),
         Some(Item::Text(short)) if short.chars().count() <= SHORT_TITLE => Some(short.clone()),
         Some(_) => return Err(format!("its \"short_title\" has to be a text of at most {SHORT_TITLE} letters")),
     };

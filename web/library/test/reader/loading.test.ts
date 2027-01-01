@@ -15,6 +15,7 @@ function leafpeek(kept = 0) {
     apart: notes("apart"),
     plugins_from_files: () => JSON.stringify({ apart: null, plugins: Array.from({ length: kept }, () => ({ there: true })) }),
     plugin_file: (_, given) => (asked.push(given === undefined ? ["look"] : ["load", given]), given === undefined ? '{"name": "one"}' : ""),
+    start_kept: notes("start_kept"),
     go_back: notes("go_back"),
     remove_plugin: notes("remove_plugin"),
     handle: () => (asked.push(["handle"]), STEP),
@@ -70,6 +71,16 @@ test("a file is not even handed to LeafPeek before the browser has answered; a y
   expect(await asks({ does: "load", file, checksum: "5", agreed: ["reads:shop"], copy: true })).toEqual([{ answer: null }]);
   expect(asked).toEqual([["load", '{"checksum":"5","agreed":["reads:shop"],"copy":true}'], ["handle"]]);
   expect(keeps).toHaveBeenCalledTimes(2);
+});
+
+test("a kept one that is started again waits for the browser's answer too, and brings with it what the player has seen", async () => {
+  const { answers, asked, asks, changed } = played();
+  const started = asks({ does: "start", name: "one", agreed: ["names"] });
+  await turn();
+  expect(asked).toEqual([]);
+  answers[0]!(true);
+  expect(await started).toEqual([{ answer: null }]);
+  expect([asked, changed.mock.calls.length]).toEqual([[["apart", true], ["handle"], ["start_kept", "one", ["names"]], ["handle"]], 1]);
 });
 
 test("two that wait at once are answered by one try", async () => {

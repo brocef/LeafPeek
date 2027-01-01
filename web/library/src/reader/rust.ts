@@ -348,6 +348,7 @@ function made(running: Running, checking: boolean, plugins: readonly string[], o
     apart: (does) => void running.call("apart", does),
     plugins_from_files: () => running.call("plugins_from_files"),
     plugin_file: (file, asked = "") => running.pluginFile(file, asked),
+    start_kept: (name, agreed) => void running.call("start_kept", name, agreed),
     go_back: (name) => void running.call("go_back", name),
     remove_plugin: (name, data) => void running.call("remove_plugin", name, data),
     close: () => void running.call("close"),

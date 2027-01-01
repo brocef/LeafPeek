@@ -438,6 +438,26 @@ A small step of its own beside 7a, found in the review of 4d. Built on 31 Decemb
 - **Before the switch for other players' names may ever stand at "yes":** what the player agreed to has to be kept, and compared at each start. It is not kept today. A plugin that names `player_shop` and was loaded at "no" was never asked about names, and would get them without a word after a turn to "yes".
 - **A page of somebody else's** gets the functions, and the button only when it asks for it. So the official site shows nothing new until its own step.
 - **Tests:** `web/library/test/pages/load-plugin.test.tsx`: each line of the list, only what is new at an update, the missing tick without room, the line on Party Quester's numbers. `npm run check:next`.
+- **As it was built** (31 December 2026), where it differs from the above:
+  - The functions are `reader.plugins` (`web/library/src/reader/plugins/from-files.ts`): `list`, `look`, `load`, `start`, `goBack`, `remove`, with `current` and `subscribe`. There is no "load again" among them: the page keeps the browser's handle of the file where it has one (Chrome and Edge), and looks at the file once more.
+  - The page is `ManagePlugins.tsx`, with `LoadPlugin.tsx`, `useLoading.ts`, `plugin-words.ts` and `Stranger.tsx`, at `#/plugins`. It is there before a game is shared. An app has it only when it gives `App` the `plugins`.
+  - **What was agreed to is kept** in `loaded/<name>/agreed` and compared at each start. One that would get more stays off, and a stand-in then leaves the place to LeafPeek's own. This is not only for the switch: a plugin that reads `all` gets more when LeafPeek learns a new panel.
+  - **A new call `start_kept`** starts a kept plugin without its file: after such a question, after "go back", and after a stop.
+  - **With the switch at "yes"** a plugin that never asked for names gets none, also not what a page hands over. One that stands in for LeafPeek's own is always asked about names then, since a copy or a page can bring it some. The switch itself was not touched, and both positions are tested.
+  - **The time** is measured in `rust/web/src/shut_in.rs`, from a state to its drawing, as an average of ten.
+  - **The title of a plugin in one file** was checked only for its length. It is now held to the same rule as one in a folder, in the core and in the kit.
+  - The small page keeps its files now (`keep: "small-page"`), and says so when another tab has them or they are damaged.
+  - The whole way in a real browser is `tests/browser/manage-plugins.test.mjs`. Left to 7c: two tabs there, a proof that no code ran before "Load", and the rest of criterion 17.
+  - **Known, and left:** a copy of LeafPeek's own data that the player wanted, that failed at the first start, and that is refused since (too large, no room), is given up without a word by "Load its file again": the plugin then begins empty. LeafPeek's own data stay as they are.
+  - **After two reviews of the step:**
+    - "Do not load", "Keep it", "Cancel" and Escape do nothing once the loading or the removal goes on, since they would stop nothing.
+    - The first file of a name is turned on when the player loads it, whatever its manifest says under `on`. An update stays as the player has it.
+    - The question also names what every plugin gets and no manifest asks for: which of the game's windows are open, and where.
+    - The time that a plugin takes stands only on the page of one from a file, so nothing changes for a page that does not ask for "Manage plugins".
+    - LeafPeek's words for a fault can quote a manifest or hold what the plugin's code said. That part stands in marks on "Manage plugins", on the plugin's page, on its card in the Overview and in the notice that LeafPeek's own runs again.
+    - "Load its file again" asks when the copy of LeafPeek's own data is still to be made, and is not there while LeafPeek's own has its place back. Then "Use this one again" starts the kept one, and a file that is chosen anew is asked about, with the sentence on whose place it takes.
+    - A kept file that a newer LeafPeek refuses is explained as a refused file is, and has no "Start it".
+    - In a window under 600 pixels the side bar stands above the page, on every page of the library. Beside it the page was up to 21 pixels wider than a window of 390.
 
 ### 7c. The whole in a real browser
 
