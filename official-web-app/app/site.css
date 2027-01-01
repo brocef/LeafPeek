@@ -85,8 +85,13 @@ body > .lp-app { flex: 1; min-height: 0; }
 .site-frame { fill: none; stroke: var(--lantern); stroke-width: var(--focus-width); vector-effect: non-scaling-stroke; }
 
 .site-share { display: grid; gap: var(--s5); justify-items: start; max-width: calc(var(--s8) * 24); }
-.site-promise { margin: 0; }
+.site-promise { margin: 0; overflow-wrap: anywhere; }
 .site-buttons { display: flex; flex-wrap: wrap; gap: var(--s4); align-items: center; }
+.site-choices { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s5); align-items: start; justify-items: start; }
+@media (max-width: 40em) {
+  .site-choices { grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+  .site-choices > p:not(:last-child) { margin-bottom: var(--s5); }
+}
 .site-seen { display: grid; gap: var(--s3); margin: 0; }
 .site-seen > div { display: grid; grid-template-columns: calc(var(--s8) * 3) minmax(0, 1fr); gap: var(--s5); }
 .site-seen dt { color: var(--lichen); }
