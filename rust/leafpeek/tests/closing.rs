@@ -10,7 +10,7 @@ use std::process::{Child, ChildStdout, Command, Stdio};
 
 use common::{Folder, asked, when};
 
-const PLUGIN_ON: &str = r#"{"type": "turn", "plugin": "debugger", "on": true}"#;
+const PLUGIN_ON: &str = r#"{"type": "turn", "plugin": "market_analyzer", "on": true}"#;
 const SETTING: &str = r#"{"type": "setting", "owner": "core", "name": "item_icons", "value": false}"#;
 
 /// Ended with the test, also when that fails.
@@ -36,9 +36,10 @@ struct Started {
     _said: BufReader<ChildStdout>,
 }
 
-/// Starts it, and waits until it says where its page is. The system gives it the port, and it holds it from then on. A port that the test had looked for and given
+/// Starts it with the Market Analyzer turned off, and waits until it says where its page is. The system gives it the port, and it holds it from then on. A port that the test had looked for and given
 /// back could be taken by another test before the program has it, and the test would then talk to that one.
 fn started(program: impl AsRef<OsStr>, words: &[String], folder: &Folder) -> Started {
+    common::turned_off(&folder.0.join("browser-app"), "market_analyzer");
     let mut command = Command::new(program);
     command.args(words).env("LEAFPEEK_DATA", &folder.0).envs(system::keep_out::for_a_program());
     #[cfg(windows)]
@@ -56,7 +57,7 @@ fn log(folder: &Folder) -> String {
 /// Sends what has to be saved at the end.
 fn begin(folder: &Folder, port: u16) {
     assert!(asked(port, "POST /send", PLUGIN_ON).0.contains("204"));
-    when("the plugin does not start", || log(folder).contains("the plugin debugger started").then_some(()));
+    when("the plugin does not start", || log(folder).contains("the plugin market_analyzer started").then_some(()));
     assert!(asked(port, "POST /send", SETTING).0.contains("204"));
 }
 
@@ -65,7 +66,7 @@ fn all_is_saved(folder: &Folder) {
     let settings = std::fs::read_to_string(folder.0.join("browser-app/settings/core.yaml")).unwrap();
     assert!(settings.contains("item_icons: false"), "{settings}");
     let log = log(folder);
-    assert!(log.contains("the plugin debugger ended (shut down)") && !log.contains("ended forcibly"), "{log}");
+    assert!(log.contains("the plugin market_analyzer ended (shut down)") && !log.contains("ended forcibly"), "{log}");
 }
 
 /// The system and the shell can both say that the terminal is gone, and the system can ask every program to end right after, as when the player logs off.

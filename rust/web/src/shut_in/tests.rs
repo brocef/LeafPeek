@@ -912,8 +912,9 @@ fn what_waits_for_a_busy_plugin_and_an_answer_about_a_file_both_arrive() {
     assert_eq!(later.iter().filter(|one| is_handed(one, "1029")).count(), 1, "the newest, and once");
 }
 
-/// The page's worker hands it over with those of LeafPeek's (`web/library/src/reader/plugins/own.ts`).
+/// The page's worker hands them over with those of LeafPeek's (`web/library/src/reader/plugins/own.ts`).
 const PARTY_QUESTER: &str = include_str!("../../../../plugins/built/party_quester.js");
+const DEBUGGER: &str = include_str!("../../../../plugins/built/debugger.js");
 
 /// Each plugin in the view's order: its name, its title and where it comes from.
 fn listed(played: &Played) -> Vec<[String; 3]> {
@@ -929,8 +930,8 @@ fn own(name: &str, title: &str) -> [String; 3] {
 /// Whoever looks at the page or the overlay sees LeafPeek's plugins as before, in the same order, with one sign for all.
 #[test]
 fn an_own_plugin_that_is_a_file_stands_among_the_others_and_is_no_stranger() {
-    let played = Played::with(&[PARTY_QUESTER.to_owned(), file("other", "")], 1, false);
-    assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1)]);
+    let played = Played::with(&[DEBUGGER.to_owned(), PARTY_QUESTER.to_owned(), file("other", "")], 2, false);
+    assert_eq!(starts(&played.step()), [("party_quester".to_owned(), 1)], "the Debugger is off at first");
     let others = ["other", "Title of other", "file"].map(str::to_owned);
     assert_eq!(
         listed(&played),
@@ -952,12 +953,15 @@ fn an_own_plugin_that_is_a_file_has_its_files_in_its_own_folder() {
 
 #[test]
 fn a_file_with_the_name_of_an_own_plugin_takes_its_place() {
-    let played =
-        Played::with(&[PARTY_QUESTER.to_owned(), file("party_quester", ""), file("debugger", "on: false\n"), file("other", "").replace("Title of other", "Debugger")], 1, false);
+    let played = Played::with(
+        &[PARTY_QUESTER.to_owned(), DEBUGGER.to_owned(), file("party_quester", ""), file("debugger", "on: false\n"), file("other", "").replace("Title of other", "Debugger")],
+        2,
+        false,
+    );
     let started = played.step();
     assert_eq!(starts(&started), [("party_quester".to_owned(), 1)], "one of the two runs");
     let file = started.plugins.iter().find_map(|one| one.get("file")?.whole());
-    assert_eq!(file, Some(1), "the stranger's");
+    assert_eq!(file, Some(2), "the stranger's");
     let stranger = |name: &str, title: &str| [name, title, "file"].map(str::to_owned);
     assert_eq!(
         listed(&played),

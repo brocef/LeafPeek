@@ -12,7 +12,7 @@ const NAMES = ["Mjirthagon", "Pljinkettsby", "Vexqrell"];
 const under = (version, files) => Object.fromEntries(Object.entries(files).map(([name, data]) => [`reader/${version}/${name}`, data]));
 /** A picture without a map, for the visits that type numbers. On windows.png the map reads: it is Kerning City, outside of the quest, where the plugin offers no field and forgets what was typed a moment before. */
 const NO_MAP = { "picture.png": picture("nothing.png") };
-const filesFor = (visit, more = {}) => ({ "index.html": pageWith("/party-quester.js", '<body><script src="/tells.js"></script>'), ...scripts("party-quester.js"), ...filesOf("lib/"), "picture.png": picture("windows.png"),
+const filesFor = (visit, more = {}) => ({ "index.html": pageWith("/party-quester.js", '<body><script src="/tells.js"></script>'), ...scripts("party-quester.js", "seen.js"), ...filesOf("lib/"), "picture.png": picture("windows.png"),
   "visit.json": JSON.stringify({ visit, names: NAMES, ...more }), ...under("1-0", reader().files) });
 
 test("all that reached it in the program reaches it shut in, and what a player set is there at the next visit", { skip }, async (t) => {

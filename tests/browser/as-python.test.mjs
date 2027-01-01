@@ -48,7 +48,7 @@ const plainText = (text) => text.replace(/\bLeafPeek \d+\.\d+\.\d+(-dev)?/g, "Le
 function plainView({ elements, ...view }) {
   assert.ok(elements === undefined || elements === 1, `a view of version ${elements}`);
   const plugins = view.plugins.map(({ from, takes, ...plugin }) => {
-    assert.ok(takes === undefined || (elements && plugin.name === "party_quester" && Number.isInteger(takes) && takes > 0), `${plugin.name} takes ${takes} ms`);
+    assert.ok(takes === undefined || (elements && ["debugger", "party_quester"].includes(plugin.name) && Number.isInteger(takes) && takes > 0), `${plugin.name} takes ${takes} ms`);
     assert.equal(from, elements && "leafpeek", `${plugin.name} comes from ${from}`);
     return plugin;
   });
@@ -59,11 +59,13 @@ function plainView({ elements, ...view }) {
 
 /** The steps at which Rust's Debugger draws more than Python's did. Both have had the same picture, but Python's Debugger had not yet drawn all of it. */
 const DRAWS_MORE = { first: [47], second: [7] };
+/** As a text, with the fields of each object in the order of their names: the plugin kit writes them in another one. */
+const sorted = (one) => JSON.stringify(one, (_, value) => (isPlain(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value));
 /** Rust's step with Python's drawing of the Debugger, once all of that is found in Rust's own, in the same order, and more besides. */
 function withoutMore(python, rust) {
   const [its, own] = [python, rust].map(({ answer }) => answer.view.plugins.find(({ name }) => name === "debugger"));
   for (const part of ["shapes", "panel"]) {
-    const drawn = own[part].map((one) => JSON.stringify(one)), before = its[part].map((one) => JSON.stringify(one));
+    const drawn = own[part].map(sorted), before = its[part].map(sorted);
     assert.ok(before.length > 0 && drawn.length > before.length, `the Debugger's ${part}: Python ${before.length}, Rust ${drawn.length}`);
     assert.deepEqual(drawn.filter((one) => before.includes(one)), before);
   }

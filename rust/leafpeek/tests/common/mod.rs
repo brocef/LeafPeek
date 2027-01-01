@@ -98,6 +98,13 @@ impl StopRequests for Nobody {
     }
 }
 
+/// Turns this plugin off in the settings of a LeafPeek with this folder, before it starts.
+pub fn turned_off(folder: &Path, plugin: &str) {
+    let settings = folder.join("settings/plugins");
+    std::fs::create_dir_all(&settings).unwrap();
+    std::fs::write(settings.join(format!("{plugin}.yaml")), "started: false\n").unwrap();
+}
+
 pub struct Folder(pub PathBuf);
 
 impl Folder {
@@ -123,7 +130,7 @@ pub struct Run {
     pub ended: Ending,
 }
 
-/// What the console was told as errors, without the line that a test always gets whose words name no `PATH`: Party Quester is a file for Node, and no Node is found then.
+/// What the console was told as errors, without the line that a test always gets whose words name no `PATH`: Party Quester is a file for Node, and no Node is found then. The Debugger is one too, and is off at first, so it says nothing.
 pub fn complaints(errors: &Mutex<String>) -> String {
     let without = "the plugin party_quester is off: it needs Node 24, and no folder of PATH has a Node. Install it and start LeafPeek again\n";
     errors.lock().unwrap().replace(without, "")

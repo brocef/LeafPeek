@@ -79,10 +79,8 @@ fn in_rust(name: &str) -> Result<Option<Vec<std::ffi::OsString>>, String> {
 pub fn own_manifests(log: &Log) -> Vec<Manifest> {
     let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let of = |folder: &str| find(&Disk, &[top.join(folder)], Path::new("python"), log);
-    let mut all = of("leafpeek/plugins");
-    // The Debugger is there twice until the pages take the built one. Until then it is the one in the program
-    let built: Vec<Manifest> = of("plugins/built").into_iter().filter(|built| all.iter().all(|one| one.name != built.name)).collect();
-    all.extend(built);
+    // The folder of the Debugger in Rust is still there, and nothing starts it
+    let mut all: Vec<Manifest> = of("leafpeek/plugins").into_iter().filter(|one| one.name != "debugger").chain(of("plugins/built")).collect();
     all.iter_mut().for_each(|one| one.own = true);
     all.sort_by(|one, other| one.name.cmp(&other.name));
     all

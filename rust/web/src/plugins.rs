@@ -13,9 +13,8 @@ use host::plugins::{Manifest, find, told_apart};
 use plugin::{Around, Runner};
 use types::Json;
 
-/// The plugins that are in this program, each with its plugin.yaml. Party Quester is a file that the page hands in (`web/library/src/reader/plugins/own.ts`).
-const MANIFESTS: [(&str, &str); 3] = [
-    ("debugger", include_str!("../../../leafpeek/plugins/debugger/plugin.yaml")),
+/// The plugins that are in this program, each with its plugin.yaml. The others of LeafPeek's are files that the page hands in (`web/library/src/reader/plugins/own.ts`).
+const MANIFESTS: [(&str, &str); 2] = [
     ("market_analyzer", include_str!("../../../leafpeek/plugins/market_analyzer/plugin.yaml")),
     ("progression_tracker", include_str!("../../../leafpeek/plugins/progression_tracker/plugin.yaml")),
 ];
@@ -196,7 +195,6 @@ pub struct Clocks {
 /// Starts the plugin of this name. None for one that is not in this program.
 pub fn made(name: &str, around: Around, clocks: &Clocks) -> Option<Box<dyn Speaks>> {
     Some(match name {
-        "debugger" => kept(Box::new(Runner::new(debugger::Debugger::default(), around))),
         "market_analyzer" => {
             let clock = clocks.seconds.clone();
             kept(Box::new(Runner::new(market::analyzer::Analyzer::new(Rc::new(move || clock())), around)))
@@ -216,7 +214,7 @@ mod tests {
     #[test]
     fn where_a_plugin_broke_reaches_the_host() {
         let clocks = Clocks { date: Arc::new(String::new), seconds: Arc::new(|| 0.0), web_page: true };
-        let mut plugin = made("debugger", Around::for_tests(), &clocks);
+        let mut plugin = made("market_analyzer", Around::for_tests(), &clocks);
         let plugin = plugin.as_mut().map(|plugin| (plugin.receive(&Json::Null).is_err(), plugin.broke()));
         assert!(matches!(&plugin, Some((true, places)) if matches!(places.as_slice(), [one] if one.starts_with("plugin/src/runner.rs:"))), "{plugin:?}");
     }
@@ -236,14 +234,13 @@ mod tests {
         assert!(with_files(&[page], &[], &log).is_ok_and(|found| found.all.len() == MANIFESTS.len() && found.numbers.is_empty()));
     }
 
-    /// As in LeafPeek on a computer: they may ask for every picture. What a label belongs to anybody's plugin may say.
+    /// As in LeafPeek on a computer: they may ask for every picture, as the Debugger does, which is a file. What a label belongs to anybody's plugin may say.
     #[test]
     fn the_plugins_of_a_page_are_leafpeek_s_own() -> Result<(), String> {
         let log: Log = Arc::new(Nowhere);
-        let found = manifests(&log)?;
-        assert_eq!(found.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), MANIFESTS.map(|(name, _)| name));
-        assert!(found.iter().all(|one| one.own));
-        assert!(found.iter().any(|one| one.name == "debugger" && one.every_picture()));
+        let found = with_files(&[include_str!("../../../plugins/built/debugger.js")], &[0], &log)?.all;
+        let every: Vec<_> = found.iter().map(|one| (one.name.as_str(), one.own, one.every_picture())).collect();
+        assert_eq!(every, [("debugger", true, true), ("market_analyzer", true, false), ("progression_tracker", true, false)]);
         let label =
             br#"{"type": "draw", "panel": [], "shapes": [{"shape": "label", "x": 5, "y": 6, "text": "+5%", "follows": {"panel": "player_shop", "row": 1, "read_at": 9.5}}]}"#;
         let taken = |manifest: &Manifest| {

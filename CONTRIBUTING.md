@@ -221,7 +221,7 @@ LeafPeek was written in Python up to version 0.3. The files in `rust/books/` hol
 
 **Three books are not Python's.** Two of them: `tracker-played.jsonl.gz` and `market-played.jsonl.gz` hold what the Progression Tracker and the Market Analyzer of the Rust version answer, message by message as the host
 sends them, with the files and the database rows that change. They are for a version of these plugins in another language, which must answer the same. `rust/dev/src/played/mod.rs` describes their form.
-The third, `debugger-pictures.jsonl.gz`, holds what the Debugger of the Rust version draws from pictures between two looks. `cargo dev debugger-book write` writes it anew; `rust/dev/src/debugger_book.rs` says what is in it.
+The third, `debugger-pictures.jsonl.gz`, holds what the Debugger drew from pictures between two looks while it was written in Rust. Nothing writes it anew. `npm test` plays it (`plugins/test/debugger-book.test.ts`), and a new case is a test in `plugins/test/debugger.test.ts`.
 
 - `cargo dev test` plays them again. When a plugin is to answer otherwise, look at each difference (`cargo dev played rust/books/tracker-played.jsonl.gz --show`), then write the book anew with
   `cargo dev write-played tracker` or `market`, and commit it with the change.

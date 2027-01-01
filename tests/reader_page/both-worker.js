@@ -33,9 +33,13 @@ async function open() {
 
 /** What LeafPeek has the page do for its plugins, done at once. Gives the step's answer as one without such plugins has it: with the last view that follows from it. */
 function withPlugins(answer) {
-  let last = null;
+  let last = null, unseen = false; // whether a plugin has drawn since the last view
   const told = [answer], lines = (channel) => (line) => told.push(reader.heard(channel, JSON.stringify({ type: "log", line })));
-  for (let one; (one = told.shift()) !== undefined;) {
+  for (let one; (one = told.shift()) !== undefined || unseen;) {
+    if (one === undefined) { // LeafPeek makes one more view for the first drawing, and has the others in its next step. Here they are to be in this one
+      unseen = false;
+      one = reader.view();
+    }
     if (!one) continue;
     const { plugins: toDo = [], waits: _, ...rest } = JSON.parse(one);
     last = { ...last, ...Object.fromEntries(Object.entries(rest).filter(([name, value]) => last === null || value !== null || last[name] === undefined)) };
@@ -52,7 +56,11 @@ function withPlugins(answer) {
       }
       const said = run.runs.receive(message);
       if (said instanceof Promise) told.push(reader.heard(to, JSON.stringify({ type: "bye" })));
-      else if (said) told.push(reader.heard(to, JSON.stringify(said)));
+      else if (said) {
+        const gave = reader.heard(to, JSON.stringify(said));
+        unseen = !gave || !JSON.parse(gave).view;
+        told.push(gave);
+      }
     }
   }
   return JSON.stringify(last);

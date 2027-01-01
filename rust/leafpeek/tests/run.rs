@@ -660,31 +660,32 @@ fn the_players_limits_hold_at_the_start_and_for_each_new_capture() {
     assert_eq!(run.ended.join().unwrap(), 0);
 }
 
-/// The Debugger is off at the start. Turned on after the program was replaced, it says what to do.
+/// Turned on after the program was replaced, it says what to do.
 #[test]
 fn a_plugin_turned_on_after_the_program_was_replaced_says_that_leafpeek_has_to_be_started_again() {
     let folder = Folder::new();
     let program = folder.0.join(if cfg!(windows) { "LeafPeek.exe" } else { "LeafPeek" });
     std::fs::copy(env!("CARGO_BIN_EXE_leafpeek"), &program).unwrap();
+    common::turned_off(&folder.0.join("data"), "market_analyzer");
     let run = run_on(&folder.0.join("data"), &["run", "--port", "0"], Given { program: program.clone(), ..Given::default() });
     run.lines.recv_timeout(PATIENCE).unwrap();
     let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
     std::fs::rename(&program, program.with_extension("old")).unwrap(); // as Windows, too, allows while it runs
     std::fs::write(&program, "another program").unwrap();
-    set(port, r#"{"type": "turn", "plugin": "debugger", "on": true}"#);
+    set(port, r#"{"type": "turn", "plugin": "market_analyzer", "on": true}"#);
     let problem = when("the plugin has no problem", || {
         let view = view(port);
-        let own = view.get("plugins").and_then(Json::list)?.iter().find(|plugin| plugin.get("name").and_then(Json::text) == Some("debugger"))?;
+        let own = view.get("plugins").and_then(Json::list)?.iter().find(|plugin| plugin.get("name").and_then(Json::text) == Some("market_analyzer"))?;
         own.get("problem").and_then(Json::text).filter(|problem| !problem.is_empty()).map(str::to_owned)
     });
-    assert!(problem.starts_with("Debugger could not start: LeafPeek was moved or replaced while it runs, so it has to be started again"), "{problem}");
+    assert!(problem.starts_with("Market Analyzer could not start: LeafPeek was moved or replaced while it runs, so it has to be started again"), "{problem}");
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
 }
 
 #[test]
 fn a_program_of_another_version_is_no_plugin_of_an_older_leafpeek() {
-    let done = std::process::Command::new(env!("CARGO_BIN_EXE_leafpeek")).args(["plugin", "debugger", "0.0.1"]).envs(system::keep_out::for_a_program()).output().unwrap();
+    let done = std::process::Command::new(env!("CARGO_BIN_EXE_leafpeek")).args(["plugin", "market_analyzer", "0.0.1"]).envs(system::keep_out::for_a_program()).output().unwrap();
     assert_eq!((done.status.code(), done.stdout.len()), (Some(2), 0));
     let said = String::from_utf8(done.stderr).unwrap();
     assert!(said.starts_with("LeafPeek 0.0.1 runs, and its program is now LeafPeek ") && said.ends_with(", so it has to be started again\n"), "{said}");
@@ -962,10 +963,11 @@ fn what_the_page_s_switch_and_form_send_reaches_each_file() {
 fn a_logs_folder_that_cannot_be_written_is_said_once_and_stops_nothing() {
     let folder = Folder::new();
     std::fs::write(folder.0.join("logs"), "a file where the folder should be").unwrap();
+    common::turned_off(&folder.0, "market_analyzer");
     let run = run(&folder.0, &["run", "--port", "0"]);
     run.lines.recv_timeout(PATIENCE).unwrap();
     let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
-    set(port, r#"{"type": "turn", "plugin": "debugger", "on": true}"#); // one log more in that folder
+    set(port, r#"{"type": "turn", "plugin": "market_analyzer", "on": true}"#); // one log more in that folder
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
     let errors = run.errors.lock().unwrap();

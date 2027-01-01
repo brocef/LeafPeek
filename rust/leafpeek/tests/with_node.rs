@@ -148,6 +148,25 @@ fn leafpeek_s_own_plugin_that_is_a_file_draws() {
     assert!(log(&folder, "plugins/party_quester.log").contains("ended (shut down)"));
 }
 
+/// The Debugger is such a file too, and is off at first. Without a picture it has nothing to show, and the page does not tell that from no drawing: what it draws is in its books
+/// (`plugins/test/debugger-book.test.ts`).
+#[test]
+fn the_debugger_runs_once_it_is_turned_on() {
+    let Some(node) = node() else { return };
+    let folder = Folder::new();
+    let (run, port) = started(&folder.0, &node);
+    assert_eq!(shown(port, "debugger").unwrap().get("on"), Some(&Json::Bool(false)));
+    assert!(asked(port, "POST /send", r#"{"type": "turn", "plugin": "debugger", "on": true}"#).0.contains("204"));
+    let its = when("the Debugger does not start", || {
+        let its = shown(port, "debugger").filter(|its| its.get("on").and_then(Json::truth) == Some(true));
+        its.filter(|_| log(&folder, "plugins/debugger.log").contains("started (LeafPeek"))
+    });
+    assert_eq!((its.get("from").and_then(Json::text), its.get("problem").and_then(Json::text)), (Some("leafpeek"), Some("")));
+    ended(run);
+    let its = log(&folder, "plugins/debugger.log");
+    assert!(its.contains("ended (shut down)") && its.matches("started (LeafPeek").count() == 1, "{its}");
+}
+
 #[test]
 fn without_node_leafpeek_s_own_plugin_that_is_a_file_is_off_and_the_others_run() {
     let folder = Folder::new();
@@ -155,6 +174,12 @@ fn without_node_leafpeek_s_own_plugin_that_is_a_file_is_off_and_the_others_run()
     let its = when("Party Quester stays on", || shown(port, "party_quester").filter(|its| its.get("on").and_then(Json::truth) == Some(false)));
     let why = "Party Quester is off: it needs Node 24, and no folder of PATH has a Node. Install it and start LeafPeek again";
     assert_eq!(its.get("problem").and_then(Json::text), Some(why));
+    // The Debugger is off at first, and says why it stays so once the player turns it on
+    let said = |its: &Json| (its.get("on").and_then(Json::truth), its.get("problem").and_then(Json::text).unwrap().to_owned());
+    assert_eq!(said(&shown(port, "debugger").unwrap()), (Some(false), String::new()));
+    assert!(asked(port, "POST /send", r#"{"type": "turn", "plugin": "debugger", "on": true}"#).0.contains("204"));
+    let its = when("the Debugger says nothing", || shown(port, "debugger").map(|its| said(&its)).filter(|(_, problem)| !problem.is_empty()));
+    assert_eq!(its, (Some(false), why.replace("Party Quester", "Debugger")));
     for name in ["market_analyzer", "progression_tracker"] {
         let its = when("another plugin draws nothing", || shown(port, name).filter(|its| its.get("panel").is_some_and(|panel| *panel != Json::Null)));
         assert_eq!((its.get("on"), its.get("problem").and_then(Json::text)), (Some(&Json::Bool(true)), Some("")), "{name}");

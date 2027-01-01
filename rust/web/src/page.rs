@@ -455,7 +455,7 @@ mod tests {
         let step = Json::parse(&asked(&mut page, r#"["step"]"#)?)?;
         let view = Json::parse(step.get("view").and_then(Json::text).ok_or("no view")?)?;
         let names: Vec<_> = view.get("plugins").and_then(Json::list).ok_or("no plugins")?.iter().filter_map(|one| one.get("name").and_then(Json::text)).collect();
-        assert_eq!(names, ["debugger", "market_analyzer", "progression_tracker"]);
+        assert_eq!(names, ["market_analyzer", "progression_tracker"]);
         let heard = heard.lock().unwrap_or_else(PoisonError::into_inner).join("\n");
         assert!(!heard.contains("error:"), "{heard}");
         Ok(())
