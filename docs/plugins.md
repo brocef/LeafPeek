@@ -39,7 +39,7 @@ They come from the game's Terms of Service, and hold for every plugin (design se
 
 A plugin can be **one file in JavaScript.** It needs no build step and imports nothing: LeafPeek hands it everything it uses, the plugin kit.
 
-**The kit is being built.** So far `leafpeek run` starts such a file on a developer's own computer (["Trying it with LeafPeek"](#trying-it-with-leafpeek)). In the players' browsers LeafPeek cannot start one yet.
+**Where it runs.** A player loads the file on a web page that has "Manage plugins", and the browser shuts it in there. LeafPeek's own site does not have that page yet. You can try it on your own computer already, [in a browser](#trying-it-in-a-browser) as a player has it, and [with `leafpeek run`](#trying-it-with-leafpeek).
 
 This is a whole plugin, [`examples/plugins/kill-counter.js`](../examples/plugins/kill-counter.js):
 
@@ -82,7 +82,7 @@ export default (leafpeek) => {
 - the JavaScript language itself, such as `Map`, `Math`, `Date` and `Intl`;
 - `setTimeout`, `setInterval`, `clearTimeout` and `clearInterval`. What such a function changes is seen at the next drawing;
 - `structuredClone`, for a copy of a state that you want to keep;
-- `console`, which writes into the plugin's log, as `leafpeek.log` does.
+- `console`, which writes into the plugin's log, as `leafpeek.log` does. In a browser you read the log in the console of the browser's developer tools.
 
 LeafPeek takes away what a browser or Node has besides, such as `fetch` or `process`. An `import` fails.
 
@@ -331,6 +331,8 @@ A page or a player can still lose them: when the player deletes LeafPeek's data 
 
 ### When something goes wrong
 
+**Where you read the plugin's log:** in a browser it stands in the console of the browser's developer tools, each line with the plugin's `name` before it. No page shows it. With `leafpeek run` it is a file, `logs/plugins/<name>.log`.
+
 | Where the error is | Where it is told |
 |---|---|
 | in `draw`, `webPanel` or `overview` | in the panel, in place of the list, and in the plugin's log |
@@ -342,6 +344,7 @@ A page or a player can still lose them: when the player deletes LeafPeek's data 
 - **An error can hold a name.** The kit's own errors never say what your plugin gave where that can be another player's name: they say its kind and its place, and call a field that LeafPeek does not know `field 2`. JavaScript's own can: `Cannot read properties of undefined (reading 'MadeUpPlayer')`. So keep names out of the
   keys of objects, and use a `Map`.
 - **`play` says more** (below): also why LeafPeek would refuse a drawing.
+- **In a browser a plugin is ended** when it gives no drawing for 10 seconds, or sends far too much. It starts again after 45 seconds, and the third end in 10 minutes turns it off. An error while it starts turns it off at once, and so does filling the memory. "Manage plugins" says why, and there you start it again.
 
 ### What the kit has
 
@@ -508,6 +511,29 @@ A value such as `{ number: 1380000 }` or `{ price: 1380000 }` is written by Leaf
 
 **`leafpeek.look`** has the colours of LeafPeek's look, for a shape that needs a colour of its own: `look.colours.canopy`, and for each `tone` its `colour`, its `mark` and its `chip` with `fill` and `text`, such as
 `look.tones.warning.chip.fill`. Where a `tone` will do, take that ([docs/look.md](look.md)).
+
+### Trying it in a browser
+
+So a player will have it. LeafPeek's repository has a small page for this, which runs on your computer alone. You need a copy of the repository, Node 24, and Rust with a Clang ([what exactly](browser-reader.md#making-the-files)). In the repository's folder:
+
+```sh
+npm ci
+npm run build:reader-page
+node tools/reader-page.mjs --open
+```
+
+The last command builds LeafPeek, which takes some minutes the first time, and opens the page. It has to be Chrome or Edge: if another browser opens, give one of them the address that the command prints.
+
+1. **Press "Manage plugins"** in the side bar, then "Load a plugin from a file", and choose your file, or `examples/plugins/kill-counter.js` to begin with.
+2. **Read what the page says of it.** So you see what your manifest asks a player for. Then press "Load".
+3. **Press "Share the game's window"** at the top. Your plugin starts only now, whatever the list said before. Without the game you can share any other window: your plugin runs then and gets no values.
+4. **Press "Its page and settings"** to see what it draws.
+
+- **After each change of your file** press "Load its file again" on "Manage plugins". You are asked only if the manifest wants something new. The button is there until the page is loaded anew. After that, choose the file once more.
+- **Its log and its errors** stand in the browser's console ("When something goes wrong", above).
+- **A manifest that LeafPeek does not take** is refused, and the page shows the reason in LeafPeek's words.
+- **What you load stays** in this browser for the next time, with the plugin's files. Use one tab at a time: a second one waits until the first is closed.
+- **It may not have the names of other players:** a shop's `seller` and `title` come as if they did not read, and "Character Info" not at all.
 
 ### Trying it with LeafPeek
 

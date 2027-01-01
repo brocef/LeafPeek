@@ -47,8 +47,7 @@ test("a plugin from a file goes the whole way on the page: picked, looked at, lo
   assert.match(newer, /made for a newer LeafPeek/);
   assert.match(steers, /Something in this file is wrong.*“the manifest: its 'title' has to have letters that can be seen/);
   for (const words of ["“My Tracker”", "1.0.0", "“mine.js”", "It takes the place of LeafPeek's own Progression Tracker", "LeafPeek does not know who wrote this plugin"]) assert.ok(first.asked.includes(words), first.asked);
-  // No code of it ran before "Load", though LeafPeek was starting plugins. Afterwards the same sign is there, and the last visit shows that the other one would have been heard
-  assert.ok(!first.before.kept && !first.before.started.includes("progression_tracker") && first.before.ran === 0, JSON.stringify(first.before));
+  // The page fails if any code of it runs before "Load", while LeafPeek starts plugins. Afterwards its start is seen, and the last visit shows that its other sign would have been heard
   assert.deepEqual([first.after.began, first.after.started.filter((name) => name === "progression_tracker").length, first.after.ran], [true, 1, 0]);
   assert.match(first.fails, /Does not run\. LeafPeek's own Market Analyzer has its place back\..*“Market Analyzer” could not start\. It said: “.*made to fail/);
   assert.match(first.list, /Runs\. Needs about \d+ ms each time LeafPeek looks at the game\.Version 1\.0\.0\. Loaded from a file, for the place of LeafPeek's own Progression Tracker\./);

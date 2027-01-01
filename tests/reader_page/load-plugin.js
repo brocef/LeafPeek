@@ -93,7 +93,7 @@
       seen.asked = (await question("1.0.0")).textContent;
       await shares(); // from now on LeafPeek starts what it has
       await shown("LeafPeek's own plugin that is shut in", () => started.length > 0);
-      seen.before = { kept: document.querySelector(".lp-kept") !== null, started: [...started], ran }; // nothing is loaded by looking
+      if (ran > 0 || started.includes("progression_tracker") || document.querySelector(".lp-kept")) throw new Error(`Its code ran, or it was loaded, before "Load": ${JSON.stringify({ ran, started })}`);
       const pressed = Date.now();
       await press("Load");
       await says("“My Tracker” was loaded.");

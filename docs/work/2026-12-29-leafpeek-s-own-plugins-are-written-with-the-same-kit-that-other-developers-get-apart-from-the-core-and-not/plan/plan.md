@@ -447,7 +447,7 @@ A small step of its own beside 7a, found in the review of 4d. Built on 31 Decemb
   - **The time** is measured in `rust/web/src/shut_in.rs`, from a state to its drawing, as an average of ten.
   - **The title of a plugin in one file** was checked only for its length. It is now held to the same rule as one in a folder, in the core and in the kit.
   - The small page keeps its files now (`keep: "small-page"`), and says so when another tab has them or they are damaged.
-  - The whole way in a real browser is `tests/browser/manage-plugins.test.mjs`. Left to 7c: two tabs there, a proof that no code ran before "Load", and the rest of criterion 17.
+  - The whole way in a real browser is `tests/browser/manage-plugins.test.mjs` (since 7c `load-plugin.test.mjs`). Left to 7c: two tabs there, a proof that no code ran before "Load", and the rest of criterion 17.
   - **Known, and left:** a copy of LeafPeek's own data that the player wanted, that failed at the first start, and that is refused since (too large, no room), is given up without a word by "Load its file again": the plugin then begins empty. LeafPeek's own data stay as they are.
   - **After two reviews of the step:**
     - "Do not load", "Keep it", "Cancel" and Escape do nothing once the loading or the removal goes on, since they would stop nothing.
@@ -464,6 +464,25 @@ A small step of its own beside 7a, found in the review of 4d. Built on 31 Decemb
 - **New tests:** `tests/browser/load-plugin.test.mjs`: loading, removing, standing in and going back on the small page; no code has run before "Load"; two tabs; the rest of criterion 17. `tests/browser/plugin-goes-wrong.test.mjs`: criterion 4 once more with a file that was really loaded.
 - **Documents:** the sync below.
 - **Meets:** criteria 4, 13, 16, 17 and 19 whole.
+- **As it was built** (31 December 2026), where it differs from the above:
+  - `load-plugin.test.mjs` is the test of 7b under the plan's name, with more in it. There is no second one for the same way.
+  - Criterion 17 is shown in `room.test.mjs`, which had its folders already. Its plugins are now loaded through `reader.plugins`, as the library's page does it, and no longer given to the reader at its start.
+  - **Mended:** what a plugin logs, and an error in one of its functions, could be read nowhere in a browser, since a page shows no log and the log is not kept. The kit now writes each line into the browser's console too, with the plugin's name before it (`web/plugin-kit/src/shut-in/worker.ts`, tested in `shut-in.test.ts`).
+  - `docs/plugins.md` has a new part, "Trying it in a browser". It was followed on the small page with two examples and a plugin written for it, in Chromium without a window, with a made-up picture in place of the game.
+
+| Criterion | The tests that show it |
+|---|---|
+| 4 | `plugin-goes-wrong.test.mjs`, with plugins that are really loaded: "fills its memory, six times" (started again both from "Manage plugins" and from the plugin's own page), "ends that lie apart", and two with a stand-in that gives its place back. All the pauses and times: `rust/host/tests/blame.rs` |
+| 13 | `load-plugin.test.mjs`, "the whole way": only what is new is asked at an update. Before "Load" the page has seen no start of the plugin and heard no sign of its code, while LeafPeek was starting its own. After "Load" the start is seen, and at the end the same file is run in the page on purpose, and its sign is heard |
+| 16 | `tests/node/example-plugins.test.mjs` and `helpers-in-the-guide.test.mjs` run every example in JavaScript of `docs/plugins.md` |
+| 17 | `room.test.mjs`: the greedy plugin beside 10 MB and 175 MB, and the folders with 199 MB and with 1,995 files, in both of which a plugin is not let in and the words say what is missing |
+| 19 | `load-plugin.test.mjs`, "of two tabs": two real tabs. `plugin-files.test.mjs`: what a plugin saves at its very end is there for the next reader too |
+
+  - **What these do not show:**
+    - In `room.test.mjs` "the page is loaded anew" is a new reader in the same page, over what was saved. Whole visits with the browser started anew are in `load-plugin.test.mjs`, without the greedy plugin.
+    - Beside more than 175 MB a plugin is no longer let in, since it needs 5 MB free. So the test loads it beside a little less, and lets the records grow after that.
+    - In criterion 4 LeafPeek's own plugins are played by copies of the example, since only Party Quester is shut in so far. The child items have to repeat it with the real ones.
+  - **Seen and left:** "Manage plugins" says "Runs." of every plugin that is on, also before a game is shared, when none has started yet.
 
 ## Documentation Sync
 

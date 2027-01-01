@@ -180,7 +180,27 @@ one whose address you typed: after `--network`, or after `--share` as the comput
 
 ## Plugins
 
-A plugin is a program. Those that come with LeafPeek keep to what this page says. LeafPeek cannot stop somebody else's plugin from sending what it gets to another place, so use only plugins that you trust.
+A plugin is a program. Those that come with LeafPeek keep to what this page says. For one that somebody else wrote it matters where it runs.
+
+### One that you load from a file, in your browser
+
+Some pages have "Manage plugins", where you can load a plugin from a file. LeafPeek's own site does not have it yet. Nobody has checked such a plugin, so LeafPeek has your browser shut it in, and tells you what it gets before any of it runs.
+
+| | |
+|---|---|
+| **It always sees** | your level, job, HP, MP and EXP, your character's name, the map, your world and your channel, and which of the game's windows are open, and where |
+| **It sees if its file asks for it** | what else LeafPeek reads, such as your inventory or the prices in shops. The list before "Load" names each, and a newer file that wants more has to ask you again |
+| **It never gets** | a picture of the game; the names of other players, so no seller, no shop's title and nothing of "Character Info"; what LeafPeek's own plugins or other plugins have kept, but for the copy below |
+| **It cannot reach** | the internet, your accounts, what the page keeps in your browser, or the files of your computer |
+| **It may keep** | up to 5 MB in this browser. You delete that on "Manage plugins". If you remove a plugin and keep its data, another one with the same name can get them, and you are asked first |
+
+- **A plugin in the place of one of LeafPeek's own** can begin with a copy of what that one has kept, such as your sessions. You are asked, with a box that is ticked at first: take the tick away if you do not want it. There is no copy of what the Market Analyzer has kept, since sellers' names are in it.
+- **What it can still do:** show you wrong numbers, draw something that looks like LeafPeek, and slow your computer down. What it draws can be seen by whoever sees your screen, as in a stream.
+- **It is your browser that shuts it in.** A fault in the browser could let something out. Safari does not keep such plugins apart from each other, so LeafPeek loads none there.
+
+### One in the developers' program
+
+With `leafpeek run` a plugin is a program with all your own rights on your computer. LeafPeek cannot stop it from reading your files or from sending what it gets to another place, so use only plugins that you trust.
 
 ## What LeafPeek never does
 

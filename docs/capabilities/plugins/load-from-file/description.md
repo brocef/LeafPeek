@@ -1,0 +1,5 @@
+As a player, I can load a plugin that somebody else wrote, from a file, on the page "Manage plugins". Before any of its code runs I read its title and version, what it gets to see, when it is told something, how much it may keep and whose place it takes, and what LeafPeek cannot promise. It runs [shut in](tcw://leafpeek.taxonomy/shut-in-plugin), without the internet, my accounts or my files. It is there again at my next visit.
+
+One with the name of a plugin of LeafPeek's own takes that one's place. It can begin with a copy of what that one has kept, if I want it and it fits. I can go back at any time, and LeafPeek's own then has everything as it was. When the one from the file cannot start, ends three times in ten minutes or fills the memory, LeafPeek's own runs again by itself, and the list says why.
+
+I can load a newer file, and am asked only for what is new in it. I can remove a plugin with what it has kept or without. If there is no room for one, I read how much is missing. The list says of each whether it runs, why not, and how long it takes for a drawing.
