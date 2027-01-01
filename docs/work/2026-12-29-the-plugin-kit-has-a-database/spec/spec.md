@@ -475,7 +475,7 @@ The guide for authors says so: who must know that something is kept waits for `s
 - **With one visit at a time it is well below 400 MB. After a change to nearly all records it can be above, and stay so.**
   - The copy goes once the reader has taken it.
   - What SQLite's program once took stays until the database is opened anew, since WebAssembly gives no memory back. So after every row of 175 MB has changed, 419 MB stay (358 and 61), and not 247.
-  - Opening the database anew after such a change would bring it back to 247. Nothing does that by itself yet.
+  - **So the kit opens the database anew by itself (decided on 1 January 2027):** once the reader has taken everything, no `whole` is open, and SQLite's program has more than 100 MB beyond the file's size. That brings it back to 247 and costs about 0.3 seconds with 180 MB on the Mac. Step 5 builds it, with a test. At most once for each such change.
 - **644 MB is no limit that anything enforces.** Only the 403 of SQLite's program is one. The 61 come from that one run.
 - **For comparison:** the Rust version has 490 MB for its program alone.
 

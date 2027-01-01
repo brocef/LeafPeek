@@ -213,6 +213,7 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 
 ### 5. The kit's database, in the memory and in tests
 
+- **Opening anew after a large change** (spec, section 6, "Memory"): when SQLite's program has more than 100 MB beyond the file's size, nothing waits to be taken and no `whole` is open. Test: every row changed, all taken, the memory is given back, and the next question is answered; nothing is opened anew while something is not taken.
 - **New:** `web/plugin-kit/src/database.ts` (what the plugin calls, and its errors), `web/plugin-kit/src/database-program.ts` (loads the program and speaks with it), `web/plugin-kit/src/database-opening.ts` (S5: journal, length, header, check), `web/plugin-kit/src/database-saving.ts` (S4: the copy of one moment, one hand-over at a time, and the question how the file stands), `tests/plugin-database.json` (the cases of C2), `web/plugin-kit/test/database.test.ts`.
 - **Changed:** `leafpeek.ts` and `index.ts` (the types), `kit.ts` (hands it over, by the manifest's line), `files.ts` (`move` and `remove` refuse the one that is open), `files-in-memory.ts`, `stage.ts` and `testing.ts` (a plugin with a database can be played), `limits.ts`.
 - **One small inner interface** for "read the file", "hand over this piece" and "how does it stand". The memory has it here, the guard in step 6, the disk in step 9.
