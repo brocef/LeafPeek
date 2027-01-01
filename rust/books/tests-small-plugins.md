@@ -48,7 +48,7 @@ The `data` of an answer is compared as its exact text, since pages pass Party Qu
 | `test_the_width_counted_on_is_enough_for_the_mac_s_font`, `test_the_width_counted_on_is_enough_for_windows_font` | They measure the fonts against the table of widths, which is the same now (book: every place of a text rests on it) |
 | `test_the_item_details_are_kept_free_with_their_margins` | TypeScript, the same name |
 | `test_a_width_counts_small_text_wider_and_an_unknown_letter_widest` | TypeScript, the same name |
-| `test_a_text_is_cut_to_the_room_and_left_whole_where_nothing_would_be_left_of_it` | TypeScript, the same name |
+| `test_a_text_is_cut_to_the_room_and_left_whole_where_nothing_would_be_left_of_it` | TypeScript, "a text that is cut to a width is as long as it can be" |
 | `test_without_any_room_there_is_no_letter_and_no_number_over_what_it_is_about` | TypeScript, the same name |
 | `test_a_place_past_the_list_s_end_where_something_reads_is_not_called_empty` | Book, "made: windows" |
 | `test_a_line_moves_within_its_row_before_it_is_shortened` | TypeScript, the same name |
