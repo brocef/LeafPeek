@@ -18,7 +18,7 @@
 //!
 //! **Its files** lie in LeafPeek's folder like any other (`own_files.rs`). It may ask for them before it is ready and while it ends.
 
-mod own_files;
+pub mod own_files;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, VecDeque};

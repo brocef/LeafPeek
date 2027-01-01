@@ -1,5 +1,6 @@
 // Where a test plays a plugin.
 import { inMemory, laid } from "./files-in-memory.js";
+import { databasesInMemory } from "./databases-in-memory.js";
 import { Running } from "./kit.js";
 import type { LeafPeek, Plugin } from "./leafpeek.js";
 import { notNamed } from "./manifest.js";
@@ -9,6 +10,7 @@ import type { Settings, State } from "./messages.js";
 import { PANELS_OF_READERS, PANELS_OF_VALUES } from "./panels.js";
 import type { Draw, ToPlugin } from "./protocol.js";
 import { type TableTexts, textsFor } from "./tables.js";
+import { storeInNode } from "./store-in-node.js";
 import { type PluginFile, type Tested, testedOf } from "./tested.js";
 import { noSuch } from "./words.js";
 
@@ -21,6 +23,8 @@ export interface With {
   tables?: TableTexts;
   /** The plugin's files, by their names, as they lie there before it starts. */
   files?: Readonly<Record<string, string | Uint8Array>>;
+  /** Bytes that the files may have together, and a database with them. Without it 5,000,000, as a plugin from a file has. With less a test can see what its plugin does when there is no room. */
+  room?: number;
   /** Where the plugin believes to run. Without it "page". */
   where?: LeafPeek["where"];
   /** The date and time, with its zone, at LeafPeek's time 0. It goes on with the time of the messages. Without it noon of the first day of 2026, in UTC. */
@@ -29,7 +33,7 @@ export interface With {
   development?: boolean;
 }
 
-const WITH = ["settings", "manifest", "tables", "files", "where", "date", "development"];
+const WITH = ["settings", "manifest", "tables", "files", "room", "where", "date", "development"];
 
 /** One plugin, with clocks that stand still between messages. @internal */
 export class Stage {
@@ -47,6 +51,13 @@ export class Stage {
   readonly files: Map<string, Uint8Array>;
   /** The names at which a folder lies in a file's place. */
   readonly folders = new Set<string>();
+  /** What a database waits for that takes longer than a second, by the clock of the messages. */
+  #later: { at: number; does: () => void }[] = [];
+  /** In LeafPeek a change goes over within a second, and here at once, so that a test finds it after each message. */
+  readonly #after = (does: () => void, milliseconds: number): void => {
+    if (milliseconds <= 1000) void Promise.resolve().then(does);
+    else this.#later.push({ at: this.seconds + milliseconds / 1000, does });
+  };
   readonly #write = (line: string): void => { this.log.push(withoutMark(line)); };
 
   constructor(plugin: Plugin | PluginFile, given: With) {
@@ -60,6 +71,9 @@ export class Stage {
   }
 
   tell(message: ToPlugin): Draw | null | Promise<null> {
+    const due = this.#later.filter(({ at }) => at <= this.seconds);
+    this.#later = this.#later.filter(({ at }) => at > this.seconds);
+    for (const { does } of due) does();
     if (message.type === "hello" || !this.running) {
       const { settings, where = "page", development, tables } = this.#given;
       const hello = message.type === "hello" ? message : { type: "hello" as const, settings, development };
@@ -67,7 +81,7 @@ export class Stage {
       if (this.manifest) lookAtSettings(hello.settings ?? {}, this.#declared);
       this.#settings = { ...Object.fromEntries([...this.#declared].map(([name, its]) => [name, its.default])), ...hello.settings };
       const texts = this.manifest ? textsFor(this.manifest.tables, tables) : tables;
-      this.running = namedRightly(() => new Running(this.#plugin(), { ...hello, settings: this.#settings }, { where, clock, manifest: this.manifest, tables: texts, files: inMemory(this.files, this.folders), log: this.#write }));
+      this.running = namedRightly(() => new Running(this.#plugin(), { ...hello, settings: this.#settings }, { where, clock, manifest: this.manifest, tables: texts, files: inMemory(this.files, this.folders, this.#given.room), databases: databasesInMemory(this.files, { program: storeInNode, after: this.#after, room: this.#given.room }), log: this.#write }));
       if (message.type === "hello") return null;
     }
     if (message.type === "settings") {

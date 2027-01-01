@@ -189,20 +189,50 @@ impl Store {
     /// **A plugin's statement is made anew each time** (`prepare`), and never taken from those that are kept ready (`prepare_cached`), which are the kit's alone. One that was kept from before a change to its table says the old names and has the
     /// new values. And for the kit's own, in the same words, SQLite would not ask again who wants it (`allowed.rs`).
     fn by_the_plugin<T>(&mut self, does: impl FnOnce(&Connection) -> Answered<T>) -> Answered<T> {
+        self.mark.why(); // only what this call is refused counts
         let until = (self.clock)().saturating_add(MOST_TIME);
         let State::Open(open) = &self.state else { return Err(OVER) };
         if open.whole && open.db.is_autocommit() {
             return Err(Trouble::refused("The whole was taken back already. Nothing more can be done within it."));
         }
         self.until.store(until, Relaxed);
-        let done = does(&open.db);
+        let mut done = does(&open.db);
         self.until.store(i64::MAX, Relaxed);
+        if let Err(trouble) = &mut done
+            && let Some(why) = self.mark.why()
+        {
+            trouble.text = why.into();
+        }
         if let Err(Trouble { kind, .. }) = &done
             && kind.ends_the_whole()
         {
             self.by_the_kit(|open| roll_back(&open.db))?;
         }
         done
+    }
+
+    /// The same for what changes something: after an error nothing of it is left. By itself SQLite keeps what a statement with `or fail` had done until then, and so does `raise(fail)` in a trigger and `on conflict fail` in a table. The kit
+    /// counts no change that failed, so nobody would hand it over.
+    fn all_or_none<T>(&mut self, does: impl FnOnce(&Connection) -> Answered<T>) -> Answered<T> {
+        let (whole, mark) = (self.opened()?.whole, self.mark.clone());
+        self.by_the_plugin(|db| {
+            // Kept ready, since they stand around each small change
+            let kit_runs = |words: &str| -> Answered<()> {
+                let _kit = mark.set();
+                db.prepare_cached(words)?.raw_execute()?;
+                Ok(())
+            };
+            kit_runs(if whole { "savepoint kit" } else { "begin" })?;
+            let done = does(db).and_then(|given| kit_runs(if whole { "release kit" } else { "commit" }).map(|()| given));
+            if done.is_err() && !db.is_autocommit() {
+                if whole {
+                    kit_runs("rollback to kit").and_then(|()| kit_runs("release kit"))?;
+                } else {
+                    kit_runs("rollback")?;
+                }
+            }
+            done
+        })
     }
 
     /// SQLite looks through the whole file.
@@ -235,9 +265,9 @@ impl Store {
         })
     }
 
-    /// One statement that gives no rows. The answer says how many rows it changed, and the number of the last new one; `null` where JavaScript could not have that number.
+    /// One statement that gives no rows: all of it is done, or nothing. The answer says how many rows it changed, and the number of the last new one; `null` where that is 0, or where JavaScript could not have that number.
     pub fn change(&mut self, question: &Question<'_>, answer: &mut Answer) -> Answered<()> {
-        self.by_the_plugin(|db| {
+        self.all_or_none(|db| {
             let mut statement = db.prepare(question.sql)?;
             if statement.column_count() > 0 {
                 return Err(Trouble::refused("`change` is for one statement that gives no rows."));
@@ -245,9 +275,9 @@ impl Store {
             question.give(&mut statement)?;
             let before = db.total_changes();
             statement.raw_execute()?;
-            // SQLite goes on naming the number of the statement before when this one is of another sort, such as `create table`
+            // SQLite goes on naming both numbers of a statement before when this one changed nothing, such as `create table` or `insert or ignore`
             let changed = if db.total_changes() == before { 0 } else { db.changes() };
-            let last = Some(db.last_insert_rowid()).filter(|last| last.unsigned_abs() <= crate::values::LARGEST_WHOLE.unsigned_abs());
+            let last = Some(db.last_insert_rowid()).filter(|last| changed > 0 && last.unsigned_abs() <= crate::values::LARGEST_WHOLE.unsigned_abs());
             answer.add(b"{\"changed\":")?;
             answer.add_json(&changed)?;
             answer.add(b",\"last\":")?;
@@ -259,20 +289,7 @@ impl Store {
     /// One or more statements without values: all or none.
     pub fn run(&mut self, sql: &str) -> Answered<()> {
         let sql = statement(sql)?;
-        let whole = self.opened()?.whole;
-        let mark = self.mark.clone();
-        self.by_the_plugin(|db| {
-            let kit_runs = |words: &str| {
-                let _kit = mark.set();
-                set(db, words)
-            };
-            kit_runs(if whole { "savepoint kit" } else { "begin" })?;
-            let done = run_all(db, sql).and_then(|()| kit_runs(if whole { "release kit" } else { "commit" }));
-            if done.is_err() && !db.is_autocommit() {
-                kit_runs(if whole { "rollback to kit; release kit" } else { "rollback" })?;
-            }
-            done
-        })
+        self.all_or_none(|db| run_all(db, sql))
     }
 
     pub fn begin_whole(&mut self) -> Answered<()> {

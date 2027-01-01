@@ -250,6 +250,57 @@ Measured on the same Mac before and after, 180 MB, three runs each, load 3.7 to 
   - The limit of 5 seconds goes by the same clock as `datetime('now')`. A test whose clock stands still has no limit then, and the guide for authors says so.
 - **On Windows:** `npm test`.
 
+#### As it was built
+
+1 January 2027. `web/plugin-kit/src/database.ts` has what a plugin calls, `own-database.ts` its types, `database-program.ts` speaks with SQLite, `database-opening.ts` opens and `database-saving.ts` hands over.
+
+**For step 6**
+
+- **The inner interface is `DatabasePlace`,** in `database-place.ts`: `program`, `read`, `change`, `stands`, `gaveUp` and `after`. `Around.databases` of `Running` takes it. Where it is missing, `open` says that there are no databases here yet. So it is now in a browser and with Node.
+- **The manifest's line** goes in as `database` of `Around.manifest`. The browser's worker and Node do not hand it on yet.
+- **Hand-overs and the plugin's files share one queue** (`inTurn` in `files.ts`), since the guard takes one question at a time. So a small file can go between two pieces.
+- **A piece that gets no clear answer** is an error of `change`, or a word in `refused`. In both cases the kit asks `stands`. So an answer that is late must not become an error: the place waits for it.
+- **At the goodbye** `Running` waits for the plugin's `end` and its files, then closes the database, then waits for files once more. What the two seconds allow is the place's business.
+- **The word that the check has begun, `start_anew`, and the guard's budget** are not there.
+
+**What is otherwise than planned**
+
+- **The spec says that `leafpeek.database` throws without the line in the manifest.** It is `open` whose promise fails, with the same sentence. There is nothing else to call.
+- **`saved()` and `close()` within `whole` are refused.** What they would promise is not committed yet and may be taken back.
+- **An `async` function for `whole` does not even begin.** What it does after its first `await` would otherwise be kept change by change. One that only gives a promise is taken back.
+- **After any refusal the next try comes by itself after 10 seconds,** and not only for want of room. A new change or `saved()` does not wait for it. A hand-over that always fails would otherwise look through the whole file every second.
+- **A call of `saved()` or `close()` fails only through a try that began after it.** The orders by chance showed why: a `close()` that came while an older try was failing gave up its changes, though the next try would have been taken.
+- **`open()` tells the reader what was given up only when there was no room,** since the player's sentence speaks of room alone. All other losses stand in the plugin's log, and in the error.
+- **`leafpeek.files` has one word more, `"open"`,** for `move` and `remove` of the database that is open. Step 8 adds it to the guide's table.
+- **A test can say how much room there is:** `room` in the third argument of `play` and `playInTurn`. Without it 5,000,000 bytes. The guide gets it in step 8.
+- **In a test a change goes over at once** and not after a second, so that a test finds it after each message. What waits longer goes by the clock of the messages.
+- **A new database has no file** until its first change.
+- **`npm test` builds SQLite's program,** where the computer can. Elsewhere the tests that need it are left out and say why. So `package.json` changed, and with it `leafpeek/host/web/app/built-from.json`.
+- **`leafpeek-dev kit-reader`** is new: the files of one plugin as LeafPeek's reader has them, for the tests. For it `own_files` of `rust/web` is public.
+
+**Orders by chance** (`web/plugin-kit/test/database-orders.test.ts`), with LeafPeek's own reader at the other end:
+
+- **What happens in them:** changes between any two messages, lost answers and lost questions, refusals, room that goes and comes, somebody else who touches the file, a program that breaks, small files in between, and `close` at any moment.
+- **How it is compared:** a second copy of SQLite's program is asked the same, and never handed over anything. So it can say what the whole file was at the moment of each copy. LeafPeek's file has to equal that in every byte.
+- **150 orders from a fixed seed** run with the tests, in about 4 seconds. By hand 4,513 others ran in 75 seconds, with 34,893 hand-overs taken, 5,213 questions or answers lost and 730 programs broken. All were right.
+
+**Left for later steps**
+
+- **For room, the kit's own rule still counts a database among the 5 MB,** as step 2 said. With Node that is wrong for LeafPeek's own plugins (step 9).
+- **After `"too much"` by a sort the memory stays.** Starting anew is step 6.
+- **A misspelt column of a row is `undefined` and no error,** unlike the kit's own objects: rows are plain objects, for speed. The guide should say it.
+
+**Mended after two reviews,** on 1 January 2027, each with a test that failed before, where the code was wrong:
+
+- **A statement that fails halfway keeps nothing.** With `or fail`, `raise(fail)` or `on conflict fail` SQLite kept the first rows, the kit counted no change, and `saved()` promised what LeafPeek never got. Each change now stands within a transaction or savepoint of the kit's (`all_or_none` in `rust/kit-store/src/store.rs`). Measured with 10,000 small changes in Node on the Mac, three runs, load 4.5 before and 9.4 after: 3.6 to 5.3 µs each before and 3.8 to 6.1 after outside a `whole`, 2.5 to 3.5 before and 3.3 to 4.7 after within one. So it stands around every change, and nobody has to know which could fail that way.
+- **`"not usable"`** is a new kind, for a file that only another SQLite can use.
+- **What is not allowed is named,** and for a transaction `whole`.
+- **The types refuse a function for `whole` that gives a promise,** in words (`NoPromise` in `own-database.ts`). A generic function of an author's own that hands another on to `whole` has to name `NoPromise` too. The error says that what such a function changes after an `await` is kept.
+- **`last` is `null` when `changed` is 0.** After `update`, `delete` and `on conflict … do update`, and with a table `without rowid`, it can still be the number of an older row: SQLite does not say whether a row was added. The types say so.
+- **After `close()`, and after any other end of a database, SQLite's memory goes,** also when the plugin keeps the old object. The compiled program stays with the plugin's run, for the next `open`.
+- **Tests never run against an old program:** when it is older than its sources and cannot be built, they are left out, and the reason stands in the output (`notForTests` in `tools/build-store.mjs`).
+- **The look at the version while there is no room stays.** The reader's refusal says the same only once there is room again. Until then the plugin would hear "no room" for changes that are lost already. It has a test now.
+
 ### 6. The whole way in a browser
 
 - **Changed:**
@@ -279,6 +330,13 @@ Measured on the same Mac before and after, 180 MB, three runs each, load 3.7 to 
     - the view has no problem and no count.
   - **A test in `tests/browser/plugin-database.test.mjs`:** a plugin whose sort takes 200 MB in a small database is started anew once, has its rows, and is not started anew by the same sort once more.
   - **What was given up** (`Run::gave_up`) must outlive the run by then, or a new start takes the player's notice away.
+- **The database's part of the kit goes only to a plugin that asks.** Step 5 made the script that every plugin loads 30 KB larger (17%, and 9 KB with gzip). It can come apart simply:
+  - A fourth script, `web/plugin-kit/built/plugin-database.js`, is built by `scripts/shut-in.mjs` from `database.ts`. It lays one function under a name of its own. The kit's script takes it from there before the plugin's file is loaded, and removes the name.
+  - `PluginFiles.forPlugin` puts its bytes before those of `plugin-kit.js` when the manifest says `database: true`. So the frame, the guard and their messages stay as they are.
+  - `kit.ts` no longer imports `DatabasesOfPlugin` but gets it through `Around`, as it gets the place now. Without it `open` gives the sentence on the manifest's line, and no file counts as open. Node and the tests hand it in always.
+  - The script has some 45 KB by itself (tried with a build), since 15 KB of it are helpers that the kit has too. That is for the few plugins that ask.
+  - **What it saves is small:** each page loads the kit once for all plugins, so 9 KB for each player without such a plugin, and 30 KB of text for each worker. If it turns out to need more than this, leave it.
+  - **Its test:** a page without such a plugin loads neither this script nor SQLite's program (C14), and the cases of C2 run in a browser with it.
 - **A first look at the time:** opening 120 MB and one hand-over, on the Mac and in Chrome on the Windows PC, there with 180 MB too (the number that decides, now in the browser). An opening above 5 seconds stops the step, and the lead decides.
 
 ### 7. Measured in the browsers
@@ -320,7 +378,14 @@ The Progression Tracker's plan is on the branch `tracker-in-typescript`. The Deb
 
 One block, in step 8. Two things come earlier, with what they describe: step 3 writes the longer start, the new word of the view and WebKit's no into `docs/browser-reader.md` and `docs/displays.md`, and step 6 the policy into `docs/browser-reader.md` and `docs/design.md`.
 
-- **`docs/plugins.md`** [Public-Plugin-API]: "A database", the manifest's line, and "What the kit has". Also what S8 lists for authors: `saved()`, `"full"`, opening while the plugin starts, broken text. And three sentences: temporary tables are never saved; large changes to the tables belong to the plugin's start; after a large change or question LeafPeek may end the plugin and start it again, once, so what matters is saved and not only kept in memory.
+- **`docs/plugins.md`** [Public-Plugin-API]: "A database", the manifest's line, and "What the kit has". Also what S8 lists for authors: `saved()`, `"full"`, opening while the plugin starts, broken text. And three sentences: temporary tables are never saved; large changes to the tables belong to the plugin's start; after a large change or question LeafPeek may end the plugin and start it again, once, so what matters is saved and not only kept in memory. **Found by the review of step 5,** each a sentence or two:
+  - **`saved()` promises that LeafPeek has the changes, and no more.** They outlast the plugin. The browser stores them afterwards, mostly within seconds, and can refuse to; then the page tells the player. What is not stored yet is lost when the tab is closed. The same holds for `close()`.
+  - **`returning` works nowhere:** `ask` only reads, and `change` gives no rows. For the number of a new row there is `last`, and for anything else a question afterwards, both within one `whole`.
+  - **`last` counts only after an `insert` that added a row.** It is `null` when `changed` is 0, which does not count what a trigger changed. After `update`, `delete` and `on conflict … do update`, and with a table `without rowid`, it can be the number of an older row.
+  - **A misspelt column of a row is `undefined` and no error,** unlike a misspelt name of the kit's own. So give rows a type (`db.ask<{ id: number }>(…)`), and name every `max(…)` and `count(*)` with `as`.
+  - **A file that a newer version of the plugin wrote opens like any other.** So the plugin sets `pragma user_version` within the `whole` that changes its tables, and looks at it after each `open`. Where the number is higher than its own it changes nothing and tells the player.
+  - **`whole` waits for nothing.** What a function changes after an `await` is not part of it.
+  - **The kinds `"damaged"`, `"journal"` and `"not usable"`** mean that the file stays as it is, and that `leafpeek.files.move` can put it aside. `"refused"` from `open` means that the plugin called it wrongly.
 - **`docs/browser-reader.md`** (the guide that `docs/displays.md` points to): the policy and why the word is back, how changes are handed over, the room, the tests, the new file among the reader's files.
 - **`docs/displays.md`** [Public-Display-API]: the new word `database` in what a page shows before loading, and the view's word that a plugin is still starting.
 - **`docs/design.md`** [Design-Decision]: "A plugin has no WebAssembly" is replaced, with the measurement and the date; the database, and why not the whole file.

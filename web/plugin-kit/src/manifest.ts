@@ -17,6 +17,8 @@ export interface Manifest {
   reads: readonly string[] | "all";
   /** The settings with `local: true`, which a plugin has only in local development. With them the kit can say why one is missing in a page. */
   localSettings?: readonly string[];
+  /** Whether it says that the plugin keeps a database. Missing where whoever runs the plugin does not hand it on: there are no databases there yet. */
+  database?: boolean;
 }
 
 /** The text of the manifest, or null where the file does not begin with one. LeafPeek alone checks what it says, before any of the plugin's code runs. */

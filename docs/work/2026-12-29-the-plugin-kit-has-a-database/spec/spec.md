@@ -55,9 +55,9 @@ await db.saved();
 |---|---|
 | `open(name)` | a promise. The name ends in `.sqlite3`. One database is open at a time |
 | `ask(sql, values?)` | one statement that only reads; gives an object for each row |
-| `change(sql, values?)` | one statement; gives `{ changed, last }`: how many rows, and the last new row's number |
+| `change(sql, values?)` | one statement, all of it or nothing; gives `{ changed, last }`: how many rows, and after an `insert` the last new row's number (`null` when that is 0) |
 | `run(sql)` | one or more statements without values, for the tables; all or none |
-| `whole(does)` | all changes in the function, or none when it throws. It cannot be `async`, nor stand within another |
+| `whole(does)` | all changes in the function, or none when it throws. It cannot be `async` or give a promise, which the types refuse too, nor stand within another |
 | `saved()` | a promise, kept when the reader has all changes made before the call. **It does not say that the browser's storage has them** (section 4). It fails when they were refused |
 | `size`, `most` | bytes now, and how many it may have |
 | `close()` | a promise: hands over what is left, and closes. It closes also when that is refused, and then the promise fails |
@@ -88,7 +88,7 @@ The trial's program gave four of these wrongly without a word (tried): bytes as 
 
 So the kit needs no bytes as values for this.
 
-**What SQL may not do:** `attach` and `vacuum`, making a virtual table of any module, a transaction of its own (`begin`; `whole` is there), and every `pragma` but `table_info`, `index_list`, `index_info`, `user_version`, `page_count`, `freelist_count` and `quick_check`. Reason: `pragma journal_mode = wal` was accepted, and then no statement worked any more (tried).
+**What SQL may not do:** `attach` and `vacuum`, making a virtual table of any module, a transaction of its own (`begin`; `whole` is there), and every `pragma` but `table_info`, `index_list`, `index_info`, `user_version`, `page_count`, `freelist_count` and `quick_check`. Reason: `pragma journal_mode = wal` was accepted, and then no statement worked any more (tried). The error names what is not allowed, and for a transaction `whole`.
 
 **Temporary tables are allowed and never saved.** They are not in the file, so `saved()` says nothing of them, and they are gone when the database is closed or the plugin ends.
 
@@ -105,13 +105,16 @@ So the kit needs no bytes as values for this.
 | `kind` | When | The database afterwards |
 |---|---|---|
 | `"damaged"` | it is no database, is cut off, a page is wrong, or a statement that made a table, view, index or trigger is no valid UTF-8 (section 5) | not opened; nothing was changed |
-| `"journal"` | a journal lies beside it (section 5) | not opened; nothing was changed |
+| `"journal"` | a journal lies beside it, or its header says WAL (section 5) | not opened; nothing was changed |
+| `"not usable"` | SQLite here cannot use the file, though nothing shows that it is damaged: a newer format, or a table with a function that is not there (added 1 January 2027, after the review of step 5) | not opened; nothing was changed |
 | `"full"` | a change has no room, or a hand-over was refused for want of room (section 6) | as before the change; after a refused hand-over see section 6 |
 | `"not saved"` | only from `saved()` and `close()`: the reader could not take the changes, for instance for want of memory | goes on; the changes go with the next hand-over |
 | `"too long"` | a statement took over 5 seconds | as before the statement |
 | `"too much"` | too much memory, or an answer above 16 MB | as before the statement |
 | `"refused"` | wrong SQL, a wrong value, something from the lists above, or no `database: true` in the manifest | as before the statement |
 | `"over"` | it was closed, somebody else changed the file, or SQLite's program broke | no statement is taken any more |
+
+**"As before the statement" holds for every statement.** By itself SQLite keeps what one with `or fail` had done before its error, and so do `raise(fail)` in a trigger and `on conflict fail` in a table. So each change stands within a transaction or savepoint of the kit's. `or rollback` and `raise(rollback)` also end a `whole` around them, and then nothing of it is kept.
 
 An error within `whole` takes back the whole, unless the function catches it. **After `"full"`, `"too long"` and `"too much"` the whole is always taken back,** since SQLite may have ended the transaction by itself. Whatever the function then still asks for is refused: otherwise those changes would be kept one by one. A text in an error never holds a value that the plugin gave, as with the kit's other errors.
 
@@ -401,7 +404,7 @@ Lost are at most the changes of the last second, and with a page that closes tho
 
 In this order. Nothing is written until all of it is right.
 
-1. **Journals.** A file of that name with `-journal` or `-wal` at its end, and not empty: `"journal"`, with "Version 0.4.0 of LeafPeek was stopped while it wrote. Start it once with this folder; it puts that right." So does a header that says WAL: SQLite cannot open it here (tried).
+1. **Journals.** A file of that name with `-journal` or `-wal` at its end, and not empty: `"journal"`, with a sentence that the file alone may be half written, and that the program which wrote it puts that right, such as version 0.4.0. It says "may", since some programs leave their journal there after every change. So does a header that says WAL: SQLite cannot open it here (tried). Version 0.4.0 never wrote such a one, so its error names `pragma journal_mode = delete` in the program that made it.
 2. **An empty file** counts as a new database, as in SQLite.
 3. **The length.** SQLite does not see a page too many: with 4 KB of zeros at the end its check said "ok" (tried). So the kit compares the length with the header's number of pages, where the header says that this number is right.
 4. **SQLite's `quick_check`,** each time, as 0.4.0 does (`rust/market/src/store/opening.rs:153`). It found a file cut off in a page and one without its last page (tried).

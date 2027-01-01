@@ -32,7 +32,7 @@ export interface Played {
    * What an `async` function says comes after `play` has ended: use `playInTurn`, or wait for `ended`.
    */
   log: string[];
-  /** The plugin's files as they are now, by their names. One that is no text is a Uint8Array. */
+  /** The plugin's files as they are now, by their names. One that is no text, and a database, is a Uint8Array. */
   readonly files: Record<string, string | Uint8Array>;
   /** Is kept when the plugin's `end` is over, after a message `goodbye`. */
   ended: Promise<void>;
@@ -169,5 +169,5 @@ function textsOf(files: ReadonlyMap<string, Uint8Array>): Record<string, string 
       return bytes.slice();
     }
   };
-  return Object.fromEntries([...files].sort(([name], [other]) => (name < other ? -1 : 1)).map(([name, bytes]) => [name, one(bytes)]));
+  return Object.fromEntries([...files].sort(([name], [other]) => (name < other ? -1 : 1)).map(([name, bytes]) => [name, name.endsWith(".sqlite3") ? bytes.slice() : one(bytes)])); // a small database can look like a text
 }
