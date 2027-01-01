@@ -1013,6 +1013,22 @@ fn one_that_stands_aside_or_was_stopped_or_turned_off_starts_again_without_its_f
     assert_eq!(played.why_kept("one"), (false, String::new()));
 }
 
+/// What the page "Manage plugins" goes by, which shows LeafPeek's own plugins too.
+#[test]
+fn the_list_says_of_each_plugin_whether_it_is_still_starting() {
+    let played = played();
+    let step = played.loads(&file("one", "database: true\n"), false);
+    let [(_, channel)] = starts(&step)[..] else { panic!("one plugin starts") };
+    let says = || played.kept("one").unwrap().get("starting").cloned();
+    assert_eq!(says(), Some(Json::Bool(false)));
+    played.guard_answers(channel, 4);
+    assert_eq!(says(), Some(Json::Bool(true)));
+    let list = Json::parse(&played.call(vec!["plugins_from_files".into()])).unwrap();
+    assert_eq!(list.get("own").and_then(Json::list).unwrap()[0].get("starting"), Some(&Json::Bool(false)));
+    played.says(channel, READY);
+    assert_eq!(says(), Some(Json::Bool(false)));
+}
+
 #[test]
 fn the_page_is_told_how_long_a_plugin_takes_for_its_drawings_once_it_has_drawn_ten_times() {
     let played = played();

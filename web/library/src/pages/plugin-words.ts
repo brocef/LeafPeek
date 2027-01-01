@@ -66,7 +66,7 @@ const CHANGES: Readonly<Record<string, string>> = {
 };
 
 const EVERY_PICTURE = "LeafPeek has read a picture of the game. It gets what was read, and never the picture";
-const DATABASE = "Records in a database, in the room that every plugin from a file has";
+const DATABASE = "Records in a database";
 export const NAMES = "The names of other players, for example in their shops";
 
 const of = (words: Readonly<Record<string, string>>, name: string): string | undefined => (Object.hasOwn(words, name) ? words[name] : undefined);
@@ -78,8 +78,10 @@ export interface InWords {
   keeps: string[];
 }
 
-/** The words of a file's `new`, or of a kept one's `asks`, as sentences. `title` and `data` are not among them: each has a sentence of its own. A word that this page does not know is shown as it is, and never left out. */
-export function inWords(words: readonly string[], seesNames: boolean): InWords {
+/** @param room bytes that it may keep, where the page says that below these words
+ *
+ * The words of a file's `new`, or of a kept one's `asks`, as sentences. `title` and `data` are not among them: each has a sentence of its own. A word that this page does not know is shown as it is, and never left out. */
+export function inWords(words: readonly string[], seesNames: boolean, room?: number): InWords {
   const sees: string[] = [], told: string[] = [], keeps: string[] = [];
   for (const word of words) {
     const [kind, ...rest] = word.split(":"), name = rest.join(":");
@@ -89,7 +91,7 @@ export function inWords(words: readonly string[], seesNames: boolean): InWords {
       told.push(of(EVENTS, name) ?? (name.startsWith("value_changed:") ? of(CHANGES, name.slice("value_changed:".length)) : undefined) ?? `of something that this page has no words for: ${name}`);
     } else if (word === "every_picture") told.push(EVERY_PICTURE);
     else if (word === "names") sees.push(NAMES);
-    else if (word === "database") keeps.push(DATABASE);
+    else if (word === "database") keeps.push(room === undefined ? DATABASE : `${DATABASE}, within the ${megabytes(room)} below`);
     else if (word !== "title" && word !== "data") sees.push(`Something that this page has no words for: ${word}`);
   }
   return { sees: [...new Set(sees)], told: [...new Set(told)], keeps: [...new Set(keeps)] };

@@ -144,12 +144,6 @@ fn five_ends_by_its_guard_in_ten_minutes_turn_one_of_ours_off_whatever_runs_besi
         let wanted = [0.0, 5.0, 15.0, 30.0].map(|pause| vec![(ANALYZER, Then::Again(pause))]);
         assert_eq!((&found[..4], &found[4]), (&wanted[..], &vec![(ANALYZER, Then::Off(Why::Often(5)))]));
     }
-    // The same for one that is never ready in time: 60 seconds each, and the pauses between them
-    for mut played in [Played::new(), Played::with_a_file()] {
-        let found: Vec<_> = [1060.0, 1120.0, 1185.0, 1260.0, 1350.0].map(|at| played.noticed(at, &[(ANALYZER, End::NotInTime, at)])).into();
-        let wanted = [Then::Again(0.0), Then::Again(5.0), Then::Again(15.0), Then::Again(30.0), Then::Off(Why::Often(5))];
-        assert_eq!(found, wanted.map(|then| vec![(ANALYZER, then)]));
-    }
     // Spread over more than ten minutes they do not
     let mut played = Played::new();
     assert!((0..20).all(|number| matches!(played.ends(ANALYZER, End::Sent, 1000.0 + 151.0 * f64::from(number))[0].1, Then::Again(_))));
@@ -159,9 +153,44 @@ fn five_ends_by_its_guard_in_ten_minutes_turn_one_of_ours_off_whatever_runs_besi
     assert!((0..).zip(hows).all(|(number, how)| matches!(played.ends(ANALYZER, how, 1000.0 + 10.0 * f64::from(number))[0].1, Then::Again(_))));
 }
 
+/// A busy computer has a guard that answers every few seconds, and then sixty answers take minutes.
+#[test]
+fn ends_for_want_of_time_to_start_are_counted_in_a_row_however_long_they_take() {
+    for every in [60.0, 150.0, 1000.0] {
+        for (plugin, most) in [(ANALYZER, 5), (COUNTER, 3)] {
+            let mut played = Played::with_a_file();
+            let found: Vec<_> = (1..=most).map(|number| played.noticed(every * number as f64, &[(plugin, End::NotInTime, every * number as f64)])[0].1).collect();
+            assert!(found[..most - 1].iter().all(|then| matches!(then, Then::Again(_))), "{every}: {found:?}");
+            assert_eq!(found[most - 1], Then::Off(Why::NotInTime(most)), "{every}");
+            assert!(plugin == COUNTER || played.all[COUNTER].runs, "nobody else is stopped for it");
+        }
+    }
+    // The pauses between them are those after any other end
+    let mut played = Played::new();
+    let pauses = [1060.0, 1120.0, 1185.0, 1260.0].map(|at| played.noticed(at, &[(ANALYZER, End::NotInTime, at)])[0].1);
+    assert_eq!(pauses, [0.0, 5.0, 15.0, 30.0].map(Then::Again));
+}
+
+#[test]
+fn once_it_was_ready_in_time_they_are_counted_anew_and_no_other_end_does_that() {
+    for (plugin, most) in [(ANALYZER, 5), (COUNTER, 3)] {
+        for ready in [true, false] {
+            let mut played = Played::with_a_file();
+            let mut ends = |how, at| played.ends(plugin, how, at)[0].1;
+            (1..most).for_each(|number| _ = ends(End::NotInTime, 1000.0 * number as f64));
+            ends(End::Hangs, 1000.0 * most as f64);
+            if ready {
+                played.all[plugin].past.was_ready();
+            }
+            let then = played.ends(plugin, End::NotInTime, 10_000.0)[0].1;
+            assert_eq!(then == Then::Off(Why::NotInTime(most)), !ready, "{then:?}");
+        }
+    }
+}
+
 #[test]
 fn a_plugin_from_a_file_waits_45_seconds_and_is_off_after_its_third_end_in_ten_minutes() {
-    for how in [End::Hangs, End::Sent, End::Itself, End::NotInTime] {
+    for how in [End::Hangs, End::Sent, End::Itself] {
         let mut played = Played::with_a_file();
         let mut ends = |at| played.ends(COUNTER, how, at)[0].1;
         assert_eq!([1000.0, 1100.0, 1599.0].map(&mut ends), [Then::Again(45.0), Then::Again(45.0), Then::Off(Why::Often(3))], "{how:?}");

@@ -517,17 +517,17 @@ impl BrowserReader {
         loaded.remove(name, data)
     }
 
-    /// What is kept of plugins from files (`Loaded::list`), and with it `own`, LeafPeek's own plugins: `[{"name", "title", "on", "replaced", "problem", "takes"}]`. `replaced`: one from a file has its place.
+    /// What is kept of plugins from files (`Loaded::list`), and with it `own`, LeafPeek's own plugins: `[{"name", "title", "on", "replaced", "problem", "starting", "takes"}]`. `replaced`: one from a file has its place.
     pub fn plugins_from_files(&self) -> Result<String, String> {
         let (loaded, host) = (self.loaded()?, self.host.host());
         let now = |name: &str, own: bool| {
             let plugin = host.plugin(name).filter(|plugin| plugin.manifest().own == own)?;
-            Some(Now { on: plugin.on(), called: plugin.titles().0, problem: plugin.shown_problem(), takes: plugin.takes() })
+            Some(Now { on: plugin.on(), called: plugin.titles().0, problem: plugin.shown_problem(), starting: plugin.still_starting(), takes: plugin.takes() })
         };
         let own = loaded.all_own().iter().map(|own| {
             let (now, replaced) = (now(&own.name, true).unwrap_or_default(), host.is_from_a_file(&own.name));
             let found = Object::new().with("name", own.name.as_str()).with("title", own.title.as_str()).with("on", now.on).with("replaced", replaced);
-            Json::from(found.with("problem", now.problem).with("takes", now.takes.map(i64::from)))
+            Json::from(found.with("problem", now.problem).with("starting", now.starting).with("takes", now.takes.map(i64::from)))
         });
         let own = own.collect::<Json>();
         let mut list = loaded.list(|name| now(name, false));

@@ -195,6 +195,8 @@ struct State {
     /// Off, whatever its settings say, until `release`.
     held: bool,
     problem: String,
+    /// The end of `problem` that says when it starts again. It goes once it has.
+    announced: String,
     events: Option<Arc<dyn Events>>,
     process: Option<Arc<dyn Run>>,
     /// The number of the last look that this run was told, when it asked for every picture.
@@ -268,6 +270,7 @@ impl Running {
             on,
             held,
             problem: stopped.unwrap_or_default(),
+            announced: String::new(),
             events,
             process: None,
             told_look: None,
@@ -850,6 +853,10 @@ impl Running {
             let mut state = locked(&self.state);
             if state.on && !state.closed {
                 (state.process, state.told_look, state.started_at) = (Some(process.clone()), None, now);
+                let announced = std::mem::take(&mut state.announced);
+                if let Some(rest) = state.problem.strip_suffix(&announced).map(str::to_owned) {
+                    state.problem = rest;
+                }
                 if std::mem::take(&mut state.comes_back) && self.whose != Whose::Program {
                     state.again += 1;
                 }
@@ -905,8 +912,13 @@ impl Running {
 
     /// How it stands, for the rule of `blame.rs`.
     fn stands(&self) -> Stands {
+        let was_ready = self.process().is_some_and(|process| process.has_begun());
         let state = locked(&self.state);
-        Stands { whose: self.whose, runs: state.on && state.process.is_some(), ran_until: state.ran_until, past: state.past.clone() }
+        let mut past = state.past.clone();
+        if was_ready {
+            past.was_ready();
+        }
+        Stands { whose: self.whose, runs: state.on && state.process.is_some(), ran_until: state.ran_until, past }
     }
 
     /// Ends its run and does what was judged. `trouble`: what was wrong with it; None for one that is stopped because of another one's end.
@@ -916,7 +928,6 @@ impl Running {
             process.end(0.0);
         }
         let title = &self.title();
-        let not_in_time = trouble.as_ref().is_some_and(|trouble| trouble.how == End::NotInTime);
         let (why, how) = match trouble {
             Some(Trouble { why, told, .. }) => {
                 let told = told.or_else(|| process.as_ref().map(|process| process.how_it_ended())).unwrap_or_else(|| why.clone());
@@ -926,14 +937,16 @@ impl Running {
         };
         let ends = if self.whose == Whose::Program { "crashes" } else { "ends" };
         const FOR_GOOD: &str = "it stays off until the player turns it on again";
+        let mut announced = String::new();
         let (problem, next) = match then {
             Then::Again(0.0) => (why, "starting it again at once".to_owned()),
-            Then::Again(wait) if self.whose != Whose::Program => (format!("{why}. It starts again {wait} seconds after that."), format!("starting it again in {wait} seconds")),
-            Then::Again(wait) => (why, format!("starting it again in {wait} seconds")),
-            Then::Off(Why::Often(count)) => {
-                let problem = if not_in_time { NOT_OPENED.to_owned() } else { why + ", and was turned off" };
-                (problem, format!("turned off after {count} {ends} in 10 minutes"))
+            Then::Again(wait) if self.whose != Whose::Program => {
+                announced = format!(". It starts again {wait} seconds after that.");
+                (why + &announced, format!("starting it again in {wait} seconds"))
             }
+            Then::Again(wait) => (why, format!("starting it again in {wait} seconds")),
+            Then::Off(Why::Often(count)) => (why + ", and was turned off", format!("turned off after {count} {ends} in 10 minutes")),
+            Then::Off(Why::NotInTime(count)) => (NOT_OPENED.to_owned(), format!("turned off after {count} ends in a row")),
             Then::Off(Why::DidNotStart) => (why, FOR_GOOD.to_owned()),
             Then::Off(Why::Silent) => {
                 (format!("{title} ended without a word, and was turned off. It may have used too much memory. Start it again if you trust it."), FOR_GOOD.to_owned())
@@ -945,7 +958,7 @@ impl Running {
         }
         {
             let mut state = locked(&self.state);
-            state.problem = problem;
+            (state.problem, state.announced) = (problem, announced);
             match then {
                 Then::Again(wait) => {
                     (state.start_at, state.comes_back) = (now + wait, true);

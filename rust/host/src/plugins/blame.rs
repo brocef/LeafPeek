@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 
 /// Seconds in which ends are counted.
 const PERIOD: f64 = 600.0;
-/// A program that ends this often in that time is turned off, and so is one of LeafPeek's own that its guard ended this often, or that was not ready in time.
+/// A program that ends this often in that time is turned off, and so is one of LeafPeek's own that its guard ended this often, or that was not ready in time this often in a row.
 pub const OFTEN: usize = 5;
 /// The same for a plugin from a file.
 const OFTEN_FROM_A_FILE: usize = 3;
@@ -65,6 +65,8 @@ pub struct Ended {
 pub struct Past {
     /// The ends that can turn it off.
     counted: VecDeque<f64>,
+    /// How often in a row it was not ready in time (`End::NotInTime`). Never by the clock: on a busy computer one try can take so long that a few of them never fall into `PERIOD`, and it would start again for ever.
+    late: usize,
     /// How many of `PAUSES` it has had.
     pauses: usize,
     /// The last end that brought one.
@@ -72,6 +74,17 @@ pub struct Past {
 }
 
 impl Past {
+    /// It was ready in time, so what came before that is over.
+    pub fn was_ready(&mut self) {
+        self.late = 0;
+    }
+
+    /// It was not ready in time once more.
+    fn is_late(&mut self, most: usize, pause: f64) -> Then {
+        self.late += 1;
+        if self.late >= most { Then::Off(Why::NotInTime(self.late)) } else { Then::Again(pause) }
+    }
+
     /// Counts an end. How many there were in the last ten minutes.
     fn count(&mut self, at: f64) -> usize {
         self.counted.push_back(at);
@@ -116,6 +129,8 @@ pub enum Why {
     DidNotStart,
     /// It ended so often within ten minutes.
     Often(usize),
+    /// It keeps a database, and was not ready in time so often in a row.
+    NotInTime(usize),
     /// It is from a file, and one of LeafPeek's own ended with its guard while it ran.
     OthersEnded,
     /// It is from a file, and its process has ended.
@@ -139,6 +154,7 @@ pub fn judge(now: f64, all: &mut [Stands], ended: &[Ended]) -> Vec<(usize, Then)
             _ if its.runs && !excused.is_empty() => Then::Off(Why::OthersEnded),
             None => continue,
             Some(Ended { how: End::Silent, .. }) => Then::Off(Why::Silent),
+            Some(Ended { how: End::NotInTime, .. }) => its.past.is_late(OFTEN_FROM_A_FILE, REST),
             Some(_) => counted(its.past.count(now), OFTEN_FROM_A_FILE, REST),
         };
         found.push((plugin, then));
@@ -152,8 +168,12 @@ pub fn judge(now: f64, all: &mut [Stands], ended: &[Ended]) -> Vec<(usize, Then)
                 counted(count, OFTEN, f64::from(1u32 << (count - 1).min(OFTEN)))
             }
             (Whose::LeafPeek, End::DidNotStart) => Then::Off(Why::DidNotStart),
+            (Whose::LeafPeek, End::Sent) => counted(its.past.count(now), OFTEN, its.past.pause(one.at)),
             // A check of its records that always needs longer would else keep a processor core busy for ever
-            (Whose::LeafPeek, End::Sent | End::NotInTime) => counted(its.past.count(now), OFTEN, its.past.pause(one.at)),
+            (Whose::LeafPeek, End::NotInTime) => {
+                let pause = its.past.pause(one.at);
+                its.past.is_late(OFTEN, pause)
+            }
             (Whose::LeafPeek, _) if excused.contains(&one.plugin) => Then::Again(0.0),
             (Whose::LeafPeek, _) => Then::Again(its.past.pause(one.at)),
         };

@@ -543,6 +543,9 @@ impl Shut {
             if text == READY.as_bytes() {
                 (state.ready, state.left_out) = (true, 0);
                 state.sent.pop_front(); // the hello
+                if let Some(asked_at) = &mut state.asked_at {
+                    *asked_at = now; // the state lay there while it started, and its drawing did not take that long
+                }
             }
             return Came::Nothing;
         }

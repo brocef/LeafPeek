@@ -28,6 +28,11 @@ impl Played {
         (ends(&told), starts(&told).into_iter().map(|(_, channel)| channel).collect())
     }
 
+    /// The channel of the next run, whether it has begun already or comes after a pause.
+    fn comes_back_or_has(&self, before: i64) -> i64 {
+        if self.problem("one").contains("It starts again") { self.comes_back().0 } else { before + 1 }
+    }
+
     /// The channel of its next start, and how many seconds that took.
     fn comes_back(&self) -> (i64, usize) {
         (0..200)
@@ -96,8 +101,9 @@ fn one_that_is_never_ready_is_ended_after_sixty_seconds_and_stays_off_after_the_
             assert_eq!(played.passes(channel, 59), (vec![], vec![]));
             let (ended, started) = played.passes(channel, 1);
             assert_eq!(ended, [channel]);
+            let why = "Title of one was not ready after 60 seconds";
             let wait = if pause == 0 { String::new() } else { format!(". It starts again {pause} seconds after that.") };
-            assert_eq!(played.problem("one"), format!("Title of one was not ready after 60 seconds{wait}"));
+            assert_eq!(played.problem("one"), format!("{why}{wait}"));
             assert!(on(&played, "one") && !played.still_starts());
             channel += 1;
             if pause == 0 {
@@ -106,6 +112,9 @@ fn one_that_is_never_ready_is_ended_after_sixty_seconds_and_stays_off_after_the_
                 let (next, took) = played.comes_back();
                 assert!(next == channel && took.abs_diff(pause) <= 1, "{next} after {took}");
             }
+            // While it is tried again, the page does not say that it will be
+            played.time_is_over();
+            assert_eq!(played.problem("one"), why);
         }
         assert_eq!(played.passes(channel, 60), (vec![channel], vec![]));
         assert_eq!((on(&played, "one"), played.problem("one").as_str(), played.still_starts()), (false, NOT_OPENED, false));
@@ -118,9 +127,7 @@ fn one_that_is_never_ready_is_ended_after_sixty_seconds_and_stays_off_after_the_
         assert_eq!((on(&played, "one"), played.problem("one").as_str()), (true, ""));
     }
     let log = played.log("plugins/one");
-    for line in
-        ["LeafPeek: crashed: hangs: it was not ready after 60 seconds while its guard went on answering, so it was ended", "LeafPeek: turned off after 5 ends in 10 minutes"]
-    {
+    for line in ["LeafPeek: crashed: hangs: it was not ready after 60 seconds while its guard went on answering, so it was ended", "LeafPeek: turned off after 5 ends in a row"] {
         assert!(log.lines().any(|its| its.ends_with(line)), "{line}\n{log}");
     }
     assert!(played.files.read(&kept).unwrap() == database(3, 7));
@@ -131,6 +138,51 @@ fn one_that_is_never_ready_is_ended_after_sixty_seconds_and_stays_off_after_the_
     played.step();
     played.time_is_over();
     assert_eq!((played.panel("one").as_str(), played.problem("one").as_str()), ("here", ""));
+}
+
+/// Its guard answers every two and a half seconds, so that each try takes two and a half minutes and five of them more than ten.
+#[test]
+fn on_a_busy_computer_it_stays_off_after_the_fifth_time_too_unless_it_was_ready_in_between() {
+    for ready in [false, true] {
+        let played = starting(LINE, true);
+        let mut channel = 1;
+        for number in 1..=5 {
+            if ready && number == 3 {
+                played.says(channel, READY);
+                played.step();
+                assert_eq!(played.passes(channel, 10).0, [channel], "it hangs once it was ready");
+                channel = played.comes_back_or_has(channel);
+            }
+            let ended: Vec<i64> = (0..60)
+                .flat_map(|_| {
+                    played.later(1.5);
+                    played.passes(channel, 1).0
+                })
+                .collect();
+            assert_eq!(ended, [channel]);
+            if number < 5 {
+                channel = played.comes_back_or_has(channel);
+            }
+        }
+        assert_eq!(on(&played, "one"), ready);
+        assert_eq!(played.log("plugins/one").contains("turned off after 5 ends in a row"), !ready);
+    }
+}
+
+#[test]
+fn a_long_start_does_not_count_as_time_for_drawing() {
+    let played = starting(LINE, true);
+    played.passes(1, 30);
+    played.says(1, READY);
+    for drawing in 0..10 {
+        if drawing > 1 {
+            played.step(); // the first two states were there already: one that it was sent while it started, and the newest, which waited
+        }
+        played.later(0.004);
+        played.draws(1, "drawn");
+    }
+    played.time_is_over();
+    assert_eq!(played.entry("one").get("takes"), Some(&Json::Whole(4)));
 }
 
 #[test]

@@ -52,6 +52,8 @@ export interface PluginKept {
   on: boolean;
   /** The title under which LeafPeek shows it and with which `why` can begin. Null while it has no place. */
   called: string | null;
+  /** It keeps a database and has not begun for a while: it opens its records. No problem. */
+  starting: boolean;
   /** Milliseconds that it needs for a drawing, on average over the last ones. Null while that is not known. */
   takes: number | null;
   /** Its file is there, and not only what it had kept. */
@@ -69,6 +71,8 @@ export interface PluginOwn {
   replaced: boolean;
   /** Empty when there is none. */
   problem: string;
+  /** As above. */
+  starting: boolean;
   takes: number | null;
 }
 

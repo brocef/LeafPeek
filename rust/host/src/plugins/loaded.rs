@@ -100,6 +100,8 @@ pub struct Now {
     /// The title under which it is shown, with which LeafPeek's words for its problem begin.
     pub called: String,
     pub problem: String,
+    /// It keeps a database and has not begun for a while (`Running::still_starting`).
+    pub starting: bool,
     /// Milliseconds that it needs for a drawing, where that is known.
     pub takes: Option<u32>,
 }
@@ -354,7 +356,7 @@ impl Loaded {
         kept.filter(|manifest| self.own(&manifest.name).is_none() || self.not_agreed(manifest).is_empty()).collect()
     }
 
-    /// All that is kept, for the page: `{"apart", "plugins": [{"name", "title", "version", "stands_in_for", "aside", "why", "asks", "on", "called", "takes", "there", "files", "bytes"}]}`. `there`: its file is kept, and not only
+    /// All that is kept, for the page: `{"apart", "plugins": [{"name", "title", "version", "stands_in_for", "aside", "why", "asks", "on", "called", "starting", "takes", "there", "files", "bytes"}]}`. `there`: its file is kept, and not only
     /// what it had saved. `aside`: LeafPeek's own runs in its place, and `why` says why, or is empty when the player went back to it. `asks`: what it would get beyond what was agreed to, for which it does not run.
     /// @param now how the plugin from a file of this name stands, where it has its place
     pub fn list(&self, now: impl Fn(&str) -> Option<Now>) -> Json {
@@ -393,6 +395,7 @@ impl Loaded {
                     .with("asks", asks.into_iter().map(Json::from).collect::<Json>())
                     .with("on", now.as_ref().is_some_and(|now| now.on))
                     .with("called", now.as_ref().map(|now| now.called.clone()))
+                    .with("starting", now.as_ref().is_some_and(|now| now.starting))
                     .with("takes", now.and_then(|now| now.takes).map(i64::from))
                     .with("there", self.is_there(&name))
                     .with("files", all.len() as i64)

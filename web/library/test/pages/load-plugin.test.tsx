@@ -52,8 +52,10 @@ describe("before a plugin runs", () => {
     for (const database of [true, false]) {
       const { plugins, choose, press, unmount } = await shown();
       await choose();
-      await plugins.looked({ database, new: database ? ["database"] : [] });
-      expect(screen.queryByRole("list", { name: "It keeps" })?.textContent ?? null).toBe(database ? "Records in a database, in the room that every plugin from a file has" : null);
+      await plugins.looked({ database, keeps: 7_500_000, new: database ? ["database"] : [] });
+      const line = screen.queryByRole("list", { name: "It keeps" }), room = within(question()).getByText("It may keep up to 7.5 MB in this browser.");
+      expect(line?.textContent ?? null).toBe(database ? "Records in a database, within the 7.5 MB below" : null);
+      if (line) expect(line.compareDocumentPosition(room) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       await press("Load");
       expect(plugins.asked[1]).toEqual(["load", "mine", database ? ["database"] : [], false]);
       unmount();
@@ -154,7 +156,7 @@ describe("an update", () => {
     const { plugins, choose } = await shown();
     await choose();
     await plugins.looked({ before: before as never, database: true, new: ["database"] });
-    expect(within(question()).getByRole("list", { name: "New: it also keeps" }).textContent).toContain("Records in a database");
+    expect(within(question()).getByRole("list", { name: "New: it also keeps" }).textContent).toBe("Records in a database, within the 5 MB below");
     expect(question().textContent).not.toContain("nothing that you have not agreed to before");
   });
 
@@ -440,6 +442,18 @@ describe("the list", () => {
     for (const said of ["Debugger: is on, and runs while a game is shared.", "Market Analyzer: is off.", "Progression Tracker: stands aside for the one from a file."]) expect(own).toContain(said);
   });
 
+  it("does not say that one runs which is still starting", async () => {
+    const { plugins } = await shown({ plugins: [keptOf({ starting: true })], own: [ownOf({ starting: true })] });
+    const own = () => screen.getByRole("region", { name: "LeafPeek's own plugins" }).textContent;
+    expect(card(/Kill Counter/).textContent).toContain("Is still starting.");
+    expect(own()).toContain("Debugger: is still starting.");
+    await plugins.changes({ plugins: [keptOf({ takes: 12 })], own: [ownOf({ takes: 12 })] });
+    expect(card(/Kill Counter/).textContent).toContain("Runs. Needs");
+    expect(own()).toContain("Debugger: runs. Needs");
+    await plugins.changes({ plugins: [keptOf({ starting: true, why: "Kill Counter was not ready after 60 seconds" })] });
+    expect(card(/Kill Counter/).textContent).toContain("Is on, but has a problem.");
+  });
+
   it("shows what a plugin said when it could not start, and has the places in its code folded away", async () => {
     await shown({ plugins: [keptOf({ on: false, why: "Kill Counter could not start: Error: no prices at default (kill.js:8:30) at new Running (blob:null/b25c:4529:18) at blob:null/b2" })] });
     const folded = card(/Kill Counter/).querySelector("details")!;
@@ -451,7 +465,7 @@ describe("the list", () => {
 
   it("asks for the database that a kept one would now keep, before it starts", async () => {
     const { plugins, press } = await shown({ plugins: [keptOf({ on: false, asks: ["database"], why: "It is off: it would get more than you have agreed to." })] });
-    expect(within(card(/Kill Counter/)).getByRole("list", { name: "New: it also keeps" }).textContent).toContain("Records in a database");
+    expect(within(card(/Kill Counter/)).getByRole("list", { name: "New: it also keeps" }).textContent).toBe("Records in a database"); // no number stands below it here
     await press("Agree and start it");
     expect(plugins.asked).toEqual([["start", "mine", ["database"]]]);
   });

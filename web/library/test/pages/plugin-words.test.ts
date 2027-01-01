@@ -39,8 +39,9 @@ describe("what a plugin asks for", () => {
     expect(allOf({ reads: [], events: [], every_picture: false, sees_names: false, database: false })).toEqual([]);
   });
 
-  it("says that it keeps a database in a group of its own, and with whose room", () => {
-    expect(inWords(["database"], false)).toEqual({ sees: [], told: [], keeps: ["Records in a database, in the room that every plugin from a file has"] });
+  it("says that it keeps a database in a group of its own, and within which room where that is named below", () => {
+    expect(inWords(["database"], false)).toEqual({ sees: [], told: [], keeps: ["Records in a database"] });
+    expect(inWords(["database"], false, 7_500_000).keeps).toEqual(["Records in a database, within the 7.5 MB below"]);
   });
 });
 
