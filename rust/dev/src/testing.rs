@@ -28,7 +28,11 @@ leafpeek-dev test --books
 const TIMING: &str = "timing_";
 
 /// The books of plugins that are written in TypeScript, each with the test that plays it: `npm test` runs that one.
-const IN_TYPESCRIPT: [(&str, &str); 1] = [("quester.jsonl", "plugins/test/books.test.ts")];
+const IN_TYPESCRIPT: [(&str, &str); 3] = [
+    ("debugger-pictures.jsonl.gz", "plugins/test/debugger-book.test.ts"),
+    ("debugger.jsonl", "plugins/test/debugger-book.test.ts"),
+    ("quester.jsonl", "plugins/test/books.test.ts"),
+];
 
 /// The test program that compares books, for whoever runs `cargo test` alone. It is left out where all books are compared anyway.
 const OF_BOOKS: &str = "program_books";

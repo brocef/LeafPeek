@@ -4,7 +4,8 @@
 //! **Four parts.** The runs of the older book, each state first as a picture between and then as a look. Runs in which a look lacks what the picture before it had.
 //! The runs of `rust/debugger/tests/pictures_between.rs`, and of the two tests in `rust/dev/tests/pace.rs` that look at the Debugger. And the scene of `hidden.jsonl.gz`.
 //!
-//! **Its form** is that of the older book, but each answer is whole, and in the forms that a plugin sends today: as the core hands it on.
+//! **Its form** is that of the older book, but each answer is whole, and in the forms that a plugin sends today: as the core hands it on. Only `explains` is the
+//! plugin's own, since the core keeps less of it.
 
 use std::path::Path;
 
@@ -39,7 +40,18 @@ struct Run {
 /// The Debugger's answer as the core hands it on, or null where it says nothing.
 fn answer(send: &mut Send, message: &Json) -> Result<Json, String> {
     let Some(drawn) = send(&as_told(&unpacked(message)))?.pop() else { return Ok(Json::Null) };
-    let Json::Object(drawing) = Drawing::of(&drawn, &groups()?)?.to_json() else { return Err("the drawing is no object".to_owned()) };
+    let Json::Object(mut drawing) = Drawing::of(&drawn, &groups()?)?.to_json() else { return Err("the drawing is no object".to_owned()) };
+    // The core names these also where the plugin says nothing of them, and the plugin kit does not
+    for name in ["web_panel", "overview"] {
+        if drawing.get(name).is_some_and(Json::is_null) {
+            drawing.remove(name);
+        }
+    }
+    // Of what a row explains the core hands on the row alone
+    drawing.remove("explains");
+    if let Some(explains) = drawn.get("explains") {
+        drawing.set("explains", explains.clone());
+    }
     let mut told = Object::new().with("type", "draw");
     told.update(drawing);
     told.set("data", Json::Null);
