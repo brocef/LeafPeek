@@ -354,7 +354,7 @@ They run in Chromium, and in the Firefox and WebKit that Playwright keeps, where
 - **`tests/browser/plugin-goes-wrong.test.mjs`** has plugins loop without end, fill their memory and go around the kit, beside the whole reader. It needs a whole Chromium, since the small one without windows gives the frames no process of their own. On a Mac it also makes the plugins' process stand still behind another tab, where nothing may be started again.
 - **`tests/browser/plugin-unstarted.test.mjs`** has the page's policy refuse a plugin's frame, and then lets the same frame start.
 - **`tests/browser/measure/hidden-under-load.mjs`** is run by hand: 10 minutes behind another tab, beside twice as many busy programs as the computer has cores.
-- **`tests/browser/measure/report.mjs`** is run by hand: 20 reports of LeafPeek for development from a window of 2560 x 1440, with the program that saves. On the Windows computer, on 2026-12-31, a report cost the reading at most 14.5 ms, and no picture was left out.
+- **`tests/browser/measure/report.mjs`** is run by hand: 20 reports of LeafPeek for development from a window of 2560 x 1440, with the program that saves. On the Windows computer, on 2026-12-31, a report held the reading up by at most 17.4 ms, and no picture was left out.
 
 ## When it breaks
 

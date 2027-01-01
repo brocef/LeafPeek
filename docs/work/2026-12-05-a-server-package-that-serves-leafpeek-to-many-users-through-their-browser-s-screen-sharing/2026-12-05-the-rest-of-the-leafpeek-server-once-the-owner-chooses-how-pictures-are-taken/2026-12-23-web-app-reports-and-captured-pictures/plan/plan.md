@@ -181,7 +181,7 @@ At this step the tests are seen to fail on copies with a word written in, and th
 - **The saved picture is compared with the made-up game,** and each colour may be 6 away, as in step 6's test: a canvas and the browser's stream change colours a little. That the file holds what was handed in, byte for byte, is tested in the keeper's own tests.
 - **LeafPeek keeps no log in the browser.** It goes to the browser's console, so that is searched, beside what the browser keeps.
 - **A start can name the folder of the task files,** as a fourth argument of `scripts/dev.ts`, so that the test has a task of its own.
-- **The numbers of criterion 13,** three runs on the Windows computer with the game closed, Edge without a window: a step without reports takes 17.5 ms in the middle. The step that takes the picture takes at most 24.1 ms, and handing it to the browser, in a later step, at most 8.0 ms. Together that is at most 14.5 ms longer than a step without (limit 50 ms). 4.00 pictures a second were read with reports and without. So trial 3's other way is not needed.
+- **The numbers of criterion 13,** three runs on the Windows computer with the game closed, Edge without a window: a step without reports takes 17.5 to 17.6 ms in the middle. The step that takes the picture takes at most 25.5 ms, the longest step of all while reports were saved 26.4 ms, and handing the picture to the browser, in a later step, at most 8.9 ms. The longest step and the longest handing over of a run together are at most 17.4 ms longer than a step without (limit 50 ms). 4.00 pictures a second were read with reports and without. So trial 3's other way is not needed.
 
 ## Documentation Sync
 
