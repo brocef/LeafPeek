@@ -774,6 +774,40 @@ describe("the newest copy is damaged, and the other one is older", () => {
       bothOld();
     });
 
+    it.each([["while its connection stands", () => undefined], ["and both are looked for again", () => closes(newest)]])("the damaged one can be read again after the choice and before the first save, %s: the chosen one still holds", async (_, then) => {
+      await choose("the older copy");
+      newest.there!.parts.get(DATABASE)!.set(3, bytes(NEWER).slice(3 * PART, 4 * PART));
+      then();
+      await step();
+      await step();
+      expect([state().state, folder.all()]).toEqual(["on", old]);
+      bothOld();
+    });
+
+    it("another tab takes over after the first save: it reads what was saved last, on top of the older copy", async () => {
+      await choose("the older copy");
+      await step();
+      folder.put(SETTING, "after the choice"); // the last save, which each reader makes before it lets go, has this too
+      expect(await keeping.last()).toBeNull();
+      const { savedAt } = state();
+      keeping.close();
+      await visit();
+      expect(told.map(({ state, savedAt }) => [state, savedAt])).toEqual([["on", savedAt]]);
+      expect([folder.all(), savedAt! > 36_000]).toEqual([{ ...old, [SETTING]: "after the choice" }, true]);
+    });
+
+    it("another tab takes over before any save: the last save brings the older copy into both, and the other tab reads that and asks nothing", async () => {
+      await choose("the older copy");
+      untouched();
+      expect(await keeping.last()).toBeNull();
+      const { savedAt } = state();
+      keeping.close();
+      bothOld();
+      await visit();
+      expect(told.map(({ state, savedAt }) => [state, savedAt])).toEqual([["on", savedAt]]);
+      expect([folder.all(), savedAt! > 36_000]).toEqual([old, true]);
+    });
+
     it("the older one does not open again at first after that: it is looked for once more, and the damaged one is not taken", async () => {
       await choose("the older copy");
       closes(older);

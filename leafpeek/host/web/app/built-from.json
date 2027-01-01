@@ -190,7 +190,7 @@
   "web/library/test/reader/loading.test.ts": "9dba8081c5ee71c7e3668af894c3a4ee9556d6c1746a8b1ff0587ba45d87cb7a",
   "web/library/test/reader/made-up-folder.ts": "25098be2e26c2776aaefc5b8419355baa095f4142dcd68fd7ae5072cddd9870e",
   "web/library/test/reader/made-up-store.ts": "bea994ef2ca16e2f6bc32b535ab7c42f4c12c755ab7c7ba9c64d65f5c7a39d45",
-  "web/library/test/reader/pair.test.ts": "e4805eff3f42068adb07d8d93243dfafa3ca07f9ec608e720b0f9b79112f6433",
+  "web/library/test/reader/pair.test.ts": "8dbd4020b52b612672508b61668d98fff2affe23479c4d58a75a7e69d875a14e",
   "web/library/test/reader/pixels.test.ts": "340ecd1173ef9b3fd9872f11a6dd4b129ec7fe004bd90b21e5f9690f25f1da14",
   "web/library/test/reader/plugin-files.test.ts": "afe90f91d877d4e0415c13f4addcef15418d822a3432c02874e5d0cd0aa46052",
   "web/library/test/reader/plugins.test.ts": "2b4d8d0d40bb376a1f4bd68ae6c44f7d853d485d9ff9e38fcb68d7ea1174878b",
