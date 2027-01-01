@@ -41,8 +41,8 @@ use std::path::Path;
 
 use types::{Json, Object};
 
+use crate::changes::{changed, difference, plain};
 use crate::making::repository::Repository;
-use crate::small_plugins::{changed, difference, plain};
 use crate::{gzip, side_by_side};
 use playing::{Became, Beside, Of, Playing};
 

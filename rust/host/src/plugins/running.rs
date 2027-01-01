@@ -1185,7 +1185,7 @@ impl Plugins {
         // One in the host's own program answers within its step
         let has_drawn = |plugin: &Arc<Running>| match plugin.whose {
             Whose::Program => plugin.process().is_some(),
-            _ => *plugin.drawing() != Drawing::default() || !plugin.shown_problem().is_empty(),
+            _ => plugin.process().is_some_and(|process| process.intake().has_drawn()) || !plugin.shown_problem().is_empty(),
         };
         let over = now - since >= OURS_FIRST || all.iter().filter(|plugin| plugin.manifest.own && plugin.on()).all(has_drawn);
         *ours_first = if over { OursFirst::Over } else { OursFirst::Since(since) };

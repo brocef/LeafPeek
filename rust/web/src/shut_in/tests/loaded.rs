@@ -290,18 +290,18 @@ fn one_that_stands_in_changes_nothing_of_leafpeek_s_own_also_when_it_saves_after
 fn one_that_stands_in_for_a_plugin_of_this_program_leaves_its_files_alone_too() {
     let played = played();
     played.step();
-    let its = Path::new("/leafpeek-data/plugin-data/debugger");
+    let its = Path::new("/leafpeek-data/plugin-data/market_analyzer");
     played.files.make_folders(its).unwrap();
     played.files.write(&its.join("a.txt"), b"mine").unwrap();
-    let before = [played.all("plugin-data/debugger/"), played.all("settings/plugins/")];
-    assert_eq!(before[0], [("plugin-data/debugger/a.txt".to_owned(), b"mine".to_vec())]);
-    let theirs = played.begins(&played.loads(&file("debugger", ""), false), "debugger");
+    let before = [played.all("plugin-data/market_analyzer/"), played.all("settings/plugins/")];
+    assert_eq!(before[0], [("plugin-data/market_analyzer/a.txt".to_owned(), b"mine".to_vec())]);
+    let theirs = played.begins(&played.loads(&file("market_analyzer", ""), false), "market_analyzer");
     played.writes(theirs, "a.txt", b"x");
-    played.asks(vec!["go_back".into(), "debugger".into()]);
+    played.asks(vec!["go_back".into(), "market_analyzer".into()]);
     played.writes(theirs, "b.txt", b"x");
     played.leaves(theirs);
-    assert_eq!(played.from("debugger"), "leafpeek");
-    assert_eq!([played.all("plugin-data/debugger/"), played.all("settings/plugins/")], before);
+    assert_eq!(played.from("market_analyzer"), "leafpeek");
+    assert_eq!([played.all("plugin-data/market_analyzer/"), played.all("settings/plugins/")], before);
 }
 
 #[test]
@@ -711,11 +711,11 @@ fn two_strangers_with_one_title_are_told_apart_and_leafpeek_s_own_titles_are_tak
         assert!(played.file_given("", &titled("three", taken)).unwrap_err().contains("title"), "{taken}");
     }
     // What the player is asked still has the title that the file gives, and the own one's whose place it takes
-    let look = played.looks_at(&titled("debugger", "Better Debugger"));
-    assert_eq!(["title", "stands_in_for"].map(|name| look.get(name).and_then(Json::text).unwrap()), ["Better Debugger", "Debugger"]);
-    played.begins(&played.loads(&titled("debugger", "Better Debugger"), false), "debugger");
+    let look = played.looks_at(&titled("market_analyzer", "Better Analyzer"));
+    assert_eq!(["title", "stands_in_for"].map(|name| look.get(name).and_then(Json::text).unwrap()), ["Better Analyzer", "Market Analyzer"]);
+    played.begins(&played.loads(&titled("market_analyzer", "Better Analyzer"), false), "market_analyzer");
     played.step();
-    assert_eq!(title("debugger"), "Debugger");
+    assert_eq!(title("market_analyzer"), "Market Analyzer");
 }
 
 /// What a page hands over can hold other players' names, as the members of a party.
@@ -1068,7 +1068,7 @@ fn one_that_stands_aside_or_was_stopped_or_turned_off_starts_again_without_its_f
     let played = played();
     played.loads(&file(OWN, ""), false);
     let theirs = played.begins(&played.leaves(1), OWN);
-    assert_eq!((own_listed(&played, OWN).get("replaced"), own_listed(&played, "debugger").get("replaced")), (Some(&Json::Bool(true)), Some(&Json::Bool(false))));
+    assert_eq!((own_listed(&played, OWN).get("replaced"), own_listed(&played, "market_analyzer").get("replaced")), (Some(&Json::Bool(true)), Some(&Json::Bool(false))));
     played.asks(vec!["go_back".into(), OWN.into()]);
     let mine = played.begins(&played.leaves(theirs), OWN);
     starts_kept(&played, OWN, &[]);
@@ -1124,5 +1124,5 @@ fn the_page_is_told_how_long_a_plugin_takes_for_its_drawings_once_it_has_drawn_t
         played.later(if drawing < 9 { 0.004 } else { 0.0295 });
         played.draws(channel, "drawn");
     }
-    assert_eq!((played.entry("one").get("takes"), played.entry("debugger").get("takes")), (Some(&Json::Whole(30)), None));
+    assert_eq!((played.entry("one").get("takes"), played.entry("market_analyzer").get("takes")), (Some(&Json::Whole(30)), None));
 }

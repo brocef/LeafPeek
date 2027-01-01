@@ -16,7 +16,7 @@
 // 63be5d8e784d3497d77e0f442cf49c195e6de0133ab9728c3dbd707faf2425da web/library/src/reader/plugins/keeps-apart.ts
 // dfc07236195bb776ad48c53a038e8566da064026b508536a662d556e275deeca web/library/src/reader/plugins/loading.ts
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
-// 1b26263826b18583a0cd5938a640898ba9d0dba3a1e669563e12381f4bc7b86b web/library/src/reader/plugins/own.ts
+// d641f320d26c54686c778d9effc7c5d0c2e450429c65a171dd0c6c5a132d2417 web/library/src/reader/plugins/own.ts
 // eff07bea34ca4f7bcd46499ef52d8cba4c158db48c2c1e29d53552cf90e72d3b web/library/src/reader/plugins/tables.ts
 // 8f598794921c96cd41768e0d090d2ef355bc147ce9401f21cfcca07958878adb web/library/src/reader/plugins/watch.ts
 // ff5ff457b4208ffc6de9e3ef88d36975dc29abfeb77668e88b1f782748d619b6 web/library/src/reader/reading.ts
@@ -29,7 +29,7 @@
 // 584049e03fd04221fcdfdc34013f5a2cc5a1627e486fb135d3069ce6ddc00596 web/local-app/reader/development/results.ts
 // 2fd6a400a01ee1f630af924d1316b448ed7ca00d77606561ba8f7e89a889d1ed web/local-app/reader/development/worker.ts
 // 4ddce95ca1c7e2b869667852748a0a61d38029360704f835d8638c1c3218cc0f web/local-app/reader/worker.config.ts
-// 8b8b07677e80b5c7cb1461c664ce3edeb1f601f871452b13c3c32efa5c1cb3e2 the rest of this file
+// d3565dedafbf0d487981a9d33afcaa3561d831fa99106e3910c5536458f4518b the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -155,7 +155,7 @@ function bytesIn(text) {
 }
 // ../library/src/reader/plugins/own.ts
 /** Their names. tests/node/plugin-files.test.mjs holds them to what is built. */
-var OWN = ["party_quester"];
+var OWN = ["debugger", "party_quester"];
 var fileOf = (name) => `own-${name}.js`;
 // ../library/src/reader/rust.ts
 var CONSOLE = [

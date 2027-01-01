@@ -1,0 +1,65 @@
+//! How the books of messages and answers are written, and how two answers are compared: a value as what changed since the one before, and numbers that are the same in Python and in Rust.
+
+use types::{Json, Object};
+
+/// The value that a change makes of the one before.
+pub fn changed(before: &Json, change: &Json) -> Result<Json, String> {
+    let Some(changes) = change.get("~").and_then(Json::object) else { return Ok(change.clone()) };
+    let gone = change.get("-").and_then(Json::list).unwrap_or_default();
+    match before {
+        Json::Object(fields) => {
+            let mut found: Object = fields.iter().filter(|(name, _)| !gone.iter().any(|gone| gone.text() == Some(name))).map(|(name, value)| (name, value.clone())).collect();
+            for (name, change) in changes.iter() {
+                found.set(name, changed(fields.get(name).unwrap_or(&Json::Null), change)?);
+            }
+            Ok(found.into())
+        }
+        Json::List(values) => {
+            let mut found = values.clone();
+            for (place, change) in changes.iter() {
+                let one = place.parse::<usize>().ok().and_then(|place| found.get_mut(place)).ok_or(format!("a change of place {place}, which is not there"))?;
+                *one = changed(one, change)?;
+            }
+            Ok(found.into())
+        }
+        _ => Err("a change of what is neither an object nor a list".to_owned()),
+    }
+}
+
+/// With numbers as the book has them: a fraction that is whole is a whole number, and one with more than 15 digits stands by its bits. `bits`: every
+/// fraction stands by its bits, as in what a checksum is made of.
+pub fn plain(value: &Json, bits: bool) -> Json {
+    match value {
+        Json::Fraction(number) if number.fract() == 0.0 && number.abs() < 1e15 => Json::Whole(*number as i64),
+        Json::Fraction(number) if bits => Object::new().with("f64", format!("{:016x}", number.to_bits())).into(),
+        Json::List(values) => values.iter().map(|value| plain(value, bits)).collect(),
+        Json::Object(fields) => {
+            let mut fields: Vec<(&str, Json)> = fields.iter().map(|(name, value)| (name, plain(value, bits))).collect();
+            if bits {
+                fields.sort_by_key(|(name, _)| *name);
+            }
+            Json::Object(fields.into_iter().collect())
+        }
+        other => other.clone(),
+    }
+}
+
+/// The first place where two answers differ, in words. `who`: whose the two are.
+pub fn difference(who: (&str, &str), one: &Json, other: &Json, at: &str) -> Option<String> {
+    match (one, other) {
+        (Json::Object(ours), Json::Object(theirs)) => {
+            let missing = theirs.names().find(|name| !ours.has(name)).map(|name| format!("{at}/{name}: only {} has it", who.1));
+            let inside = |(name, value): (&str, &Json)| match theirs.get(name) {
+                Some(there) => difference(who, value, there, &format!("{at}/{name}")),
+                None => Some(format!("{at}/{name}: only {} has it", who.0)),
+            };
+            ours.iter().find_map(inside).or(missing)
+        }
+        (Json::List(ours), Json::List(theirs)) => {
+            let inside = ours.iter().zip(theirs).enumerate().find_map(|(place, (one, other))| difference(who, one, other, &format!("{at}/{place}")));
+            inside.or_else(|| (ours.len() != theirs.len()).then(|| format!("{at}: {} has {}, {} {}", who.0, ours.len(), who.1, theirs.len())))
+        }
+        _ if one == other => None,
+        _ => Some(format!("{at}:\n    {:6} {}\n    {:6} {}", who.0, one.written(), who.1, other.written())),
+    }
+}

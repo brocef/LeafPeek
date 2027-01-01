@@ -1,4 +1,4 @@
-// Plays an answer book: the messages of many runs, each with what the plugin drew. rust/dev/src/small_plugins.rs reads the same form.
+// Plays an answer book: the messages of many runs, each with what the plugin drew. rust/dev/src/changes.rs reads the same form.
 import { BookFolder } from "./book-files.js";
 import type { Plugin } from "./leafpeek.js";
 import { withoutOldRows } from "./old-rows.js";

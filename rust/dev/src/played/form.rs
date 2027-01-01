@@ -1,9 +1,9 @@
 //! What a line holds when it says only what changed: `{"~": {name: change}, "-": [names that are gone]}`, where a name is a field's or a place in a list. Any
-//! other value stands for itself. `small_plugins::changed` reads it.
+//! other value stands for itself. `changes::changed` reads it.
 
 use types::{Json, Object};
 
-use crate::small_plugins::changed;
+use crate::changes::changed;
 
 /// The change that makes `now` of `before`, or `now` itself where that says it better.
 pub fn change(before: &Json, now: &Json) -> Json {

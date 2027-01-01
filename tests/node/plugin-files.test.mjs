@@ -40,15 +40,11 @@ test("a page gets each table as it is, in letters of one byte", () => {
   assert.deepEqual(JSON.parse(oneByte('"\u2019 \u{1f341} \\\\ é"')), "\u2019 \u{1f341} \\ é"); // the last one has a single byte as it is
 });
 
-/** Built already, and not asked for by any page: the Debugger of the pages is still the one in the program. */
-const NOT_YET = ["debugger"];
-
 test("LeafPeek's own plugins that are built are the ones that the reader's worker asks for, each whole, with its manifest first", () => {
   const files = pluginFiles(), built = readdirSync(new URL("../../plugins/built/", import.meta.url)).filter((name) => name.endsWith(".js"));
-  assert.deepEqual(Object.keys(files).filter((name) => name.startsWith("own-")).sort(), [...OWN, ...NOT_YET].map(fileOf).sort());
-  assert.deepEqual(built.sort(), [...OWN, ...NOT_YET].map((name) => `${name}.js`).sort());
-  for (const name of NOT_YET) assert.ok(!OWN.includes(name), `${name} is asked for now: take it out of NOT_YET`);
-  for (const name of [...OWN, ...NOT_YET]) assert.ok(String(files[fileOf(name)]).startsWith(`/* leafpeek-plugin\nname: ${name}\n`), name);
+  assert.deepEqual(Object.keys(files).filter((name) => name.startsWith("own-")).sort(), OWN.map(fileOf).sort());
+  assert.deepEqual(built.sort(), OWN.map((name) => `${name}.js`).sort());
+  for (const name of OWN) assert.ok(String(files[fileOf(name)]).startsWith(`/* leafpeek-plugin\nname: ${name}\n`), name);
 });
 
 test("a script without a head stops the build", () => {

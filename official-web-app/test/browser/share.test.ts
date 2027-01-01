@@ -45,7 +45,7 @@ const RESTARTED = "LeafPeek had a fault and has started again by itself: what it
 const PLUGINS = ["Debugger", "Market Analyzer", "Party Quester", "Progression Tracker"];
 
 /** The reader's files in the order in which they are loaded. */
-const LOADS = ["worker.js", "leafpeek.wasm", "own-party_quester.js"], ITSELF = "leafpeek.wasm", LOADING = "LeafPeek is loading.";
+const LOADS = ["worker.js", "leafpeek.wasm", "own-debugger.js", "own-party_quester.js"], ITSELF = "leafpeek.wasm", LOADING = "LeafPeek is loading.";
 
 const skipped = whySkipped();
 let folder: string;
@@ -124,9 +124,11 @@ const running = (page: Page) => page.evaluate(() => window.stand.running());
 const calls = (page: Page) => page.evaluate(() => window.stand.calls);
 const askedReader = () => front.asked.map(({ what }) => what).filter((what) => what.includes("/reader/"));
 /** What the reader needs before it reads. */
-const TO_READ = ["leafpeek.wasm", "own-party_quester.js", "worker.js"];
-/** What it loads when a plugin that is shut in starts, which none does during the check. It asks for the frame's page first to see whether it is there, and then the frame loads it. */
-const TO_SHUT_IN = ["plugin-frame.html", "plugin-frame.html", "plugin-guard.js", "plugin-kit.js", "table-items.json", "table-pictures.json", "table-shared-icons.json"];
+const TO_READ = ["leafpeek.wasm", "own-debugger.js", "own-party_quester.js", "worker.js"];
+/** The frame's page, for each plugin that is shut in and starts. The reader asks for it first to see whether it is there, and then the frame loads it. */
+const ITS_FRAME = ["plugin-frame.html", "plugin-frame.html"];
+/** What it loads when the first plugin that is shut in starts, which none does during the check. */
+const TO_SHUT_IN = [...ITS_FRAME, "plugin-guard.js", "plugin-kit.js", "table-items.json", "table-pictures.json", "table-shared-icons.json"];
 /** All these files of the reader were asked for, and nothing besides. */
 function askedFor(...files: string[]): void {
   expect(askedReader().map((what) => what.split("/").at(-1)!).sort()).toEqual(files.sort());
@@ -242,7 +244,7 @@ it("a player shares the game, sees that it is read, starts, and uses every page,
   expect(front.asked.map(({ what }) => what).filter((what) => !allowed.test(what))).toEqual([]);
   // At Start the page asks once whether the player is in a party. That names the account that the cookie names too, and nothing that was read.
   expect(front.asked.filter(({ body }) => body !== "").map(({ what, body }) => [what, body])).toEqual([["POST /party", expect.stringMatching(/^account=[0-9a-f-]{36}$/)]]);
-  askedFor(...TO_READ, ...TO_SHUT_IN);
+  askedFor(...TO_READ, ...TO_SHUT_IN, ...ITS_FRAME); // Party Quester, and the Debugger once it was turned on
 }, 120_000);
 
 it("where no game is seen Start stays off and the page says what to do, and another window is checked from the beginning", async () => {
@@ -830,7 +832,7 @@ describe("a tab from before an update, whose reader's files the site no longer h
     await says(page, /^[12] shop visits?, /);
   }, 180_000);
 
-  it("goes on reading and saving when it has loaded the reader, and asks for none of its files again", async () => {
+  it("goes on reading and saving when it has loaded the reader, and asks again only for the frame of a plugin that starts later, of which it says that it could not be loaded", async () => {
     const page = await signedIn();
     await toReading(page);
     await pluginsStarted(page);
@@ -840,13 +842,15 @@ describe("a tab from before an update, whose reader's files the site no longer h
     await setDays(page, "14");
     await goTo(page, "#/settings/debugger");
     await page.getByRole("switch", { name: "Run", exact: true }).click();
-    await expect.poll(() => pluginsRun(page), { timeout: LIMIT }).toEqual([true, true, true, true]);
+    // The reader asks the site for the frame each time, and not the browser (web/library/src/reader/plugins/files.ts)
+    await goTo(page, "#/plugin/debugger");
+    await says(page, /Debugger could not be loaded: .+ LeafPeek tries it again\. If that does not help, load the page anew\.$/);
     await recorded(page);
     await press(page, "Stop sharing");
     await says(page, ENDED);
     await press(page, "Share again");
     await sideBarSays(page, /^Reading/);
-    expect(askedReader()).toEqual([]);
+    expect(new Set(askedReader().map((what) => what.split("/").at(-1)))).toEqual(new Set(["plugin-frame.html"]));
     await leave(page);
     front.reader = join(folder, "reader");
     await signIn(page);
