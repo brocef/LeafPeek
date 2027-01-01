@@ -317,7 +317,7 @@ Each gives a promise.
 - **A name is one word with an ending,** such as `list.json`, of at most 100 of the letters `a` to `z`, digits, `_` and `-`. It begins with a letter or a digit. There are no capital letters, since Windows and a Mac take `List.json` and `list.json` for one file. The names that Windows keeps for itself, such as `con.json`, do not work anywhere.
 - **At most 1 MB for a file, 5 MB for all, and 200 files.** What is too much is refused with an error, and the old file stays. A file can always be written smaller, or removed.
 - **In a browser there can be less.** All that LeafPeek keeps there has a limit, and plugins from files have at most 50 MB and 200 files together, the plugins themselves and their settings among them. Your plugin is then refused with the same error, "there is no room for it", also below its own 5 MB, and its page tells the player. So catch the error, and go on without what you could not save.
-- **A folder in a file's place** is refused, also by `read`. In `leafpeek run` a person can have made one. It is not taken for a file that is missing, so your plugin does not believe that nothing was kept.
+- **A folder or a link in a file's place** is refused, also by `read`. In `leafpeek run` a person can have made one. It is not taken for a file that is missing, so your plugin does not believe that nothing was kept.
 
 **What is refused** is an error with a `reason`, one word for your plugin to decide by. Its `message` is a sentence for you, and nothing for a player.
 
@@ -340,6 +340,9 @@ Each gives a promise.
 | `"no name"`, `"name of Windows"`, `"other capitals"` | no file can have this name, or not beside one that is there |
 | `"at the end"` | LeafPeek ends, and there was no time left |
 | `"failed"` | everything else, such as a broken disk, or a folder in the file's place |
+
+- **More words can come** with a newer LeafPeek. So decide by those that you know, and have an `else` for every other, as the example does.
+- **`FileError` is a type of TypeScript alone,** and there is no class of this name. `error instanceof FileError` does not work. Ask for `error.reason`.
 
 Something else than a text or a `Uint8Array` to write is a mistake in your plugin: a `TypeError`, without a `reason`.
 
@@ -631,7 +634,7 @@ test("two caps are worth 600 mesos", () => {
 });
 ```
 
-- **`playBook(plugin, text)`** plays an answer book, a file that holds many messages with the drawing that has to follow each. LeafPeek's own plugins are tested so. **`await playBookInTurn(plugin, text)`** does the same for a plugin with files: it waits as `playInTurn` does, lays the files that the book names, and compares what the plugin left there.
+- **`playBook(plugin, text)`** plays an answer book, a file that holds many messages with the drawing that has to follow each. LeafPeek's own plugins are tested so. **`await playBookInTurn(plugin, text)`** does the same for a plugin with files: it waits as `playInTurn` does, lays the files that the book names, and compares what the plugin left there. The system's own words in a notice such as "could not save the session: Is a directory" are not compared: `leftOut` of what it gives has them, for your test to look at.
 
 ## The kit's helpers
 

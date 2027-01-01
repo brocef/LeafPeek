@@ -39,7 +39,7 @@ const LINES = [
   { run: "two", web: true, given: STATE, answer: { sha256: sha256(textForChecksum({ ...answer("100 Hut"), panel: [answer("100 Hut").panel[0], { type: "stat", label: "Size", value: { number: 0.1 } }] })).slice(0, 16) } },
   { run: "two", given: { type: "click", id: "x" }, answer: answer("100 Hut") },
 ];
-const book = (lines: unknown[]): string => [{ book: "made up", format: 1 }, ...lines].map((line) => JSON.stringify(line)).join("\n") + "\n";
+const book = (lines: unknown[], head: object = {}): string => [{ book: "made up", format: 1, ...head }, ...lines].map((line) => JSON.stringify(line)).join("\n") + "\n";
 const changedAt = (at: number, fields: object): string => book(LINES.map((line, number) => (number === at ? { ...line, ...fields } : line)));
 
 test("a book is played run by run", () => {
@@ -66,6 +66,14 @@ test("a book that cannot be played is refused, and not passed", () => {
   expect(() => playBook(counts, changedAt(0, { database: {} }), { sha256 })).toThrow("line 2 has database: a book with a database cannot be played yet");
   expect(() => playBook(counts, changedAt(0, { given: undefined }), { sha256 })).toThrow("line 2 lacks run, given or answer");
   for (const text of ["", '{"book": "x", "format": 2}']) expect(() => playBook(counts, text)).toThrow("no answer book of format 1");
+});
+
+test("a book of which a part is missing is refused", async () => {
+  expect(playBook(counts, book(LINES, { runs: 2, messages: 10 }), { sha256 }).different).toEqual([]);
+  for (const [lines, head, why] of [[LINES.slice(0, -1), { runs: 2, messages: 10 }, "the book's first line says 10 messages, and it has 9"], [LINES.slice(0, 8), { runs: 2 }, "the book's first line says 2 runs, and it has 1"]] as const) {
+    expect(() => playBook(counts, book([...lines], head), { sha256 })).toThrow(why);
+    await expect(playBookInTurn(counts, book([...lines], head), { sha256 })).rejects.toThrow(why);
+  }
 });
 
 /** Keeps a count in a file and a list in another, and says so when it cannot. */
@@ -125,16 +133,67 @@ describe("a book with files", () => {
   const keepsWith = (at: number, fields: object): string => book(KEEPS.map((line, number) => (number === at - 2 ? { ...line, ...fields } : line)));
 
   test("is played message by message, each once the plugin is done with the one before", async () => {
-    expect(await playBookInTurn(keeps, book(KEEPS))).toEqual({ runs: 3, messages: 16, different: [] });
+    expect(await playBookInTurn(keeps, book(KEEPS))).toEqual({
+      runs: 3, messages: 16, different: [],
+      leftOut: [
+        { line: 8, run: "kept", at: "panel/1/pieces/0", book: "Is a directory", now: "failed" },
+        { line: 17, run: "a folder", at: "panel/1/pieces/0", book: "Is a directory", now: "failed" },
+      ],
+    });
+  });
+
+  /** Writes this text at each death. */
+  const writes = (name: string, text: string): Plugin => ({ files, on }) => on("died", () => files.write(name, text));
+  const LAID = '{"a": 1}\n{"b": ';
+  test.each<[string, { name: string; laid?: string; book: string; now: string; why?: string }]>([
+    ["JSON that is written in another way", { name: "a.json", book: '{"a": 1, "b": 2}', now: '{"b":2.0,"a":1}\n' }],
+    ["a text without its quotation marks in a .json", { name: "a.json", book: '"hello"', now: "hello", why: "files/a.json/value: only in the book" }],
+    ["a text with quotation marks where the book has none", { name: "a.json", book: "hello", now: '"hello"', why: "files/a.json/no JSON: only in the book" }],
+    ["lines that are written in another way", { name: "a.jsonl", book: '{"a": 1}\n{"b": ', now: '{"a":1}\n{"b": ' }],
+    ["a text without its quotation marks in a line", { name: "a.jsonl", book: '"hello"\n', now: "hello\n", why: "files/a.jsonl/lines/0/value: only in the book" }],
+    ["a last line without its end", { name: "a.jsonl", book: '{"a": 1}\n', now: '{"a": 1}', why: "files/a.jsonl/ended: true in the book, false now" }],
+    ["a last line with an end that it should not have", { name: "a.jsonl", book: '{"a": 1}', now: '{"a": 1}\n', why: "files/a.jsonl/ended: false in the book, true now" }],
+    ["a new line behind those that were laid", { name: "a.jsonl", laid: LAID, book: `${LAID}\n{"c": 1}\n`, now: `${LAID}\n{"c":1}\n` }],
+    ["a laid line that is written in another way", { name: "a.jsonl", laid: LAID, book: `${LAID}\n{"c": 1}\n`, now: '{"a":1}\n{"b": \n{"c":1}\n', why: expect.stringMatching(/^files\/a\.jsonl\/laid: /) }],
+    ["a laid line with another end", { name: "a.jsonl", laid: '{"a": 1}\r\n', book: '{"a": 1}\r\n{"c": 1}\n', now: '{"a": 1}\n{"c": 1}\n', why: expect.stringMatching(/^files\/a\.jsonl\/laid: /) }],
+    ["a laid list under another name", { name: "b.jsonl", laid: LAID, book: LAID, now: '{"a":1}\n{"b": ', why: expect.stringMatching(/^files\/b\.jsonl\/laid: /) }],
+    ["a laid list that the book itself has otherwise", { name: "a.jsonl", laid: LAID, book: '{"a": 2}\n', now: '{"a":2}\n' }],
+  ])("compares %s", async (_, { name, laid, book: expected, now, why }) => {
+    const { different } = await playBookInTurn(writes(name, now), book([{ run: "x", given: HELLO, answer: null, ...(laid !== undefined && { laid: { "a.jsonl": laid } }) }, { run: "x", given: DIED, answer: null, files: { [name]: expected } }]));
+    expect(different).toEqual(why === undefined ? [] : [{ line: 3, run: "x", why }]);
+  });
+
+  /** Draws a notice in each place that a drawing has for one. */
+  const says = (text: string): Plugin => ({ draw, overview, data }) => {
+    const rows = () => [{ type: "row" as const, pieces: [{ text }], mono: true, mark: "none" as const, tone: "bad" as const }];
+    draw(rows);
+    overview(rows);
+    data(() => ({ notice: text }));
+  };
+  const noticed = (text: string, inData: string) => book([{ run: "x", given: STATE, answer: { ...draws(red(text)), overview: [red(text)], data: { notice: inData } } }]);
+  test("leaves the system's own words out of a notice alone, and hands them to the test", async () => {
+    const found = await playBookInTurn(says("could not save the session: there is no room"), noticed("could not save the session: No space left", "could not save the session: there is no room"));
+    expect(found.different).toEqual([]);
+    expect(found.leftOut).toEqual(["panel", "overview"].map((place) => ({ line: 2, run: "x", at: `${place}/0/pieces/0`, book: "No space left", now: "there is no room" })));
+  });
+  test.each([
+    ["in the data", "could not save the session: x", "could not save the session: y", "could not save the session: x", "answer/data/notice"],
+    ["where there are none", "could not save the session: ", "could not save the session: y", "could not save the session: ", "answer/panel/0/pieces/0/text"],
+    ["in the middle of a text", "now it could not save the session: x", "now it could not save the session: y", "now it could not save the session: x", "answer/panel/0/pieces/0/text"],
+    ["in brackets that say nothing", "it could not be opened ()", "it could not be opened (x)", "it could not be opened ()", "answer/panel/0/pieces/0/text"],
+  ])("other words count %s", async (_, now, expected, inData, at) => {
+    const { different, leftOut } = await playBookInTurn(says(now), noticed(expected, at.startsWith("answer/data") ? expected : inData));
+    expect(different).toEqual([{ line: 2, run: "x", why: expect.stringContaining(`${at}: `) }]);
+    expect(leftOut).toEqual(at.startsWith("answer/data") ? expect.any(Array) : []);
   });
 
   test.each([
-    ["a file with another value", 4, { files: { "count.json": '{"by": ["x"], "count": 6}' } }, { line: 4, run: "kept", why: 'files/count.json/values/count: 6 in the book, 5 now' }],
-    ["a file that should have changed", 4, { files: { "count.json": '{"count": 4}' } }, { line: 4, run: "kept", why: "files/count.json/values/count: 4 in the book, 5 now" }],
-    ["a file that changed and should not have", 4, { files: undefined }, { line: 4, run: "kept", why: "files/count.json/values/count: 4 in the book, 5 now" }],
+    ["a file with another value", 4, { files: { "count.json": '{"by": ["x"], "count": 6}' } }, { line: 4, run: "kept", why: 'files/count.json/value/count: 6 in the book, 5 now' }],
+    ["a file that should have changed", 4, { files: { "count.json": '{"count": 4}' } }, { line: 4, run: "kept", why: "files/count.json/value/count: 4 in the book, 5 now" }],
+    ["a file that changed and should not have", 4, { files: undefined }, { line: 4, run: "kept", why: "files/count.json/value/count: 4 in the book, 5 now" }],
     ["a file that the plugin does not write", 5, { files: { "more.txt": "x" } }, { line: 5, run: "kept", why: "files/more.txt: only in the book" }],
     ["a file that is not in the book", 6, { files: undefined }, { line: 6, run: "kept", why: "files/list.jsonl: not in the book" }],
-    ["another line of a list", 6, { files: { "list.jsonl": '{"count": 5}\n{"count": 5}\n' } }, { line: 6, run: "kept", why: "files/list.jsonl/values: 2 in the book, 1 now" }],
+    ["another line of a list", 6, { files: { "list.jsonl": '{"count": 5}\n{"count": 5}\n' } }, { line: 6, run: "kept", why: "files/list.jsonl/lines: 2 in the book, 1 now" }],
     ["a file that should be gone", 13, { files: undefined }, { line: 13, run: "kept", why: "files/list.jsonl: only in the book" }],
     ["what the plugin writes at its end", 10, { files: undefined }, { line: 10, run: "kept", why: "files/over.txt: not in the book" }],
     ["other bytes", 14, { files: { "count-damaged.json": { bytes: "ff01" }, "count.json": null } }, { line: 14, run: "no text", why: 'files/count-damaged.json/bytes: "ff01" in the book, "ff00" now' }],
@@ -155,7 +214,7 @@ describe("a book with files", () => {
   });
 
   test("a book without files is played as by playBook", async () => {
-    expect(await playBookInTurn(counts, book(LINES), { sha256 })).toEqual(playBook(counts, book(LINES), { sha256 }));
+    expect(await playBookInTurn(counts, book(LINES), { sha256 })).toEqual({ ...playBook(counts, book(LINES), { sha256 }), leftOut: [] });
     expect((await playBookInTurn(counts, changedAt(1, { answer: answer("2 Hut") }), { sha256 })).different).toEqual(playBook(counts, changedAt(1, { answer: answer("2 Hut") }), { sha256 }).different);
   });
 

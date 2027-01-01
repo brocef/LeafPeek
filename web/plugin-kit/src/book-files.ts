@@ -20,29 +20,38 @@ function liesBy(name: string, what: unknown): Lies | null {
   throw new Error(`${name} is of a kind that is not known here`);
 }
 
-/** A line's value, or the line itself when it is no JSON, as one that was cut off. */
-function valueOf(text: string): unknown {
+/** The value of JSON, or the text itself when it is none, as a line that was cut off. The two never count as the same. */
+function valueOf(text: string): { value: unknown } | { "no JSON": string } {
   try {
-    return JSON.parse(text);
+    return { value: JSON.parse(text) };
   } catch {
-    return text;
+    return { "no JSON": text };
   }
 }
 
-/** What counts of a file: the value in `.json`, the value of each line in `.jsonl`, and else the whole text or its bytes. So it makes no difference how a plugin writes its JSON. */
-function whatCounts(name: string, lies: Lies): unknown {
-  if (lies === "folder") return { folder: true };
-  let text: string;
+/** The text of these bytes, or null when they are none. */
+function textOf(lies: Lies | undefined): string | null {
+  if (lies === undefined || lies === "folder") return null;
   try {
-    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(lies);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(lies);
   } catch {
-    return { bytes: [...lies].map((byte) => byte.toString(16).padStart(2, "0")).join("") };
+    return null;
   }
-  if (name.endsWith(".json")) return { values: valueOf(text) };
+}
+
+/**
+ * What counts of a file: the value in `.json`; in `.jsonl` the value of each line, and whether the last one has an end; and else the whole text or its bytes. So it makes no difference how a plugin writes its JSON.
+ * @param laid how a `.jsonl` begins that was laid there. A plugin adds to it and leaves that as it is, so there each letter counts.
+ */
+function whatCounts(name: string, lies: Lies, laid: string): unknown {
+  if (lies === "folder") return { folder: true };
+  const text = textOf(lies);
+  if (text === null) return { bytes: [...lies].map((byte) => byte.toString(16).padStart(2, "0")).join("") };
+  if (name.endsWith(".json")) return valueOf(text);
   if (!name.endsWith(".jsonl")) return text;
-  const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
-  if (lines.at(-1) === "") lines.pop();
-  return { values: lines.map(valueOf) };
+  const lines = text.split("\n").map((line) => line.replace(/\r$/, "")), ended = lines.at(-1) === "";
+  if (ended) lines.pop();
+  return { laid: text.slice(0, laid.length), lines: lines.map(valueOf), ended };
 }
 
 /** The folder of one run. A book tells only of what changes. This knows all that lies there by then. */
@@ -50,6 +59,8 @@ export class BookFolder {
   readonly #stage: Stage;
   /** As the book has it. */
   readonly #expected = new Map<string, Lies>();
+  /** The texts of all lists that were laid, under whatever name they lie by now. */
+  readonly #laid: string[] = [];
   /** What was the same when it was last looked at. */
   readonly #same = new Map<string, readonly [Lies, Lies]>();
 
@@ -67,6 +78,8 @@ export class BookFolder {
       if (lies === "folder") folders.add(name);
       else if (lies) files.set(name, lies);
       this.#expect(name, lies);
+      const text = name.endsWith(".jsonl") ? textOf(lies ?? undefined) : null;
+      if (text !== null) this.#laid.push(text);
     }
   }
 
@@ -80,13 +93,19 @@ export class BookFolder {
     else this.#expected.delete(name);
   }
 
+  /** The longest of the laid lists with which this one begins in the book. */
+  #laidIn(lies: Lies | undefined): string {
+    const text = textOf(lies) ?? "";
+    return this.#laid.filter((laid) => text.startsWith(laid)).reduce((longest, one) => (one.length > longest.length ? one : longest), "");
+  }
+
   /** What lies there otherwise than in the book, in the book and now, each by the files' names. Both are empty when nothing does. */
   compared(isSame: (book: unknown, now: unknown) => boolean): [book: object, now: object] {
     const { files, folders } = this.#stage, [book, now]: Record<string, unknown>[] = [{}, {}];
     for (const name of new Set([...this.#expected.keys(), ...files.keys(), ...folders])) {
       const expected = this.#expected.get(name), lies = folders.has(name) ? "folder" : files.get(name), before = this.#same.get(name);
       if (expected && lies && before?.[0] === expected && before[1] === lies) continue;
-      const [wanted, found] = [expected && whatCounts(name, expected), lies && whatCounts(name, lies)];
+      const laid = this.#laidIn(expected), [wanted, found] = [expected && whatCounts(name, expected, laid), lies && whatCounts(name, lies, laid)];
       if (expected && lies && isSame(wanted, found)) {
         this.#same.set(name, [expected, lies]);
         continue;

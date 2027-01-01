@@ -15,7 +15,7 @@ import { noSuch } from "./words.js";
 /** Node's, in which tests run. */
 declare const TextDecoder: new (label: string, how: { fatal: boolean; ignoreBOM: boolean }) => { decode(bytes: Uint8Array): string };
 
-export { type Different, playBook, playBookInTurn, type PlayedBook } from "./book.js";
+export { type Different, type LeftOut, playBook, playBookInTurn, type PlayedBook, type PlayedInTurn } from "./book.js";
 export type { Draw, ToPlugin } from "./protocol.js";
 export type { With } from "./stage.js";
 export { type TableName, type TableTexts, tableTexts } from "./tables.js";

@@ -13,7 +13,7 @@
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
-// 15c8b15be30819febee8ca6655de686e090f776b3f2b4460ef0ab0b06f060a5c web/plugin-kit/src/files-on-disk.ts
+// b15943ad7f7394c724a6664f6b5907a1a72497be8575cabfd6a48defc644c216 web/plugin-kit/src/files-on-disk.ts
 // 2dcfa479b5b268fc1e6147b8f9c6845895994fe2e32346f0ca107b34f38c8f64 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
@@ -46,7 +46,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// d725ee8b4b7593b67c9f7c9e61af6c8771e5a13518c3d5b6d86148a40aa860c4 the rest of this file
+// 33279ee05e1575d08e93d2f4ff63d771c4140e49e53a57cb8253974269694b0e the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -416,35 +416,43 @@ var HELD = [
 ];
 /** The disk is full, or what the computer's user may have of it. */
 var FULL = ["ENOSPC", "EDQUOT"];
-var inTheWay = () => Object.assign(/* @__PURE__ */ new Error("a folder has this name"), { code: "EISDIR" });
+/** What lies in a file's place. */
+var inTheWay = (about) => about.isDirectory() ? Object.assign(/* @__PURE__ */ new Error("a folder has this name"), { code: "EISDIR" }) : fileError("leafpeek.files: a link or something else that is no file has this name. Nothing has changed", "failed");
 /** @param after calls it so many milliseconds later */
 function onDisk({ fs, path }, folder, after) {
 	const at = (name) => path.join(folder, name);
-	/** Those that have a name that a plugin can give. A person can have put others there. */
-	function list() {
+	/** What lies there under this name, and nothing that a link leads to. Null for nothing. */
+	function aboutOf(name) {
+		try {
+			return fs.lstatSync(at(name));
+		} catch (error) {
+			if (codeOf(error) === "ENOENT") return null;
+			throw error;
+		}
+	}
+	/** All names in the folder, and what lies at those that a plugin can give. A person can have put others there. */
+	function look() {
 		let names;
 		try {
 			names = fs.readdirSync(folder);
 		} catch (error) {
-			if (codeOf(error) === "ENOENT") return [];
+			if (codeOf(error) === "ENOENT") return {
+				names: [],
+				lies: []
+			};
 			throw error;
 		}
-		return names.filter((name) => !wrongName(name)).sort().map((name) => ({
-			name,
-			about: fs.lstatSync(at(name))
-		})).filter(({ about }) => about.isFile()).map(({ name, about: { size } }) => ({
-			name,
-			size
-		}));
-	}
-	/** Whether something lies there, of a person's perhaps, that Windows and a Mac take for a file of this name. It would be written over. */
-	function hasOtherCapitals(name) {
-		try {
-			return fs.readdirSync(folder).some((other) => other !== name && other.toLowerCase() === name);
-		} catch (error) {
-			if (codeOf(error) === "ENOENT") return false;
-			throw error;
-		}
+		const lies = names.filter((name) => !wrongName(name)).sort().flatMap((name) => {
+			const about = aboutOf(name);
+			return about ? [{
+				name,
+				about
+			}] : [];
+		});
+		return {
+			names,
+			lies
+		};
 	}
 	async function patiently(does) {
 		for (let tried = 1;; tried += 1) {
@@ -456,19 +464,27 @@ function onDisk({ fs, path }, folder, after) {
 			await new Promise((over) => after(over, PAUSE));
 		}
 	}
-	const isFolder = (name) => {
-		try {
-			return fs.lstatSync(at(name)).isDirectory();
-		} catch {
-			return false;
-		}
-	};
 	/** Windows says of a folder in the way what it says of a file that somebody holds, and no waiting helps there. */
 	const rename = (from, to) => patiently(() => {
 		try {
 			fs.renameSync(at(from), at(to));
 		} catch (error) {
-			throw isFolder(to) ? inTheWay() : error;
+			const about = aboutOf(to);
+			throw about?.isDirectory() ? inTheWay(about) : error;
+		}
+	});
+	/**
+	* The bytes of a file. Since the look a link can have been put in its place, which leads to somebody else's file: it is not followed, and nothing else but a file is read. O_NONBLOCK is for a pipe, which would keep whoever opens it waiting.
+	* **Windows cannot be told so.** There a link that comes in the moment between the look and the opening is followed. Only some accounts may make one there, and who can do so in this folder can read the file without LeafPeek.
+	*/
+	const read = (name) => patiently(() => {
+		const { O_RDONLY, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = fs.constants, file = fs.openSync(at(name), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+		try {
+			const about = fs.fstatSync(file);
+			if (!about.isFile()) throw inTheWay(about);
+			return new Uint8Array(fs.readFileSync(file));
+		} finally {
+			fs.closeSync(file);
 		}
 	});
 	/** What a program left that was ended in the middle of a write. */
@@ -494,20 +510,25 @@ function onDisk({ fs, path }, folder, after) {
 	clear();
 	return async (wanted) => {
 		try {
-			if (wanted.does !== "list" && isFolder(wanted.name) && fs.readdirSync(folder).includes(wanted.name)) throw inTheWay();
-			const there = list(), refused = refusal(wanted, there);
+			const { names, lies } = await patiently(look), there = lies.filter(({ about }) => about.isFile()).map(({ name, about: { size } }) => ({
+				name,
+				size
+			}));
+			const strange = lies.find(({ name, about }) => !about.isFile() && wanted.does !== "list" && (name === wanted.name || wanted.does === "move" && name === wanted.to));
+			if (strange) throw inTheWay(strange.about);
+			const refused = refusal(wanted, there);
 			if (refused) return { refused };
 			const makes = wanted.does === "move" ? wanted.to : wanted.does === "write" || wanted.does === "append" ? wanted.name : null;
-			if (makes !== null && hasOtherCapitals(makes)) return { refused: "other capitals" };
-			const read = (name) => there.some((one) => one.name === name) ? new Uint8Array(fs.readFileSync(at(name))) : null;
+			if (makes !== null && names.some((other) => other !== makes && other.toLowerCase() === makes)) return { refused: "other capitals" };
+			const isThere = (name) => there.some((one) => one.name === name);
 			switch (wanted.does) {
 				case "list": return { files: there };
-				case "read": return { bytes: read(wanted.name) };
+				case "read": return { bytes: isThere(wanted.name) ? await read(wanted.name) : null };
 				case "write":
 					await replace(wanted.name, wanted.bytes);
 					break;
 				case "append": {
-					const old = read(wanted.name) ?? /* @__PURE__ */ new Uint8Array(), bytes = new Uint8Array(old.length + wanted.bytes.length);
+					const old = isThere(wanted.name) ? await read(wanted.name) : /* @__PURE__ */ new Uint8Array(), bytes = new Uint8Array(old.length + wanted.bytes.length);
 					bytes.set(old);
 					bytes.set(wanted.bytes, old.length);
 					await replace(wanted.name, bytes);
@@ -516,7 +537,7 @@ function onDisk({ fs, path }, folder, after) {
 				case "move":
 					await rename(wanted.name, wanted.to);
 					break;
-				case "remove": if (there.some(({ name }) => name === wanted.name)) await patiently(() => fs.rmSync(at(wanted.name), { force: true }));
+				case "remove": if (isThere(wanted.name)) await patiently(() => fs.rmSync(at(wanted.name), { force: true }));
 			}
 			return {};
 		} catch (error) {

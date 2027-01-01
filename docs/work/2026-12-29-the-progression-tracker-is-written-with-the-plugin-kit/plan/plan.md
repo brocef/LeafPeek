@@ -41,7 +41,7 @@ Each step: `npm ci` in its worktree first, the tests it names, one full run befo
   - lays texts, `{"bytes"}`, `{"folder": true}` and null into the folder. After each message it compares the whole folder with what the book says lies there by then, by value. So a file that is written anew with the same value in other letters is no difference;
   - starts the plugin anew at each `hello`, on the folder as it is;
   - makes a row without a type into the row that the core makes of it;
-  - leaves out the system's own words after `could not save the session: `, and those in brackets after `could not be opened`;
+  - leaves out the system's own words after `could not save the session: `, and those in brackets after `could not be opened`, in the rows of the panel and the Overview alone, and hands them to the test;
   - refuses a line with `database`, which the Market Analyzer's item will need.
 - **Also changed:** `cargo dev check-drawing --drawn` also writes the drawing as LeafPeek makes it, which the test of the old rows compares.
 - **Tests:** `web/plugin-kit/test/testing.test.ts`, with small books written there: each kind of laid file, a file that changes and one that should have, a wrong log line, a plugin that is started twice. Each difference is found, with its line. `tests/node/plugin-kit-drawings.test.mjs`: a drawing with old rows, asked of LeafPeek's own check (`cargo dev check-drawing`), becomes what the function makes of it, for each of the nine colours.
@@ -78,13 +78,16 @@ Two agents, one after the other, with a review of `saving.ts` by itself.
     - Start and then Clear, and Clear and then Start, while a write is under way: the last one holds;
     - events and a state between the click on Start and its effect: they count for the new session, and for the old one when saving is refused;
     - a save of every 10 seconds that is late, also by more than 10 seconds, and then End: nothing of the old session is written after its `current.json` is gone;
-    - cleaning up that is refused, once and again, with a Start that waits: no second line, and no new session before it is done;
+    - **End while the save of every 10 seconds is under way, then Start, and the plugin ends before `current.json` is removed:** the one with `ended` was written before the line was added, and the next start has the session once, in the list, and not paused;
+    - the write with `ended` is refused: with this session in `current.json` no line is added until it works; with a folder there, or with nothing, the line is added;
+    - cleaning up that is refused, once and for good, with a Start that waits and with Clear: no second line, the new session begins, its `current.json` takes the place of the old one at once, and the notice is the one of its own and goes then. The plugin is ended at each moment of the table in the spec's section 5, also with a list that was moved meanwhile;
     - the plugin's goodbye in the middle of each step;
   - the plugin is ended during each single use of a file and right after it, at Start, at End, at the moving of the list and at a retry. During it there are two cases: the use was still done, or it was not. The next start has the session once;
   - two sessions with the same beginning and end are both in the list;
   - a kept session whose line stands in the middle of the list, or before an empty line, or in a full list, is not added again, and a full list is then not moved;
   - the list with 999,900 bytes, with 1,300,000, with `sessions-1.jsonl` there already, with `sessions-2.jsonl` alone, and with all 5 MB used;
-  - the seven runs of the book that were left out. Each answer that is otherwise is looked at and named in `tracker-otherwise.json`, and a test fails when one of them is not needed any more.
+  - the words that `playBookInTurn` left out (`leftOut`), in every run: each is one of the spec's section 5, and none names a cause that is not so;
+  - the seven runs of the book that were left out. The book's first line says 491 runs and 19,744 messages, and `playBookInTurn` holds it to that: a test that plays a part changes these numbers. Each answer that is otherwise is looked at and named in `tracker-otherwise.json`, and a test fails when one of them is not needed any more.
 - **Changed for the evenings by chance:** `rust/dev/src/played/tracker/chance.rs`, `of`: the numbers from 4,000,001 play `long` of `evenings.rs`, whose numbers 1 to 6 are in the book.
 - **Then, once: 3,000 bags and 400 whole evenings by chance,** before step 6. `cargo dev write-played tracker --tries 1100000 1102999 <file>` and `--tries 4000007 4000406 <file>` in the scratch folder, played by the new plugin. Only numbers from 1,000,000 to 1,999,999 make a bag by chance, and the book has none of these. A click on Start or Clear in whose line `files` has `sessions.jsonl` may be answered with the next message (spec, section 2). A difference is mended, and its evening written as a test. The numbers, the count of messages and the date go into the item. If an evening finds a fault in the Rust version, it goes to the lead and is not decided here.
 - **Planted faults:** at least 30 in the new code, spread over the files, half of them in `saving.ts`. Each is noticed or its reason is written down.
@@ -241,3 +244,10 @@ What turned out otherwise than planned, by step.
 - **The code is in three files:** `book.ts` plays, `book-files.ts` knows the folder, and `old-rows.ts` has the rows from before parts. `playBook` and `playBookInTurn` are one function that hands out what has to be waited for.
 - **That the real book can be read was tried once, on 31 December 2026:** a made-up plugin, not committed, drew and wrote just what the book says. All 491 runs with 19,744 messages were played in 2 seconds, without a difference.
 - **Of 22 planted faults in steps 1 and 2** the tests noticed 20 at first. One more is noticed since a test for it was added: a folder whose name differs only in capital letters. The last changes nothing: whether the goodbye's promise is waited for by itself, since every message is waited for afterwards.
+
+**What the review of steps 1 and 2 changed, on 31 December 2026**
+
+- **The spec's section 5** now writes `current.json` with `ended` before the line is added, and no longer lets Start and Clear wait for a file that cannot be removed. Section 2 says more exactly what counts when the book is played.
+- **On the disk** whatever is no regular file is refused, a link too, and the folder is looked at once for each thing that a plugin asks for. Reading waits for a file that another program holds, 2 seconds at most, as writing does.
+- **A file is opened without following a link.** Windows has no such way, and the comment in `files-on-disk.ts` says what is left there.
+- **The player of books** tells JSON from a text of the same letters, looks at the end of the last line, holds laid lines to the letter, compares the numbers in the book's first line, and hands the words that it leaves out to the test.

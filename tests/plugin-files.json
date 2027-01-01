@@ -72,6 +72,7 @@
         {"does": "remove", "name": "b.txt", "came": "failed"},
         {"does": "move", "name": "b.txt", "to": "c.txt", "came": "failed"},
         {"does": "move", "name": "a.txt", "to": "b.txt", "came": "failed"},
+        {"does": "move", "name": "c.txt", "to": "b.txt", "came": "failed"},
         {"does": "read", "name": "c.txt", "came": null},
         {"does": "read", "name": "a.txt", "came": 3}
       ],

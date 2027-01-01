@@ -195,6 +195,66 @@ describe("on a disk", () => {
     expect([await files.read("a.txt"), fs.readFileSync(outside, "utf8")]).toEqual(["older", "somebody's"]);
   });
 
+  test.skipIf(!links)("a link in a file's place is refused like a folder, and never taken for a file that is missing", async () => {
+    const folder = onADisk(), outside = join(folder, "..", "outside.txt"), { files } = filesIn(onDisk(disk, folder, never));
+    await files.write("a.txt", "x");
+    fs.writeFileSync(outside, "somebody's");
+    fs.symlinkSync(outside, join(folder, "link.txt"));
+    fs.symlinkSync(join(folder, "nothing"), join(folder, "nowhere.txt"));
+    for (const name of ["link.txt", "nowhere.txt"]) {
+      for (const does of [() => files.read(name), () => files.readBytes(name), () => files.write(name, "y"), () => files.append(name, "y"), () => files.remove(name), () => files.move(name, "b.txt"), () => files.move("a.txt", name), () => files.move("none.txt", name)]) {
+        await expect(does()).rejects.toThrow(/^leafpeek\.files: a link or something else that is no file has this name\. Nothing has changed$/);
+        expect(await reasonOf(does())).toBe("failed");
+      }
+    }
+    expect([await files.list(), all(folder), fs.readFileSync(outside, "utf8")]).toEqual([[{ name: "a.txt", size: 1 }], ["a.txt", "link.txt", "nowhere.txt"], "somebody's"]);
+  });
+
+  /** On Windows nothing can be opened without following a link. */
+  test.skipIf(!links || process.platform === "win32")("nothing is read through a link that comes after the look", async () => {
+    const folder = onADisk(), outside = join(folder, "..", "outside.txt"), { files } = filesIn(onDisk(disk, folder, never));
+    await files.write("a.txt", "old");
+    fs.writeFileSync(outside, "somebody's");
+    const openSync = (at: string, how: number) => { fs.rmSync(at); fs.symlinkSync(outside, at); return fs.openSync(at, how); };
+    const { files: late } = filesIn(onDisk({ ...disk, fs: { ...fs, openSync } } as unknown as Disk, folder, never));
+    await expect(late.read("a.txt")).rejects.toThrow("the disk refuses it (ELOOP)");
+    await files.remove("a.txt").catch(() => fs.rmSync(join(folder, "a.txt")));
+    await files.write("a.txt", "old");
+    await expect(late.append("a.txt", "er")).rejects.toThrow("the disk refuses it (ELOOP)");
+    expect(fs.readFileSync(outside, "utf8")).toBe("somebody's");
+  });
+
+  test("what comes after the look and is no file is refused too, and every file that was opened is closed", async () => {
+    const folder = onADisk(), { files } = filesIn(onDisk(disk, folder, never));
+    await files.write("a.txt", "old");
+    const open = new Set<number>();
+    const openSync = (at: string, how: number) => { const its = fs.openSync(at, how); open.add(its); return its; }, closeSync = (its: number) => { open.delete(its); fs.closeSync(its); };
+    const watched = (more: object) => filesIn(onDisk({ ...disk, fs: { ...fs, openSync, closeSync, ...more } } as unknown as Disk, folder, never)).files;
+    await expect(watched({ fstatSync: () => ({ isFile: () => false, isDirectory: () => false }) }).read("a.txt")).rejects.toThrow("something else that is no file");
+    await expect(watched({ readFileSync: () => { throw Object.assign(new Error("x"), { code: "EIO" }); } }).read("a.txt")).rejects.toThrow("(EIO)");
+    expect([await watched({}).read("a.txt"), open.size]).toEqual(["old", 0]);
+  });
+
+  test.each(["openSync", "readFileSync", "readdirSync"] as const)("a file that another program holds is waited for when it is read, not taken for missing (%s)", async (name) => {
+    const folder = onADisk();
+    await filesIn(onDisk(disk, folder, never)).files.write("a.txt", "old");
+    let held = 0;
+    const holds = (...given: unknown[]) => { if ((held -= 1) >= 0) throw Object.assign(new Error("held"), { code: "EBUSY" }); return (fs[name] as (...given: unknown[]) => unknown)(...given); }, waits = vi.fn((does: () => void) => does());
+    const { files } = filesIn(onDisk({ ...disk, fs: { ...fs, [name]: holds } } as unknown as Disk, folder, waits));
+    held = 3;
+    expect([await files.read("a.txt"), waits.mock.calls.length]).toEqual(["old", 3]);
+    held = 1000;
+    await expect(files.read("a.txt")).rejects.toThrow("the disk refuses it (EBUSY)");
+  });
+
+  test("a file that goes between two looks at the folder is not there, and the others are", async () => {
+    const folder = onADisk(), { files } = filesIn(onDisk(disk, folder, never));
+    await files.write("a.txt", "old");
+    const readdirSync = (at: string) => [...fs.readdirSync(at), "gone.txt"];
+    const { files: others } = filesIn(onDisk({ ...disk, fs: { ...fs, readdirSync } } as unknown as Disk, folder, never));
+    expect([await others.list(), await others.read("gone.txt"), await others.read("a.txt")]).toEqual([[{ name: "a.txt", size: 3 }], null, "old"]);
+  });
+
   test("a file that another program holds for a moment is waited for, and one that it keeps is told", async () => {
     const folder = onADisk();
     let held = 3;

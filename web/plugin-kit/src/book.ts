@@ -23,6 +23,20 @@ export interface PlayedBook {
   different: Different[];
 }
 
+/** Words of the system in a notice, which the book has otherwise: they are left out of the comparison, for the test to look at. */
+export interface LeftOut {
+  line: number;
+  run: string;
+  /** Where the notice stands, such as "panel/0/pieces/0". */
+  at: string;
+  book: string;
+  now: string;
+}
+
+export interface PlayedInTurn extends PlayedBook {
+  leftOut: LeftOut[];
+}
+
 type Fields = Record<string, unknown>;
 
 /** The value that a change makes of the one before: `{"~": {name or place: change}, "-": [names that are gone]}`. Anything else stands for itself. */
@@ -111,9 +125,35 @@ type Given = Omit<With, "where" | "date" | "files"> & {
   sha256?: (text: string) => string;
 };
 
-/** Where a file could not be written or opened, the Rust version ends the notice with the system's own words, such as "Is a directory". They do not count: another system has others, and a plugin of the kit has none. */
-const withoutSystemsWords = (text: string): string => text.replace(/(could not save the session: ).*$/s, "$1").replace(/(could not be opened) \([^()]*\)/, "$1");
-const counts = (value: unknown): unknown => (typeof value === "string" ? withoutSystemsWords(value) : Array.isArray(value) ? value.map(counts) : isFields(value) ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, counts(one)])) : value);
+/**
+ * Notices of a file that could not be written or opened: what comes before the system's own words, such as "Is a directory", those words, and what comes after them. Another system has others, and a plugin of the kit has its own. Without
+ * any words it is no such notice.
+ */
+const NOTICES = [/^(could not save the session: )(.*\S.*)()$/s, /^(.* could not be opened \()([^()]*[^()\s][^()]*)(\).*)$/s];
+const noticeOf = (text: unknown): readonly [words: string, around: string] | undefined => {
+  const [, before, words, after] = (typeof text === "string" && NOTICES.map((one) => one.exec(text)).find(Boolean)) || [];
+  return words === undefined ? undefined : [words, `${before}|${after}`];
+};
+const PARTS = ["panel", "web_panel", "overview"];
+
+/** The drawing with the book's words of the system in its notices, where both have the same notice in the same place. Everywhere else, as in the data, each word counts. */
+function withBooksWords(book: unknown, now: unknown, tells: (at: string, book: string, now: string) => void): unknown {
+  if (!isFields(book) || !isFields(now)) return now;
+  const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+  const inParts = (name: string, parts: unknown): unknown => Array.isArray(parts) ? parts.map((part, place) => {
+    const other = list(book[name])[place];
+    if (!isFields(part) || !isFields(other) || !Array.isArray(part.pieces)) return part;
+    return { ...part, pieces: part.pieces.map((piece, number) => {
+      const its = list(other.pieces)[number];
+      if (!isFields(piece) || !isFields(its)) return piece;
+      const [words, expected] = [noticeOf(piece.text), noticeOf(its.text)];
+      if (!words || !expected || words[1] !== expected[1]) return piece;
+      if (words[0] !== expected[0]) tells(`${name}/${place}/pieces/${number}`, expected[0], words[0]);
+      return { ...piece, text: its.text };
+    }) };
+  }) : parts;
+  return Object.fromEntries(Object.entries(now).map(([name, value]) => [name, PARTS.includes(name) ? inParts(name, value) : value]));
+}
 
 /** Why a line cannot be played by this function, or nothing. */
 function unplayable(line: Line, inTurn: boolean): string | undefined {
@@ -123,10 +163,11 @@ function unplayable(line: Line, inTurn: boolean): string | undefined {
 }
 
 /** Plays a book, and hands out each promise that has to be kept before it goes on. There are some only with `inTurn`. */
-function* played(plugin: Plugin | PluginFile, text: string, { sha256, ...given }: Given, inTurn: boolean): Generator<Promise<unknown>, PlayedBook, void> {
+function* played(plugin: Plugin | PluginFile, text: string, { sha256, ...given }: Given, inTurn: boolean): Generator<Promise<unknown>, PlayedInTurn, void> {
   const [first = "", ...lines] = text.split("\n").filter((line) => line !== "");
-  if ((JSON.parse(first || "null") as Fields | null)?.format !== 1) throw new Error("this is no answer book of format 1");
-  const found: PlayedBook = { runs: 0, messages: 0, different: [] };
+  const head = JSON.parse(first || "null") as Fields | null;
+  if (head?.format !== 1) throw new Error("this is no answer book of format 1");
+  const found: PlayedInTurn = { runs: 0, messages: 0, different: [], leftOut: [] };
   let [run, stage, folder]: [string | undefined, Stage | undefined, BookFolder | undefined] = [undefined, undefined, undefined];
   let [state, answer]: unknown[] = [null, null];
   for (const [at, one] of lines.entries()) {
@@ -179,13 +220,17 @@ function* played(plugin: Plugin | PluginFile, text: string, { sha256, ...given }
     }
     const why = ((): string | undefined => {
       const log = difference(line.log ?? [], stage.log.slice(logged), "log") ?? (inTurn ? difference(...folder.compared((book, its) => difference(book, its, "") === undefined), "files") : undefined);
-      if (checksum === undefined) return (inTurn ? difference(counts(withoutOldRows(expected)), counts(now), "answer") : difference(expected, now, "answer")) ?? log;
+      if (checksum === undefined) {
+        const book = inTurn ? withoutOldRows(expected) : expected;
+        return difference(book, inTurn ? withBooksWords(book, now, (at, words, its) => found.leftOut.push({ line: number, run: line.run!, at, book: words, now: its })) : now, "answer") ?? log;
+      }
       if (!sha256) throw new Error(`line ${number} has a checksum for an answer: ${inTurn ? "playBookInTurn" : "playBook"} needs a function sha256`);
       if (!isFields(now)) return "answer: nothing was drawn";
       return sha256(textForChecksum(now)).startsWith(checksum) ? log : `answer: another checksum; now ${JSON.stringify(now)}`;
     })();
     if (why) found.different.push({ line: number, run, why });
   }
+  for (const what of ["runs", "messages"] as const) if (head[what] !== undefined && head[what] !== found[what]) throw new Error(`the book's first line says ${head[what]} ${what}, and it has ${found[what]}`);
   return found;
 }
 
@@ -197,16 +242,17 @@ function* played(plugin: Plugin | PluginFile, text: string, { sha256, ...given }
 export function playBook(plugin: Plugin | PluginFile, text: string, given: Given = {}): PlayedBook {
   const { value, done } = played(plugin, text, given, false).next();
   if (!done) throw new Error("playBook waits for nothing");
-  return value;
+  const { leftOut: _, ...found } = value;
+  return found;
 }
 
 /**
  * As `playBook`, for a plugin that waits for something, as one with files does: gives it a message only when it is done with the one before.
  *
- * It lays the files that the book lays into the plugin's folder, and after each message compares what lies there with the book: in `.json` the value counts, in `.jsonl` that of each line. Rows from before there were parts, in
- * an answer of the book, count as the parts that LeafPeek makes of them. The system's own words at the end of a notice about a file do not count.
+ * It lays the files that the book lays into the plugin's folder, and after each message compares what lies there with the book: in `.json` the value counts, and in `.jsonl` that of each line, but lines that were laid there stay as
+ * they are to the letter. Rows from before there were parts, in an answer of the book, count as the parts that LeafPeek makes of them. The system's own words in a notice about a file do not count, and `leftOut` has them.
  */
-export async function playBookInTurn(plugin: Plugin | PluginFile, text: string, given: Given = {}): Promise<PlayedBook> {
+export async function playBookInTurn(plugin: Plugin | PluginFile, text: string, given: Given = {}): Promise<PlayedInTurn> {
   const playing = played(plugin, text, given, true);
   for (let step = playing.next(); ;) {
     if (step.done) return step.value;
