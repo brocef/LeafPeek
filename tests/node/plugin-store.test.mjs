@@ -7,8 +7,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { before, test } from "node:test";
 import { brotliCompressSync } from "node:zlib";
-import { lacksClang } from "../../tools/build-reader.mjs";
-import { makeStore } from "../../tools/build-store.mjs";
+import { lacking, makeStore } from "../../tools/build-store.mjs";
 import { madeDatabase } from "../made-database.mjs";
 import { PART, putIn, startStore } from "../plugin-store.mjs";
 
@@ -26,9 +25,8 @@ before(() => {
     wasm = makeStore();
     module = new WebAssembly.Module(wasm);
   } catch (error) {
-    if (lacksClang(error.message)) why = "there is no clang on this computer, which builds SQLite";
-    else if (/offline mode|offline was specified/.test(error.message)) why = "cargo has not fetched every package on this computer: cargo fetch, in rust/";
-    else throw error;
+    why = lacking(error.message);
+    if (why === null) throw error;
   }
 }, { timeout: 900_000 });
 

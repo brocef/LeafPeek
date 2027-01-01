@@ -1,0 +1,158 @@
+{
+  "about": "What a plugin's database answers, the same in every place where a plugin runs (tests/plugin-database.mjs plays them). `values` and `gives` are JSON; what JSON cannot say stands as {\"is\": \"NaN\"}. `kind`: the error that has to come, with a part of what it says. `clock`: one that goes on by 100 ms each time it is asked. `room`: bytes that the plugin's files may have together.",
+  "cases": [
+    { "what": "numbers go in and come out as they are", "steps": [
+      { "does": "open" },
+      { "does": "run", "sql": "create table a (id integer primary key, b)" },
+      { "does": "change", "sql": "insert into a (b) values (?)", "values": [9007199254740991], "gives": { "changed": 1, "last": 1 } },
+      { "does": "change", "sql": "insert into a (b) values (?)", "values": [-9007199254740991], "gives": { "changed": 1, "last": 2 } },
+      { "does": "change", "sql": "insert into a (b) values (?)", "values": [-0], "gives": { "changed": 1, "last": 3 } },
+      { "does": "change", "sql": "insert into a (b) values (?)", "values": [12.5], "gives": { "changed": 1, "last": 4 } },
+      { "does": "change", "sql": "insert into a (b) values (1e300)", "gives": { "changed": 1, "last": 5 } },
+      { "does": "ask", "sql": "select b, typeof(b) as kind from a order by id", "gives": [
+        { "b": 9007199254740991, "kind": "integer" }, { "b": -9007199254740991, "kind": "integer" }, { "b": 0, "kind": "integer" }, { "b": 12.5, "kind": "real" }, { "b": 1e300, "kind": "real" }] },
+      { "does": "change", "sql": "insert into a (id, b) values (9007199254740992, 1)", "gives": { "changed": 1, "last": null } }
+    ] },
+    { "what": "texts, null, true and false", "steps": [
+      { "does": "open" },
+      { "does": "ask", "sql": "select ? as words, ? as none, ? as yes, ? as no, typeof(?3) as kind", "values": ["Größe \ud83c\udf41 \u0000 '", null, true, false], "gives": [{ "words": "Größe \ud83c\udf41 \u0000 '", "none": null, "yes": 1, "no": 0, "kind": "integer" }] },
+      { "does": "ask", "sql": "select 1 as a where 0", "gives": [] },
+      { "does": "ask", "sql": "select 1 as \"__proto__\", 2 as b", "count": 1, "columns": ["__proto__", "b"] }
+    ] },
+    { "what": "a value that a database cannot keep is refused, and so is one that JavaScript cannot have", "steps": [
+      { "does": "open" },
+      { "does": "run", "sql": "create table a (b)" },
+      { "does": "change", "sql": "insert into a values (?)", "values": [9007199254740992], "kind": "refused", "says": "value 1 is a whole number beyond Number.MAX_SAFE_INTEGER" },
+      { "does": "change", "sql": "insert into a values (?)", "values": [{ "is": "NaN" }], "kind": "refused", "says": "value 1 is NaN" },
+      { "does": "change", "sql": "insert into a values (?)", "values": [{ "is": "infinity" }], "kind": "refused", "says": "value 1 is Infinity" },
+      { "does": "change", "sql": "insert into a values (?)", "values": [{ "is": "bytes" }], "kind": "refused", "says": "value 1 is an object" },
+      { "does": "change", "sql": "insert into a values (?)", "values": [{ "is": "bigint" }], "kind": "refused", "says": "value 1 is a bigint" },
+      { "does": "ask", "sql": "select ? as a, ? as b", "values": [1, { "is": "undefined" }], "kind": "refused", "says": "value 2 is undefined" },
+      { "does": "change", "sql": "insert into a values (?)", "values": ["half \ud83c"], "kind": "refused", "says": "value 1 holds half a letter" },
+      { "does": "ask", "sql": "select '\ud83c' as a", "kind": "refused", "says": "the statement holds half a letter" },
+      { "does": "ask", "sql": "select count(*) as n from a", "gives": [{ "n": 0 }] },
+      { "does": "ask", "sql": "select 9007199254740992 as a", "kind": "refused", "says": "beyond Number.MAX_SAFE_INTEGER" },
+      { "does": "ask", "sql": "select 9e999 as a", "kind": "refused", "says": "infinite" },
+      { "does": "ask", "sql": "select x'00ff' as a", "kind": "refused", "says": "a blob" },
+      { "does": "ask", "sql": "select cast(x'ff' as text) as a", "kind": "refused", "says": "no valid UTF-8" }
+    ] },
+    { "what": "what is wrong in a statement is refused, and nothing of it is done", "steps": [
+      { "does": "open" },
+      { "does": "run", "sql": "create table a (b unique); insert into a values (1)" },
+      { "does": "ask", "sql": "selct 1", "kind": "refused", "says": "database.ask: near \"selct\": syntax error" },
+      { "does": "ask", "sql": "select 1 as a; select 2 as b", "kind": "refused", "says": "more than one statement" },
+      { "does": "ask", "sql": "select 1 as a, 2 as a", "kind": "refused", "says": "the same name" },
+      { "does": "ask", "sql": "delete from a", "kind": "refused", "says": "only reads" },
+      { "does": "change", "sql": "select b from a", "kind": "refused", "says": "gives no rows" },
+      { "does": "change", "sql": "insert into a values (?)", "values": [], "kind": "refused", "says": "another number of values" },
+      { "does": "change", "sql": "insert into a values (2), (1)", "kind": "refused", "says": "UNIQUE" },
+      { "does": "run", "sql": "insert into a values (3); insert into a values (1)", "kind": "refused", "says": "database.run: UNIQUE" },
+      { "does": "run", "sql": "insert into a values (?)", "kind": "refused", "says": "takes no values" },
+      { "does": "ask", "sql": "select b from a", "gives": [{ "b": 1 }] }
+    ] },
+    { "what": "what SQL may not do", "steps": [
+      { "does": "open" },
+      { "does": "run", "sql": "attach ':memory:' as other", "kind": "refused", "says": "not authorized" },
+      { "does": "run", "sql": "vacuum", "kind": "refused" },
+      { "does": "run", "sql": "begin", "kind": "refused" },
+      { "does": "change", "sql": "begin", "kind": "refused" },
+      { "does": "run", "sql": "pragma journal_mode = wal", "kind": "refused" },
+      { "does": "run", "sql": "create virtual table mine using sqlite_dbpage", "kind": "refused" },
+      { "does": "ask", "sql": "select count(*) as n from sqlite_dbpage", "kind": "refused" },
+      { "does": "run", "sql": "pragma user_version = 7" },
+      { "does": "ask", "sql": "pragma user_version", "gives": [{ "user_version": 7 }] },
+      { "does": "ask", "sql": "pragma quick_check", "gives": [{ "quick_check": "ok" }] }
+    ] },
+    { "what": "a whole is kept, or nothing of it", "steps": [
+      { "does": "open" },
+      { "does": "run", "sql": "create table a (b)" },
+      { "does": "whole", "steps": [{ "does": "change", "sql": "insert into a values (1)" }, { "does": "change", "sql": "insert into a values (2)" }] },
+      { "does": "whole", "steps": [{ "does": "change", "sql": "insert into a values (3)" }, { "does": "ask", "sql": "select missing" }], "kind": "refused", "says": "database.ask: no such column" },
+      { "does": "whole", "steps": [{ "does": "change", "sql": "insert into a values (4)" }, { "does": "ask", "sql": "select missing", "kind": "refused" }] },
+      { "does": "whole", "steps": [{ "does": "whole", "steps": [], "kind": "refused", "says": "cannot be called within `whole`" }] },
+      { "does": "ask", "sql": "select b from a order by b", "gives": [{ "b": 1 }, { "b": 2 }, { "b": 4 }] }
+    ] },
+    { "what": "broken text is found and mended, and a row may refer to a missing one", "steps": [
+      { "does": "open" },
+      { "does": "run", "sql": "create table a (id integer primary key, world text); create table b (a integer not null references a(id)); insert into a (world) values ('Windia'), (cast(x'57696eff' as text)), (null)" },
+      { "does": "ask", "sql": "select distinct hex(world) as world from a where world is not null order by 1", "gives": [{ "world": "57696E646961" }, { "world": "57696EFF" }] },
+      { "does": "change", "sql": "update a set world = null where hex(world) = ?", "values": ["57696EFF"], "gives": { "changed": 1, "last": 3 } },
+      { "does": "ask", "sql": "select world from a order by id", "gives": [{ "world": "Windia" }, { "world": null }, { "world": null }] },
+      { "does": "change", "sql": "insert into b values (99)", "gives": { "changed": 1, "last": 1 } }
+    ] },
+    { "what": "\"full\": a change without room is taken back, a deletion makes room, and a whole does not go on", "room": 200000, "steps": [
+      { "does": "open" },
+      { "does": "run", "sql": "create table a (b); insert into a values (hex(zeroblob(40000)))" },
+      { "does": "change", "sql": "insert into a values (hex(zeroblob(80000)))", "kind": "full", "says": "may have 200,000 bytes now" },
+      { "does": "whole", "steps": [{ "does": "change", "sql": "insert into a values (1)" }, { "does": "change", "sql": "insert into a values (hex(zeroblob(80000)))", "kind": "full" }, { "does": "change", "sql": "insert into a values (2)", "kind": "refused", "says": "taken back already" }], "kind": "full" },
+      { "does": "ask", "sql": "select count(*) as n from a", "gives": [{ "n": 1 }] },
+      { "does": "change", "sql": "delete from a" },
+      { "does": "change", "sql": "insert into a values (hex(zeroblob(80000)))", "gives": { "changed": 1, "last": 1 } },
+      { "does": "saved" }
+    ] },
+    { "what": "\"too long\": the statement ends, and the next one is answered", "clock": "runs", "steps": [
+      { "does": "open" },
+      { "does": "ask", "sql": "with recursive m(x) as (select 1 union all select x + 1 from m) select count(*) as n from m", "kind": "too long", "says": "longer than 5 seconds" },
+      { "does": "ask", "sql": "select 1 as a", "gives": [{ "a": 1 }] }
+    ] },
+    { "what": "\"too much\": an answer and a sort, and the next question is answered", "steps": [
+      { "does": "open" },
+      { "does": "ask", "sql": "with recursive m(x) as (select 1 union all select x + 1 from m limit 40) select x, hex(zeroblob(250000)) as y from m", "kind": "too much", "says": "larger than 16 MB. Nothing of it was kept. Ask for less at once" },
+      { "does": "ask", "sql": "with recursive m(x) as (select 1 union all select x + 1 from m limit 1500000) select count(y) as n from (select hex(zeroblob(150)) || x as y from m order by y desc limit -1 offset 1)", "kind": "too much" },
+      { "does": "ask", "sql": "select 1 as a", "gives": [{ "a": 1 }] }
+    ] },
+    { "what": "\"not saved\": the changes stay, and go with the next hand-over", "steps": [
+      { "does": "open" },
+      { "does": "run", "sql": "create table a (b)" },
+      { "does": "breaks", "times": 1 },
+      { "does": "saved", "kind": "not saved", "says": "database.saved: LeafPeek could not take the last changes of made-up.sqlite3" },
+      { "does": "change", "sql": "insert into a values (1)" },
+      { "does": "saved" },
+      { "does": "close" },
+      { "does": "open" },
+      { "does": "ask", "sql": "select b from a", "gives": [{ "b": 1 }] }
+    ] },
+    { "what": "\"over\": after it was closed, and when somebody else changed the file", "steps": [
+      { "does": "open" },
+      { "does": "run", "sql": "create table a (b)" },
+      { "does": "open", "name": "other.sqlite3", "kind": "refused", "says": "made-up.sqlite3 is open" },
+      { "does": "close" },
+      { "does": "close" },
+      { "does": "ask", "sql": "select b from a", "kind": "over", "says": "was closed" },
+      { "does": "saved", "kind": "over" },
+      { "does": "open" },
+      { "does": "change", "sql": "insert into a values (1)" },
+      { "does": "somebody", "writes": "something else" },
+      { "does": "saved", "kind": "over", "says": "somebody else changed the file" },
+      { "does": "change", "sql": "insert into a values (2)", "kind": "over" },
+      { "does": "left", "is": "something else" }
+    ] },
+    { "what": "\"damaged\" and \"journal\": the file is not opened, and stays as it is", "steps": [
+      { "does": "somebody", "writes": "no database" },
+      { "does": "open", "kind": "damaged", "says": "leafpeek.database.open: the file is no database that can be read" },
+      { "does": "left", "is": "no database" },
+      { "does": "somebody", "writes": "" },
+      { "does": "somebody", "name": "made-up.sqlite3-journal", "writes": "x" },
+      { "does": "open", "kind": "journal", "says": "version 0.4.0 of LeafPeek was stopped while it wrote" },
+      { "does": "left", "is": "" },
+      { "does": "somebody", "name": "made-up.sqlite3-journal", "writes": "" },
+      { "does": "open" },
+      { "does": "run", "sql": "create table a (b)" },
+      { "does": "saved" }
+    ] },
+    { "what": "a name that no database can have", "steps": [
+      { "does": "open", "name": "scans.db", "kind": "refused", "says": "ends in \".sqlite3\"" },
+      { "does": "open", "name": "Scans.sqlite3", "kind": "refused", "says": "no capital letters" },
+      { "does": "open", "name": "con.sqlite3", "kind": "refused", "says": "Windows" }
+    ] },
+    { "what": "temporary tables are there until it is closed, and never saved", "steps": [
+      { "does": "open" },
+      { "does": "run", "sql": "create temp table t (b); insert into t values (1); create table a (b)" },
+      { "does": "ask", "sql": "select b from t", "gives": [{ "b": 1 }] },
+      { "does": "close" },
+      { "does": "open" },
+      { "does": "ask", "sql": "select count(*) as n from a", "gives": [{ "n": 0 }] },
+      { "does": "ask", "sql": "select b from t", "kind": "refused", "says": "no such table" }
+    ] }
+  ]
+}

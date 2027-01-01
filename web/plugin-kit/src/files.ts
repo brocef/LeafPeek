@@ -12,7 +12,7 @@ export type Wanted =
   | { does: "move"; name: string; to: string }
   | { does: "write" | "append"; name: string; bytes: Uint8Array<ArrayBuffer> };
 
-/** Why nothing came of it. LeafPeek's core has the same words. */
+/** Why nothing came of it. LeafPeek's core has the same words, but for "open" and "at the end", which the kit says by itself. */
 const WHY = {
   "no name": 'a file\'s name is one word with an ending, such as "list.json": it has the letters a to z, digits, _ and -, begins with a letter or a digit, and has at most 100 letters. It has no capital letters, since Windows and a Mac take "List.json" and "list.json" for one file, and no folder',
   "name of Windows": "Windows keeps this name for itself, also with an ending, as con, nul and com1",
@@ -22,11 +22,14 @@ const WHY = {
   "too many": "a plugin has at most 200 files, and there is no room for another. Remove what is no longer needed",
   "not there": "there is no file of this name",
   "there already": "there is a file of the new name already, and it stays as it is",
+  "open": "the plugin has this database open. Wait for its close() first. Nothing has changed",
   "other capitals": "there is a file already whose name differs from this one only in capital letters, which Windows and a Mac take for the same. Nothing has changed",
   "at the end": "it was given up: LeafPeek ends, and the plugin has saved as much as LeafPeek takes in 10 seconds. Nothing has changed",
   "failed": "LeafPeek could not do it. Nothing has changed",
 } as const satisfies Record<Exclude<FileReason, "no text">, string>;
 export type Refused = keyof typeof WHY;
+
+export const sentenceOn = (why: Refused): string => WHY[why];
 
 /** An error for the plugin: the sentence for its author, and the reason for the plugin itself. */
 export const fileError = (sentence: string, reason: FileReason): FileError => Object.assign(new Error(sentence), { reason });
@@ -56,8 +59,8 @@ const isDatabase = (name: string): boolean => name.endsWith(".sqlite3");
 /** Also the names of what SQLite lays beside a database. They count in the same room, so no small file may have one. */
 const isKeptForDatabases = (name: string): boolean => /\.sqlite3(-journal|-wal|-shm)?$/.test(name);
 
-/** Why nothing may come of this beside the files that are there, or null. What only becomes smaller always has room. */
-export function refusal(wanted: Wanted, there: readonly FileRecord[]): Refused | null {
+/** Why nothing may come of this beside the files that are there, or null. What only becomes smaller always has room. `room`: bytes that all of them may have together. */
+export function refusal(wanted: Wanted, there: readonly FileRecord[], room = ROOM): Refused | null {
   if (wanted.does === "list") return null;
   const wrong = wrongName(wanted.name) ?? (wanted.does === "move" ? wrongName(wanted.to) : null);
   if (wrong) return wrong;
@@ -69,7 +72,7 @@ export function refusal(wanted: Wanted, there: readonly FileRecord[]): Refused |
   if (wanted.does !== "write" && wanted.does !== "append") return null;
   const before = old?.size ?? 0, size = (wanted.does === "append" ? before : 0) + wanted.bytes.length;
   if (size > LARGEST) return "too large";
-  if (size > before && there.reduce((sum, one) => sum + one.size, size - before) > ROOM) return "no room";
+  if (size > before && there.reduce((sum, one) => sum + one.size, size - before) > room) return "no room";
   return !old && there.length >= MOST ? "too many" : null;
 }
 
@@ -82,9 +85,24 @@ const encoded = new TextEncoder();
 /** Gives back just what was written, also a mark at the beginning. */
 const decoded = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-/** @param folder where they lie; without one every function is an error */
-export function filesIn(folder: Folder | undefined): { files: PluginFiles; done(): Promise<void> } {
+export interface FilesInTurn {
+  files: PluginFiles;
+  /** Does this once all that was called before is done, and lets nothing else begin meanwhile. */
+  inTurn<Result>(does: () => Promise<Result>): Promise<Result>;
+  /** Is kept once all that was called is done, also what is called meanwhile. */
+  done(): Promise<void>;
+}
+
+/** @param folder where they lie; without one every function is an error
+ * @param isOpen whether the plugin has this database open, whose file nobody may move or remove then */
+export function filesIn(folder: Folder | undefined, isOpen: (name: string) => boolean = () => false): FilesInTurn {
   let last: Promise<unknown> = Promise.resolve();
+
+  function inTurn<Result>(does: () => Promise<Result>): Promise<Result> {
+    const before = last, comes = (async () => { await before; return does(); })();
+    last = comes.catch(() => undefined);
+    return comes;
+  }
 
   async function asks(from: keyof PluginFiles, wanted: Wanted): Promise<Came> {
     // A newer LeafPeek can have a word that this kit does not know
@@ -92,10 +110,9 @@ export function filesIn(folder: Folder | undefined): { files: PluginFiles; done(
     // What is wrong whatever lies there is told without asking
     const wrong = refusal(wanted, []);
     if (wrong && wrong !== "not there") throw fails(wrong);
+    if ((wanted.does === "remove" && isOpen(wanted.name)) || (wanted.does === "move" && (isOpen(wanted.name) || isOpen(wanted.to)))) throw fails("open");
     if (!folder) throw fileError(`leafpeek.files.${from}: the plugin has no place for files here`, "failed");
-    const before = last, comes = (async () => { await before; return folder(wanted); })();
-    last = comes.catch(() => undefined);
-    const came = await comes.catch((error: unknown) => { throw error instanceof Error && "reason" in error ? error : fileError(error instanceof Error ? error.message : String(error), "failed"); });
+    const came = await inTurn(() => folder(wanted)).catch((error: unknown) => { throw error instanceof Error && "reason" in error ? error : fileError(error instanceof Error ? error.message : String(error), "failed"); });
     if (came.refused) throw fails(came.refused);
     return came;
   }
@@ -126,7 +143,7 @@ export function filesIn(folder: Folder | undefined): { files: PluginFiles; done(
       async remove(name) { await asks("remove", { does: "remove", name }); },
       list: async () => (await asks("list", { does: "list" })).files ?? [],
     },
-    /** Kept once all that was called is done, also what is called meanwhile. */
+    inTurn,
     async done() {
       let seen: Promise<unknown> | undefined;
       while (seen !== last) {

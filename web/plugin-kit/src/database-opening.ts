@@ -1,0 +1,48 @@
+// Opens a file as a database: looks at all that SQLite itself would not notice, and has SQLite check the rest. Until all of it is right nothing can be asked or changed, and nothing is ever written here.
+import type { Lies } from "./database-place.js";
+import { type Module, Program, databaseError, isDatabaseError } from "./database-program.js";
+import type { DatabaseError } from "./own-database.js";
+import type { FileRecord } from "./own-files.js";
+
+const FIRST_LINE = "SQLite format 3\0";
+/** Bytes at the beginning of each database that say what it is. */
+const HEADER = 100;
+/** What SQLite lays beside a database in which it writes. */
+const JOURNALS = ["-journal", "-wal"];
+
+const damaged = (why: string, cause?: unknown): DatabaseError =>
+  databaseError("damaged", `the file is no database that can be read: ${why}. It was not opened, and stays as it is. leafpeek.files.move can put it aside, under another name that ends in ".sqlite3"`, cause);
+const journal = (): DatabaseError =>
+  databaseError("journal", "version 0.4.0 of LeafPeek was stopped while it wrote this file. Start that version once with this folder; it puts that right. The file was not opened, and stays as it is");
+
+/** Whether there is a journal with something in it. Then the file alone may be half written. */
+export function lookForJournals(name: string, files: readonly FileRecord[]): void {
+  if (files.some((file) => file.size > 0 && JOURNALS.some((ending) => file.name === name + ending))) throw journal();
+}
+
+/** What the file's own first bytes say, against what there is. */
+function lookAtHeader(file: Uint8Array): void {
+  const header = new DataView(file.buffer, file.byteOffset, file.byteLength);
+  if (file.length < HEADER || [...FIRST_LINE].some((letter, at) => file[at] !== letter.charCodeAt(0))) throw damaged("it does not begin as one of SQLite does");
+  const two = header.getUint16(16), page = two === 1 ? 65_536 : two;
+  if (page < 512 || (page & (page - 1)) !== 0) throw damaged("the size of its pages is none that SQLite has");
+  // 2 says that it is changed through a second file, which cannot be here
+  if (file[18] === 2 || file[19] === 2) throw journal();
+  if (file.length % page !== 0) throw damaged("it ends in the middle of a page");
+  // SQLite sees no page too many. Its number of pages is right only where the same change wrote it that was the last
+  const pages = header.getUint32(28), isRight = pages > 0 && header.getUint32(24) === header.getUint32(92);
+  if (isRight && pages * page !== file.length) throw damaged(`it has ${file.length / page} pages, and says itself that it has ${pages}`);
+}
+
+/** A new copy of SQLite's program with this file in it. An empty one counts as a new database, as for SQLite. */
+export function opened(module: Module, { bytes, mayBecome }: Lies, now: () => number): Program {
+  const file = bytes ?? new Uint8Array();
+  if (file.length > 0) lookAtHeader(file);
+  const program = new Program(module, now);
+  try {
+    program.open(file, mayBecome);
+  } catch (error) {
+    throw isDatabaseError(error) && error.kind === "damaged" ? damaged(error.message, error) : error;
+  }
+  return program;
+}
