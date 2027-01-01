@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import { playCase } from "../../../tests/plugin-database.mjs";
 import type { Piece } from "../src/database-place.js";
 import { Program, moduleOf } from "../src/database-program.js";
+import { DatabasesOfPlugin } from "../src/database.js";
 import { databasesInMemory } from "../src/databases-in-memory.js";
 import { inMemory } from "../src/files-in-memory.js";
 import type { Database, DatabaseError, LeafPeek } from "../src/index.js";
@@ -658,12 +659,12 @@ describe.runIf(store)("a plugin with a database", () => {
 
   test("hands over at its end what no time was left for, also what its `end` changes, and its files after that", async () => {
     const files = new Map<string, Uint8Array>(), log: string[] = [];
-    const databases = databasesInMemory(files, { program: async () => store!, after: () => undefined }); // the second is never over
+    const place = databasesInMemory(files, { program: async () => store!, after: () => undefined }); // the second is never over
     const running = new Running(async ({ database, files: its, end }) => {
       const db = await database.open(DB);
       db.run("create table a (b); insert into a values (1)");
       end(async () => { db.change("insert into a values (2)"); await its.write("ended.txt", "yes"); db.change("insert into a values (3)"); });
-    }, { type: "hello" }, { where: "page", clock: { seconds: () => 0, date: () => "" }, files: inMemory(files), databases, log: (line) => log.push(line) });
+    }, { type: "hello" }, { where: "page", clock: { seconds: () => 0, date: () => "" }, files: inMemory(files), databases: (needs) => new DatabasesOfPlugin({ ...needs, place }), log: (line) => log.push(line) });
     await running.starting;
     expect(files.size).toBe(0);
     await running.receive({ type: "goodbye" });

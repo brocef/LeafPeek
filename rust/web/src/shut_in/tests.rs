@@ -267,7 +267,7 @@ fn without_such_a_plugin_a_step_tells_what_it_always_did() {
 #[test]
 fn what_the_page_gets_to_start_one_is_what_its_manifest_says() {
     let more = "events: [died]\ntables: [items]\nsettings:\n  a: {type: boolean, default: true, description: x}\n  b: {type: text, default: \"\", description: x, local: true}\n";
-    let played = Played::of(&["no plugin at all".to_owned(), file("one", more), file("two", "").replace("reads: []", "reads: all")]);
+    let played = Played::of(&["no plugin at all".to_owned(), file("one", more), file("two", "database: true\n").replace("reads: []", "reads: all")]);
     let told = played.step();
     let asks: Vec<&Json> = told.plugins.iter().filter(|one| one.get("start").is_some()).collect();
     assert_eq!(
@@ -278,6 +278,8 @@ fn what_the_page_gets_to_start_one_is_what_its_manifest_says() {
         (asks[1].get("file"), asks[1].get("manifest").unwrap().get("reads").and_then(Json::list).map(<[Json]>::len)),
         (Some(&Json::Whole(2)), Some(host::plugins::PANELS.len()))
     );
+    // By this word alone the page gives a plugin SQLite's program
+    assert_eq!(asks[1].get("manifest").unwrap().get("database"), Some(&Json::Bool(true)));
     assert!(locked(&played.console).iter().any(|line| line.contains("cannot be used: the plugin's file does not begin with a manifest")));
 }
 

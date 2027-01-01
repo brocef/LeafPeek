@@ -13,6 +13,7 @@ How a page starts them, by the file `worker.js` among them, is in [displays.md](
 | `leafpeek.wasm` | LeafPeek itself, compiled from `rust/` to WebAssembly: the readers, the Market Analyzer, the tables and the small pictures of letters | every player's browser |
 | `worker.js` | the script of the worker that a page starts | every player's browser |
 | `plugin-frame.html`, `plugin-guard.js`, `plugin-kit.js` | what [shuts a plugin in](#how-a-plugin-is-shut-in) | every player's browser |
+| `plugin-database.js`, `plugin-store.wasm` | what a plugin with a database has besides: the kit's part for it, and SQLite as a program in WebAssembly | the browser of a player who runs such a plugin. None of LeafPeek's own is one yet |
 | `own-party_quester.js`, `own-debugger.js`, `own-progression_tracker.js` | Party Quester, the Debugger and the Progression Tracker, which are written with the plugin kit and [shut in](#how-a-plugin-is-shut-in) as a stranger's plugin will be | every player's browser |
 | `table-….json`, five files | the game's tables for plugins that ask for them | every player's browser loads those of the items, for these three |
 | `packages.json` | every part of the files above, with its version, licence and source | nobody by itself |

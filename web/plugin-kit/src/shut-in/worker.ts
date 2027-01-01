@@ -13,12 +13,20 @@ import { LANGUAGE, PROMISED } from "../language.js";
 import type { Plugin } from "../leafpeek.js";
 import type { Draw, FromPlugin, Hello, ToPlugin } from "../protocol.js";
 import type { TableTexts } from "../tables.js";
+import type { DatabaseScript } from "./database-script.js";
 import type { Browser, Mishap, Port } from "./browser.js";
 import { FilesOfLeafPeek } from "./files.js";
 import { Log } from "./log.js";
 import { takeAway } from "./take-away.js";
 
 export type Scope = Browser & { TextDecoder: new () => { decode(bytes: ArrayBuffer): string } } & Pick<Port, "onmessage" | "postMessage"> & { addEventListener(kind: "error" | "unhandledrejection", hears: (event: Mishap) => void): void; console: { log(...said: string[]): void; error(...said: string[]): void } };
+
+/** What the script of the databases has laid there, which comes before the kit's for a plugin that keeps one. It is gone before the plugin's file is loaded. */
+function databasesIn(scope: object): DatabaseScript | undefined {
+  const { leafpeekDatabases: made } = scope as { leafpeekDatabases?: DatabaseScript };
+  Reflect.deleteProperty(scope, "leafpeekDatabases");
+  return made;
+}
 
 /** The error, and below it where it happened: some browsers leave the first out of the second. */
 const whole = (error: unknown): string => textOr(() => {
@@ -31,7 +39,7 @@ const whole = (error: unknown): string => textOr(() => {
 export function pluginIn(scope: Scope, load: (address: string) => Promise<{ default?: unknown }>): void {
   // All that is used later is taken from the scope here, before the names go
   const { Blob, TextDecoder, URL, performance, setTimeout, console: browsers } = scope;
-  const post = scope.postMessage.bind(scope), now = performance.now.bind(performance);
+  const post = scope.postMessage.bind(scope), now = performance.now.bind(performance), databases = databasesIn(scope);
   const send = (message: FromPlugin): void => post(JSON.stringify(message));
   const waiting: string[] = [];
   let name = "", plugin: Plugin | undefined, running: Running | undefined, manifest: Given["manifest"], tables: TableTexts, files: FilesOfLeafPeek | undefined, over = false;
@@ -72,7 +80,7 @@ export function pluginIn(scope: Scope, load: (address: string) => Promise<{ defa
   function take(text: string): void {
     const message = JSON.parse(text) as ToPlugin;
     if (!running) {
-      running = new Running(plugin!, message as Hello, { where: "page", clock: COMPUTERS_CLOCK, manifest, tables, files: files!.folder, log: log.write });
+      running = new Running(plugin!, message as Hello, { where: "page", clock: COMPUTERS_CLOCK, manifest, tables, files: files!.folder, databases: databases?.(), log: log.write });
       if (running.starting) void running.starting.then(() => { begins(); takeAll(); }, fail);
       else begins();
       return;

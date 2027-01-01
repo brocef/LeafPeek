@@ -2,8 +2,6 @@
 import { type Drawer, type Use, type Uses, collected, joined, partsOf, plain } from "./actions.js";
 import { Clocks } from "./clocks.js";
 import type { ComputersClock } from "./computers-clock.js";
-import type { DatabasePlace } from "./database-place.js";
-import { DatabasesOfPlugin } from "./database.js";
 import { Errors, errorRow } from "./errors.js";
 import { type EventKind, type Events, noKind } from "./events.js";
 import { eventFor, own, ownWithin, stateFor } from "./fields.js";
@@ -17,6 +15,7 @@ import { LOOK } from "./look.js";
 import { type Manifest, isTold, notNamed } from "./manifest.js";
 import type { Event, State } from "./messages.js";
 import { FOR_A_HELPER, behind } from "./missing.js";
+import { type Databases, type ForDatabases, NO_DATABASES } from "./no-databases.js";
 import { PANELS_OF_VALUES } from "./panels.js";
 import type { Draw, Hello, ToPlugin } from "./protocol.js";
 import { room } from "./room.js";
@@ -35,8 +34,8 @@ export interface Around {
   tables?: TableTexts;
   /** Where the plugin's files lie. */
   files?: Folder;
-  /** Where its databases lie. Without it `leafpeek.database.open` says that there are none here yet. */
-  databases?: DatabasePlace;
+  /** Makes what does the plugin's databases. Without it, and where the manifest says that the plugin keeps none, `leafpeek.database.open` names the manifest's line. */
+  databases?(needs: ForDatabases): Databases;
   /** Takes one line for the plugin's log. */
   log(line: string): void;
 }
@@ -69,7 +68,7 @@ export class Running {
   /** Of a plugin whose function is async: kept once that is over. Whoever runs the plugin hands it no message before that. */
   readonly starting: Promise<void> | undefined;
   readonly #files: FilesInTurn;
-  readonly #databases: DatabasesOfPlugin;
+  readonly #databases: Databases;
   #state: State | undefined;
   #uses: Uses = new Map();
   #over: Promise<null> | undefined;
@@ -79,7 +78,7 @@ export class Running {
     if (typeof plugin !== "function") throw new TypeError("the plugin's file gives no function as its default");
     this.#around = around;
     this.#files = filesIn(around.files, (name) => this.#databases.isOpen(name));
-    this.#databases = new DatabasesOfPlugin({ place: around.databases, files: this.#files, mayHave: around.manifest?.database !== false, now: () => around.clock.seconds() * 1000, log: around.log });
+    this.#databases = (around.manifest?.database !== false && around.databases?.({ files: this.#files, now: () => around.clock.seconds() * 1000, log: around.log })) || NO_DATABASES;
     this.#errors = new Errors(around.log, around.clock.seconds);
     this.#clocks = new Clocks(around.clock);
     this.#behindValues = this.#missingValues();

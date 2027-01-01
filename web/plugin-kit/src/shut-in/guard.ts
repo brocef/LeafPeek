@@ -3,7 +3,7 @@
 // It trusts nothing that comes from the plugin's worker. What arrives there is the browser's own copy of what was sent: without the plugin's prototypes, and with values in the place of its getters. So looking at it runs
 // none of the plugin's code. Nothing is passed on but texts and the bytes of a file that a text has announced, and the guard's own words to the reader are other objects, so a plugin cannot speak for it.
 import { Allowed, GUARD_COUNTS_OVER, type Why } from "../../../library/src/reader/plugins/allowed.js";
-import { type FileAnswer, type HandOver, type Handed, type OfGuard, type Question, tablesOf } from "../../../library/src/reader/plugins/handed.js";
+import { type FileAnswer, type HandOver, type Handed, type OfGuard, type Question, largeIn } from "../../../library/src/reader/plugins/handed.js";
 import { type Browser, type Heard, type MadeWorker, type Port, workerFrom } from "./browser.js";
 
 /** @param worker the plugin's, or null for a guard alone, which only answers questions
@@ -68,6 +68,6 @@ export function guardIn(scope: Browser & { onmessage: ((event: Heard) => void) |
     scope.onmessage = null;
     const plugin = data as Handed["plugin"], worker = plugin && workerFrom(scope, plugin.kit, "LeafPeek plugin");
     guard(ports[0] as Port, worker, () => scope.performance.now(), plugin?.given.room, plugin?.given.most);
-    worker?.postMessage(plugin!.given, tablesOf(plugin!.given));
+    worker?.postMessage(plugin!.given, largeIn(plugin!.given));
   };
 }

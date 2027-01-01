@@ -25,7 +25,7 @@ describe("the frame", () => {
     });
     return { page, workers, hears: (event: object) => [...listeners].forEach((hears) => hears(event as never)) };
   }
-  const [KIT, TABLE] = [new ArrayBuffer(3), new ArrayBuffer(5)], HANDED = { guard: "the guard", plugin: { kit: KIT, given: { tables: { "items.json": TABLE } } } };
+  const [KIT, TABLE, STORE] = [new ArrayBuffer(3), new ArrayBuffer(5), new ArrayBuffer(7)], HANDED = { guard: "the guard", plugin: { kit: KIT, given: { tables: { "items.json": TABLE } } } };
 
   test("says one word, and hands what it gets to a guard, once", () => {
     const { page, workers, hears } = made();
@@ -37,6 +37,12 @@ describe("the frame", () => {
     expect([workers.length, page.postMessage.mock.calls.length]).toEqual([1, 1]);
     // It listens to nothing that the guard says
     expect([workers[0]!.worker.onmessage, workers[0]!.worker.onerror]).toEqual([null, null]);
+  });
+
+  test("hands SQLite's program on with the tables, for a plugin that has it", () => {
+    const { page, workers, hears } = made(), { given } = HANDED.plugin, plugin = { ...HANDED.plugin, given: { ...given, store: STORE } };
+    hears({ source: page, data: { ...HANDED, plugin }, ports: ["the reader's"] });
+    expect(workers[0]!.worker.postMessage.mock.calls).toEqual([[plugin, ["the reader's", KIT, TABLE, STORE]]]);
   });
 
   test("takes nothing from another window than the page that holds it, and still waits for that one", () => {
@@ -51,7 +57,7 @@ describe("the frame", () => {
     ["nothing", undefined, []], ["null", null, ["a channel"]], ["a text", "ready", ["a channel"]], ["an object of somebody else's", { type: "hello" }, ["a channel"]], ["no channel", HANDED, []], ["two channels", HANDED, ["one", "two"]],
     ["a guard that is no text", { ...HANDED, guard: 5 }, ["a channel"]], ["no word on a plugin", { guard: "the guard" }, ["a channel"]], ["a plugin without a kit", { guard: "the guard", plugin: { given: { tables: {} } } }, ["a channel"]], ["a kit that is a text", { guard: "the guard", plugin: { kit: "the kit", given: { tables: {} } } }, ["a channel"]],
     ["a plugin without tables", { guard: "the guard", plugin: { kit: KIT, given: {} } }, ["a channel"]], ["null for the tables", { guard: "the guard", plugin: { kit: KIT, given: { tables: null } } }, ["a channel"]],
-    ["a table that is a text", { guard: "the guard", plugin: { kit: KIT, given: { tables: { "maps.json": TABLE, "items.json": "a table" } } } }, ["a channel"]],
+    ["a program that is a text", { guard: "the guard", plugin: { kit: KIT, given: { tables: {}, store: "SQLite" } } }, ["a channel"]], ["a table that is a text", { guard: "the guard", plugin: { kit: KIT, given: { tables: { "maps.json": TABLE, "items.json": "a table" } } } }, ["a channel"]],
   ])("passes over %s from the page, and still waits", (_, data, ports) => {
     const { page, workers, hears } = made();
     hears({ source: page, data, ports });

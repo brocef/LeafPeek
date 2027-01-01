@@ -11,8 +11,8 @@
 // 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
 // 37abf4e7579d74ba64fc01ba983b282f3aaa915ec61dfd64ab547b419a58977f web/library/src/reader/plugins/between-steps.ts
 // 11ce06f1981649f80fffdee673152ade3fa5e295c6868bf198aa624bb4439288 web/library/src/reader/plugins/channels.ts
-// 61a49ea294c404c7026f9fb810d7752c86e74097b38ff7f635d1f6b986f2ae95 web/library/src/reader/plugins/files.ts
-// 5d82438f1b9358393e50a3dd9a44f5a124535ec5ed9a323b0e28f75f1e7b6f4a web/library/src/reader/plugins/handed.ts
+// 9f2b717aca58cfca3655eab97dd44bbd59e4f5206e8364562b0b8207e9a1faa9 web/library/src/reader/plugins/files.ts
+// c0882f290e97e7ae167bf36cbf0be70b513facc4e346bf3ac30992f5071b7544 web/library/src/reader/plugins/handed.ts
 // 63be5d8e784d3497d77e0f442cf49c195e6de0133ab9728c3dbd707faf2425da web/library/src/reader/plugins/keeps-apart.ts
 // dfc07236195bb776ad48c53a038e8566da064026b508536a662d556e275deeca web/library/src/reader/plugins/loading.ts
 // cf20437764f7a7f574dc6cca520968ed1c350dc760b366f69e5674a3a5df5907 web/library/src/reader/plugins/one-line.ts
@@ -28,7 +28,7 @@
 // cba42990dc60fc8ddc3853ed201e2d3351ee1840a2038d796bd93337d322b2d7 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // 4ddce95ca1c7e2b869667852748a0a61d38029360704f835d8638c1c3218cc0f web/local-app/reader/worker.config.ts
-// 9749a80b99b441fb18909d4884afc99003a377a448d9379da8591d5c0b05875c the rest of this file
+// 6290e61cd4987598602b208d98c98246faf2c375a806f0dd36bec49e93948bb8 the rest of this file
 // ../library/src/reader/broke.ts
 /** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
 var Broke = class extends Error {
@@ -836,7 +836,7 @@ function checked(changed, gone, list, one, before) {
 	}
 }
 /** A small file, as it is stored. */
-function joined({ size, parts }) {
+function joined$1({ size, parts }) {
 	const bytes = new Uint8Array(size);
 	for (const [number, part] of parts) bytes.set(part, number * PART);
 	return bytes;
@@ -918,7 +918,7 @@ async function storeOf(database) {
 				for (const [path, file] of changed) {
 					const small = file.size <= IN_ONE;
 					files.delete(partsFrom(path, small ? 0 : partsIn(file.size)));
-					if (small) files.put(joined(file), path);
+					if (small) files.put(joined$1(file), path);
 					else {
 						files.delete(path);
 						for (const [number, part] of file.parts) files.put(part, [path, number]);
@@ -2566,6 +2566,16 @@ var filesOf = (names) => [...new Set(names.flatMap((name) => TABLE_FILES[name]))
 var LONGEST$1 = 6e4;
 /** The page's frame loads this one, and says nothing when it is not there. */
 var FRAME = "plugin-frame.html";
+/** What a plugin gets besides whose manifest says `database: true`, and no other one: what the kit has for it, and SQLite's program. */
+var FOR_A_DATABASE = ["plugin-database.js", "plugin-store.wasm"];
+/** Two scripts as one, in which the first is done before the second begins. */
+function joined(first, second) {
+	const both = new Uint8Array(first.byteLength + 1 + second.byteLength);
+	both.set(new Uint8Array(first));
+	both[first.byteLength] = 10;
+	both.set(new Uint8Array(second), first.byteLength + 1);
+	return both.buffer;
+}
 var textOf = (bytes) => new TextDecoder().decode(bytes);
 var PluginFiles = class {
 	#folder;
@@ -2579,18 +2589,21 @@ var PluginFiles = class {
 	* @param tables what the manifest names under `tables` */
 	async forPlugin(plugin, tables = []) {
 		const files = filesOf(tables);
-		const [, guard, kit, ...its] = await Promise.all([this.#frame(), ...[
-			"plugin-guard.js",
-			"plugin-kit.js",
-			...files.map((file) => `table-${file}`)
-		].map((name) => this.#file(name))]);
+		const all = (names) => Promise.all(names.map((name) => this.#file(name)));
+		const [[guard, kit], its, [script, store]] = await Promise.all([
+			all(["plugin-guard.js", "plugin-kit.js"]),
+			all(files.map((file) => `table-${file}`)),
+			all(plugin.manifest.database ? FOR_A_DATABASE : []),
+			this.#frame()
+		]);
 		return {
 			guard: textOf(guard),
 			plugin: {
-				kit: kit.slice(0),
+				kit: script ? joined(script, kit) : kit.slice(0),
 				given: {
 					...plugin,
-					tables: Object.fromEntries(files.map((file, at) => [file, its[at].slice(0)]))
+					tables: Object.fromEntries(files.map((file, at) => [file, its[at].slice(0)])),
+					...store && { store: store.slice(0) }
 				}
 			}
 		};
@@ -2635,8 +2648,8 @@ async function loaded(address, anew) {
 // ../library/src/reader/plugins/handed.ts
 /** The large ones of what a plugin gets. Whoever passes them on hands them over by this list, so that they are moved and not copied. As texts the reader's page, the frame, the guard and the plugin each kept a copy, and the browser one more
 * for each message, for as long as they lived: some 5 MB for the item table. */
-var bytesOf = (plugin) => plugin ? [plugin.kit, ...tablesOf(plugin.given)] : [];
-var tablesOf = ({ tables }) => Object.values(tables);
+var bytesOf = (plugin) => plugin ? [plugin.kit, ...largeIn(plugin.given)] : [];
+var largeIn = ({ tables, store }) => [...Object.values(tables), ...store ? [store] : []];
 // ../library/src/reader/plugins/keeps-apart.ts
 /** Runs in the place of the guard, so in a worker of the very frame that a plugin gets. No storage may open there. In WebKit (Safari) the browser's `caches` do, and they are the same for all plugins: what one wrote there
 * another read, also after the browser was started anew. The name is made up each time, and goes again. */

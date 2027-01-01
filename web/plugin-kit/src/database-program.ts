@@ -1,5 +1,5 @@
 // Speaks with SQLite, a small program in WebAssembly (rust/kit-store). What each call means stands in rust/kit-store/src/program.rs, and the form of a question in values.rs there.
-import type { DatabaseError, DatabaseProblem } from "./own-database.js";
+import { databaseError } from "./database-error.js";
 import { kindOf } from "./words.js";
 
 interface Exports { memory: { buffer: ArrayBuffer }; store(what: number, bytes: number): number }
@@ -26,10 +26,6 @@ const IN_A_PIECE = 243;
 /** The numbers by which the program says why a call failed. */
 const KINDS = ["refused", "full", "too long", "too much", "damaged", "over"] as const;
 const [BEGIN, PAGES, OPEN, CHECK, ASK, CHANGE, RUN, WHOLE, KEEP, TAKE_BACK, MAY_BECOME, LOOK, BYTES, TAKEN, NOT_TAKEN, SIZE] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
-
-/** An error for the plugin: the sentence for its author, and the kind for the plugin itself. */
-export const databaseError = (kind: DatabaseProblem, sentence: string, cause?: unknown): DatabaseError => Object.assign(new Error(sentence, cause === undefined ? undefined : { cause }), { kind });
-export const isDatabaseError = (error: unknown): error is DatabaseError => error instanceof Error && "kind" in error;
 
 /** Numbers of four bytes, the lowest first, as every computer has them that runs a browser. */
 const numbers = (...all: number[]): Uint8Array => new Uint8Array(Uint32Array.from(all).buffer);

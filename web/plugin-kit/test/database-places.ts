@@ -147,7 +147,7 @@ export function kitAt(end: End, { now = () => 1_800_000_000_000, change, stands,
   };
   let databases: DatabasesOfPlugin | undefined;
   const files = filesIn(end.folder, (name) => databases!.isOpen(name));
-  databases = new DatabasesOfPlugin({ place, files, mayHave: true, now, log: (line) => log.push(line), ...more });
+  databases = new DatabasesOfPlugin({ place, files, now, log: (line) => log.push(line), ...more });
   return {
     databases, files, log,
     timeIsOver() { const due = later; later = []; for (const { does } of due) does(); },

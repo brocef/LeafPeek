@@ -33,12 +33,12 @@ export function framePolicy(file) {
 /** The same JSON with every letter beyond Latin-1 written as an escape. With a single such letter a browser keeps two bytes for each letter of a text, and it keeps a table several times: in the frame, the guard and the plugin. */
 export const oneByte = (json) => json.replace(/[\u0100-\uffff]/g, (letter) => `\\u${letter.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
-/** The files, by their names beside worker.js. */
+/** The files, by their names beside worker.js. SQLite's program is not among them, since cargo makes it (build-reader.mjs). */
 export function pluginFiles(tree = TREE) {
   const text = (path) => readFileSync(join(tree, path), "utf8").replaceAll("\r\n", "\n"), built = (name) => text(`${KIT}/built/${name}`);
   return {
     [FRAME]: Buffer.from(frameOf(text(`${KIT}/${FRAME}`), withoutHead(built("plugin-frame.js")))),
-    ...Object.fromEntries(["plugin-guard.js", "plugin-kit.js"].map((name) => [name, Buffer.from(built(name))])),
+    ...Object.fromEntries(["plugin-guard.js", "plugin-kit.js", "plugin-database.js"].map((name) => [name, Buffer.from(built(name))])),
     // LeafPeek's own, whole: such a file has to begin with its manifest (web/library/src/reader/plugins/own.ts)
     ...Object.fromEntries(readdirSync(join(tree, OWN)).filter((name) => name.endsWith(".js")).sort().map((name) => [`own-${name}`, Buffer.from(text(`${OWN}/${name}`))])),
     ...Object.fromEntries(TABLE_FILES.map((name) => [`table-${name}`, Buffer.from(oneByte(text(`${TABLES}/${name}`)))])),

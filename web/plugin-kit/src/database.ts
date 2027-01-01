@@ -1,10 +1,12 @@
 // `leafpeek.database`: what a plugin calls. SQLite runs in the plugin's own worker, so answers come at once (database-program.ts). What changed is handed over in the background (database-saving.ts).
 import { opened, lookForJournals } from "./database-opening.js";
 import type { DatabasePlace, Lies } from "./database-place.js";
-import { type Module, type Program, databaseError, isDatabaseError, moduleOf } from "./database-program.js";
+import { databaseError, isDatabaseError } from "./database-error.js";
+import { type Module, type Program, moduleOf } from "./database-program.js";
 import { NO_ROOM_LEFT, Saving } from "./database-saving.js";
 import { own } from "./fields.js";
-import { type FilesInTurn, sentenceOn, wrongName } from "./files.js";
+import { sentenceOn, wrongName } from "./files.js";
+import type { Databases, ForDatabases } from "./no-databases.js";
 import type { Database, DatabaseError, DatabaseProblem, NoPromise, PluginDatabases } from "./own-database.js";
 import type { FileError } from "./own-files.js";
 
@@ -33,19 +35,13 @@ interface Current {
   opening?: Promise<unknown>;
 }
 
-export interface OfDatabases {
+export interface OfDatabases extends ForDatabases {
   /** Without it the plugin runs where there are no databases yet. */
   place: DatabasePlace | undefined;
-  files: Pick<FilesInTurn, "files" | "inTurn">;
-  /** False where the manifest does not say `database: true`. */
-  mayHave: boolean;
-  /** Milliseconds since 1970. */
-  now(): number;
-  log(line: string): void;
 }
 
 /** All databases of one run of a plugin. */
-export class DatabasesOfPlugin {
+export class DatabasesOfPlugin implements Databases {
   readonly #of: OfDatabases;
   #module: Module | undefined;
   #current: Current | null = null;
@@ -74,9 +70,8 @@ export class DatabasesOfPlugin {
   }
 
   async #open(name: string): Promise<Database> {
-    const { place, mayHave } = this.#of;
+    const { place } = this.#of;
     const refuses = (why: string): DatabaseError => databaseError("refused", `leafpeek.database.open: ${why}`);
-    if (!mayHave) throw refuses('the manifest does not say that the plugin keeps a database. Add the line "database: true" to it');
     if (!place) throw refuses("there are no databases here yet. In a test a plugin can have one, with playInTurn");
     const wrong = wrongName(name);
     if (wrong) throw refuses(sentenceOn(wrong));

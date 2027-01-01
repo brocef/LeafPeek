@@ -334,7 +334,10 @@ impl Starts for ShutIn {
         let reads = manifest.names.as_ref().map_or_else(|| "all".into(), |names| list(names.iter().map(String::as_str).collect()));
         let settings = declarations(&manifest.settings.0, manifest.settings.1, &manifest.name, false).0;
         let local = settings.iter().filter(|setting| setting.local).map(|setting| setting.name.as_str()).collect();
-        let its = Object::new().with("events", list(manifest.events.iter().map(String::as_str).collect())).with("reads", reads).with("localSettings", list(local));
+        let mut its = Object::new().with("events", list(manifest.events.iter().map(String::as_str).collect())).with("reads", reads).with("localSettings", list(local));
+        if manifest.keeps_a_database() {
+            its.set("database", true);
+        }
         let tables = manifest.package.iter().flat_map(|package| &package.tables).map(String::as_str).collect();
         let own_files = own_files::Folder::new(self.held.clone(), start.data_folder.to_path_buf(), self.room.clone());
         let asks = asks

@@ -5,7 +5,8 @@
 // - **Only a clear yes is a yes.** After everything else LeafPeek is asked how the file stands. Until that is answered nothing is looked at and nothing handed over.
 // - **Where somebody else changed the file,** it is not written over: the database is over.
 import type { DatabasePlace, PieceCame, Stands } from "./database-place.js";
-import { PART, type Look, type Program, databaseError, isDatabaseError } from "./database-program.js";
+import { databaseError, isDatabaseError } from "./database-error.js";
+import { PART, type Look, type Program } from "./database-program.js";
 import type { DatabaseError } from "./own-database.js";
 
 /** Milliseconds from a change, or from the last hand-over, to the next one. */
