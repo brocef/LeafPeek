@@ -5,6 +5,8 @@ use super::*;
 const TOP: &str = "/leafpeek-data";
 /// LeafPeek's own plugin that is a file of the page, and the one in this program that keeps the most.
 const OWN: &str = "party_quester";
+/// What the player reads once LeafPeek has turned one from a file off whose work the browser may not have ended.
+pub(super) const MAY_GO_ON: &str = "If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough.";
 
 fn own() -> Vec<String> {
     vec![file(OWN, "settings:\n  loud: {type: boolean, default: false, description: x}\n  size: {type: integer, default: 3, description: x}\n")]
@@ -376,8 +378,8 @@ fn one_that_stands_in_and_is_never_ready_in_time_gives_the_own_one_its_place_bac
     played.begins(&told, OWN);
     assert_eq!((played.from(OWN).as_str(), on(&played, OWN)), ("leafpeek", true));
     let notices = played.view.borrow().get("notice").and_then(Json::text).unwrap().to_owned();
-    assert!(notices.contains("Title of party_quester: Its records could not be opened in time. They are kept as they are. LeafPeek's own runs again in its place."), "{notices}");
-    assert_eq!(played.why_kept(OWN), (true, "Its records could not be opened in time. They are kept as they are.".to_owned()));
+    assert!(notices.contains("Title of party_quester: Its records could not be opened in time. They are kept as they are. If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough. LeafPeek's own runs again in its place."), "{notices}");
+    assert_eq!(played.why_kept(OWN), (true, format!("Its records could not be opened in time. They are kept as they are. {MAY_GO_ON}")));
 }
 
 #[test]
@@ -390,7 +392,7 @@ fn one_that_was_off_since_it_was_never_ready_in_time_stays_so_when_the_page_is_l
         channel = starts(&played.step())[0].1;
     }
     played.guard_answers(channel, 60);
-    let why = (false, "Its records could not be opened in time. They are kept as they are.".to_owned());
+    let why = (false, format!("Its records could not be opened in time. They are kept as they are. {MAY_GO_ON}"));
     assert_eq!(played.why_kept("one"), why);
     let again = reloaded(&played);
     assert_eq!(starts(&again.asks(vec!["apart".into(), true.into()])), []);
@@ -514,6 +516,74 @@ fn what_a_removed_plugin_has_kept_can_stay_and_its_last_words_with_it() {
     assert_eq!(again.wants(channel, &wanted("read", "a.txt", None), b"").1.as_deref(), Some(&b"last"[..]));
     assert!(played.page.borrow_mut().call(br#"["remove_plugin", "../settings", true]"#).is_err());
     assert!(played.page.borrow_mut().call(br#"["remove_plugin", "party_quester", true]"#).is_err(), "LeafPeek's own is not removed");
+}
+
+#[test]
+fn one_that_hangs_is_off_at_once_and_says_what_helps_also_when_the_page_is_loaded_again() {
+    let played = played();
+    let channel = played.begins(&played.loads(&file("one", ""), false), "one");
+    played.step();
+    let told = Told { view: false, plugins: played.guard_answers(channel, 9) };
+    assert_eq!((ends(&told), on(&played, "one")), (vec![], true));
+    let told = Told { view: false, plugins: played.guard_answers(channel, 1) };
+    assert_eq!((ends(&told), starts(&told)), (vec![channel], vec![]));
+    played.time_is_over();
+    let why = format!("Title of one did not answer, and was turned off. {MAY_GO_ON}");
+    assert_eq!((on(&played, "one"), played.problem("one"), played.why_kept("one")), (false, why.clone(), (false, why.clone())));
+    let log = played.log("plugins/one");
+    for line in [
+        "LeafPeek: crashed: hangs: it owed an answer for 10 seconds while its guard went on answering, so it was ended",
+        "LeafPeek: it stays off until the player turns it on again",
+    ] {
+        assert!(log.lines().any(|its| its.ends_with(line)), "{line}\n{log}");
+    }
+    played.later(1000.0);
+    assert_eq!(starts(&played.step()), [], "it stays off");
+    let again = reloaded(&played);
+    assert_eq!(starts(&again.asks(vec!["apart".into(), true.into()])), []);
+    assert_eq!((on(&again, "one"), again.problem("one"), again.why_kept("one")), (false, why.clone(), (false, why)));
+    // The player's word starts it, at once: the 45 seconds do not outlast the page
+    again.begins(&again.turns("one", true), "one");
+    assert_eq!((again.problem("one"), again.why_kept("one")), (String::new(), (false, String::new())));
+}
+
+#[test]
+fn one_that_stands_in_and_hangs_gives_the_own_one_its_place_back_at_once() {
+    let played = played();
+    played.loads(&file(OWN, ""), false);
+    let theirs = played.begins(&played.leaves(1), OWN);
+    played.step();
+    let told = Told { view: false, plugins: played.guard_answers(theirs, 11) };
+    assert_eq!(ends(&told), [theirs]);
+    played.begins(&told, OWN);
+    assert_eq!((played.from(OWN).as_str(), on(&played, OWN), played.problem(OWN).as_str()), ("leafpeek", true, ""));
+    let why = format!("Title of {OWN} did not answer, and was turned off. {MAY_GO_ON}");
+    let notices = played.view.borrow().get("notice").and_then(Json::text).unwrap().to_owned();
+    assert!(notices.contains(&format!("{why} LeafPeek's own runs again in its place.")), "{notices}");
+    assert_eq!(played.why_kept(OWN), (true, why));
+}
+
+#[test]
+fn what_leafpeek_turned_off_since_it_did_not_answer_waits_45_seconds_when_the_player_starts_it() {
+    for (more, answers, times) in [("", 10, 1), ("database: true\n", 60, 3)] {
+        let played = played();
+        let mut channel = starts(&played.loads(&file("one", more), false))[0].1;
+        for time in 1..=times {
+            played.guard_answers(channel, answers);
+            if time < times {
+                played.later(45.0);
+                channel = starts(&played.step())[0].1;
+            }
+        }
+        played.time_is_over();
+        assert!(!on(&played, "one") && played.why_kept("one").1.ends_with(MAY_GO_ON));
+        assert_eq!(starts(&played.turns("one", true)), [], "{more}");
+        assert_eq!(played.problem("one"), "It was ended just now, and starts again within 45 seconds.");
+        played.later(44.0);
+        assert_eq!(starts(&played.step()), [], "{more}");
+        played.later(1.0);
+        assert_eq!(starts(&played.step()).len(), 1, "{more}");
+    }
 }
 
 /// A plugin that was turned off for its ends would else begin again with every page.

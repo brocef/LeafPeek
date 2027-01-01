@@ -442,6 +442,12 @@ describe("the list", () => {
     for (const said of ["Debugger: is on, and runs while a game is shared.", "Market Analyzer: is off.", "Progression Tracker: stands aside for the one from a file."]) expect(own).toContain(said);
   });
 
+  it("says all of why one that did not answer was turned off", async () => {
+    await shown({ plugins: [keptOf({ on: false, why: "Kill Counter did not answer, and was turned off. If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough." })] });
+    expect(card(/Kill Counter/).textContent).toContain("Was stopped.");
+    expect(card(/Kill Counter/).textContent).toContain("“Kill Counter” did not answer, and was turned off. If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough.");
+  });
+
   it("does not say that one runs which is still starting", async () => {
     const { plugins } = await shown({ plugins: [keptOf({ starting: true })], own: [ownOf({ starting: true })] });
     const own = () => screen.getByRole("region", { name: "LeafPeek's own plugins" }).textContent;

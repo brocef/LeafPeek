@@ -81,8 +81,8 @@ const around = (its) => { its["plugin-kit.js"] = `setTimeout.around = { post: po
 /** Loaded in the place of one of LeafPeek's own each, what is said of them once they have given it back, and after how many ends they do. */
 const FAILS_AT = {
   own_a: ['throw new Error("made to fail"); export default () => {};', /^Title of own_a could not start: .*made to fail/, 1],
-  own_b: [`export default (leafpeek) => { let count = 0; leafpeek.draw(() => { count += 1; if (count === 3) for (;;); return [{ type: "notice", text: "stands in" }]; }); };`, /^Title of own_b hangs, and was turned off$/, 3],
-  own_c: ['const { post } = setTimeout.around; export default (leafpeek) => { let count = 0; leafpeek.draw(() => { count += 1; if (count === 3) for (;;) post("x"); return [{ type: "notice", text: "stands in" }]; }); };', /^Title of own_c was ended: it sent more than 200 messages a second, and was turned off$/, 3],
+  own_b: [`export default (leafpeek) => { let count = 0; leafpeek.draw(() => { count += 1; if (count === 3) for (;;); return [{ type: "notice", text: "stands in" }]; }); };`, /^Title of own_b did not answer, and was turned off\. If your computer stays busy, close all tabs with LeafPeek\. Loading the page anew is not enough\.$/, 1],
+  own_c: ['const { post } = setTimeout.around; export default (leafpeek) => { let count = 0; leafpeek.draw(() => { count += 1; if (count === 3) for (;;) post("x"); return [{ type: "notice", text: "stands in" }]; }); };', /^Title of own_c was ended: it sent more than 200 messages a second, and was turned off\. If your computer stays busy, close all tabs with LeafPeek\. Loading the page anew is not enough\.$/, 3],
 };
 const IN_THE_MIDDLE = `export default (leafpeek) => { let count = 0; leafpeek.draw(() => { count += 1; if (count === 3) throw new Error("made to fail later"); return [{ type: "notice", text: "stands in, drawing " + count }]; }); };`;
 
@@ -99,6 +99,8 @@ test("loaded in the place of LeafPeek's own, a plugin that fails at its start, l
         await until(({ [name]: its }) => !its.draws && its.problem.includes("It starts again 45 seconds after that."), 30);
         await run("forward(46)");
       }
+      // Else the next wait is over before anything has happened. The first of them never runs
+      if (name !== "own_a") await until(({ [name]: its }) => its.from === "file" && its.draws && its.again === ends - 1, 30);
       await until(({ [name]: its }) => its.from !== "file" && its.on && its.draws, 30);
     }
     await run('grows("counts", 5)');
@@ -107,6 +109,9 @@ test("loaded in the place of LeafPeek's own, a plugin that fails at its start, l
       assert.deepEqual([files[name].aside, files[name].on, own[name].replaced, own[name].on], [true, false, false, true], name);
       assert.match(files[name].why, why);
     }
+    const ended = (await run("log()")).filter((line) => line.includes("the plugin own_b crashed"));
+    assert.equal(ended.length, 1, ended.join("\n"));
+    assert.match(ended[0], /hangs: it owed an answer for 10 seconds .*; it stays off until the player turns it on again/);
     assert.deepEqual([files.own_d.on, files.own_d.why, state().own_d.from, state().own_d.again], [true, "", "file", 0]);
     assert.equal(isAgain(state(), ["counts"]), 0);
   });

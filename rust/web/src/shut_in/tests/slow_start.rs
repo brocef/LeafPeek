@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 use super::databases::{DB, all, database, path, whole};
+use super::loaded::MAY_GO_ON;
 use super::*;
 
 const LINE: &str = "database: true\n";
@@ -200,7 +201,7 @@ fn one_from_a_file_stays_off_after_the_third_time_and_nobody_else_is_ended_for_i
         channel = next;
     }
     assert_eq!(played.passes(channel, 60).0, [channel]);
-    assert_eq!((on(&played, "one"), played.problem("one").as_str()), (false, NOT_OPENED));
+    assert_eq!((on(&played, "one"), played.problem("one").as_str()), (false, format!("{NOT_OPENED} {MAY_GO_ON}").as_str()));
     assert!(on(&played, "ours") && again(&played, "ours").is_none());
 }
 

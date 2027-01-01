@@ -560,7 +560,7 @@ fn a_plugin_from_a_file_that_was_ended_waits_45_seconds_and_is_off_after_the_thi
     played.time_is_over();
     assert_eq!(
         (on(&played, "one"), played.problem("one").as_str(), again(&played, "one")),
-        (false, "Title of one was ended: it sent more than 200 messages a second, and was turned off", Some(2))
+        (false, format!("Title of one was ended: it sent more than 200 messages a second, and was turned off. {}", loaded::MAY_GO_ON).as_str(), Some(2))
     );
     assert_eq!((on(&played, "two"), again(&played, "two")), (true, None));
     let log = played.log("plugins/one");

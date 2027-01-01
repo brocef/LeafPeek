@@ -190,13 +190,29 @@ fn once_it_was_ready_in_time_they_are_counted_anew_and_no_other_end_does_that() 
 
 #[test]
 fn a_plugin_from_a_file_waits_45_seconds_and_is_off_after_its_third_end_in_ten_minutes() {
-    for how in [End::Hangs, End::Sent, End::Itself] {
+    for how in [End::Sent, End::Itself] {
         let mut played = Played::with_a_file();
         let mut ends = |at| played.ends(COUNTER, how, at)[0].1;
         assert_eq!([1000.0, 1100.0, 1599.0].map(&mut ends), [Then::Again(45.0), Then::Again(45.0), Then::Off(Why::Often(3))], "{how:?}");
     }
     let mut played = Played::with_a_file();
-    assert!((0..20).all(|number| played.ends(COUNTER, End::Hangs, 1000.0 + 301.0 * f64::from(number)) == [(COUNTER, Then::Again(45.0))]));
+    assert!((0..20).all(|number| played.ends(COUNTER, End::Sent, 1000.0 + 301.0 * f64::from(number)) == [(COUNTER, Then::Again(45.0))]));
+}
+
+/// The browser may go on working on it after its end, so each new run could keep one more processor core busy.
+#[test]
+fn a_plugin_from_a_file_that_hangs_is_off_at_the_first_time_whatever_ended_it_before() {
+    for before in [vec![], vec![End::Sent], vec![End::Sent, End::Itself], vec![End::NotInTime, End::NotInTime]] {
+        let mut played = Played::with_a_file();
+        for &how in &before {
+            assert_eq!(played.ends(COUNTER, how, 1000.0), [(COUNTER, Then::Again(45.0))]);
+        }
+        assert_eq!(played.ends(COUNTER, End::Hangs, 1100.0), [(COUNTER, Then::Off(Why::Hangs))], "{before:?}");
+    }
+    // It is not counted among the others
+    let mut played = Played::with_a_file();
+    played.ends(COUNTER, End::Hangs, 1000.0);
+    assert_eq!([1100.0, 1200.0, 1300.0].map(|at| played.ends(COUNTER, End::Sent, at)[0].1), [Then::Again(45.0), Then::Again(45.0), Then::Off(Why::Often(3))]);
 }
 
 #[test]

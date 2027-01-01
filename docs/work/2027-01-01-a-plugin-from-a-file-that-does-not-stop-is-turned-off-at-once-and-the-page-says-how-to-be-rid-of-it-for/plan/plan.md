@@ -57,7 +57,7 @@ One agent, one branch, one merge. Step 1 comes first, since step 2 rests on it. 
 
 **Planted faults,** each to be seen by a test: the hang counted as before; the rule also for LeafPeek's own; the words left out of `NotInTime`; the words left out of `Often`; the words also for LeafPeek's own; no `rests_until` after a hang, and after `NotInTime`.
 
-**Built files:** none should change, since only Rust and tests do. `rust/dev/tests/repository/built.rs` shows it.
+**Built files:** only the record of the built app changes, since it counts the library's tests among its inputs: `npm run build:app` before each commit that changes one. `rust/dev/tests/repository/built.rs` shows it. *(Put right while it was built: the plan had said that none changes.)*
 
 ## 3. Documents and records
 

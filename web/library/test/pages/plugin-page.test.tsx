@@ -106,6 +106,13 @@ describe("a plugin that was started again", () => {
     page([], NAME, { from: "file", on: false, problem: "Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it." });
     expect(document.querySelector(".lp-banner")?.textContent).toContain("Every Part: Stopped, because other plugins ended while it ran. It may have used too much memory. Start it again if you trust it.");
   });
+
+  it("says all of why one that did not answer was turned off, in LeafPeek's words", () => {
+    const why = "Every Part did not answer, and was turned off. If your computer stays busy, close all tabs with LeafPeek. Loading the page anew is not enough.";
+    page([], NAME, { from: "file", on: false, problem: why });
+    const said = document.querySelector(".lp-banner")?.textContent;
+    expect([said?.endsWith(why), said?.split("Every Part").length]).toEqual([true, 2]); // its name once, and no marks around it
+  });
 });
 
 describe("Run", () => {
