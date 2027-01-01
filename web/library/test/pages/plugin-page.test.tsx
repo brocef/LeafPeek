@@ -44,6 +44,13 @@ describe("a plugin from a file", () => {
   });
 });
 
+describe("the time that a plugin takes", () => {
+  it.each([["file", true], ["leafpeek", false]])("is said of one from a file alone, so that no page changes that lets nobody load any: %s", (from, says) => {
+    page([], NAME, { from, takes: 60 });
+    expect(screen.queryByText("Needs about 60 ms each time LeafPeek looks at the game.") !== null).toBe(says);
+  });
+});
+
 describe("a plugin that has no room for a file", () => {
   it("says so on its page until there is room, and claims nothing of what else is saved", () => {
     const { connection } = page([], NAME, { no_room: true });

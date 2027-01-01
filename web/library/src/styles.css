@@ -213,6 +213,8 @@
 .lp-state-problem { font-weight: 700; }
 .lp-main { display: grid; align-content: start; gap: var(--s6); padding: var(--s8) calc(var(--s8) + var(--s2)) var(--s8);
   max-width: calc(var(--s8) * 37); min-width: 0; }
+/* In a window as narrow as a phone's, the side bar stands above the page: beside it there is no room for a long word, and the page would be wider than the window. */
+@media (max-width: 599px) { .lp-app { grid-template: auto 1fr / minmax(0, 1fr); } }
 .lp-dimmed > :not(.lp-top) { opacity: var(--dimmed); }
 .lp-page-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s6); }
 .lp-page-head h1 { margin: 0; font-size: var(--type-display-size); line-height: var(--type-display-line);

@@ -33,7 +33,7 @@ export function useLoading(plugins: PluginsFromFiles, loaded: (what: LookedAt) =
   const turn = useRef(0), chosen = useRef<Chosen | null>(null);
   useEffect(() => () => void (turn.current += 1), []); // the page was left: nobody waits any more
 
-  /** @param again it is the file of the plugin with this name, which is loaded at once when there is nothing to ask */
+  /** @param again it is the file of the plugin with this name, which is loaded at once when there is nothing to ask. Whether it gets a copy is such a question: one that was wanted and never made would be given up without a word */
   const look = async (name: string, reads: () => Promise<Blob>, from: Chosen | null, again: string | null = null) => {
     const its = (turn.current += 1);
     chosen.current = from;
@@ -43,7 +43,7 @@ export function useLoading(plugins: PluginsFromFiles, loaded: (what: LookedAt) =
     if (its !== turn.current) return;
     if ("why" in found) return setStage({ at: "refused", name, why: found.why });
     const { answer } = found;
-    if (again === answer.file.name && answer.file.new.length === 0) return load(name, answer, false);
+    if (again === answer.file.name && answer.file.new.length === 0 && !answer.file.copy) return load(name, answer, false);
     setStage({ at: "looked", name, looked: answer, loading: false, why: null });
   };
 

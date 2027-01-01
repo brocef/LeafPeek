@@ -43,7 +43,7 @@ export const NO_ROOM = "This plugin has no room for more files. If it can delete
 /** A plugin of LeafPeek's own is started again however often it ends, so without this nobody would learn of a fault in it. */
 const startedAgain = (count: number): string => `Started again ${count === 1 ? "once" : `${count} times`}.`;
 
-/** What a plugin that runs apart from LeafPeek takes of the computer's time. */
+/** What a plugin that runs apart from LeafPeek takes of the computer's time. Its page says it of one from a file alone: that one the player can remove. */
 export const takesTime = (milliseconds: number): string => `Needs about ${milliseconds} ms each time LeafPeek looks at the game.`;
 
 /** @param manages whether the app has the page on which such a plugin is updated and removed */
@@ -56,7 +56,7 @@ export function PluginPage({ plugin, send, overlayTooOldForFiles = false, manage
         <h1><Named plugin={plugin} /></h1>
         {plugin.from === "file" && <span className="lp-loaded">{LOADED}</span>}
         {plugin.from === "file" && manages && <Link to={{ page: "plugins" }}>{MANAGE}</Link>}
-        {plugin.takes !== null && <span className="lp-loaded">{takesTime(plugin.takes)}</span>}
+        {plugin.from === "file" && plugin.takes !== null && <span className="lp-loaded">{takesTime(plugin.takes)}</span>}
         {plugin.started_again > 0 && <span className="lp-loaded">{startedAgain(plugin.started_again)}</span>}
         <div className="lp-page-actions"><RunSwitch plugin={plugin} send={send} /></div>
       </header>

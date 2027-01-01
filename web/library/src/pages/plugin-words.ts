@@ -2,8 +2,8 @@
 // program (test/pages/plugin-words.test.ts).
 import type { PluginFile } from "../reader/plugins/loading.js";
 
-/** What every plugin gets, whatever its manifest says (`Portion` in rust/host/src/plugins/portion.rs). */
-export const ALWAYS = "Your level, job, HP, MP and EXP, your character's name, the map, your world and your channel. Every plugin gets these";
+/** What every plugin gets, whatever its manifest says (`Portion` in rust/host/src/plugins/portion.rs, and the `areas` of each state). */
+export const ALWAYS = "Your level, job, HP, MP and EXP, your character's name, the map, your world and your channel, and which of the game's windows are open, and where. Every plugin gets these";
 
 /** The panels that `ALWAYS` covers. */
 const ALWAYS_READ = ["status_bar", "minimap", "change_channel"];
@@ -106,21 +106,27 @@ export function compared(one: string, other: string): number {
   return at < 0 ? 0 : first[at]! - (second[at] ?? 0);
 }
 
-/** Why a file was not taken: what that means for the player, and LeafPeek's own words where they say more. */
+/** Why a file was not taken. */
 export interface Refusal {
+  /** What that means for the player. */
   says: string;
+  /** What they can do. */
   more: string | null;
+  /** What LeafPeek's program said, for whoever wrote the plugin. It can hold names and values out of the file, so it is shown as a stranger's words. */
+  quotes: string | null;
 }
 
 /** LeafPeek's program says it for whoever writes plugins. The words that this goes by stand in rust/host/src/plugins/package.rs, loaded.rs and in_browser.rs. */
 export function refusal(why: string): Refusal {
-  if (why.includes("needs a newer LeafPeek")) return { says: "This plugin was made for a newer LeafPeek than the one on this page. Load the page anew. If that does not help, this site does not have the newer one yet.", more: null };
-  if (/the plugin's file has more than \d+ MB/.test(why)) return { says: "The file is too large. A plugin may have 2 MB at most.", more: null };
+  const says = (says: string, more: string | null = null, quotes: string | null = null): Refusal => ({ says, more, quotes });
+  if (why.startsWith("the manifest: the plugin needs a newer LeafPeek")) return says("This plugin was made for a newer LeafPeek than the one on this page. Load the page anew. If that does not help, this site does not have the newer one yet.");
+  // Before all that looks for words in the middle, which a name in the file could hold too
+  if (why.startsWith("the manifest: ") || why.startsWith("its title is the name of")) return says("Something in this file is wrong, so LeafPeek does not take it. Whoever wrote the plugin can mend it with these words:", null, why);
+  if (/the plugin's file has more than \d+ MB/.test(why)) return says("The file is too large. A plugin may have 2 MB at most.");
   if (why.includes("does not keep plugins from files apart")) {
-    return { says: "This browser does not keep plugins from files apart from each other, so one could read what another has kept. That is why LeafPeek loads none here. Chrome and Edge keep them apart. LeafPeek's own plugins run here as always.", more: null };
+    return says("This browser does not keep plugins from files apart from each other, so one could read what another has kept. That is why LeafPeek loads none here. Chrome and Edge keep them apart. LeafPeek's own plugins run here as always.");
   }
-  if (why.includes("has no room for it")) return { says: why, more: "To make room, remove a plugin from a file that you do not need, together with what it has kept." };
-  if (why.includes("does not begin with a manifest") || why.includes("is no text in UTF-8")) return { says: "This file is no plugin for LeafPeek. A plugin is a single file whose name ends in .js, and it begins with a description of itself.", more: null };
-  if (why.startsWith("the manifest: ") || why.startsWith("its title is the name of")) return { says: "Something in this file is wrong, so LeafPeek does not take it. Whoever wrote the plugin can mend it with these words:", more: why };
-  return { says: why, more: null };
+  if (why.includes("has no room for it")) return says(why, "To make room, remove a plugin from a file that you do not need, together with what it has kept.");
+  if (why.includes("does not begin with a manifest") || why.includes("is no text in UTF-8")) return says("This file is no plugin for LeafPeek. A plugin is a single file whose name ends in .js, and it begins with a description of itself.");
+  return says(why);
 }

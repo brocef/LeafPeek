@@ -12,13 +12,18 @@ export const HONEST = "LeafPeek does not know who wrote this plugin, and has not
 /** Party Quester is the one plugin whose numbers a page can pass on. */
 const TO_THE_PARTY = "If you share your party quest with your party, the others see the numbers that this plugin gives.";
 
-/** Why a file was not taken. It is read out at once. */
+/** Why a file is not taken, in paragraphs. */
+export function Reason({ why }: { why: string }) {
+  const { says, more, quotes } = refusal(why);
+  return <><p>{says}</p>{more !== null && <p>{more}</p>}{quotes !== null && <p><Stranger>{quotes}</Stranger></p>}</>;
+}
+
+/** The same, read out at once. */
 export function Refused({ why, children }: { why: string; children?: ReactNode }) {
-  const { says, more } = refusal(why);
   return (
     <div className="lp-banner lp-tone-bad" role="alert">
       <span className="lp-mark" aria-hidden="true">✕</span>
-      <div className="lp-banner-text lp-told">{children}<p>{says}</p>{more !== null && <p>{more}</p>}</div>
+      <div className="lp-banner-text lp-told">{children}<Reason why={why} /></div>
     </div>
   );
 }
@@ -51,11 +56,17 @@ function versions(before: string, now: string): string {
   return `You have version ${before}. This file is version ${now}, which is ${which > 0 ? "newer" : "older"}.`;
 }
 
-function Question({ stage: { name, looked, loading, why }, asleep, load, leave }: { stage: Extract<Stage, { at: "looked" }>; asleep: boolean; load(copy: boolean): void; leave(): void }) {
+/** Nothing on the page has the focus any more, such as after the button that had it was disabled or went. */
+export const isLost = (at: Element | null): boolean => at === null || at === document.body || at.matches(":disabled");
+
+function Question({ stage: { name, looked, loading, why }, asleep, stands, load, leave }: { stage: Extract<Stage, { at: "looked" }>; asleep: boolean; stands: boolean; load(copy: boolean): void; leave(): void }) {
   const { file } = looked, { title, version, before, stands_in_for: own, left_by } = file;
   const [copy, setCopy] = useState(file.copy);
-  const heading = useRef<HTMLHeadingElement>(null), id = useId();
+  const heading = useRef<HTMLHeadingElement>(null), button = useRef<HTMLButtonElement>(null), id = useId();
   useEffect(() => heading.current?.focus(), [looked]); // whoever hears the page hears the question, and not the button that is gone
+  useEffect(() => {
+    if (why !== null && isLost(document.activeElement)) (button.current?.disabled ? heading : button).current?.focus();
+  }, [why]);
   const all = <Asks words={allOf(file)} seesNames={file.sees_names} />;
   return (
     <section className="lp-card" aria-labelledby={id} aria-busy={loading}>
@@ -80,7 +91,7 @@ function Question({ stage: { name, looked, loading, why }, asleep, load, leave }
       ) : all}
       {!file.sees_names && <p className="lp-card-text">LeafPeek does not tell it the names of other players.</p>}
       <p className="lp-card-text">It may keep up to {megabytes(file.keeps)} in this browser.</p>
-      {own !== null && !before && (
+      {own !== null && !stands && (
         <p className="lp-card-text">It takes the place of LeafPeek's own {own}, and is shown under that name with the word "file" before it. LeafPeek's own stops meanwhile and loses nothing. You can go back to it at any time.</p>
       )}
       {file.name === "party_quester" && <p className="lp-card-text">{TO_THE_PARTY}</p>}
@@ -91,20 +102,22 @@ function Question({ stage: { name, looked, loading, why }, asleep, load, leave }
       <p className="lp-honest">{HONEST}</p>
       {why !== null && <Refused why={why} />}
       <div className="lp-card-actions">
-        <button type="button" className="lp-button" disabled={asleep || loading} onClick={() => load(copy)}>Load</button>
-        <button type="button" className="lp-button" onClick={leave}>Do not load</button>
+        <button ref={button} type="button" className="lp-button" disabled={asleep || loading} onClick={() => load(copy)}>Load</button>
+        <button type="button" className="lp-button" disabled={loading} onClick={leave}>Do not load</button>
         <span className="lp-refused" role="status">{loading ? "Loading…" : ""}</span>
       </div>
     </section>
   );
 }
 
-export function LoadPlugin({ stage, waits, lasts, pick, take, load, leave }: {
+export function LoadPlugin({ stage, waits, lasts, stands, pick, take, load, leave }: {
   stage: Stage;
   /** Why nothing can be loaded now, or null. */
   waits: string | null;
   /** What is loaded is there at the next visit. */
   lasts: boolean;
+  /** Whether a plugin from a file has the place of LeafPeek's own of this name now. */
+  stands(name: string): boolean;
   pick(): Promise<boolean>; take(file: File): void; load(copy: boolean): void; leave(): void;
 }) {
   const field = useRef<HTMLInputElement>(null), button = useRef<HTMLButtonElement>(null);
@@ -129,7 +142,7 @@ export function LoadPlugin({ stage, waits, lasts, pick, take, load, leave }: {
         </div>
       </section>
       {stage.at === "refused" && <Refused why={stage.why}><p><Stranger>{stage.name}</Stranger> was not loaded.</p></Refused>}
-      {stage.at === "looked" && <Question key={stage.looked.file.checksum} stage={stage} asleep={waits !== null} load={load} leave={no} />}
+      {stage.at === "looked" && <Question key={stage.looked.file.checksum} stage={stage} asleep={waits !== null} stands={stands(stage.looked.file.name)} load={load} leave={no} />}
     </>
   );
 }

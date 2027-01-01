@@ -4,30 +4,30 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, 
 import type { ViewPlugin } from "../read/view.js";
 import type { Answered, LookedAt, PluginList, PluginsFromFiles } from "../reader/plugins/from-files.js";
 import type { PluginKept, PluginOwn } from "../reader/plugins/loading.js";
-import { Asks, LoadPlugin, Refused } from "./LoadPlugin.js";
+import { Asks, isLost, LoadPlugin, Reason, Refused } from "./LoadPlugin.js";
 import { Sign } from "./Named.js";
 import { Link } from "./navigation.js";
 import { megabytes } from "./plugin-words.js";
 import { takesTime } from "./PluginPage.js";
 import { MANAGE } from "./Sidebar.js";
 import { StateMark } from "./State.js";
-import { inMarks, Stranger } from "./Stranger.js";
+import { inMarks, saidAtStart, Stranger } from "./Stranger.js";
 import { useLoading } from "./useLoading.js";
 
-const COULD_NOT_START = " could not start: ";
 /** Where in its code an error came up, as browsers write it behind the words: " at default (one.js:8:30) at …". Only its writer can use that. */
 const PLACES = /\s+at \S.*?:\d+:\d+.*$/s;
 
 /** Why it does not run, in LeafPeek's words. The title that they begin with, and what the plugin itself said, stand in marks. */
 function Why({ plugin: { why, called, title, stands_in_for } }: { plugin: PluginKept }) {
-  const its = [called, title, stands_in_for].find((one) => one !== null && one !== "" && why.startsWith(`${one} `));
-  if (!its) return <>{why}</>;
-  const rest = why.slice(its.length);
-  if (!rest.startsWith(COULD_NOT_START)) return <><Stranger>{its}</Stranger>{rest}</>;
-  const all = rest.slice(COULD_NOT_START.length), said = all.replace(PLACES, "");
+  const start = saidAtStart(why);
+  if (!start) {
+    const its = [called, title, stands_in_for].find((one) => one !== null && one !== "" && [" ", "'s "].some((next) => why.startsWith(one + next)));
+    return its ? <><Stranger>{its}</Stranger>{why.slice(its.length)}</> : <>{why}</>;
+  }
+  const { said: all } = start, said = all.replace(PLACES, "");
   return (
     <>
-      <Stranger>{its}</Stranger> could not start. It said: <Stranger>{said}</Stranger>
+      <Stranger>{start.title}</Stranger> could not start. It said: <Stranger>{said}</Stranger>
       {said !== all && <details className="lp-more"><summary>For whoever wrote it</summary><Stranger>{all}</Stranger></details>}
     </>
   );
@@ -38,11 +38,15 @@ const titleOf = ({ name, title, called, stands_in_for }: PluginKept): string => 
 
 type Step = "nothing" | "remove" | "delete";
 
-/** The questions before a plugin or its data go. The focus begins at the button that changes nothing. */
-function Leaving({ plugin, step, go, busy, remove }: { plugin: PluginKept; step: Exclude<Step, "nothing">; go(step: Step): void; busy: boolean; remove(data: boolean): void }) {
+/** LeafPeek does not take its file any more, such as a newer one that gives up what the plugin asks for. Only then is the version of a file that is there not known. */
+const isRefused = ({ there, version }: PluginKept): boolean => there && version === null;
+
+/** The questions before a plugin or its data go. The focus begins at the button that changes nothing.
+ * @param going it is being done, and nothing here could stop it any more */
+function Leaving({ plugin, step, go, busy, going, remove }: { plugin: PluginKept; step: Exclude<Step, "nothing">; go(step: Step): void; busy: boolean; going: boolean; remove(data: boolean): void }) {
   const safe = useRef<HTMLButtonElement>(null), id = useId(), title = <Stranger>{titleOf(plugin)}</Stranger>;
   useEffect(() => safe.current?.focus(), [step]);
-  const keys = (event: KeyboardEvent) => { if (event.key === "Escape") go("nothing"); };
+  const keys = (event: KeyboardEvent) => { if (event.key === "Escape" && !going) go("nothing"); };
   const asks = (question: ReactNode, about: string, buttons: ReactNode) => (
     <div className="lp-question" role="group" aria-labelledby={`${id}-question`} aria-describedby={`${id}-about`} onKeyDown={keys}>
       <strong id={`${id}-question`}>{question}</strong>
@@ -54,13 +58,13 @@ function Leaving({ plugin, step, go, busy, remove }: { plugin: PluginKept; step:
     return asks(<>Remove {title}?</>, "What it has kept can stay in this browser, for when you load it again.", <>
       <button type="button" className="lp-button" disabled={busy} onClick={() => remove(false)}>Remove it, but keep its data</button>
       <button type="button" className="lp-button" disabled={busy} onClick={() => go("delete")}>Remove it and delete its data…</button>
-      <button ref={safe} type="button" className="lp-button" onClick={() => go("nothing")}>Cancel</button>
+      <button ref={safe} type="button" className="lp-button" disabled={going} onClick={() => go("nothing")}>Cancel</button>
     </>);
   }
   const own = plugin.stands_in_for === null ? "" : ` LeafPeek's own ${plugin.stands_in_for} keeps everything that it has.`;
   return asks(<>Delete all that {title} has kept?</>, `Its settings and its data go for good. This cannot be undone.${own}`, <>
     <button type="button" className="lp-button" disabled={busy} onClick={() => remove(true)}>Delete for good</button>
-    <button ref={safe} type="button" className="lp-button" onClick={() => go("nothing")}>Keep it</button>
+    <button ref={safe} type="button" className="lp-button" disabled={going} onClick={() => go("nothing")}>Keep it</button>
   </>);
 }
 
@@ -70,6 +74,7 @@ function stateOf(plugin: PluginKept, own: PluginOwn | undefined): ["On" | "Off" 
   if (!plugin.there) return ["Off", "Removed. What it has kept is still in this browser."];
   if (plugin.asks.length > 0) return ["Problem", "Does not run: it would now get more than you have agreed to."];
   if (plugin.aside) return [plugin.why === "" ? "Off" : "Problem", `Does not run. LeafPeek's own ${plugin.stands_in_for ?? "plugin"} has its place back${own?.on === false ? ", and is off" : ""}.`];
+  if (isRefused(plugin)) return ["Problem", "Does not run."];
   if (plugin.on) return plugin.why === "" ? ["On", "Runs."] : ["Problem", "Is on, but has a problem."];
   return plugin.why === "" ? ["Off", "Is off. You turned it off."] : ["Problem", "Was stopped."];
 }
@@ -86,11 +91,14 @@ function Kept({ plugin, theOwn, page, waits, plugins, again, done }: {
   done(said: string, removed: boolean): void;
 }) {
   const [step, setStep] = useState<Step>("nothing"), [busy, setBusy] = useState(false), [refused, setRefused] = useState<string | null>(null);
-  const first = useRef<HTMLButtonElement>(null), back = useRef(false), id = useId();
+  const first = useRef<HTMLButtonElement>(null), heading = useRef<HTMLHeadingElement>(null), back = useRef(false), id = useId();
   useEffect(() => {
     if (back.current) first.current?.focus(); // only now is the button there again
     back.current = false;
   }, [step]);
+  useEffect(() => {
+    if (refused !== null && isLost(document.activeElement)) heading.current?.focus(); // the button that was pressed was disabled meanwhile, or is gone
+  }, [refused]);
   const { name, stands_in_for: own } = plugin, title = titleOf(plugin), [state, words] = stateOf(plugin, theOwn), quiet = waits || busy;
   const does = async (what: Promise<Answered<null>>, said: string, removed = false) => {
     setBusy(true);
@@ -106,12 +114,12 @@ function Kept({ plugin, theOwn, page, waits, plugins, again, done }: {
     back.current = next === "nothing";
   };
   const remove = (data: boolean) => void does(plugins.remove(name, data), `${inMarks(title)} ${plugin.there ? "was removed" : "is gone"}${data ? ", and what it had kept was deleted." : ". What it has kept is still in this browser."}`, true);
-  const starts = plugin.asks.length > 0 ? "Agree and start it" : plugin.aside ? "Use this one again" : plugin.on ? null : "Start it";
+  const starts = isRefused(plugin) ? null : plugin.asks.length > 0 ? "Agree and start it" : plugin.aside ? "Use this one again" : plugin.on ? null : "Start it";
   return (
     <li className="lp-card" aria-labelledby={id}>
-      <h3 id={id} className="lp-card-title"><Sign /><Stranger>{title}</Stranger></h3>
+      <h3 ref={heading} id={id} tabIndex={-1} className="lp-card-title"><Sign /><Stranger>{title}</Stranger></h3>
       <p className="lp-card-text"><StateMark state={state} /> {words}{state === "On" && plugin.takes !== null && ` ${takesTime(plugin.takes)}`}</p>
-      {plugin.why !== "" && plugin.asks.length === 0 && <div className="lp-warned"><Why plugin={plugin} /></div>}
+      {plugin.why !== "" && plugin.asks.length === 0 && <div className="lp-warned lp-told">{isRefused(plugin) ? <Reason why={plugin.why} /> : <div><Why plugin={plugin} /></div>}</div>}
       {plugin.asks.length > 0 && <Asks words={plugin.asks} seesNames={plugin.asks.includes("names")} isNew />}
       <p className="lp-card-text">
         {plugin.version !== null && `Version ${plugin.version}. `}Loaded from a file{own !== null && `, for the place of LeafPeek's own ${own}`}. Takes {megabytes(plugin.bytes)} in this browser.
@@ -119,12 +127,12 @@ function Kept({ plugin, theOwn, page, waits, plugins, again, done }: {
       {refused !== null && <Refused why={refused} />}
       <div className="lp-card-actions" hidden={step !== "nothing"}>
         {plugin.there && starts !== null && <button type="button" className="lp-button" disabled={quiet} onClick={() => void does(plugins.start(plugin), `${inMarks(title)} starts.`)}>{starts}</button>}
-        {plugin.there && again && <button type="button" className="lp-button" disabled={quiet} onClick={again}>Load its file again</button>}
+        {plugin.there && !plugin.aside && again && <button type="button" className="lp-button" disabled={quiet} onClick={again}>Load its file again</button>}
         {plugin.there && own !== null && !plugin.aside && <button type="button" className="lp-button" disabled={quiet} onClick={() => void does(plugins.goBack(name), `LeafPeek's own ${own} has its place back. ${inMarks(title)} keeps what it has.`)}>Go back to LeafPeek's own {own}</button>}
         <button ref={first} type="button" className="lp-button" disabled={quiet} onClick={() => setStep(plugin.there ? "remove" : "delete")}>{plugin.there ? "Remove…" : "Delete what it has kept…"}</button>
         {page && plugin.there && !plugin.aside && <Link to={{ page: "plugin", name }}>Its page and settings</Link>}
       </div>
-      {step !== "nothing" && <Leaving plugin={plugin} step={step} go={go} busy={quiet} remove={remove} />}
+      {step !== "nothing" && <Leaving plugin={plugin} step={step} go={go} busy={quiet} going={busy} remove={remove} />}
     </li>
   );
 }
@@ -167,7 +175,7 @@ function Manage({ plugins, listed }: { plugins: PluginsFromFiles; listed: readon
   return (
     <>
       <header className="lp-page-head"><h1>{MANAGE}</h1></header>
-      <LoadPlugin stage={stage} waits={now.waits} lasts={now.lasts} pick={loading.pick} take={loading.take} load={loading.load} leave={loading.leave} />
+      <LoadPlugin stage={stage} waits={now.waits} lasts={now.lasts} stands={(name) => list?.own.some((own) => own.name === name && own.replaced) ?? false} pick={loading.pick} take={loading.take} load={loading.load} leave={loading.leave} />
       <p ref={says} tabIndex={-1} role="status" className="lp-card-text lp-ending">{said}</p>
       {list !== null && now.waits === null && (
         <>

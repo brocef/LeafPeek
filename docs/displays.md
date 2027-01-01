@@ -518,7 +518,7 @@ const reader = new BrowserReader(address, { keep: "<part>" });  // without `keep
 <App connection={reader.connection} plugins={reader.plugins} … />
 ```
 
-- **With `plugins` the library's `App` has a page "Manage plugins"** at `#/plugins`, with a link in the side bar. There the player picks a file, reads what it gets before any of it runs, loads it, and later updates it, starts it again or removes it. Without `plugins` nothing of that is shown.
+- **With `plugins` the library's `App` has a page "Manage plugins"** at `#/plugins`, with a link in the side bar. There the player picks a file, reads what it gets before any of it runs, loads it, and later updates it, starts it again or removes it. Once it loads, or is being removed, the player can no longer say no. Without `plugins` nothing of that is shown.
 - **Your page's policy** needs `frame-src` for the frame, as for every plugin that is shut in.
 - **To build your own page,** use the functions. None of them fails: each is settled with `{ answer }`, or with `{ why }` in words for the player.
 
@@ -526,12 +526,14 @@ const reader = new BrowserReader(address, { keep: "<part>" });  // without `keep
 |---|---|
 | `plugins.current()`, `plugins.subscribe(listener)` | `waits` says why nothing can be asked now, or is null; `lasts` whether what is loaded is there at the next visit. The listener is also called when something in the list has changed. |
 | `plugins.list()` | `plugins`: each one that is kept, with its version, whether it is `on`, `why` not, what it `takes` in milliseconds, its size, and in `asks` what it would get beyond what was agreed to. `own`: LeafPeek's own, and which of them is `replaced`. `apart`: whether this browser keeps plugins apart, null before it was tried. |
-| `plugins.look(file)` | What a file is and what it asks for. Nothing of it runs. `new` is what the player has not agreed to yet, `left_by` the title of an earlier plugin whose data it would get, `copy` whether it can have a copy of what LeafPeek's own plugin has kept, and `why_no_copy` why not. |
+| `plugins.look(file)` | What a file is and what it asks for. Nothing of it runs. `new` is what the player has not agreed to yet, `left_by` the title of an earlier plugin whose data it would get, `copy` whether it can have a copy of what LeafPeek's own plugin has kept, and `why_no_copy` why not. Not in the answer, since every plugin gets it: the player's level, job, HP, MP, EXP and name, the map, the world and the channel, and which of the game's windows are open and where. |
 | `plugins.load(looked, copy)` | Loads what was looked at. **It counts as the player's leave for everything in `new`,** so show them all of it first. |
 | `plugins.start(plugin)` | Starts one of the list that does not run, without its file. **It counts as leave for everything in its `asks`.** |
 | `plugins.goBack(name)` | LeafPeek's own runs again in its place. |
 | `plugins.remove(name, data)` | Removes it, and with `data` all that it has kept. That cannot be undone, so ask once more. |
 
+- **Show what comes from a file as a stranger's words,** in marks or a frame: its titles, and also `why`. That can hold what the plugin's code said, and names and values out of its manifest.
+- **One of the list with `there` but without a `version`** has a file that this LeafPeek does not take. `start` can only refuse it, so offer its removal and a new file.
 - **Tell the player what LeafPeek cannot promise,** as its own page does before "Load": nobody has checked the plugin, and it can show wrong numbers, look like LeafPeek and slow the computer down.
 - **A title is a stranger's text.** Never set it into a sentence of yours without marks around it.
 

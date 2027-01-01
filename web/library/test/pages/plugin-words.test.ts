@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { allOf, compared, inWords, megabytes, refusal } from "../../src/pages/plugin-words.js";
+import { ALWAYS, allOf, compared, inWords, megabytes, refusal } from "../../src/pages/plugin-words.js";
 import { REPOSITORY } from "../helpers.js";
 
 const { panels, events, announced } = JSON.parse(readFileSync(join(REPOSITORY, "tests", "plugin-manifests.json"), "utf-8")) as Record<string, string[]>;
@@ -18,6 +18,10 @@ describe("what a plugin asks for", () => {
     const { told } = inWords([...events!, ...announced!.map((name) => `value_changed:${name}`)].map((name) => `events:${name}`), false);
     expect(told.join()).not.toMatch(NONE);
     expect(told).toHaveLength(events!.length + announced!.length - 1); // "exp_progress" and the change of `exp` are the same to a player
+  });
+
+  it("says what every plugin gets, also where the game's windows are, which no manifest asks for", () => {
+    for (const said of ["level", "job", "HP", "MP", "EXP", "your character's name", "the map", "your world", "your channel", "which of the game's windows are open, and where"]) expect(ALWAYS).toContain(said);
   });
 
   it("never leaves out a word that it does not know, also one that JavaScript has a meaning for", () => {
@@ -52,15 +56,15 @@ describe("why a file is refused", () => {
     ["the plugin's file does not begin with a manifest: /* leafpeek-plugin", "This file is no plugin for LeafPeek."],
     ["LeafPeek takes no plugin from a file here: this browser does not keep plugins from files apart, so one could read what another has written.", "Chrome and Edge keep them apart."],
   ])("%s", (why, says) => {
-    expect(refusal(why)).toEqual({ says: expect.stringContaining(says), more: null });
+    expect(refusal(why)).toEqual({ says: expect.stringContaining(says), more: null, quotes: null });
   });
 
   it("says what to do when there is no room, and hands on what only the plugin's writer can mend", () => {
     const room = "LeafPeek has no room for it in this browser: each plugin from a file needs 5.0 MB free for what it keeps, and 1.2 MB are missing.";
-    expect(refusal(room)).toEqual({ says: room, more: expect.stringContaining("remove a plugin") });
+    expect(refusal(room)).toEqual({ says: room, more: expect.stringContaining("remove a plugin"), quotes: null });
     const wrong = 'the manifest: it needs a "version" of three numbers, such as 1.0.0';
-    expect(refusal(wrong)).toEqual({ says: expect.stringContaining("Whoever wrote the plugin"), more: wrong });
-    expect(refusal("Something new.")).toEqual({ says: "Something new.", more: null });
+    expect(refusal(wrong)).toEqual({ says: expect.stringContaining("Whoever wrote the plugin"), more: null, quotes: wrong });
+    expect(refusal("Something new.")).toEqual({ says: "Something new.", more: null, quotes: null });
   });
 
   it("goes by words that the program still says", () => {

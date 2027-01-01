@@ -15,6 +15,7 @@ import { Banner } from "./Banner.js";
 import { Controls } from "./Controls.js";
 import { ManagePlugins } from "./ManagePlugins.js";
 import { Missing } from "./Missing.js";
+import { noticeOf } from "./Named.js";
 import { NavigationContext } from "./navigation.js";
 import { NotShared } from "./NotShared.js";
 import { Overview } from "./Overview.js";
@@ -82,7 +83,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
   const banner = sentence.banner ? <Banner text={sentence.text} tone={sentence.tone} /> : null;
   const strip = top == null ? null : <div className="lp-top">{top}</div>;
   const full = heldBackWords(heldBack, (name) => view.plugins.find((one) => one.name === name)?.title ?? name).map((text): ViewNotice => ({ text, tone: "warning" }));
-  const banners = (list: readonly ViewNotice[]) => list.map(({ text, tone }, place) => <Banner key={place} text={text} tone={tone} />);
+  const banners = (list: readonly ViewNotice[], drawn: (text: string) => ReactNode = (text) => text) => list.map(({ text, tone }, place) => <Banner key={place} text={drawn(text)} tone={tone} />);
 
   if (route !== null && (look === null || (shared && snapshot.view === null && !manages))) {
     return (
@@ -127,7 +128,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
             {banners(notices)}
             {banners(full)}
             {route !== null && !manages && banner}
-            {live && banners(view.notices)}
+            {live && banners(view.notices, noticeOf)}
             {live && banners(view.controls?.told ?? [])}
             {live ? <ItemIconsProvider versions={view.icons} send={send}>{page}</ItemIconsProvider> : page}
           </main>

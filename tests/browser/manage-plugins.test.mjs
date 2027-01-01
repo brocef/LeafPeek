@@ -33,7 +33,7 @@ test("a plugin from a file goes the whole way on the page: picked, looked at, lo
   assert.match(large, /^✕“large\.js” was not loaded\.The file is too large\./);
   assert.match(none, /This file is no plugin for LeafPeek\./);
   assert.match(newer, /made for a newer LeafPeek/);
-  assert.match(steers, /Something in this file is wrong.*its "title" has to have letters that can be seen/);
+  assert.match(steers, /Something in this file is wrong.*“the manifest: its 'title' has to have letters that can be seen/);
   for (const words of ["“My Tracker”", "1.0.0", "“mine.js”", "It takes the place of LeafPeek's own Progression Tracker", "LeafPeek does not know who wrote this plugin"]) assert.ok(first.asked.includes(words), first.asked);
   assert.ok(first.before);
   assert.match(first.list, /Runs\. Needs about \d+ ms each time LeafPeek looks at the game\.Version 1\.0\.0\. Loaded from a file, for the place of LeafPeek's own Progression Tracker\./);

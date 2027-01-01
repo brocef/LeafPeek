@@ -448,6 +448,15 @@ A small step of its own beside 7a, found in the review of 4d. Built on 31 Decemb
   - **The title of a plugin in one file** was checked only for its length. It is now held to the same rule as one in a folder, in the core and in the kit.
   - The small page keeps its files now (`keep: "small-page"`), and says so when another tab has them or they are damaged.
   - The whole way in a real browser is `tests/browser/manage-plugins.test.mjs`. Left to 7c: two tabs there, a proof that no code ran before "Load", and the rest of criterion 17.
+  - **After two reviews of the step:**
+    - "Do not load", "Keep it", "Cancel" and Escape do nothing once the loading or the removal goes on, since they would stop nothing.
+    - The first file of a name is turned on when the player loads it, whatever its manifest says under `on`. An update stays as the player has it.
+    - The question also names what every plugin gets and no manifest asks for: which of the game's windows are open, and where.
+    - The time that a plugin takes stands only on the page of one from a file, so nothing changes for a page that does not ask for "Manage plugins".
+    - LeafPeek's words for a fault can quote a manifest or hold what the plugin's code said. That part stands in marks on "Manage plugins", on the plugin's page, on its card in the Overview and in the notice that LeafPeek's own runs again.
+    - "Load its file again" asks when the copy of LeafPeek's own data is still to be made, and is not there while LeafPeek's own has its place back. Then "Use this one again" starts the kept one, and a file that is chosen anew is asked about, with the sentence on whose place it takes.
+    - A kept file that a newer LeafPeek refuses is explained as a refused file is, and has no "Start it".
+    - In a window under 600 pixels the side bar stands above the page, on every page of the library. Beside it the page was up to 21 pixels wider than a window of 390.
 
 ### 7c. The whole in a real browser
 

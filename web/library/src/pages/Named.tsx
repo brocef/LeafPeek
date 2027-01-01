@@ -3,6 +3,7 @@
 // (rust/overlay/src/sign.rs). No other file of the pages reads a plugin's title; test/pages/named.test.tsx looks at every page.
 import type { ReactNode } from "react";
 import type { ViewPlugin } from "../read/view.js";
+import { saidAtStart, Stranger } from "./Stranger.js";
 
 type Whose = Pick<ViewPlugin, "title" | "from">;
 
@@ -17,8 +18,18 @@ export const Named = ({ plugin }: { plugin: Whose }) => <>{plugin.from === "file
 /** The same where only plain text can stand: in a label that is heard, and in a sentence. */
 export const namedInWords = ({ title, from }: Whose): string => (from === "file" ? `from a file: ${title}` : title);
 
-/** A plugin's problem. LeafPeek's own words for one mostly begin with the title, which is then not said twice. */
+/** A plugin's problem. LeafPeek's own words for one mostly begin with the title, which is then not said twice. What a plugin from a file said itself stands in marks. */
 export function problemOf({ title, from, problem }: Whose & Pick<ViewPlugin, "problem">): ReactNode {
   if (from !== "file") return problem;
+  const start = saidAtStart(problem);
+  if (start) return <><Sign />{start.title} could not start. It said: <Stranger>{start.said}</Stranger></>;
   return problem.startsWith(title) ? <><Sign />{problem}</> : <><Named plugin={{ title, from }} />{`: ${problem}`}</>;
+}
+
+const IN_ITS_PLACE = ". LeafPeek's own runs again in its place.";
+
+/** A notice of LeafPeek's. One tells why a plugin from a file gave its place back (`put_back_failed` in rust/host/src/core/mod.rs), and holds what that one said. */
+export function noticeOf(text: string): ReactNode {
+  const start = text.endsWith(IN_ITS_PLACE) ? saidAtStart(text.slice(0, -IN_ITS_PLACE.length)) : null;
+  return start ? <><Sign />{start.title} could not start. It said: <Stranger>{start.said}</Stranger>{IN_ITS_PLACE}</> : text;
 }

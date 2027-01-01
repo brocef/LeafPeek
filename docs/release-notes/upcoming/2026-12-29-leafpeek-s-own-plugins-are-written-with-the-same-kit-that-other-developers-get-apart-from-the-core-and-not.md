@@ -8,6 +8,7 @@
 
 - When the Market Analyzer's records are full in your browser, they alone get nothing new. Your settings, your sessions and everything else are still saved, and a line on every page says what is full. Until now nothing at all was saved any more once there was too much. The records stop at 180 MB, and your settings and sessions are still saved up to 220 MB of LeafPeek's own. Records that are larger already open as before.
 - If you have LeafPeek's reader on a page of your own, your players can load plugins from files there: give `reader.plugins` to `App`, and it has a page "Manage plugins". It says what a plugin gets before it runs, and keeps what the player agreed to. Without that nothing changes for your page (docs/displays.md, "Plugins from files"). The official site does not have it yet.
+- On LeafPeek's pages in a window as narrow as a phone's, the side bar now stands above the page, and the page is no longer wider than the window.
 - The small page for trying the reader now keeps its files in your browser, plugins that you loaded among them. Open it in one tab at a time.
 
 ## For plugin authors

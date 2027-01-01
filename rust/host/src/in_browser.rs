@@ -16,7 +16,7 @@ use reader::{plain_view, showable};
 use telling::logs::Moment;
 use types::{Json, Object};
 
-use crate::core::{Options, Reads, Refused, Wanted, locked};
+use crate::core::{Host, Options, Reads, Refused, Wanted, locked};
 use crate::driven::{Driven, Either, InProgram, Makes, Outside, Steps};
 use crate::given::{Clock, Level, Log, say};
 use crate::held::Shelf;
@@ -450,7 +450,11 @@ impl BrowserReader {
         let look = loaded.take(content, checksum, &agreed, copy)?;
         // One whose copy was never made can have settings already, which the player may have changed since
         let from = loaded.own(&look.manifest.name).filter(|own| copy && !loaded.has_settings(&own.name));
-        self.host.host().put(look.manifest, from);
+        let (host, name) = (self.host.host(), look.manifest.name.clone());
+        host.put(look.manifest, from);
+        if look.before.is_none() {
+            turned_on(host, &name)?; // the player has just said that they want it, also when its file says "on: false". An update stays as they have it
+        }
         Ok(())
     }
 
@@ -468,7 +472,7 @@ impl BrowserReader {
         let manifest = loaded.take_again(name, &agreed)?;
         if !host.plugin(name).is_some_and(|plugin| !plugin.manifest().own && plugin.on()) {
             host.put(manifest, None);
-            host.send(&Object::new().with("type", "turn").with("plugin", name).with("on", true).into())?; // also when the player had turned it off
+            turned_on(host, name)?; // also when the player had turned it off
         }
         Ok(())
     }
@@ -532,6 +536,11 @@ impl BrowserReader {
         let path = self.folder.join(path);
         self.files.read(&path).map_err(|error| said(&error, &path))
     }
+}
+
+/// Turns a plugin on as the player's own switch does, so that it is kept.
+fn turned_on(host: &Host, name: &str) -> Result<(), String> {
+    host.send(&Object::new().with("type", "turn").with("plugin", name).with("on", true).into())
 }
 
 /// Puts a piece of a file into the folder (`Memory::take`), which then has the folders that the file lies in. The file is there with its last piece. This is no part of `BrowserReader`: what a

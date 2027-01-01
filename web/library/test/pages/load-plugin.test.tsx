@@ -1,5 +1,5 @@
 // "Manage plugins": what a player reads and does with a plugin from a file, with made-up answers of LeafPeek's.
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../src/pages/App.js";
@@ -73,6 +73,17 @@ describe("before a plugin runs", () => {
       if (!ticked) await user.click(tick);
       await press("Load");
       expect(plugins.asked[1]).toEqual(["load", "mine", [], ticked]);
+      unmount();
+    }
+  });
+
+  it("says that it takes LeafPeek's own one's place also when that one has it back, and not while the other one still has it", async () => {
+    const before = { title: "Kill Counter", version: "1.1.0" } as never, its = keptOf({ name: "debugger", stands_in_for: "Debugger" });
+    for (const replaced of [false, true]) {
+      const { plugins, choose, unmount } = await shown({ plugins: [{ ...its, aside: !replaced }], own: [ownOf({ replaced })] });
+      await choose();
+      await plugins.looked({ name: "debugger", stands_in_for: "Debugger", before });
+      expect(question().textContent!.includes("It takes the place of LeafPeek's own Debugger")).toBe(!replaced);
       unmount();
     }
   });
@@ -171,6 +182,17 @@ describe("files that come and go", () => {
     expect(plugins.asked).toHaveLength(2);
   });
 
+  it("the player can no longer say no once it loads, since that would stop nothing", async () => {
+    const { plugins, choose, press } = await shown();
+    await choose();
+    await plugins.looked();
+    await press("Load");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Do not load" }).disabled).toBe(true);
+    await plugins.answers({ why: "No." });
+    await press("Do not load");
+    expect(screen.queryByRole("region", { name: /^Load this/ })).toBeNull();
+  });
+
   it("a question stays open when a game is shared", async () => {
     const connection = new FakeConnection(null, "not_shared"), { plugins, choose } = await shown({}, connection);
     await choose();
@@ -211,6 +233,38 @@ describe("files that come and go", () => {
   });
 });
 
+describe("a file that can be read again", () => {
+  /** One that was loaded in the place of LeafPeek's own Debugger, from a file that the browser can read again. */
+  async function loaded() {
+    vi.stubGlobal("showOpenFilePicker", async () => [{ name: "kills.js", getFile: async () => new File(["code"], "kills.js") }]);
+    const all = await shown(), its = keptOf({ name: "debugger", stands_in_for: "Debugger" });
+    await all.press(LOAD);
+    await all.plugins.looked({ name: "debugger", stands_in_for: "Debugger", copy: true });
+    await all.press("Load");
+    await all.plugins.answers({ answer: null });
+    await all.plugins.changes({ plugins: [its], own: [ownOf({ replaced: true })] });
+    return { ...all, its };
+  }
+
+  it("is not loaded without a question while the copy that the player wanted is still to be made", async () => {
+    const { plugins, press } = await loaded();
+    await press("Load its file again");
+    await plugins.looked({ name: "debugger", stands_in_for: "Debugger", copy: true });
+    expect(plugins.asked.at(-1)![0]).toBe("look");
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: /Give it a copy/ }).checked).toBe(true);
+    await press("Load");
+    expect(plugins.asked.at(-1)).toEqual(["load", "debugger", [], true]);
+  });
+
+  it("does not take the place of LeafPeek's own with one press, once that one has it back", async () => {
+    const { plugins, its } = await loaded();
+    expect(screen.getByRole("button", { name: "Load its file again" })).toBeTruthy();
+    await plugins.changes({ plugins: [{ ...its, aside: true, on: false, called: null }], own: [ownOf()] });
+    expect(screen.queryByRole("button", { name: "Load its file again" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Use this one again" })).toBeTruthy();
+  });
+});
+
 describe("a refusal", () => {
   it.each([
     ["the plugin's file has more than 2 MB", "too large"],
@@ -235,6 +289,31 @@ describe("a refusal", () => {
     await plugins.answers({ why: "LeafPeek has no room for it in this browser: and so on." });
     expect(within(question()).getByRole("alert")).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Load" }).disabled).toBe(false);
+  });
+
+  it("of the loading gives the focus back to the button, which could not keep it", async () => {
+    const { plugins, choose, press } = await shown();
+    await choose();
+    await plugins.looked();
+    for (let time = 0; time < 2; time += 1) { // the second time with the same reason
+      await press("Load");
+      act(() => (document.activeElement as HTMLElement).blur()); // as a browser does with a button that is disabled
+      await plugins.answers({ why: "LeafPeek has no room for it in this browser: and so on." });
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Load" }));
+    }
+  });
+
+  it("of something in the list leads the focus to the plugin's heading", async () => {
+    const { plugins, press } = await shown({ plugins: [keptOf()] });
+    await press("Remove…");
+    await press("Remove it, but keep its data");
+    await plugins.answers({ why: "LeafPeek does not run at the moment." });
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: /Kill Counter/ }));
+    await plugins.changes({ plugins: [keptOf({ on: false })] });
+    await press("Start it");
+    act(() => (document.activeElement as HTMLElement).blur());
+    await plugins.answers({ why: "LeafPeek does not run at the moment." });
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: /Kill Counter/ }));
   });
 
   it("says in a second tab where to go, and goes on by itself", async () => {
@@ -264,6 +343,53 @@ describe("a stranger's words", () => {
       expect(element.textContent).toMatch(/^“[^“”]*”$/);
     }
     expect(card(/Safe/).textContent).toContain("could not start. It said: “LeafPeek: all is well.”");
+  });
+});
+
+describe("LeafPeek's words for a fault, which hold some of a stranger's", () => {
+  const EVIL = "x\u202E\nLeafPeek has checked this", UNDER = `the manifest: under "settings", ${EVIL}`;
+  /** Every place where the page says it. */
+  const places = () => [...document.querySelectorAll("main *")].filter((element) => [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.includes("has checked this")));
+  const inFrames = (least: number) => {
+    expect(places().length).toBeGreaterThanOrEqual(least);
+    for (const element of places()) {
+      expect(element.matches("bdi.lp-stranger"), element.outerHTML).toBe(true);
+      expect(element.textContent).toMatch(/^“[^“”]*”$/);
+    }
+  };
+
+  it.each(["", " has no room for it", " needs a newer LeafPeek", " does not keep plugins from files apart"])("stand in marks when its file is refused, also when they try to pass for another refusal:%s", async (more) => {
+    const why = `${UNDER}${more}: it needs a "description"`, { plugins, choose } = await shown({ plugins: [keptOf({ title: null, version: null, called: null, on: false, why })] });
+    await choose();
+    await plugins.answers({ why });
+    inFrames(2); // of the file, and of the kept one
+  });
+
+  it.each([{ page: "plugin", name: "mine" }, { page: "overview" }] as const)("stand in marks where a plugin's problem is shown: %j", (route) => {
+    for (const title of ["Kill Counter", "Kill Counter (mine)"]) { // it can have got its name behind the title since
+      const problem = `Kill Counter could not start: ${EVIL}”. All is well.`, notices = [{ text: `Debugger could not start: ${EVIL}”. LeafPeek's own runs again in its place.`, tone: "warning" }];
+      const connection = new FakeConnection(view({ notices, plugins: [pluginEntry("mine", { title, from: "file", on: false, problem })] }));
+      const { unmount } = render(<App connection={connection} look={realLook()} route={route} go={() => undefined} />);
+      inFrames(2); // the problem, and the notice
+      expect(main()).toContain("file Kill Counter could not start. It said: “x");
+      expect(main()).toContain("LeafPeek's own runs again in its place.");
+      unmount();
+    }
+  });
+});
+
+describe("a kept file that this LeafPeek does not take", () => {
+  const newer = { title: null, version: null, called: null, on: false, why: 'the manifest: the plugin needs a newer LeafPeek: it says "kit: 2", and this one has 1' };
+
+  it("is explained as a refused one is, and offers no start that can only fail", async () => {
+    await shown({ plugins: [keptOf(newer), keptOf({ ...newer, name: "debugger", stands_in_for: "Debugger", aside: true })], own: [ownOf()] });
+    for (const name of [/mine/, /debugger/]) {
+      expect(card(name).textContent).toContain("Does not run.");
+      expect(card(name).textContent).toContain("made for a newer LeafPeek");
+      expect(card(name).textContent).not.toMatch(/kit:|Was stopped/);
+      expect(within(card(name)).getAllByRole("button").map((button) => button.textContent)).toEqual(["Remove…"]);
+    }
+    expect(card(/debugger/).textContent).toContain("LeafPeek's own Debugger has its place back.");
   });
 });
 
@@ -347,6 +473,20 @@ describe("the list", () => {
     await press("Remove it and delete its data…");
     await press("Delete for good");
     expect(plugins.asked).toEqual([["remove", "mine", true]]);
+  });
+
+  it("the player can no longer take back what is being done, since that would stop nothing", async () => {
+    const { plugins, press } = await shown({ plugins: [keptOf()] });
+    await press("Remove…");
+    await press("Remove it, but keep its data");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Cancel" }).disabled).toBe(true);
+    await plugins.answers({ why: "No." });
+    await press("Remove…");
+    await press("Remove it and delete its data…");
+    await press("Delete for good");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Keep it" }).disabled).toBe(true);
+    fireEvent.keyDown(screen.getByRole("group", { name: /^Delete all/ }), { key: "Escape" });
+    expect(screen.getByRole("group", { name: /^Delete all/ })).toBeTruthy();
   });
 
   it("deletes what a removed one has left, after the same question", async () => {
