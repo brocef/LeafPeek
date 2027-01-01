@@ -325,7 +325,7 @@ console.log(view.values.level);                          // { value: 41, age: nu
 for (const plugin of view.plugins) console.log(plugin.title, plugin.on ? "on" : "off", plugin.problem);
 
 const tracker = view.plugins.find((plugin) => plugin.name === "progression_tracker");
-if (JSON.stringify(tracker.panel ?? []).includes('"id":"Start session"')) {   // it has drawn this button; before that a click is lost
+if (JSON.stringify(tracker?.panel ?? []).includes('"id":"Start session"')) {   // it has drawn this button; before that a click is lost
   send("M", Buffer.from(JSON.stringify({ type: "click", plugin: "progression_tracker", id: "Start session" })));
 }
 ```
