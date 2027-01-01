@@ -117,7 +117,7 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 - **Each look begins by emptying SQLite's cache.** After a deletion the bytes were refused though nothing had changed since the look.
 - **`tests/parts.rs` has 600 changes by chance** in a database larger than that cache, with a fixed seed. Every byte is compared, also in unused pages. It takes some 2.5 seconds.
 - **A call within a call is refused** and no longer ends the program.
-- **A file whose tables, views or indexes were made by a statement that is no valid UTF-8** is refused at opening, as `"damaged"`.
+- **A file whose tables, views, indexes or triggers were made by a statement that is no valid UTF-8** is refused at opening, as `"damaged"`.
 
 Measured on the same Mac before and after, 180 MB, three runs each, load 3.7 to 4.6:
 

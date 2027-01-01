@@ -104,7 +104,7 @@ So the kit needs no bytes as values for this.
 
 | `kind` | When | The database afterwards |
 |---|---|---|
-| `"damaged"` | it is no database, is cut off, a page is wrong, or a statement that made a table, view or index is no valid UTF-8 (section 5) | not opened; nothing was changed |
+| `"damaged"` | it is no database, is cut off, a page is wrong, or a statement that made a table, view, index or trigger is no valid UTF-8 (section 5) | not opened; nothing was changed |
 | `"journal"` | a journal lies beside it (section 5) | not opened; nothing was changed |
 | `"full"` | a change has no room, or a hand-over was refused for want of room (section 6) | as before the change; after a refused hand-over see section 6 |
 | `"not saved"` | only from `saved()` and `close()`: the reader could not take the changes, for instance for want of memory | goes on; the changes go with the next hand-over |
@@ -405,7 +405,7 @@ In this order. Nothing is written until all of it is right.
 2. **An empty file** counts as a new database, as in SQLite.
 3. **The length.** SQLite does not see a page too many: with 4 KB of zeros at the end its check said "ok" (tried). So the kit compares the length with the header's number of pages, where the header says that this number is right.
 4. **SQLite's `quick_check`,** each time, as 0.4.0 does (`rust/market/src/store/opening.rs:153`). It found a file cut off in a page and one without its last page (tried).
-5. **The statements that made its tables, views and indexes** are valid UTF-8, for the names in them. `quick_check` does not look at that, and `rusqlite` ends the whole program at a column whose name is not. The program looks when it opens the file, and answers `"damaged"`. It looks at each statement as a whole, which is simpler than to take the names out. So a file with broken text in a comment or a default value there is refused too, though it would do no harm. LeafPeek never made such a file. Broken text in rows is another matter: it can be found and mended (section 1). No statement of a plugin's can make such a name later, since a statement is valid text as a whole.
+5. **The statements that made its tables, views, indexes and triggers** are valid UTF-8, for the names in them. `quick_check` does not look at that, and `rusqlite` ends the whole program at a column whose name is not. The program looks when it opens the file, and answers `"damaged"`. It looks at each statement as a whole, which is simpler than to take the names out. So a file with broken text in a comment, a default value or a trigger there is refused too, though it would do no harm. LeafPeek never made such a file. Broken text in rows is another matter: it can be found and mended (section 1). No statement of a plugin's can make such a name later, since a statement is valid text as a whole.
 
 | With 121.9 MB | |
 |---|---|

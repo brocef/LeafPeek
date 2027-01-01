@@ -362,7 +362,7 @@ fn names_are_text(db: &Connection) -> Answered<()> {
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
         std::str::from_utf8(row.get_ref(0)?.as_bytes()?)
-            .map_err(|_| Trouble::new(Kind::Damaged, "A statement that made one of its tables, views or indexes is no valid UTF-8."))?;
+            .map_err(|_| Trouble::new(Kind::Damaged, "A statement that made one of its tables, views, indexes or triggers is no valid UTF-8."))?;
     }
     Ok(())
 }

@@ -502,6 +502,7 @@ fn a_name_that_is_no_valid_text_is_not_opened() {
         "create table a(b); create view v as select b as \"NAME\" from a",
         "create table a(b); create index \"NAME\" on a(b)",
         "create table a(b default 'NAME')",
+        "create table a(b); create trigger t after insert on a begin select 'NAME'; end",
     ] {
         assert_eq!(kind(broken(sql)), DAMAGED, "{sql}");
     }
