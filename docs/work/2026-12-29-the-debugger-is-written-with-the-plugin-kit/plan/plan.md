@@ -82,7 +82,7 @@ Before anything changes over, since a limit that fails means that the Rust versi
 
 - **`tests/browser/measure/gate.mjs`, `gate-parts.mjs`:** take the plugin's name as a word, with Party Quester as before when none is given. For the Debugger the recorded evenings are played with it turned on.
 - **One more measurement:** two states of the book, in the plugin's worker, 200 times each after 30 to warm up, 5 a second: line 813 with 480 unread parts, and line 821 with one long line. Alone, and with all of LeafPeek's other plugins on. So did the spec with a plugin that was thrown away (section 3), and its numbers are the ones to compare with.
-- **What a copy costs:** `RememberedShop.copy()` goes through all pages that are remembered, for every picture between two looks. Measured once in Node and in the browser with a full shop whose pages were all seen, and the number written here.
+- **What a copy costs:** `RememberedShop.copy()` goes through all pages that are remembered, for every picture between two looks. Measured on 31 December 2026 in Edge 159 on the Windows PC (Ryzen 7 9800X3D), with a full shop of three pages, all seen, and with a copy of its `ShopSlots`: 200 copies of both took 0.6 ms more than none, in the middle of 200 states, so one takes about 0.003 ms.
 - **Three runs on each system** with nothing else running. The numbers of criterion 11, with the computer, the browser and the date, go into this item's implement notes.
 - **For the reader's own work** the Rust version is measured in the same run, as the one to compare with.
 - **If a limit fails:** first the plugin is made faster. If it still fails, this step stops, and the numbers go to the owner.

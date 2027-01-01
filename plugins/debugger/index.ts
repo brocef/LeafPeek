@@ -30,10 +30,10 @@ function told({ kind, data }: Event<(typeof KINDS)[number]>): string {
 }
 
 const plugin: Plugin = (leafpeek: LeafPeek) => {
-  const { helpers } = leafpeek;
+  const { helpers, items } = leafpeek;
   /** The last events, oldest first, each with its time and its words. */
   const last: [time: number, words: string][] = [];
-  const memory = new Remembered(helpers);
+  const memory = new Remembered(helpers, (name) => items.allNamed(name).length > 0);
   /** The world that the last event `whereabouts_changed` named. */
   let world: string | null = null;
   /** The last look, for the pictures between it and the next. */
@@ -60,8 +60,8 @@ const plugin: Plugin = (leafpeek: LeafPeek) => {
   /** All that is drawn from a look: the boxes around the areas, and the rest. What is remembered goes by it. */
   const looked = (state: State): [around: Group[], rest: Group[]] => {
     const around = boxes(state);
-    const [items, others] = placed(state, memory, state.unread.length > 0 ? around.flatMap((group) => textsOf(group.items)) : [], helpers);
-    return [around, [noticed(state.time), ...items, { name: "descriptions", items: numbers(state) }, ...others]];
+    const [found, others] = placed(state, memory, state.unread.length > 0 ? around.flatMap((group) => textsOf(group.items)) : [], helpers);
+    return [around, [noticed(state.time), ...found, { name: "descriptions", items: numbers(state) }, ...others]];
   };
 
   const groups = (state: State): Group[] => {

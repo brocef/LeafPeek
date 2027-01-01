@@ -6,6 +6,7 @@ version: 1.0.0
 kit: 1
 events: [level_up, died, death_updated, revived, stint_started, stint_ended, identity_check_started, identity_check_ended, game_window_found, game_window_lost, capture_paused, capture_resumed, problem, new_item, whereabouts_changed]
 reads: all  # it shows everything that LeafPeek reads
+tables: [items]  # so that a name which was misread is not taken for another item
 every_picture: true  # it only shows, so it is drawn from every picture, also those that nothing is counted from
 on: false  # until the player turns it on: most players do not need it
 groups:  # what a display can hide; the Debugger always draws all of it
@@ -19,18 +20,18 @@ groups:  # what a display can hide; the Debugger always draws all of it
 */
 // LeafPeek's plugin debugger (plugins/debugger/). Built by `npm run build:plugins`: never change it by hand.
 // e2fe30ddf123e826f555ab84c1c7000baa0cc623d7e806b73309b689db409f8f plugins/debugger/areas.ts
-// 59564e14c3f1462534c9704455ed9f24866fa1b1ba040cac5e97ff7dcfda1e6b plugins/debugger/between.ts
+// 59d52032aa8c0c2f2d5133cb26c2acf4afef7c4ff4f05cc5211dcbc180a07714 plugins/debugger/between.ts
 // dd947f8e6b97de7708220823953d9eec53fbfd5f51dc4994dae7ee557263c4bd plugins/debugger/geometry.ts
-// 6b6331d0a90ba80e95104ec79d94c9fcc5e85ddb21efde6a9018ba553d173242 plugins/debugger/index.ts
+// f7c303e1bc391fb5d0930e7f56f5745aa88c09541be375a14b6abe72dc9cfddf plugins/debugger/index.ts
 // 8246ca7e7ef4000f9176b8d72f30e7b539dba44f24f6e46acd960ad846c9000a plugins/debugger/items.ts
-// cd2c69e2b538eb7ce885acd098c8552af3e7324fd6f73d43a7b3af3230bd2662 plugins/debugger/memory.ts
+// ae99b5e9707f8f46991cfe28fb90523e4d4e403d4011a86d0e61152dc8c59e0d plugins/debugger/memory.ts
 // 89977940c8db0288c395a06c890d1a9fc6d013f6882ca08b09e938a775e1e12b plugins/debugger/rows.ts
 // 54f390419b1df997e3d6312209ed3298ad1ea39144fb03158b9228ab83ee18ac plugins/debugger/unread.ts
-// 80ae521b774a4d3a1008c828faca3c48fcce4f733a8b58aa525a60932f2e228f plugins/debugger/words.ts
+// 29eb7783c800797c18bd604615e2a22fcfdfe0b06d0f0e7d5178058791c15f41 plugins/debugger/words.ts
 // 26405202fad559006f8691b8c972633d4441df66fbbbbedc8a0c3eac69095fe1 plugins/scripts/build.mjs
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // 3cfb288a1205312c317bd56db87718e3855cd707b1c4712cb903fca496f66e55 plugins/tsconfig.json
-// 2df9fdfc7827256a191eaa2e3795b1c7e36a498abbc4f8af323fd728e12611ed the rest of this file
+// 103d822ef4f984145bc8770475671726782684864608894ea43a9ed4643fdfe7 the rest of this file
 // debugger/geometry.ts
 var outline = (x, y, width, height, tone) => ({
 	shape: "outline",
@@ -152,7 +153,7 @@ function filled(value) {
 	if (typeof value !== "object" || value === null) return Boolean(value);
 	return (Array.isArray(value) ? value : Object.keys(value)).length > 0;
 }
-/** A text as it stands inside of a list. */
+/** A text as it stands inside of a list. Of the letters that cannot be seen only these three can come: LeafPeek reads no others. */
 function quoted(text) {
 	const quote = text.includes("'") && !text.includes("\"") ? "\"" : "'";
 	const letters = text.replace(/[\\\n\r\t]/g, (letter) => ({
@@ -164,7 +165,7 @@ function quoted(text) {
 	return quote + (quote === "'" ? letters.replaceAll("'", "\\'") : letters) + quote;
 }
 var inside = (value) => typeof value === "string" ? quoted(value) : shown(value);
-/** Any value. */
+/** Any value. A number of less than 0.0001 would be written in another way than in the old texts, but the game shows two digits after the point at most. */
 function shown(value) {
 	if (value === null || value === void 0) return "None";
 	if (typeof value === "boolean") return value ? "True" : "False";
@@ -232,19 +233,22 @@ function complete(now, then) {
 }
 var Remembered = class Remembered {
 	#helpers;
+	#isItem;
 	#lists = /* @__PURE__ */ new Map();
 	/** It knows that the bar of a player's shop turns whole pages, and by itself when the shop is closed. */
 	shop;
 	/** Numbers the rows of a player's shop by their true place in it. */
 	slots;
-	constructor(helpers) {
+	/** `isItem`: whether an item has this name. A row of a player's shop is forgotten once the mouse shows that another item stands there. */
+	constructor(helpers, isItem) {
 		this.#helpers = helpers;
-		this.shop = new helpers.RememberedShop();
+		this.#isItem = isItem;
+		this.shop = new helpers.RememberedShop({ isItem });
 		this.slots = new helpers.ShopSlots();
 	}
 	/** Another one that knows the same, to draw a picture with that nothing may be remembered of. */
 	copy() {
-		const other = new Remembered(this.#helpers);
+		const other = new Remembered(this.#helpers, this.#isItem);
 		other.#lists = new Map(this.#lists);
 		other.shop = this.shop.copy();
 		other.slots = this.slots.copy();
@@ -1233,10 +1237,11 @@ function laidOver(look, newest, replaced) {
 	} : null;
 }
 var bits = /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(8));
-/** The next smaller number, for one above 0. */
+/** The next smaller number. */
 function justBefore(number) {
+	if (number === 0) return -Number.MIN_VALUE;
 	bits.setFloat64(0, number);
-	bits.setBigUint64(0, bits.getBigUint64(0) - 1n);
+	bits.setBigUint64(0, bits.getBigUint64(0) + (number > 0 ? -1n : 1n));
 	return bits.getFloat64(0);
 }
 /**
@@ -1518,10 +1523,10 @@ function told({ kind, data }) {
 	return `${kind}  ${Object.entries(data).filter(([, value]) => value !== null && value !== false && value !== 0).map(([name, value]) => `${name} ${inWords(value)}`).join(", ")}`;
 }
 var plugin = (leafpeek) => {
-	const { helpers } = leafpeek;
+	const { helpers, items } = leafpeek;
 	/** The last events, oldest first, each with its time and its words. */
 	const last = [];
-	const memory = new Remembered(helpers);
+	const memory = new Remembered(helpers, (name) => items.allNamed(name).length > 0);
 	/** The world that the last event `whereabouts_changed` named. */
 	let world = null;
 	/** The last look, for the pictures between it and the next. */
@@ -1547,10 +1552,10 @@ var plugin = (leafpeek) => {
 	/** All that is drawn from a look: the boxes around the areas, and the rest. What is remembered goes by it. */
 	const looked = (state) => {
 		const around = boxes(state);
-		const [items, others] = placed(state, memory, state.unread.length > 0 ? around.flatMap((group) => textsOf(group.items)) : [], helpers);
+		const [found, others] = placed(state, memory, state.unread.length > 0 ? around.flatMap((group) => textsOf(group.items)) : [], helpers);
 		return [around, [
 			noticed(state.time),
-			...items,
+			...found,
 			{
 				name: "descriptions",
 				items: numbers(state)

@@ -11,7 +11,7 @@ export function filled(value: unknown): boolean {
   return (Array.isArray(value) ? value : Object.keys(value)).length > 0;
 }
 
-/** A text as it stands inside of a list. */
+/** A text as it stands inside of a list. Of the letters that cannot be seen only these three can come: LeafPeek reads no others. */
 function quoted(text: string): string {
   const quote = text.includes("'") && !text.includes('"') ? '"' : "'";
   const letters = text.replace(/[\\\n\r\t]/g, (letter) => ({ "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t" })[letter] ?? letter);
@@ -20,7 +20,7 @@ function quoted(text: string): string {
 
 const inside = (value: unknown): string => (typeof value === "string" ? quoted(value) : shown(value));
 
-/** Any value. */
+/** Any value. A number of less than 0.0001 would be written in another way than in the old texts, but the game shows two digits after the point at most. */
 export function shown(value: unknown): string {
   if (value === null || value === undefined) return "None";
   if (typeof value === "boolean") return value ? "True" : "False";

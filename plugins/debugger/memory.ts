@@ -39,21 +39,24 @@ function complete(now: Entry, then: Entry): Entry | null {
 
 export class Remembered {
   readonly #helpers: Helpers;
+  readonly #isItem: (name: string) => boolean;
   #lists = new Map<ListName, HeldList<Entry, Entry["place"]>>();
   /** It knows that the bar of a player's shop turns whole pages, and by itself when the shop is closed. */
   shop: InstanceType<Helpers["RememberedShop"]>;
   /** Numbers the rows of a player's shop by their true place in it. */
   slots: InstanceType<Helpers["ShopSlots"]>;
 
-  constructor(helpers: Helpers) {
+  /** `isItem`: whether an item has this name. A row of a player's shop is forgotten once the mouse shows that another item stands there. */
+  constructor(helpers: Helpers, isItem: (name: string) => boolean) {
     this.#helpers = helpers;
-    this.shop = new helpers.RememberedShop();
+    this.#isItem = isItem;
+    this.shop = new helpers.RememberedShop({ isItem });
     this.slots = new helpers.ShopSlots();
   }
 
   /** Another one that knows the same, to draw a picture with that nothing may be remembered of. */
   copy(): Remembered {
-    const other = new Remembered(this.#helpers);
+    const other = new Remembered(this.#helpers, this.#isItem);
     other.#lists = new Map(this.#lists); // a list is put in the place of the one before, and never changed
     other.shop = this.shop.copy();
     other.slots = this.slots.copy();

@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { type PlayedBook, playBook } from "@leafpeek/plugin-kit/testing";
+import { type PlayedBook, playBook, tableTexts } from "@leafpeek/plugin-kit/testing";
 import { describe, expect, test } from "vitest";
 import { changed } from "../../web/plugin-kit/src/book.js";
 import { PANELS_OF_READERS, PANELS_OF_VALUES } from "../../web/plugin-kit/src/panels.js";
@@ -10,6 +10,7 @@ import theDebugger from "../debugger/index.js";
 import { inOldForms } from "./old-forms.js";
 
 const read = (path: string): Buffer => readFileSync(new URL(`../../${path}`, import.meta.url));
+const tables = tableTexts(["items"], (file) => read(`leafpeek/tables/${file}`).toString("utf8"));
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 
 interface Line {
@@ -44,11 +45,11 @@ function withoutStrange(book: string): { text: string; runs: number; messages: n
 
 const BOOKS = [
   { name: "the first book", text: read("rust/books/debugger.jsonl").toString("utf8").replaceAll("\r\n", "\n"), turned: inOldForms, runs: 387, messages: 1676, strange: { runs: 35, messages: 542 } },
-  { name: "the book of pictures between two looks", text: gunzipSync(read("rust/books/debugger-pictures.jsonl.gz")).toString("utf8"), turned: undefined, runs: 419, messages: 3241, strange: { runs: 35, messages: 1049 } },
+  { name: "the book of pictures between two looks", text: gunzipSync(read("rust/books/debugger-pictures.jsonl.gz")).toString("utf8"), turned: undefined, runs: 422, messages: 3259, strange: { runs: 35, messages: 1049 } },
 ];
 
 describe.each(BOOKS)("$name", ({ text, turned, runs, messages, strange }) => {
-  const played = (plugin: typeof theDebugger | URL, book: string): PlayedBook => playBook(plugin, book, { sha256, turned });
+  const played = (plugin: typeof theDebugger | URL, book: string): PlayedBook => playBook(plugin, book, { sha256, tables, turned });
 
   test("every answer of the sources is the book's", () => {
     expect(played(theDebugger, text)).toEqual({ runs, messages, different: [] });

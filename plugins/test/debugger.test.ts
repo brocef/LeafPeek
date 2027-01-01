@@ -2,6 +2,7 @@
 import { expect, test } from "vitest";
 import { PANELS_OF_READERS } from "../../web/plugin-kit/src/panels.js";
 import { shows } from "../debugger/areas.js";
+import { justBefore } from "../debugger/between.js";
 import { wide } from "../debugger/geometry.js";
 import { fitting } from "../debugger/unread.js";
 import { cut, fixed, lettersIn } from "../debugger/words.js";
@@ -39,4 +40,13 @@ test("a text that is cut to a width is as long as it can be", () => {
 test("a number exactly in the middle is rounded to the even one", () => {
   expect([0.5, 1.5, 2.5, 1234.5, 0.49999999999999994, 2.5000000000000004, -0.5, -1.5].map((number) => fixed(number))).toEqual(["0", "2", "2", "1234", "0", "3", "-0", "-2"]);
   expect([0.25, 0.35, 0.75, 12.05, 3].map((number) => fixed(number, 1))).toEqual(["0.2", "0.3", "0.8", "12.1", "3.0"]);
+});
+
+test("the time just before another one is smaller, and nothing lies between them", () => {
+  for (const time of [0, 1, 0.1, 1000.25, 1e9, 2 ** 52, -1, -1000.25]) {
+    const before = justBefore(time);
+    expect(before, String(time)).toBeLessThan(time);
+    expect([before, time], String(time)).toContain((before + time) / 2);
+  }
+  expect([justBefore(0), justBefore(1), justBefore(-1)]).toEqual([-Number.MIN_VALUE, 1 - Number.EPSILON / 2, -1 - Number.EPSILON]);
 });

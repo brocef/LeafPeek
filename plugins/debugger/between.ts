@@ -61,10 +61,11 @@ export function laidOver(look: State, newest: State, replaced: ReadonlyMap<strin
 }
 
 const bits = new DataView(new ArrayBuffer(8));
-/** The next smaller number, for one above 0. */
-function justBefore(number: number): number {
+/** The next smaller number. */
+export function justBefore(number: number): number {
+  if (number === 0) return -Number.MIN_VALUE;
   bits.setFloat64(0, number);
-  bits.setBigUint64(0, bits.getBigUint64(0) - 1n);
+  bits.setBigUint64(0, bits.getBigUint64(0) + (number > 0 ? -1n : 1n));
   return bits.getFloat64(0);
 }
 
