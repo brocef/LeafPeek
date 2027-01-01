@@ -1,0 +1,5 @@
+## For plugin authors
+
+- With the kit, an error of `leafpeek.files` now has a `reason`, one word such as "no room" or "too large", so that your plugin can tell its player in its own words why something was not saved (docs/plugins.md, "Files").
+- With the kit, a folder that lies in the place of one of your plugin's files is now refused. Until now `read` said that there was no such file, and `remove` did nothing.
+- With the kit, `awayAfter` of a `Presence` can be read and set at any time, for a plugin in which the player chooses after how long they are away. A silence that lasts already goes on (docs/plugins.md, "Whether the player is there").

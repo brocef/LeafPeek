@@ -8,13 +8,13 @@ import { FILES_COUNT_OVER, GUARD_COUNTS_OVER, Allowed, READER_COUNTS_OVER, ROOM 
 import { type Folder, filesIn, wrongName } from "../src/files.js";
 import { inMemory } from "../src/files-in-memory.js";
 import { type Disk, onDisk } from "../src/files-on-disk.js";
-import type { PluginFiles } from "../src/own-files.js";
+import type { FileError, PluginFiles } from "../src/own-files.js";
 import { FilesOfLeafPeek } from "../src/shut-in/files.js";
 import { event, play, playInTurn, state } from "../src/testing.js";
 
 type Came = true | string | number | null | { name: string; size: number }[];
 interface Step { does: "list" | "read" | "write" | "append" | "move" | "remove"; name?: string; to?: string; size?: number; came: Came }
-interface Cases { largest: number; room: number; names: Record<"taken" | "no name" | "name of Windows", string[]>; runs: { what: string; there: Record<string, number>; steps: Step[]; left: Record<string, number> }[] }
+interface Cases { largest: number; room: number; names: Record<"taken" | "no name" | "name of Windows", string[]>; runs: { what: string; there: Record<string, number>; folders?: string[]; steps: Step[]; left: Record<string, number> }[] }
 const cases: Cases = JSON.parse(fs.readFileSync(new URL("../../../tests/plugin-files.json", import.meta.url), "utf8"));
 
 const folders: string[] = [];
@@ -48,32 +48,44 @@ function page(folder: Folder, clock = { now: 0 }, after: (does: () => void, mill
   return { folder: plugins.folder, sent, log, plugins };
 }
 
-const PLACES: [string, () => Folder][] = [["in a test", () => inMemory(new Map())], ["on a disk", () => onDisk(disk, onADisk(), never)], ["in a page", () => page(inMemory(new Map())).folder]];
+/** Each with these folders in files' places. */
+const PLACES: [string, (folders?: string[]) => Folder][] = [
+  ["in a test", (folders) => inMemory(new Map(), new Set(folders))],
+  ["on a disk", (folders = []) => { const folder = onADisk(); for (const name of folders) fs.mkdirSync(join(folder, name), { recursive: true }); return onDisk(disk, folder, never); }],
+  ["in a page", (folders) => page(inMemory(new Map(), new Set(folders))).folder],
+];
+/** Why it was refused, in the word that a plugin gets. */
+const reasonOf = (given: Promise<unknown>): Promise<unknown> => given.then(() => "nothing was refused", (error: Error & { reason?: unknown }) => error.reason);
 
 describe.each(PLACES)("files %s", (_, made) => {
   const x = (size: number) => new Uint8Array(size).fill(120);
+  let reason: unknown;
   async function done(files: PluginFiles, { does, name = "", to = "", size = 0 }: Omit<Step, "came">): Promise<Came> {
+    reason = undefined;
     try {
       if (does === "list") return [...(await files.list())];
       if (does === "read") return (await files.readBytes(name))?.length ?? null;
       await (does === "write" || does === "append" ? files[does](name, x(size)) : does === "move" ? files.move(name, to) : files.remove(name));
       return true;
     } catch (error) {
+      reason = (error as FileError).reason;
       return (error as Error).message;
     }
   }
   /** What a plugin's author reads. */
   const SAYS: Record<string, string> = {
     "no name": "one word with an ending", "name of Windows": "Windows keeps this name", "too large": "at most 1,000,000 bytes", "no room": "there is no room for it", "too many": "at most 200 files", "not there": "there is no file of this name", "there already": "there is a file of the new name already",
+    "failed": "Nothing has changed",
   };
 
-  test.each(cases.runs)("$what", async ({ there, steps, left }) => {
-    const { files } = filesIn(made());
+  test.each(cases.runs)("$what", async ({ there, folders, steps, left }) => {
+    const { files } = filesIn(made(folders));
     for (const [name, size] of Object.entries(there)) await files.write(name, x(size));
     for (const { came, ...step } of steps) {
       const now = await done(files, step);
-      if (typeof came === "string") expect(now, JSON.stringify(step)).toMatch(new RegExp(`^leafpeek\\.files\\.${step.does}: .*${SAYS[came]}`));
+      if (typeof came === "string") expect(now, JSON.stringify(step)).toMatch(new RegExp(`^leafpeek\\.files${came === "failed" ? "(\\.[a-zA-Z]+)?" : `\\.${step.does}`}: .*${SAYS[came]}`)); // the disk's own refusals name no function
       else expect(now, JSON.stringify(step)).toEqual(came);
+      expect(reason, JSON.stringify(step)).toBe(typeof came === "string" ? came : undefined);
     }
     expect(Object.fromEntries((await files.list()).map(({ name, size }) => [name, size]))).toEqual(left);
   });
@@ -82,6 +94,7 @@ describe.each(PLACES)("files %s", (_, made) => {
     const { files } = filesIn(made());
     for (let number = 0; number < 200; number += 1) await files.write(`${number}.txt`, "x");
     await expect(files.write("another.txt", "x")).rejects.toThrow(SAYS["too many"]);
+    expect(await reasonOf(files.write("another.txt", "x"))).toBe("too many");
     await files.write("7.txt", "xx");
     await files.remove("8.txt");
     await files.append("another.txt", "x");
@@ -96,6 +109,7 @@ describe.each(PLACES)("files %s", (_, made) => {
     await files.write("b.bin", new Uint8Array([1, 255, 0, 9]).subarray(1, 3));
     expect(await files.readBytes("b.bin")).toEqual(new Uint8Array([255, 0]));
     await expect(files.read("b.bin")).rejects.toThrow(/the file is no text\. leafpeek\.files\.readBytes gives its bytes/);
+    expect(await reasonOf(files.read("b.bin"))).toBe("no text");
   });
 
   test("what is called without waiting is done in its order, with what was given then, and an error stops nothing after it", async () => {
@@ -124,6 +138,12 @@ test("what is no text and no bytes is an error that says what is taken", async (
   const { files } = filesIn(inMemory(new Map()));
   for (const wrong of [{ a: 1 }, undefined, 5, [1, 2], new ArrayBuffer(4)]) await expect(files.write("a.json", wrong as never)).rejects.toThrow("leafpeek.files.write takes a text, such as one of JSON.stringify, or a Uint8Array");
   await expect(filesIn(undefined).files.list()).rejects.toThrow("the plugin has no place for files here");
+  expect(await reasonOf(filesIn(undefined).files.list())).toBe("failed");
+  // A newer LeafPeek can have a word that this kit does not know, and a place can break in a way of its own
+  expect(await reasonOf(filesIn(async () => ({ refused: "a new word" as never })).files.list())).toBe("failed");
+  expect(await reasonOf(filesIn(async () => { throw new Error("it broke"); }).files.list())).toBe("failed");
+  // A wrong argument is the author's mistake
+  expect(await reasonOf(files.write("a.json", 5 as never))).toBeUndefined();
 });
 
 describe("on a disk", () => {
@@ -135,6 +155,7 @@ describe("on a disk", () => {
     for (const [name, broken] of [["writeFileSync", (at: string) => { fs.writeFileSync(at, "ha"); throw Object.assign(new Error(`ENOSPC: ${at}`), { code: "ENOSPC" }); }], ["renameSync", () => { throw Object.assign(new Error("x"), { code: "EIO" }); }]] as const) {
       const { files } = filesIn(onDisk({ ...disk, fs: { ...fs, [name]: broken } } as unknown as Disk, folder, never));
       for (const does of ["write", "append"] as const) await expect(files[does]("a.txt", "half")).rejects.toThrow(/^leafpeek\.files: the disk refuses it \((ENOSPC|EIO)\)\. Nothing has changed$/);
+      expect(await reasonOf(files.write("a.txt", "half"))).toBe(name === "writeFileSync" ? "no room" : "failed"); // a full disk, and one that is broken
       expect([all(folder), fs.readFileSync(join(folder, "a.txt"), "utf8")]).toEqual([["a.txt"], "old"]);
     }
   });
@@ -191,6 +212,7 @@ describe("on a disk", () => {
     await files.write("a.txt", "x");
     fs.writeFileSync(join(folder, "Notes.txt"), "a person's");
     for (const does of [() => files.write("notes.txt", "x"), () => files.append("notes.txt", "x"), () => files.move("a.txt", "notes.txt")]) await expect(does()).rejects.toThrow("differs from this one only in capital letters");
+    expect(await reasonOf(files.write("notes.txt", "x"))).toBe("other capitals");
     expect([await files.read("notes.txt"), all(folder), fs.readFileSync(join(folder, "Notes.txt"), "utf8")]).toEqual([null, ["Notes.txt", "a.txt"], "a person's"]);
   });
 
@@ -239,6 +261,7 @@ describe("in a page", () => {
     const [well, wrong] = ["fulfilled", "rejected"].map((how) => lasts.filter(({ status }) => status === how));
     expect([well!.length, wrong!.length, log.length, waits.length]).toEqual([14, 6, 6, 1]); // 228 in all
     expect((wrong![0] as PromiseRejectedResult).reason.message).toMatch(/^leafpeek\.files\.write: it was given up: LeafPeek ends/);
+    expect((wrong![0] as PromiseRejectedResult).reason.reason).toBe("at the end");
     expect(log[0]).toMatch(/^leafpeek\.files\.write was given up, and nothing has changed/);
   });
 

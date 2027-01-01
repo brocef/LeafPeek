@@ -1213,6 +1213,9 @@ fn what_comes_of_a_file_is_what_the_kit_says() {
         for (name, size) in sizes("there") {
             assert_eq!(played.refuses(&wanted("write", &name, Some(size)), &vec![b'x'; size]), "");
         }
+        for name in run.get("folders").and_then(Json::list).unwrap_or_default() {
+            played.files.make_folders(&Path::new("/leafpeek-data").join(ITS).join(name.text().unwrap())).unwrap();
+        }
         for step in run.get("steps").and_then(Json::list).unwrap() {
             let does = step.get("does").and_then(Json::text).unwrap();
             let size = step.get("size").and_then(Json::whole).map(|size| size as usize);

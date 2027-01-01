@@ -6,7 +6,7 @@
 //! A name is one word without a folder, so whatever a plugin asks for lies in its own folder.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use files::{Files, Found, Memory};
@@ -111,6 +111,9 @@ impl Folder {
         let path = self.path.join(name);
         let mut settled = name;
         let failed = |_: io::Error| FAILED;
+        // It is no file, and not one that is missing either: a plugin would take what it kept for gone
+        let free = |path: &Path| if self.files.is_folder(path) { Err(FAILED) } else { Ok(()) };
+        free(&path)?;
         match does {
             "read" => {
                 let size = self.there().into_iter().find(|file| file.path == name).map(|file| file.size as usize);
@@ -125,6 +128,7 @@ impl Folder {
             "move" => {
                 settled = looked_at(wanted.get("to"))?;
                 let to = self.path.join(settled);
+                free(&to)?;
                 if !self.files.is_file(&path) {
                     return Err("not there");
                 }

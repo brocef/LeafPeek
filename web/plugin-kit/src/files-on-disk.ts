@@ -1,5 +1,5 @@
 // A plugin's files under `leafpeek run`, where the kit writes into the plugin's folder by itself: messages there are lines of text, and LeafPeek takes no files through them.
-import { type Folder, refusal, wrongName } from "./files.js";
+import { type Folder, fileError, refusal, wrongName } from "./files.js";
 import type { FileRecord } from "./own-files.js";
 
 interface About { isFile(): boolean; isDirectory(): boolean; size: number }
@@ -23,6 +23,9 @@ const NEW = "~new";
 const [TRIES, PAUSE] = [40, 50];
 const codeOf = (error: unknown): string => String((error as { code?: unknown } | null)?.code ?? "");
 const HELD = ["EPERM", "EACCES", "EBUSY"];
+/** The disk is full, or what the computer's user may have of it. */
+const FULL = ["ENOSPC", "EDQUOT"];
+const inTheWay = (): Error => Object.assign(new Error("a folder has this name"), { code: "EISDIR" });
 
 /** @param after calls it so many milliseconds later */
 export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => void, milliseconds: number) => void): Folder {
@@ -74,7 +77,7 @@ export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => v
     try {
       fs.renameSync(at(from), at(to));
     } catch (error) {
-      throw isFolder(to) ? Object.assign(new Error("a folder has this name"), { code: "EISDIR" }) : error;
+      throw isFolder(to) ? inTheWay() : error;
     }
   });
 
@@ -103,6 +106,8 @@ export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => v
   clear();
   return async (wanted) => {
     try {
+      // Not one that is missing: a plugin would take what it kept for gone. One with other capital letters is another name, also where the disk does not tell them apart
+      if (wanted.does !== "list" && isFolder(wanted.name) && fs.readdirSync(folder).includes(wanted.name)) throw inTheWay();
       const there = list(), refused = refusal(wanted, there);
       if (refused) return { refused };
       const makes = wanted.does === "move" ? wanted.to : wanted.does === "write" || wanted.does === "append" ? wanted.name : null;
@@ -124,8 +129,9 @@ export function onDisk({ fs, path }: Disk, folder: string, after: (does: () => v
       }
       return {};
     } catch (error) {
-      if (!codeOf(error)) throw error;
-      throw new Error(`leafpeek.files: the disk refuses it (${codeOf(error)}). Nothing has changed`); // Node's own words have the whole path in them
+      const code = codeOf(error);
+      if (!code) throw error;
+      throw fileError(`leafpeek.files: the disk refuses it (${code}). Nothing has changed`, FULL.includes(code) ? "no room" : "failed"); // Node's own words have the whole path in them
     }
   };
 }

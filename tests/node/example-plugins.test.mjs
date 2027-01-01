@@ -17,6 +17,8 @@ const guide = /\n## With the kit\n([^]*?)\n## /.exec(read(join(TREE, "docs", "pl
 const blocks = [...guide.matchAll(/```js\n([^]*?)```/g)].map(([, code]) => code);
 const plugins = blocks.filter((code) => manifestOf(code) !== null);
 const tests = blocks.filter((code) => code.includes('from "node:test"'));
+/** The lines in which a plugin looks at why a file was refused. They stand inside of a plugin's function. */
+const refused = blocks.filter((code) => code.includes("error.reason"));
 
 /** A manifest's lines `name: value`. LeafPeek itself reads the whole of it. */
 const said = (code) => Object.fromEntries([...manifestOf(code).matchAll(/^(\w+): *(.*)$/gm)].map(([, name, value]) => [name, value]));
@@ -125,6 +127,18 @@ test("what the player puts on the shopping list is there the next time, and what
   assert.deepEqual([next.drawings[0].panel[1].rows.length, next.files], [2, { "list.json": '[{"name":"Red Potion","left":100}]' }]);
 });
 
+test("the guide's lines for a file that is refused tell the player why", async () => {
+  assert.equal(refused.length, 1);
+  const saves = new Function("files", "wanted", `return (async () => { let notice;\n${refused[0]}\nreturn notice; })();`);
+  const notice = async (kept, wanted) => {
+    let found;
+    await playInTurn(async ({ files }) => { found = await saves(files, wanted); }, [], { files: kept });
+    return found;
+  };
+  const full = Object.fromEntries([1, 2, 3, 4, 5].map((number) => [`${number}.txt`, "x".repeat(1_000_000)]));
+  assert.deepEqual([await notice({}, []), await notice(full, []), await notice({}, ["x".repeat(1_000_000)])], [null, "There is no room to save your list", "Your list could not be saved"]);
+});
+
 test("the guide's tests run, and its line for types is one", (t) => {
   assert.equal(tests.length, 2);
   const folder = folderFor(t);
@@ -139,7 +153,7 @@ test("the guide's tests run, and its line for types is one", (t) => {
   assert.equal(done.status, 0, done.stdout + done.stderr);
   assert.match(done.stdout, /pass 2/);
 
-  const typed = blocks.filter((code) => !plugins.includes(code) && !tests.includes(code));
+  const typed = blocks.filter((code) => !plugins.includes(code) && !tests.includes(code) && !refused.includes(code));
   assert.equal(typed.length, 1);
   writeFileSync(join(folder, "plugin-kit.d.ts"), read(join(kit, "plugin-kit.d.ts")));
   const wrong = typed[0].replace("{}", "{ leafpeek.paint(); }");

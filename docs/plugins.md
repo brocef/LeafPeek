@@ -317,6 +317,31 @@ Each gives a promise.
 - **A name is one word with an ending,** such as `list.json`, of at most 100 of the letters `a` to `z`, digits, `_` and `-`. It begins with a letter or a digit. There are no capital letters, since Windows and a Mac take `List.json` and `list.json` for one file. The names that Windows keeps for itself, such as `con.json`, do not work anywhere.
 - **At most 1 MB for a file, 5 MB for all, and 200 files.** What is too much is refused with an error, and the old file stays. A file can always be written smaller, or removed.
 - **In a browser there can be less.** All that LeafPeek keeps there has a limit, and plugins from files have at most 50 MB and 200 files together, the plugins themselves and their settings among them. Your plugin is then refused with the same error, "there is no room for it", also below its own 5 MB, and its page tells the player. So catch the error, and go on without what you could not save.
+- **A folder in a file's place** is refused, also by `read`. In `leafpeek run` a person can have made one. It is not taken for a file that is missing, so your plugin does not believe that nothing was kept.
+
+**What is refused** is an error with a `reason`, one word for your plugin to decide by. Its `message` is a sentence for you, and nothing for a player.
+
+```js
+  try {
+    await files.write("list.json", JSON.stringify(wanted));
+    notice = null;
+  } catch (error) {
+    notice = error.reason === "no room" ? "There is no room to save your list" : "Your list could not be saved";
+  }
+```
+
+| `reason` | |
+|---|---|
+| `"no room"` | the plugin has used up its 5 MB, or the browser or the disk has no more |
+| `"too large"` | the file would have more than 1 MB |
+| `"too many"` | the plugin has 200 files already |
+| `"no text"` | `read` of a file that is no text. `readBytes` gives its bytes |
+| `"not there"`, `"there already"` | of `move`: there is no such file, or there is one of the new name |
+| `"no name"`, `"name of Windows"`, `"other capitals"` | no file can have this name, or not beside one that is there |
+| `"at the end"` | LeafPeek ends, and there was no time left |
+| `"failed"` | everything else, such as a broken disk, or a folder in the file's place |
+
+Something else than a text or a `Uint8Array` to write is a mistake in your plugin: a `TypeError`, without a `reason`.
 
 **Saving.**
 
@@ -708,6 +733,7 @@ The manifest needs `events: [exp_progress, exp_received, mesos_gained, item_gain
 - **It begins with the `time` of a state.**
 - **Give it every state and every event** that can hold a sign, in the order in which they come.
 - **`awaySince`** is the time of the last sign once the player is away, after 120 seconds without one. `new Presence(time, { awayAfter: 300 })` waits longer.
+- **`awayAfter` can be read and set later,** as `presence.awayAfter = 300` when the player changes a setting of yours. A silence that lasts already goes on, and the new time counts from the next state. Who is away already stays so until the next sign.
 - **`see` and `hear` give the silence that a sign has just ended,** or `null`: its `start`, `end`, `sign` (such as `"another map"`), and `away`, whether it was long enough.
 - **`sign(time, words)`** is for a sign that only your plugin knows, such as a click on its button.
 - **It knows only what your plugin gets.** Windows count without being named in `reads`; EXP, HP and the map are always read.

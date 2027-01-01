@@ -8,11 +8,23 @@ export interface FileRecord {
 }
 
 /**
+ * Why something of `leafpeek.files` was refused, in one word, such as "no room" where the plugin has used up its 5 MB or the browser has no more, and "too large" for a file of more than 1 MB. "failed" is all that LeafPeek
+ * cannot say more of, such as a broken disk.
+ */
+export type FileReason =
+  | "no name" | "name of Windows" | "other capitals" | "too large" | "no room" | "too many" | "not there" | "there already" | "no text" | "at the end" | "failed";
+
+/** What a function of `leafpeek.files` throws when LeafPeek refuses it. Its `message` is for you, and `reason` is for your plugin to decide by. */
+export interface FileError extends Error {
+  readonly reason: FileReason;
+}
+
+/**
  * The plugin's own files, which nobody else reads or writes. They are still there when LeafPeek starts the next time.
  *
  * A name is one word with an ending, such as "list.json": the letters a to z, digits, _ and -, and at most 100 letters. A file has at most 1 MB, and all of them together at most 5 MB and 200 files.
  *
- * Each function gives a promise. What LeafPeek refuses is an error that says why, and then nothing has changed. They are done one after the other, in the order in which they were called.
+ * Each function gives a promise. What LeafPeek refuses is an error that says why, a `FileError`, and then nothing has changed. They are done one after the other, in the order in which they were called.
  */
 export interface PluginFiles {
   /** The text of a file, or null when there is none of this name. */

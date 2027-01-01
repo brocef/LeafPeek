@@ -3,7 +3,7 @@
 // (rust/web/src/shut_in/own_files.rs) to the same cases.
 import { ROOM } from "../../library/src/reader/plugins/allowed.js";
 import { OF_WINDOWS } from "./manifest.js";
-import type { FileRecord, PluginFiles } from "./own-files.js";
+import type { FileError, FileReason, FileRecord, PluginFiles } from "./own-files.js";
 
 /** What a plugin wants of its files, looked at. */
 export type Wanted =
@@ -24,8 +24,11 @@ const WHY = {
   "other capitals": "there is a file already whose name differs from this one only in capital letters, which Windows and a Mac take for the same. Nothing has changed",
   "at the end": "it was given up: LeafPeek ends, and the plugin has saved as much as LeafPeek takes in 10 seconds. Nothing has changed",
   "failed": "LeafPeek could not do it. Nothing has changed",
-} as const;
+} as const satisfies Record<Exclude<FileReason, "no text">, string>;
 export type Refused = keyof typeof WHY;
+
+/** An error for the plugin: the sentence for its author, and the reason for the plugin itself. */
+export const fileError = (sentence: string, reason: FileReason): FileError => Object.assign(new Error(sentence), { reason });
 
 export interface Came {
   refused?: Refused;
@@ -75,14 +78,15 @@ export function filesIn(folder: Folder | undefined): { files: PluginFiles; done(
   let last: Promise<unknown> = Promise.resolve();
 
   async function asks(from: keyof PluginFiles, wanted: Wanted): Promise<Came> {
-    const fails = (why: Refused): Error => new Error(`leafpeek.files.${from}: ${WHY[why] ?? WHY.failed}`);
+    // A newer LeafPeek can have a word that this kit does not know
+    const fails = (why: Refused): FileError => (Object.hasOwn(WHY, why) ? fileError(`leafpeek.files.${from}: ${WHY[why]}`, why) : fails("failed"));
     // What is wrong whatever lies there is told without asking
     const wrong = refusal(wanted, []);
     if (wrong && wrong !== "not there") throw fails(wrong);
-    if (!folder) throw new Error(`leafpeek.files.${from}: the plugin has no place for files here`);
+    if (!folder) throw fileError(`leafpeek.files.${from}: the plugin has no place for files here`, "failed");
     const before = last, comes = (async () => { await before; return folder(wanted); })();
     last = comes.catch(() => undefined);
-    const came = await comes;
+    const came = await comes.catch((error: unknown) => { throw error instanceof Error && "reason" in error ? error : fileError(error instanceof Error ? error.message : String(error), "failed"); });
     if (came.refused) throw fails(came.refused);
     return came;
   }
@@ -103,7 +107,7 @@ export function filesIn(folder: Folder | undefined): { files: PluginFiles; done(
         try {
           return decoded.decode(bytes);
         } catch {
-          throw new Error("leafpeek.files.read: the file is no text. leafpeek.files.readBytes gives its bytes, and leafpeek.files.move can put it aside");
+          throw fileError("leafpeek.files.read: the file is no text. leafpeek.files.readBytes gives its bytes, and leafpeek.files.move can put it aside", "no text");
         }
       },
       readBytes: (name) => read("readBytes", name),
