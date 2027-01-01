@@ -57,7 +57,7 @@ Measured on 2026-12-27 on a Mac, in Chromium with a profile of its own, from the
 | Bytes, not compressed | 8,181,951 |
 | **Each later visit** with the same version | 1 request, `worker.js`, answered 304 without content |
 
-- **Since 31 December 2026 there are more requests** than the table says: with the first two comes `own-party_quester.js`, and once the plugins start, `plugin-frame.html` (twice), `plugin-guard.js`, `plugin-kit.js` and three tables. Together they are about 0.1 MB, compressed. `test/browser/share.test.ts` holds the list.
+- **Since 31 December 2026 there are more requests** than the table says: with the first two comes `own-party_quester.js`, from version 0.5.0 on also `own-debugger.js`, and once the plugins start, `plugin-frame.html` (twice), `plugin-guard.js`, `plugin-kit.js` and three tables. Together they are about 0.1 MB, compressed. `test/browser/share.test.ts` holds the list.
 - **How they were counted:** the requests as the tests' own server (`test/browser/front.ts`) got them, and the bytes by compressing these files. The headers of the answers are not in it.
 - **How well Vercel compresses `leafpeek.wasm`** was not measured. The page says "about 3 MB" (`app/(player)/sharing-words.ts`).
 - **A new version of LeafPeek** is loaded whole again, since its files have other addresses.

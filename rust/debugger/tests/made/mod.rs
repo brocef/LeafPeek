@@ -1,4 +1,4 @@
-//! Made-up pictures as messages to the Debugger: for its tests, and for the book that `rust/dev/src/debugger_book.rs` writes.
+//! Made-up pictures as messages to the Debugger, for its tests. The book `rust/books/debugger-pictures.jsonl.gz` was made with them too.
 #![allow(clippy::unwrap_used)]
 
 use types::{Json, Object};

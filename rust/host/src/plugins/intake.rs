@@ -80,6 +80,8 @@ pub(super) struct Shared {
     /// The program's output has ended.
     pub reading_done: bool,
     drawing: Arc<Drawing>,
+    /// A drawing was accepted, be it one of nothing.
+    has_drawn: bool,
     refused: String,
     /// The newest `draw` not checked yet.
     newest: Option<Json>,
@@ -131,6 +133,11 @@ impl Intake {
 
     pub fn drawing(&self) -> Arc<Drawing> {
         locked(&self.shared).drawing.clone()
+    }
+
+    /// Whether it has drawn, be it nothing: a drawing of nothing is the same as none.
+    pub fn has_drawn(&self) -> bool {
+        locked(&self.shared).has_drawn
     }
 
     /// Why its last drawing was refused, until one is accepted.
@@ -261,7 +268,7 @@ impl Intake {
             shared.checking = false;
             match drawing {
                 Ok(drawing) => {
-                    (shared.drawing, shared.refused) = (Arc::new(drawing), String::new());
+                    (shared.drawing, shared.has_drawn, shared.refused) = (Arc::new(drawing), true, String::new());
                     None
                 }
                 Err(why) => self.refusal(&mut shared, &why),

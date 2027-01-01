@@ -5,8 +5,8 @@ mod book;
 #[cfg(target_os = "macos")]
 mod capture_times;
 mod cases;
+mod changes;
 mod commands_book;
-mod debugger_book;
 mod development;
 mod elements;
 mod engine;
@@ -52,7 +52,6 @@ mod showable;
 #[cfg(test)]
 mod shows_everything;
 mod side_by_side;
-mod small_plugins;
 #[cfg(test)]
 mod strips;
 mod testing;
@@ -102,8 +101,6 @@ leafpeek-dev cutting <book.jsonl.gz> [--show] [--first]
     The same for the book of the commands that cut the items' pictures and the pointer's hand from recordings.
 leafpeek-dev development <book.jsonl.gz> [--show] [--first]
     The same for the book of the Development plugin.
-leafpeek-dev small-plugins <book.jsonl> [--show] [--first]
-    The same for the book of the Debugger: each of its runs is played again. Party Quester's is played by `npm test`.
 leafpeek-dev played <book.jsonl.gz> [--show] [--first]
     Plays the evenings of a book again that the Progression Tracker or the Market Analyzer of the Rust version played (`write-played`), and compares every answer.
 leafpeek-dev ground <book.jsonl> [--show] [--first]
@@ -206,9 +203,6 @@ fn run(all: Vec<String>) -> Result<bool, String> {
     if command == "write-played" {
         return played::write(&words.collect::<Vec<_>>());
     }
-    if command == "debugger-book" {
-        return debugger_book::run(&words.collect::<Vec<_>>());
-    }
     if command == "plugin" {
         return plugin_program::run(&words.next().unwrap_or_default()).map(|()| true);
     }
@@ -240,7 +234,6 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "making" | "cutting" => making_book::compare(one_file()?, &command, given.show, given.first),
         "development" => development::compare(one_file()?, given.show, given.first),
         "played" => played::compare(one_file()?, given.show, given.first),
-        "small-plugins" => small_plugins::compare(one_file()?, given.show, given.first),
         "engine" => engine::compare(one_file()?, pictures()?, given.show, given.first),
         "visits" => visits::compare(one_file()?, given.show, given.first),
         "commands" => commands_book::compare(one_file()?, pictures()?, given.show, given.first),
@@ -268,7 +261,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),
         _ => Err(format!(
-            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{HELP}",
+            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{HELP}",
             testing::HELP,
             look_files::HELP,
             elements::HELP,
@@ -276,8 +269,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
             kit_helpers::HELP,
             kit_states::HELP,
             faults::HELP,
-            played::HELP,
-            debugger_book::HELP
+            played::HELP
         )),
     }
 }

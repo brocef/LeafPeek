@@ -288,7 +288,6 @@ version = "0.5.0-dev"
 dependencies = [
  "jiff",
  "leafpeek-around",
- "leafpeek-debugger",
  "leafpeek-development",
  "leafpeek-engine",
  "leafpeek-files",
@@ -672,7 +671,6 @@ dependencies = [
 name = "leafpeek-web"
 version = "0.5.0-dev"
 dependencies = [
- "leafpeek-debugger",
  "leafpeek-development",
  "leafpeek-engine",
  "leafpeek-files",
