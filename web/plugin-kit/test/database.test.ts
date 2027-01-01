@@ -7,7 +7,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import { playCase } from "../../../tests/plugin-database.mjs";
 import type { Piece } from "../src/database-place.js";
 import { Program, moduleOf } from "../src/database-program.js";
+import { databasesInMemory } from "../src/databases-in-memory.js";
+import { inMemory } from "../src/files-in-memory.js";
 import type { Database, DatabaseError, LeafPeek } from "../src/index.js";
+import { Running } from "../src/kit.js";
 import { type With, event, playInTurn, state } from "../src/testing.js";
 import { type End, NO_CARGO, NO_STORE, buildReader, hasCargo, inTheMemory, inTheReader, kitAt, store } from "./database-places.js";
 import { manifest } from "./given.js";
@@ -429,6 +432,18 @@ describe.runIf(store)("a database", () => {
     expect([new Set(said), numbersIn(db)]).toEqual([new Set(["refused"]), []]);
   });
 
+  test("a copy of the program that broke says so to everybody who calls it, and none of it runs", () => {
+    let breaks = false, asked = 0;
+    const program = new Program(moduleOf(store!), () => { asked += 1; if (breaks) throw new Error("the clock broke"); return 0; });
+    program.open(new Uint8Array(), 1_000_000);
+    program.run("create table a (b)");
+    breaks = true;
+    expect(() => program.ask("select 1 as a", [])).toThrow("SQLite's program broke, and nothing more can be asked of it");
+    [breaks, asked] = [false, 0];
+    for (const does of [() => program.ask("select 1 as a", []), () => program.change("insert into a values (1)", []), () => program.run("select 1"), () => program.begin(), () => program.takeBack(), () => program.look(), () => program.taken(), () => program.notTaken(), () => program.size]) expect(does).toThrow("SQLite's program broke before");
+    expect(asked).toBe(0);
+  });
+
   test("a copy for which there is no memory is no end: the same parts are found again", () => {
     const program = new Program(moduleOf(store!), () => 0);
     program.open(new Uint8Array(), 1_000_000);
@@ -490,6 +505,23 @@ describe.runIf(store)("a plugin with a database", () => {
     const fills = async (leafpeek: LeafPeek) => { const db = await leafpeek.database.open("a.sqlite3"); db.run("create table a (b); insert into a values (hex(zeroblob(100000)))"); };
     await expect(playInTurn(fills, [], { room: 100_000 })).rejects.toThrow("there is no room for this: a.sqlite3 may have 100,000 bytes now");
     await playInTurn(fills, [], { room: 300_000 });
+  });
+
+  test("hands over at its end what no time was left for, also what its `end` changes, and its files after that", async () => {
+    const files = new Map<string, Uint8Array>(), log: string[] = [];
+    const databases = databasesInMemory(files, { program: async () => store!, after: () => undefined }); // the second is never over
+    const running = new Running(async ({ database, files: its, end }) => {
+      const db = await database.open(DB);
+      db.run("create table a (b); insert into a values (1)");
+      end(async () => { db.change("insert into a values (2)"); await its.write("ended.txt", "yes"); db.change("insert into a values (3)"); });
+    }, { type: "hello" }, { where: "page", clock: { seconds: () => 0, date: () => "" }, files: inMemory(files), databases, log: (line) => log.push(line) });
+    await running.starting;
+    expect(files.size).toBe(0);
+    await running.receive({ type: "goodbye" });
+    expect([[...files.keys()].sort(), log]).toEqual([["ended.txt", DB], []]);
+    const end = inTheMemory();
+    await end.write(DB, files.get(DB)!);
+    expect(await numbersAt(end)).toEqual([1, 2, 3]);
   });
 
   test("without the line in its manifest it is told of it, and where there are no databases yet of that", async () => {

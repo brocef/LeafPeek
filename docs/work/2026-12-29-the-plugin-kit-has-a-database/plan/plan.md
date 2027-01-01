@@ -250,6 +250,46 @@ Measured on the same Mac before and after, 180 MB, three runs each, load 3.7 to 
   - The limit of 5 seconds goes by the same clock as `datetime('now')`. A test whose clock stands still has no limit then, and the guide for authors says so.
 - **On Windows:** `npm test`.
 
+#### As it was built
+
+1 January 2027. `web/plugin-kit/src/database.ts` has what a plugin calls, `own-database.ts` its types, `database-program.ts` speaks with SQLite, `database-opening.ts` opens and `database-saving.ts` hands over.
+
+**For step 6**
+
+- **The inner interface is `DatabasePlace`,** in `database-place.ts`: `program`, `read`, `change`, `stands`, `gaveUp` and `after`. `Around.databases` of `Running` takes it. Where it is missing, `open` says that there are no databases here yet. So it is now in a browser and with Node.
+- **The manifest's line** goes in as `database` of `Around.manifest`. The browser's worker and Node do not hand it on yet.
+- **Hand-overs and the plugin's files share one queue** (`inTurn` in `files.ts`), since the guard takes one question at a time. So a small file can go between two pieces.
+- **A piece that gets no clear answer** is an error of `change`, or a word in `refused`. In both cases the kit asks `stands`. So an answer that is late must not become an error: the place waits for it.
+- **At the goodbye** `Running` waits for the plugin's `end` and its files, then closes the database, then waits for files once more. What the two seconds allow is the place's business.
+- **The word that the check has begun, `start_anew`, and the guard's budget** are not there.
+
+**What is otherwise than planned**
+
+- **The spec says that `leafpeek.database` throws without the line in the manifest.** It is `open` whose promise fails, with the same sentence. There is nothing else to call.
+- **`saved()` and `close()` within `whole` are refused.** What they would promise is not committed yet and may be taken back.
+- **An `async` function for `whole` does not even begin.** What it does after its first `await` would otherwise be kept change by change. One that only gives a promise is taken back.
+- **After any refusal the next try comes by itself after 10 seconds,** and not only for want of room. A new change or `saved()` does not wait for it. A hand-over that always fails would otherwise look through the whole file every second.
+- **A call of `saved()` or `close()` fails only through a try that began after it.** The orders by chance showed why: a `close()` that came while an older try was failing gave up its changes, though the next try would have been taken.
+- **`open()` tells the reader what was given up only when there was no room,** since the player's sentence speaks of room alone. All other losses stand in the plugin's log, and in the error.
+- **`leafpeek.files` has one word more, `"open"`,** for `move` and `remove` of the database that is open. Step 8 adds it to the guide's table.
+- **A test can say how much room there is:** `room` in the third argument of `play` and `playInTurn`. Without it 5,000,000 bytes. The guide gets it in step 8.
+- **In a test a change goes over at once** and not after a second, so that a test finds it after each message. What waits longer goes by the clock of the messages.
+- **A new database has no file** until its first change.
+- **`npm test` builds SQLite's program,** where the computer can. Elsewhere the tests that need it are left out and say why. So `package.json` changed, and with it `leafpeek/host/web/app/built-from.json`.
+- **`leafpeek-dev kit-reader`** is new: the files of one plugin as LeafPeek's reader has them, for the tests. For it `own_files` of `rust/web` is public.
+
+**Orders by chance** (`web/plugin-kit/test/database-orders.test.ts`), with LeafPeek's own reader at the other end:
+
+- **What happens in them:** changes between any two messages, lost answers and lost questions, refusals, room that goes and comes, somebody else who touches the file, a program that breaks, small files in between, and `close` at any moment.
+- **How it is compared:** a second copy of SQLite's program is asked the same, and never handed over anything. So it can say what the whole file was at the moment of each copy. LeafPeek's file has to equal that in every byte.
+- **150 orders from a fixed seed** run with the tests, in about 4 seconds. By hand 4,513 others ran in 75 seconds, with 34,893 hand-overs taken, 5,213 questions or answers lost and 730 programs broken. All were right.
+
+**Left for later steps**
+
+- **For room, the kit's own rule still counts a database among the 5 MB,** as step 2 said. With Node that is wrong for LeafPeek's own plugins (step 9).
+- **After `"too much"` by a sort the memory stays.** Starting anew is step 6.
+- **A misspelt column of a row is `undefined` and no error,** unlike the kit's own objects: rows are plain objects, for speed. The guide should say it.
+
 ### 6. The whole way in a browser
 
 - **Changed:**
