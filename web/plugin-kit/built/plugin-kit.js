@@ -45,10 +45,10 @@
 // 8e096bbb5c490299f3d144fa47184e5f2a6c05d85e315dafd2d7bbacdf211655 web/plugin-kit/src/shut-in/kit-script.ts
 // 4490c9db5d228959eeeaa0a234ab1fa2f047862517b06442bd6ef642886bf136 web/plugin-kit/src/shut-in/log.ts
 // 6b847d3117ffb040f62b67c35dce98e282a0c7c2d9f60320a8b132931d3e8721 web/plugin-kit/src/shut-in/take-away.ts
-// e8d17b5e6a036f00ca4e0d69e72c44ec14e88537f2ba080f26381d686d29b2a3 web/plugin-kit/src/shut-in/worker.ts
+// 34cf64097437883755145438e1e88aba7985c08d6dbf312765738710da7755f0 web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// a5d2bf0d58294472239f89e6992200d84cd056da4c1a5123e9e04a06a9064bef the rest of this file
+// fd5361549895c3675a3ddfb763cd610c9b7491f2ef6f482d26286e05118bf3df the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
@@ -4968,17 +4968,24 @@
 		const { Blob, TextDecoder, URL, performance, setTimeout, console: browsers } = scope;
 		const post = scope.postMessage.bind(scope), now = performance.now.bind(performance);
 		const send = (message) => post(JSON.stringify(message));
-		const log = new Log((line) => send({
-			type: "log",
-			line
-		}), now);
 		const waiting = [];
-		let plugin, running, manifest, tables, files, over = false;
+		let name = "", plugin, running, manifest, tables, files, over = false;
+		/** A page shows a plugin's log nowhere. So whoever writes the plugin finds it in the browser's own tools too. With `%s` no sign in a line counts as one of the console's. */
+		const shows = (line) => browsers.log("%s: %s", name, line);
+		const log = new Log((line) => {
+			send({
+				type: "log",
+				line
+			});
+			shows(line);
+		}, now);
 		/** Whether the plugin's function is over, which may be async. Until then every message waits. */
 		let ready = false;
 		const fail = (error) => {
 			if (over) return;
 			over = true;
+			log.early().forEach(shows);
+			browsers.error(whole(error).slice(0, 2e3));
 			const { type, ...rest } = {
 				type: "failed",
 				why: whole(error).slice(0, 2e3),
@@ -5052,6 +5059,7 @@
 			}
 			if (files) return files.answered(data);
 			const given = data;
+			name = given.name;
 			manifest = given.manifest;
 			tables = Object.fromEntries(Object.entries(given.tables).map(([file, bytes]) => [file, new TextDecoder().decode(bytes)]));
 			files = new FilesOfLeafPeek({
