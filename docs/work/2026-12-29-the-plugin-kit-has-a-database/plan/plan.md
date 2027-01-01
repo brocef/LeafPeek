@@ -123,6 +123,16 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 - **What:** in Chromium, Firefox and WebKit three runs each of a plain loop, one that writes to memory, and one of long `memory.fill` calls (512 MB each). The worker is nested as the guard nests the plugin's. The frame is removed, and the processor time of the browser's processes is looked at until the loop has ended, for 60 seconds at most.
 - **Done when** the numbers are a comment on this item (C25). If a loop in Chromium or Firefox goes on for more than 45 seconds, the policy does not change, and the lead decides.
 
+#### As it was built
+
+1 January 2027. The numbers are in the comment of that day. **The limit does not hold for long `memory.fill` calls,** so the policy stays as it is until the lead has decided.
+
+- **A second plugin's frame stays** while the loop's frame is removed. Chromium runs both in one process and can then not end the loop by ending the process. Without it both kinds of `memory.fill` ended after 10 seconds there (one run), and the limit would have seemed to hold.
+- **Four loops and not three:** the fourth has 20,000 `memory.fill` calls one after the other, without a loop around them, and so no place at which a browser looks whether it is to stop.
+- **The four loops of a browser run side by side,** each in a browser of its own, so that three runs take about three and a half minutes.
+- **Chromium is the whole one** and not the small one that the other tests use, which gave the same in one run.
+- **WebKit runs from a copy** in the measurement's folder. Its helpers are started by the system, and nothing else tells them apart from those of another WebKit.
+
 ### 5. The kit's database, in the memory and in tests
 
 - **New:** `web/plugin-kit/src/database.ts` (what the plugin calls, and its errors), `web/plugin-kit/src/database-program.ts` (loads the program and speaks with it), `web/plugin-kit/src/database-opening.ts` (S5: journal, length, header, check), `web/plugin-kit/src/database-saving.ts` (S4: the copy of one moment, one hand-over at a time, and the question how the file stands), `tests/plugin-database.json` (the cases of C2), `web/plugin-kit/test/database.test.ts`.
