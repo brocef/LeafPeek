@@ -232,8 +232,19 @@ pub fn of(number: u64) -> Option<Run> {
         1 => Some(bag(number)),
         2 => with(case, Besides::End(look)),
         3 if look == 0 => with(case, Besides::OtherTabs),
+        // Whole evenings with EXP, deaths, mesos, shops and pauses, whose numbers 1 to 6 are in the book
+        4 if !number.is_multiple_of(MILLION) => Some(with_a_clock(super::evenings::long(number % MILLION))),
         _ => None,
     }
+}
+
+/// The date goes on, a second with each message. In the book it stands still, and all sessions of an evening begin in the same second. The plugin in TypeScript takes
+/// a kept session for one of the list when the two have the same beginning, which then happens where it never does on a real computer.
+fn with_a_clock(mut run: Run) -> Run {
+    for (second, step) in run.steps.iter_mut().enumerate() {
+        step.beside.date = Some(format!("2026-12-22T{:02}:{:02}:{:02}+01:00", 20 + second / 3600, second / 60 % 60, second % 60));
+    }
+    run
 }
 
 fn bag(number: u64) -> Run {

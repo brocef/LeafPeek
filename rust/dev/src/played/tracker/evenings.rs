@@ -439,7 +439,7 @@ fn another_character() -> Run {
 }
 
 /// A long evening in which things happen by chance.
-fn long(number: u64) -> Run {
+pub fn long(number: u64) -> Run {
     let (mut chance, mut one) = (Chance(number * 7919 + 17), Evening::new(format!("a long evening by chance {number}"), number % 3 == 0));
     one.scale = 1 + number as i64 % 2;
     one.starts();
