@@ -7,7 +7,7 @@
 | Capability | Change |
 |---|---|
 | `plugins/progression-tracker` | The same for a player in the browser. It has a version of its own. `leafpeek run` needs Node 24 for it, as for Party Quester. Ended sessions can lie in more than one file. |
-| `plugins/write-one` | The kit gets two small things for every author: a `Presence` whose waiting time can be changed, and the reason of a refused file as one word. |
+| `plugins/write-one` | The kit gets three small things for every author: a `Presence` whose waiting time can be changed, the reason of a refused file as one word, and a refusal where a folder lies in a file's place. |
 
 No capability is new or goes. No term of the taxonomy changes.
 
@@ -60,7 +60,11 @@ It was made from the Rust version on 30 December 2026, in the item "answer books
 | `rust/dev/tests/what_they_read.rs`, 4 tests | what is bought in a player's shop is not gained, and the plugin does not read the shop |
 | `rust/dev/src/on_and_off.rs`, 2 of its tests | nothing else that is turned on or off changes a number of the Tracker |
 
-**One comparison more, while both versions exist.** `cargo dev write-played tracker --tries <first> <last> <file>` writes a book of evenings by chance. The Rust version plays 3,000 that no book has, and the new plugin answers them. They are about the bag, the messages of items and the end, and not about pauses or EXP. The file is not committed. This cannot be done later.
+**One comparison more, while both versions exist.** `cargo dev write-played tracker --tries <first> <last> <file>` writes a book of evenings by chance. The Rust version plays 3,000 that no book has, and the new plugin answers them. They are about the bag, the messages of items and the end, and not about pauses or EXP.
+
+Whole evenings by chance, with EXP, deaths, mesos, shops and pauses, come from another function, `long` in `rust/dev/src/played/tracker/evenings.rs`. `--tries` does not reach it today, and only its numbers 1 to 6 are in the book. So `--tries` learns to play it too, and both versions play 400 of these evenings beside the 3,000.
+
+The files are not committed. This cannot be done later.
 
 ### 2. How the book is played
 
@@ -68,20 +72,26 @@ It was made from the Rust version on 30 December 2026, in the item "answer books
 - **Files.** It lays what the book lays. A folder in a file's place is a file that LeafPeek refuses with "failed". A `.json` is compared by its value, a `.jsonl` by the value of each line, as the book's own description asks.
 - **Old rows.** The Rust version sends 106,982 rows in the form from before parts, `{"parts", "colour"}`. The kit has no such form. The core turns each into a `row` part that is monospaced, without a mark, with a tone for its colour (`rust/types/src/ui/check/parts.rs:117`). The function does the same to the book's answer before it compares. A test holds the two to each other.
 - **The system's own words** at the end of a notice about a file do not count, as the book's description says.
-- **Answers that are otherwise** stand one by one in `plugins/test/tracker-otherwise.json`, each with its line, reason and new answer, as Party Quester has them. A test finds an entry that is not needed any more. Expected are only these, all in the two runs "a session that cannot be saved" and "a kept session that cannot be opened":
-  - the notice comes one drawing later, since the refusal does;
-  - a click on Start or Clear that succeeds after a refusal takes effect one drawing later;
-  - there is no `current.json.new` any more.
+- **Answers that are otherwise** stand one by one in `plugins/test/tracker-otherwise.json`, each with its line, reason and new answer, as Party Quester has them. A test finds an entry that is not needed any more. Expected are only these:
 
-  Any other difference is a fault, or comes back to this spec.
+| Runs | What is otherwise | Why |
+|---|---|---|
+| "a session that cannot be saved", "a kept session that cannot be opened" | the notice comes one drawing later; a click on Start or Clear that saves takes effect one drawing later; there is no `current.json.new` any more | a file's answer comes later, and the kit replaces a file in one step |
+| "another session in the same moment has numbers of its own" (line 308), "evening 435" (line 1087) | the click on Start is answered one drawing later | the session before it is saved at this click (section 5) |
+| "the kept session is the last line, which ends in two line ends" (168), "… in CR and LF twice" (172), "… in LF and CR" (176) | the session is not added a second time | the Rust version looks at the last line alone, which is empty there (section 5) |
+
+- **In the evenings by chance** a click on Start or Clear can save too. The Rust version's line says so itself: it is a click on one of the two, and its `files` have `sessions.jsonl`. There, and only there, the answer may come with the next message.
+
+Any other difference is a fault, or comes back to this spec.
 
 ### 3. What the kit lacks
 
 Each is a change for every author, in a step of its own, with its text in `docs/plugins.md`.
 
 1. **`Presence.awayAfter` can be set.** Today it is fixed when a `Presence` is made (`helpers/presence.ts`). A player can change "minutes until you are away" in the middle of a silence, and the Tracker must not forget since when it lasts. The Rust helper allows it (`rust/helpers/src/presence.rs:47`).
-2. **An error of `leafpeek.files` has a `reason`,** one of the words that the kit has inside already: `"no room"`, `"too large"`, `"failed"` and so on, and a new one, `"no text"`. Today the reason stands only in a sentence for authors. A plugin cannot tell its player in a few words what is wrong.
-3. **For tests: `playBookInTurn`,** above.
+2. **An error of `leafpeek.files` has a `reason`,** one of the words that the kit has inside already: `"no room"`, `"too large"`, `"failed"` and so on, and a new one, `"no text"`. Today the reason stands only in a sentence for authors. A plugin cannot tell its player in a few words what is wrong. An error of the disk under `leafpeek run` has a reason too: "no room" when the disk is full, and else "failed". A wrong argument stays a `TypeError` without one: it is the author's mistake.
+3. **A folder in a file's place is refused with "failed"**, by `read`, `readBytes` and `remove` too, and by `move` at either end. Today these take it for a file that is not there, on the disk (`web/plugin-kit/src/files-on-disk.ts`) and in the page (`rust/web/src/shut_in/own_files.rs`). The Tracker would believe that no session was kept.
+4. **For tests: `playBookInTurn`,** above.
 
 **Nothing is missing** for the clock (`clock.date()`), settings, `areas`, the rows of the panel, rates, stretches of time that do not count, the log, the asynchronous start, and the end.
 
@@ -100,13 +110,36 @@ Each is a change for every author, in a step of its own, with its text in `docs/
 
 All of it lies in `saving.ts`, which does one thing after the other.
 
-- **At the start** the plugin's function is asynchronous. It reads `current.json` before it is ready, sets a damaged one aside, and finishes an end that was cut off. So the first drawing is that of the Rust version.
-- **`current.json`** is written every 10 seconds, at Pause, at End and at the plugin's end, as today. While one write is under way, a newer one takes the place of any that waits.
-- **An ended session** goes this way: read `sessions.jsonl`; if its last line is this session already, leave it; else add the line, with a line break before it if the last line was cut off; then remove `current.json`. It is the order of today, so a crash between two steps loses nothing and writes nothing twice.
-- **Start and Clear while the ended session is being saved** take effect at once. The ended session stays in memory until its line is there, and the new one's `current.json` is not written before that.
-- **When it is refused,** the ended session comes back to the panel with the notice, and a session that was just begun is dropped. The Rust version would not have begun it. It is tried again after 10 seconds and at each click on Start or Clear. Such a click takes effect once the line is there.
-- **Words for the player,** by the reason: "no room" gives `could not save the session: there is no room`, and every other gives `could not save the session: LeafPeek could not write the file`. The notice is one line.
-- **At the plugin's end** it writes what is not saved and gives the promise back. The kit has 2 seconds for that.
+**At the start** the plugin's function is asynchronous. It reads `current.json` before it is ready, sets a damaged one aside, and finishes an end that was cut off. So the first drawing is that of the Rust version.
+
+**`current.json`** is written every 10 seconds, at Pause, at End and at the plugin's end, as today. While one write is under way, a newer one takes the place of any that waits.
+
+**An ended session is put away** in these steps:
+
+1. What still waits to be written of its `current.json` is dropped. What is under way is waited for.
+2. If the session was read from `current.json` at the plugin's start, the plugin looks for it in the whole list, by its beginning and its end. If it is there, step 4 follows. This comes before a full list is moved.
+3. Its line is added to `sessions.jsonl`, with a line break before it if the last line was cut off. A full list is moved first (section 6).
+4. `current.json` is removed.
+
+It is the order of today, so a crash between two steps loses nothing and writes nothing twice. No write of the old session can come after step 4, since step 1 dropped it and none is made meanwhile.
+
+**Why step 2 is not for every session:** of one that ended in this run the plugin knows by itself whether its line was added. Two short sessions can have the same beginning and the same end, to the second. The book has two such in line 15010, and both are in the list. With the search the second would be lost.
+
+**Start and Clear take effect only when the ended session is put away,** so after step 4.
+
+- Until then the panel shows the ended session, and no new one runs. So none can be lost.
+- The new session counts from the time of the click. Events and states that come between the click and that moment are kept in their order and given to the session that stands then: the new one, or the old one when saving was refused.
+- Of several clicks that wait the last one holds.
+- Only then can a `current.json` of the new session be written. So cleaning up after the old one never removes it.
+- When nothing has to be put away, they take effect at once.
+
+**When a step is refused,** the ended session stays on the panel with the notice, and a click that waited is forgotten. It is tried again after 10 seconds and at each click on Start or Clear. It goes on at the step that was refused: a line that was added is not added again when only cleaning up failed.
+
+**Where `current.json` must not be touched,** because it could not be opened or set aside at the start, step 4 is left out, as today.
+
+**Words for the player,** by the reason: "no room" gives `could not save the session: there is no room`, and every other gives `could not save the session: LeafPeek could not write the file`. The notice is one line.
+
+**At the plugin's end** it puts an ended session away, or keeps a running one, paused, and gives the promise back. A click that waits is forgotten: its session had not begun. The kit has 2 seconds for that. If it is ended before, the next start goes on from the files.
 
 ### 6. When the list of sessions reaches 1 MB
 
@@ -122,10 +155,11 @@ The size of a year, worked out with the form that the plugin writes and with nam
 The Rust version writes blanks between the values and needs about a tenth more. LeafPeek's first version is of December 2026, so such a file is hardly there yet.
 
 - **Without a rule** the kit refuses the line, the session stays unsaved, and Start and Clear do nothing any more, for good.
-- **The rule:** when the list and the new line together have more than 1,000,000 bytes, the plugin first moves `sessions.jsonl` to the next free name, `sessions-1.jsonl`, `sessions-2.jsonl` and so on. Then it begins a new `sessions.jsonl`. A higher number is newer.
+- **The rule:** when the list and the new line together have more than 1,000,000 bytes, the plugin first moves `sessions.jsonl` to `sessions-1.jsonl`, `sessions-2.jsonl` and so on. Then it begins a new `sessions.jsonl`. The number is one above the highest there is, and not the next free one: so a higher number is newer, also after a player has removed a list.
 - **A crash between the two** leaves `current.json` with its end, and the next start writes the line.
 - **A list from before that is larger than 1 MB** is moved in the same way at the first end. Moving has no limit of size.
 - **Why not another way:** a file that may grow beyond 1 MB would need a new rule in the core for every plugin. Writing the file smaller would mean to throw sessions away.
+- **An older version of LeafPeek** reads `sessions.jsonl` alone. Going back to one is not supported, so nothing is done or tested for it.
 - **All 5 MB used** is a year and a half away with 30 kinds of items three times a day. What happens then is question 1 below.
 
 ### 7. What goes, in one step
@@ -156,7 +190,9 @@ The parent's limits, and what is known now:
 
 The 0.28 ms are of a stand-in, not of the Tracker. It uses the kit's helpers, compares every slot with the last look, counts 60 names over 20 stretches at every picture, and draws a card of 13,393 letters. 3,000 states of the book were handed to it in Node on a Mac, at a load of 2.7. So there is room for a Tracker that is ten times slower.
 
-**Memory is the limit that can be missed.** `gate.mjs` measures the real plugin before the change-over, with a session running, for the Tracker does little without one.
+**Memory is the limit that can be missed.** `gate.mjs` measures the real plugin before the change-over, with a session running, for the Tracker does little without one. It measures once more after a long session with many kinds of items.
+
+There is no way out that is decided beforehand. If 45 MB are missed, the work stops and the numbers go to the owner.
 
 ### 9. What is not the same for a player
 
@@ -165,6 +201,9 @@ The 0.28 ms are of a stand-in, not of the Tracker. It uses the kit's helpers, co
 3. When the browser ends the part in which the plugins run, the Tracker starts again by itself. The session is then paused, with "kept from before; click Resume to go on", and up to 10 seconds of it are missing. Until now the Tracker was a part of the reader, and had no such end of its own.
 4. The words after "could not save the session".
 5. In local development alone: where a host starts LeafPeek with a time zone written as `AAA-14:00`, Node takes it for another one, so the time in the file is wrong there. Names such as `Asia/Tokyo` are right. Party Quester keeps no time, so this was not seen before.
+6. When the plugin ends again and again, LeafPeek waits before it starts it again: not at all after the first end, then 5, 15, 30 and 60 seconds (`docs/browser-reader.md`). What is gained meanwhile does not count.
+7. Start and Clear can show a moment late when the session before them is saved at that click. The new session still counts from the click.
+8. When the Tracker is busy it gets only the newest state, and not each one between. Events and clicks all reach it, in their order.
 
 ### 10. Questions for the owner
 
@@ -175,17 +214,17 @@ Each has an assumption, and nothing waits for the answer.
 
 ## Acceptance criteria
 
-1. Every answer of the book is given, by the sources and by the built file, but for those in `tracker-otherwise.json`. These are all in the two runs that section 2 names.
+1. Every answer of the book is given, by the sources and by the built file, but for those in `tracker-otherwise.json`. These are all in the runs that section 2 names.
 2. All 375 `tracker_bag` entries of `rust/books/tracker.jsonl` agree.
-3. 3,000 evenings by chance that no book has are answered alike by both versions. The numbers used and the date stand in the item.
+3. 3,000 bags and 400 whole evenings by chance, none of them in a book, are answered alike by both versions, but for the clicks that section 2 allows. The numbers used and the date stand in the item.
 4. No line of a file in `rust/books/*.jsonl` or `*.jsonl.gz` differs from `main`.
 5. Each test in the table of section 1 has one in TypeScript, and the plan's review finds it by name.
 6. The parent's three tests for a plugin pass: it imports from its folder and the kit alone; it is checked without the types of the browser and of Node; its built file under another name draws the same in a real browser. Each fails when a line that breaks it is put in.
 7. What is bought while a player's shop is open does not count, with a manifest that does not name `player_shop`.
 8. The folder in `tests/from_0_4_0/folder/` opens in a real browser and under `leafpeek run`: the session shows with "Resume", and the setting "4 minutes" counts. After End the old line of `sessions.jsonl` is there unchanged, the new one after it, and `current.json` is gone.
-9. With a list of 999,900 bytes an ended session is saved in a new `sessions.jsonl`, the old one lies in `sessions-1.jsonl` to the last byte, and the next session starts. The same with a list of 1,300,000 bytes.
-10. For each step of saving: when the plugin ends right after it, the next start has the session once, neither lost nor twice.
-11. When saving is refused, an ended session is never lost by Start or Clear, and it is saved once saving works again.
+9. With a list of 999,900 bytes an ended session is saved in a new `sessions.jsonl`, the old one lies in `sessions-1.jsonl` to the last byte, and the next session starts. The same with a list of 1,300,000 bytes. Where `sessions-1.jsonl` was removed and `sessions-2.jsonl` is there, the next is `sessions-3.jsonl`.
+10. For each step of saving: when the plugin ends during it or right after it, whether the step was still done or not, the next start has the session once, neither lost nor twice.
+11. When saving or cleaning up is refused or takes long, an ended session is never lost by Start, Pause, End or Clear, and neither is the new one. The old one is saved once saving works again.
 12. `grep -rn "tracker::" rust --include=*.rs` finds nothing, and no `Cargo.toml` names `leafpeek-tracker`.
 13. A page lists four plugins, one of them "Progression Tracker", and so does `leafpeek run`.
 14. All limits of section 8 hold in `gate.mjs`, with a running session, on the Mac. The numbers, the computer and the date stand in the item.
@@ -196,6 +235,6 @@ Each has an assumption, and nothing waits for the answer.
 
 - **The counting rule is subtle.** It is 1,400 lines, and a wrong order of names or a wrong rounding shows only in rare evenings. Against it: it is written first and alone, with a book of its own, and the 3,000 further evenings.
 - **Saving that answers later is new behaviour,** which no book holds. Criteria 10 and 11 are tests of their own, and the class that saves is reviewed by itself.
-- **Memory** is near its limit before a line is written. If it is missed: do without the table of items, by showing a kept item without its tab, which touches only files of an older version. That would be a difference for the owner to allow.
+- **Memory** is near its limit before a line is written. If it is missed, the numbers go to the owner (section 8).
 - **The Debugger moves at the same time,** and both change many of the same files. The plan names them. The second to change over merges `main` first and runs everything again.
 - **Developers' programs lose the Tracker,** because they run no JavaScript: the README's pictures of its card stay as they are until somebody makes them another way. Party Quester has the same gap.
