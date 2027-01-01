@@ -1,7 +1,10 @@
 // The way of the player from "Share the game" to reading (app/(player)/sharing.ts), with a made-up reader and chooser and a clock that the test moves.
 import { BROKE_AT_ITS_END, FILE_TOO_LARGE, MOST_FOR_RECORDS, MOST_KEPT, type Keeping } from "@leafpeek/web/reader";
 import type { Share } from "@leafpeek/web/share";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ShareCard } from "../../app/(player)/ShareCard.tsx";
 import { mustBeSeen, Sharing } from "../../app/(player)/sharing.ts";
 import { AGAIN, CANNOT, CANNOT_SEE, elsewhereWords, keepingWords, keptQuestion, NO_ANSWER, NORMAL_SIZE, notSaved, seenWords, sideBarSays, silentWords, troubleWords, windowWords } from "../../app/(player)/sharing-words.ts";
 import { GAME, MadeUpReader, madeUpShare, NOTHING, OPENING, value } from "../made-up-reader.ts";
@@ -1089,6 +1092,70 @@ describe("what is kept in this browser", () => {
     marked = true;
     await loaded(false);
     expect(sharing.current().deleted).toBe(false);
+  });
+
+  it("what is known of the other copy reaches the page", async () => {
+    await choose();
+    const known: Keeping["other"][] = [{ savedAt: 5, newest: 9, has: ["a"] }, "did not open", null];
+    for (const other of known) {
+      reader().keeps({ state: "damaged", lost: ["a"], other, files: 2 });
+      expect(sharing.current().keeping).toMatchObject({ state: "damaged", lost: ["a"], other });
+    }
+  });
+
+  it("the older copy is an answer too, and goes to the reader", async () => {
+    await choose();
+    reader().keeps({ state: "damaged", lost: ["a"], other: { savedAt: 5, newest: 9, has: ["a"] } });
+    sharing.goOn("the older copy");
+    expect(reader().goOn.mock.calls).toEqual([["the older copy"]]);
+  });
+
+  describe("the card asks", () => {
+    const DATABASE = "plugin-data/market_analyzer/scans.sqlite3", THEN = Date.UTC(2026, 11, 31, 14, 5), NEWEST = Date.UTC(2026, 11, 31, 16, 20);
+    /** As the card is drawn while the reader says this. */
+    const drawn = async (keeping: Partial<Keeping>): Promise<string> => {
+      await choose();
+      reader().keeps({ state: "damaged", lost: [DATABASE], files: 1200, ...keeping });
+      return renderToStaticMarkup(createElement(ShareCard, { sharing, state: sharing.current(), stop: () => undefined })).replaceAll("&#x27;", "'");
+    };
+    /** Each button with the text that describes it, in their order. */
+    const choices = (html: string) => [...html.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].map(([, how, name]) => {
+      const text = / aria-describedby="([^"]*)"/.exec(how!)?.[1];
+      return [name, text === undefined ? null : html.split(` id="${text}">`)[1]!.split("<")[0]];
+    });
+    const TRY = ["Try again", "LeafPeek looks at both copies once more. Nothing is lost by it."];
+
+    it("with an older whole copy: what is known of it, and beside each button what it does, Try again first", async () => {
+      const html = await drawn({ other: { savedAt: THEN, newest: NEWEST, has: [DATABASE] } });
+      const texts = ["LeafPeek cannot read 1 of the 1,200 files that it keeps here: plugin-data/market_analyzer/scans.sqlite3.", "It holds the Market Analyzer's records.",
+        "There is an older copy, and LeafPeek can read every file in it. It is from ", ", 2 hours older than the newest one (", "Nothing changes until you choose.", "Try again"];
+      expect(texts.map((text) => html.indexOf(text))).toEqual(texts.map((text) => html.indexOf(text)).sort((one, two) => one - two));
+      for (const text of texts) expect(html).toContain(text);
+      expect(choices(html)).toEqual([TRY, ["Use the older copy", expect.stringMatching(/^Everything is as it was then: .+ is back\.$/)], ["Go on without them", expect.stringMatching(/since the older copy is overwritten too/)]]);
+    });
+
+    it("with one that has only some of the files: which it does not have", async () => {
+      const html = await drawn({ lost: [DATABASE, "settings/core.yaml"], other: { savedAt: THEN, newest: NEWEST, has: ["settings/core.yaml"] } });
+      expect(html).toContain(`It has only 1 of these 2 files. Not in it: ${DATABASE}.`);
+      expect(choices(html)[1]).toEqual(["Use the older copy", expect.stringMatching(/The files that it does not have stay lost\.$/)]);
+    });
+
+    it("with a second copy that did not open: a warning, and no button for an older one", async () => {
+      const html = await drawn({ other: "did not open" });
+      expect(html).toContain("LeafPeek may have a second copy here, but could not look into it now.");
+      expect(choices(html)).toEqual([TRY, ["Go on without them", expect.stringMatching(/also if it is whole in the second copy/)]]);
+    });
+
+    it.each([["null", null], ["absent, as from a reader of before", undefined]])("as before when `other` is %s", async (_, other) => {
+      expect(await drawn({ other: other as null })).toBe(
+        '<div class="site-share"><div role="alert"><div class="lp-notice lp-tone-warning" role="status"><span class="lp-mark">!</span><span class="lp-notice-text">' +
+        'LeafPeek cannot read 1 of the 1,200 files that it keeps here: plugin-data/market_analyzer/scans.sqlite3.</span></div></div><div class="site-buttons">' +
+        '<button type="button" class="lp-button">Try again</button><button type="button" class="lp-button">Go on without them</button></div></div>');
+    });
+
+    it("as before when the files are of a newer LeafPeek", async () => {
+      expect(choices(await drawn({ state: "newer", other: "did not open" }))).toEqual([["Reload", null], ["Go on, and keep nothing", null]]);
+    });
   });
 
   it.each(["newer", "damaged"] as const)("%s: the player's answer goes to the reader", async (state) => {

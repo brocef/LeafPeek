@@ -1,0 +1,4 @@
+schema: 1
+revisions:
+  leafpeek.capabilities/apps/reader-in-browser: 64691b7fb17adb12
+  leafpeek.capabilities/official-web-app/kept-between-visits: a78eec3f351edcd7

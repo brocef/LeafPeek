@@ -186,7 +186,8 @@ describe("the account", () => {
         await press("Not now"); // the page follows the news again
         await page.evaluate(() => dispatchEvent(new Event("online"))).catch(() => undefined); // it may have gone to the sign-in page by itself already
       }
-      await page.waitForURL(`${SIGN_IN}?problem=perhaps_deleted`);
+      // The answer to the press and the news can both send the page there, one a moment after the other. `waitForURL` fails when the second cuts off the first
+      await expect.poll(() => page.url(), { timeout: 30_000 }).toBe(`${SIGN_IN}?problem=perhaps_deleted`);
       await says(PERHAPS);
       expect(await kept()).toEqual([both(), both()]);
     });

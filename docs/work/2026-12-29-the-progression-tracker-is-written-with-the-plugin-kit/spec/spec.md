@@ -133,10 +133,12 @@ So an ended session is in the list as soon as the list can be written, whatever 
 | In `current.json` | It is put away already when a line | What happens to `current.json` then |
 |---|---|---|
 | a session with `ended` | is the same in every value | it is removed |
+| a session with `ended` | has the same `started` and the same `ended`, and other values | as in the next row: it is moved and never removed |
 | a session without `ended` | has the same `started` and is not shorter: its `seconds` are as many or more | it is moved to `current-in-the-list.json`, or `current-in-the-list-2.json` and so on, and never removed |
 
 If there is no such line, a session with `ended` goes on with step 2, and one without is shown, paused.
 
+- **The same beginning and end with other values** is what version 0.4.0 left when it was ended within a minute after End: it wrote `current.json` at the click, and added the line later, with what was told and seen meanwhile. The line is the newer one. Added after the review of step 6.
 - **The same in every value** is asked twice: of the session as it lies in `current.json`, and as this version writes it. An item that an old version kept without its tab gets one when it is written.
 - **When `sessions.jsonl` cannot be read at the start,** the line can be there. A session with `ended` then stays on the panel as one whose step 2 was refused, and each further try looks again before it adds the line. One without `ended` is shown, for nothing may be lost: it can then be there twice.
 - **Step 1 is left out for a session with `ended` from the start,** also at a further try: it lies there with its end already, and nothing changes it any more. Written anew it could not be known again after a crash.
@@ -169,9 +171,9 @@ If there is no such line, a session with `ended` goes on with step 2, and one wi
 | The same once that save is done, and before step 1 is | Lost: what was told of the session after the click on End. The session itself goes into the list at the next start, and does not come back paused |
 | A gain is told within 2 seconds after the click on Pause, and the plugin is ended before the session goes on or ends, with a goodbye or without | Lost: that gain. It was shown, but a paused session is not saved again. It is so today |
 | The same while step 1 and step 2 are both refused, or while step 2 goes on after step 1 was refused | The same: what the last `current.json` has comes back, and the rest is lost. There is no third place |
-| Step 1 is refused, the line is added, and the plugin is ended before step 3 is done | Twice only if the last `current.json` has an `ended` and something was told or seen after it, or if time was taken back. Else it is found |
+| Step 1 is refused, the line is added, and the plugin is ended before step 3 is done | Twice only if the last `current.json` has no `ended` and time was taken back. Else it is found |
 | `current.json` may not be touched in this run, since it could not be opened or moved | Lost: a session that runs when the plugin ends, with a goodbye or without, and an ended one whose line could not be added. It is so today |
-| Two sessions are the same in every value, and the plugin is ended between step 1 and step 2 of the second | Lost: the second. Both lasted less than a second and have the same gains |
+| Two sessions have the same beginning and the same end, and the plugin is ended between step 1 and step 2 of the second | Both lasted less than a second. Lost: the second, when they are the same in every value. Else it is in no list, and kept in `current-in-the-list.json` |
 | The clock was set back to the second in which an earlier, longer session began, and the plugin is ended while the new one runs | Not shown, and kept in `current-in-the-list.json`. Lost if it can never be moved there and another session is written over it |
 | At the start a list cannot be read: `sessions.jsonl` for a session without `ended`, or one that was moved for either, and the session is in it | Twice |
 | The list was changed or taken away by a person while `current.json` still has the ended session | Twice |
@@ -282,7 +284,7 @@ Each has an assumption, and nothing waits for the answer.
 5. Each test in the table of section 1 has one in TypeScript, and the plan's review finds it by name.
 6. The parent's three tests for a plugin pass: it imports from its folder and the kit alone; it is checked without the types of the browser and of Node; its built file under another name draws the same in a real browser. Each fails when a line that breaks it is put in.
 7. What is bought while a player's shop is open does not count, with a manifest that does not name `player_shop`.
-8. The folder in `tests/from_0_4_0/folder/` opens in a real browser and under `leafpeek run`: the session shows with "Resume", and the setting "4 minutes" counts. After End the old line of `sessions.jsonl` is there unchanged, the new one after it, and `current.json` is gone.
+8. The folder in `tests/from_0_4_0/folder/` opens in a real browser and under `leafpeek run`: the session shows with "Resume", and the setting that the player changed there, 3 minutes until they are away, counts. After End the old line of `sessions.jsonl` is there unchanged, the new one after it, and `current.json` is gone.
 9. With a list of 999,900 bytes an ended session is saved in a new `sessions.jsonl`, the old one lies in `sessions-1.jsonl` to the last byte, and the next session starts. The same with a list of 1,300,000 bytes. Where `sessions-1.jsonl` was removed and `sessions-2.jsonl` is there, the next is `sessions-3.jsonl`.
 10. For each step of saving: when the plugin ends during it or right after it, whether the step was still done or not, the next start has the session once, neither lost nor twice, but for what the table in section 5 names. The same where End was clicked while an earlier save was under way, and where the old `current.json` cannot be written or removed.
 11. When saving or cleaning up is refused or takes long, an ended session is never lost by Start, Pause, End or Clear, and neither is the new one. The old one is saved once saving works again. Once its line is in the list, a `current.json` that can never be removed does not keep Start and Clear from working.

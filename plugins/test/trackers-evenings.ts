@@ -136,7 +136,7 @@ export async function evening(seed: number, met: Met): Promise<void> {
   async function starts(): Promise<void> {
     const left = disk.current, its = left ? line(left.started) : [];
     // What the spec's table says of it
-    const isThere = left !== null && (left.ended ? its.some((one) => JSON.stringify(one) === JSON.stringify(left)) : its.some((one) => one.seconds >= left.seconds));
+    const isThere = left !== null && (left.ended ? its.some((one) => one.ended === left.ended) : its.some((one) => one.seconds >= left.seconds));
     if (left && its.length > 0 && !isThere) {
       twice.add(left.started);
       met.twice += 1;
@@ -157,7 +157,8 @@ export async function evening(seed: number, met: Met): Promise<void> {
     if (now) {
       // Where sessions.jsonl cannot be read, a session with its end waits on the panel
       holds(now.started === left?.started && now.exp === left.exp && (!isThere || twice.has(now.started) || (left.ended !== undefined && lineRefused)), `what is shown is not what was kept: ${JSON.stringify(now)}`);
-      known.set(now.started, { exp: now.exp, late: 0, sincePause: 0, runs: [] });
+      // The line of an ended session can have more in it than its copy, which was told late before that could be saved
+      known.set(now.started, { exp: now.exp, late: left?.ended ? Math.max(0, ...its.map(({ exp }) => exp - now.exp)) : 0, sincePause: 0, runs: [] });
     }
     shown = now?.started ?? null;
   }

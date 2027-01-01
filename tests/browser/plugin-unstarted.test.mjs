@@ -15,7 +15,7 @@ for (const browser of [CHROMIUM, ...OTHERS]) {
   test(`a frame that the page's policy refuses is told of within seconds, and no more once it may start, in ${browser.name}`, { skip: noLibrary() || without(browser) }, async (t) => {
     // Without tells.js, which fails a test over anything that could not be loaded: Firefox says so of the frame that is refused here on purpose
     const files = { ...filesWith("plugin-unstarted.js"), "index.html": pageWith("/plugin-unstarted.js", "<body>"), [ALLOWED]: pluginFiles()[FRAME] };
-    const policies = (address, host) => policyOf(address, host, files)?.replace(address.endsWith("index.html") ? `; frame-src ${host}/${READER}${FRAME}` : /$^/, "") ?? null;
+    const policies = (address, host) => policyOf(address, host, files)?.replace(address.endsWith("index.html") ? ` ${host}/${READER}${FRAME}` : /$^/, "") ?? null;
     const page = await givenOut(t, files, { policies });
     const { where, what: { seconds, looks, ...told } } = await page.visit(join(folderFor(t), "profile"), () => page.get(), { start: browser.start(browser.program) });
     assert.equal(where, "/told");

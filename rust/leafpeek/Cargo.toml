@@ -30,7 +30,6 @@ reader.workspace = true
 server.workspace = true
 system.workspace = true
 telling.workspace = true
-tracker.workspace = true
 types.workspace = true
 
 [target.'cfg(unix)'.dependencies]

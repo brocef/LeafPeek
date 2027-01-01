@@ -47,7 +47,7 @@ it("saves at once when it is asked to, although no save is due", async () => {
 describe("loading", () => {
   it("begins empty in a new browser, and says so", async () => {
     await keeping.load();
-    expect(state()).toEqual({ state: "on", why: null, lost: [], empty: true, heldBack: [], files: 0, bytes: 0, savedAt: null });
+    expect(state()).toEqual({ state: "on", why: null, lost: [], other: null, empty: true, heldBack: [], files: 0, bytes: 0, savedAt: null });
     await step(5000);
     expect(store.save).not.toHaveBeenCalled(); // nothing to keep, nothing to save
     folder.put("a", "one");
@@ -529,17 +529,18 @@ describe("a store that has no room any more", () => {
 
   it("a session that ends meanwhile is in the list at the next visit, also where the list passes 1 MB", async () => {
     await start();
-    const LIST = "plugin-data/progression_tracker/sessions.jsonl", CURRENT = "plugin-data/progression_tracker/current.json";
+    const LIST = "plugin-data/progression_tracker/sessions.jsonl", FULL = "plugin-data/progression_tracker/sessions-1.jsonl", CURRENT = "plugin-data/progression_tracker/current.json";
     folder.write(DB, records("b".repeat(20)));
     folder.write(LIST, new Uint8Array(999_900).fill(65));
     folder.put(CURRENT, "it runs");
     await step(1000);
     expect([state().heldBack, text(store.bytesOf(CURRENT))]).toEqual([RECORDS, "it runs"]);
-    // As the Tracker does it: the line, and then the session's own file goes
-    folder.write(LIST, new Uint8Array(1_000_300).fill(66));
+    // As the Tracker does it: the full list gets a number, the line begins a new one, and then the session's own file goes
+    folder.write(FULL, new Uint8Array(999_900).fill(65));
+    folder.write(LIST, new Uint8Array(400).fill(66));
     folder.files.delete(CURRENT);
     await step(1000);
-    expect([state().heldBack, store.held!.files.get(LIST), store.bytesOf(LIST)!.at(-1), store.bytesOf(CURRENT)]).toEqual([RECORDS, 1_000_300, 66, undefined]);
+    expect([state().heldBack, ...[FULL, LIST].map((path) => [store.held!.files.get(path), store.bytesOf(path)!.at(-1)]), store.bytesOf(CURRENT)]).toEqual([RECORDS, [999_900, 65], [400, 66], undefined]);
   });
 
   it("a save that failed while it was held back loses nothing of it", async () => {

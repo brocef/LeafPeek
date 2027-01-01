@@ -733,8 +733,8 @@ describe("the spec's table of what is lost or there twice", () => {
     }
   });
 
-  test("step 1 is refused, the line is added, and something was told after the last current.json with an end: twice", async () => {
-    const twice = async (told: boolean): Promise<number[]> => {
+  test("step 1 is refused, the line is added, and something was told after the last current.json with an end: once, and the older one is set aside", async () => {
+    const left = async (told: boolean): Promise<unknown> => {
       const disk = new Disk(), player = await withMore(disk), end = player.time;
       await player.clicks("End");
       await player.lets(WRITE);
@@ -743,9 +743,9 @@ describe("the spec's table of what is lost or there twice", () => {
       await player.refuses(WRITE);
       await player.lets(READ, ADD);
       await player.killed();
-      return (await next(disk)).lines;
+      return next(disk);
     };
-    expect([await twice(true), await twice(false)]).toEqual([[16, 15], [15]]);
+    expect([await left(true), await left(false)]).toEqual([{ lines: [16], shown: null, files: ["current-in-the-list.json", "sessions.jsonl"] }, inTheList(15)]);
   });
 
   test("the same where time was taken back: shown, although it is in the list", async () => {
@@ -816,7 +816,7 @@ describe("the spec's table of what is lost or there twice", () => {
 
   test("the list was changed by a person, or a full one cannot be read, while current.json still has the ended session: twice", async () => {
     const one = session({ ended: "2026-12-10T11:00:00+00:00" });
-    const changed = new Disk({ "current.json": JSON.stringify(one), "sessions.jsonl": lineOf({ ...one, mesos: 1 }) });
+    const changed = new Disk({ "current.json": JSON.stringify(one), "sessions.jsonl": lineOf({ ...one, ended: "2026-12-10T11:00:01+00:00" }) });
     expect((await next(changed)).lines).toEqual([5, 5]);
     const unread = new Disk({ "current.json": JSON.stringify(one), "sessions-1.jsonl": lineOf(one), "sessions-2.jsonl": lineOf(session({ exp: 1 })) });
     const player = await Player.starts(unread, { answers: (use) => (use === "read sessions-1.jsonl" ? "failed" : "done") });
@@ -869,10 +869,21 @@ describe("what the plugin finds at its start", () => {
     expect([disk.names, disk.text("sessions.jsonl") === full]).toEqual([["sessions.jsonl"], true]);
   });
 
-  test.each(Object.entries({ started: "2026-12-10T10:00:01+00:00", seconds: 61, exp: 6, exp_lost: 1, mesos: 1, items: [], ended: "2026-12-10T11:00:01+00:00" }))("with an end, and a line with another value of %s is another session", async (name, value) => {
+  test.each(Object.entries({ started: "2026-12-10T10:00:01+00:00", ended: "2026-12-10T11:00:01+00:00" }))("with an end, and a line with another value of %s is another session", async (name, value) => {
     const disk = new Disk({ "current.json": JSON.stringify(one), "sessions.jsonl": lineOf({ ...one, [name]: value }) });
     await starts(disk);
     expect([disk.sessions.length, disk.sessions[1], disk.names]).toEqual([2, one, ["sessions.jsonl"]]);
+  });
+
+  test.each(Object.entries({ seconds: 61, exp: 6, exp_lost: 1, mesos: 1, items: [] }))("with an end, and a line with the same beginning and end and another value of %s is the same session, told later: it stays, and the copy is set aside", async (name, value) => {
+    const current = JSON.stringify(one), line = lineOf({ ...one, [name]: value }), disk = new Disk({ "current.json": current, "sessions.jsonl": line }), player = await starts(disk);
+    expect([disk.names, disk.text("sessions.jsonl"), disk.text("current-in-the-list.json"), player.shown, player.notice]).toEqual([["current-in-the-list.json", "sessions.jsonl"], line, current, null, ""]);
+  });
+
+  test("with an end, and two such lines, of which one is the same in every value, is removed", async () => {
+    const disk = new Disk({ "current.json": JSON.stringify(one), "sessions.jsonl": lineOf({ ...one, exp: 6 }) + lineOf(one) });
+    await starts(disk);
+    expect([disk.exps, disk.names]).toEqual([[6, 5], ["sessions.jsonl"]]);
   });
 
   test("an item that an old version kept without its tab is found again as it was kept, and as it is written now", async () => {

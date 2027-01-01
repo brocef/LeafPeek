@@ -10,11 +10,11 @@ How a page starts them, by the file `worker.js` among them, is in [displays.md](
 
 | File | What it is | Who loads it |
 |---|---|---|
-| `leafpeek.wasm` | LeafPeek itself, compiled from `rust/` to WebAssembly: the readers, the Debugger, the Market Analyzer and the Progression Tracker, the tables and the small pictures of letters | every player's browser |
+| `leafpeek.wasm` | LeafPeek itself, compiled from `rust/` to WebAssembly: the readers, the Market Analyzer, the tables and the small pictures of letters | every player's browser |
 | `worker.js` | the script of the worker that a page starts | every player's browser |
 | `plugin-frame.html`, `plugin-guard.js`, `plugin-kit.js` | what [shuts a plugin in](#how-a-plugin-is-shut-in) | every player's browser |
-| `own-party_quester.js` | Party Quester, which is written with the plugin kit and [shut in](#how-a-plugin-is-shut-in) as a stranger's plugin will be | every player's browser |
-| `table-….json`, five files | the game's tables for plugins that ask for them | every player's browser loads those of the items, for Party Quester |
+| `own-party_quester.js`, `own-debugger.js`, `own-progression_tracker.js` | Party Quester, the Debugger and the Progression Tracker, which are written with the plugin kit and [shut in](#how-a-plugin-is-shut-in) as a stranger's plugin will be | every player's browser |
+| `table-….json`, five files | the game's tables for plugins that ask for them | every player's browser loads those of the items, for these three |
 | `packages.json` | every part of the files above, with its version, licence and source | nobody by itself |
 | `licences.txt` | every part of that list, and below it the text of its licence | nobody by itself |
 
@@ -270,7 +270,7 @@ All that LeafPeek keeps for one player in a browser has a limit. Four rows say w
 - **A plugin from a file is refused** before anything is touched: its write fails with "there is no room for it", and its page tells the player, until there is room or the plugin has written that file smaller, or removed it.
 - **A store of LeafPeek's own is held back by itself.** The save leaves it as it was last, and saves everything else. `current().keeping.heldBack` names it, and the page tells the player ([displays.md](displays.md)). What is new in it stays in memory. Once there is room, the next save has it, with all that changed meanwhile.
 - **What belongs together is held back together,** so that what is kept of it is of one moment: all databases of one plugin, with the files that SQLite lays beside them; or all that a plugin from a file has. With a picture of an item the list `items/seen.json` is held back too, since it would name a picture that is not there.
-- **What one step changes in two files has to lie in one row.** When a session ends, the Tracker adds it to `sessions.jsonl` and removes `current.json`. Were the first held back and the second not, the session would be in neither. So a list of sessions stays in row 4 however long it is. A plugin of LeafPeek's own that moves something from a file into its database, or the other way, must not remove the old before the new is saved: nothing here guards that, and no plugin does it today.
+- **What one step changes in two files has to lie in one row.** When a session ends, the Tracker adds it to `sessions.jsonl` and removes `current.json`. Were the first held back and the second not, the session would be in neither. So a list of sessions stays in row 4 however long it is, and the older lists, `sessions-1.jsonl` and so on, lie in the same row. A plugin of LeafPeek's own that moves something from a file into its database, or the other way, must not remove the old before the new is saved: nothing here guards that, and no plugin does it today.
 - **A store that is held back counts as it is kept,** not as large as it has become in memory. So it takes no room from the others.
 - **Only sizes are looked at,** so this makes a save no slower, however much there is.
 

@@ -123,14 +123,7 @@ impl Page {
                 Moment { seconds: moment / 1000.0, offset: ahead(moment) }
             })
         };
-        let clocks = plugins::Clocks {
-            date: {
-                let now = now.clone();
-                Arc::new(move || now().iso())
-            },
-            seconds: Arc::new(move || date() / 1000.0),
-            web_page: true,
-        };
+        let clocks = plugins::Clocks { seconds: Arc::new(move || date() / 1000.0) };
         #[cfg_attr(not(feature = "development"), expect(unused_mut, reason = "only the Development plugin is added"))]
         let mut found = plugins::with_files(plugins, ours, &log)?;
         #[cfg(not(feature = "development"))]
@@ -455,7 +448,7 @@ mod tests {
         let step = Json::parse(&asked(&mut page, r#"["step"]"#)?)?;
         let view = Json::parse(step.get("view").and_then(Json::text).ok_or("no view")?)?;
         let names: Vec<_> = view.get("plugins").and_then(Json::list).ok_or("no plugins")?.iter().filter_map(|one| one.get("name").and_then(Json::text)).collect();
-        assert_eq!(names, ["market_analyzer", "progression_tracker"]);
+        assert_eq!(names, ["market_analyzer"]);
         let heard = heard.lock().unwrap_or_else(PoisonError::into_inner).join("\n");
         assert!(!heard.contains("error:"), "{heard}");
         Ok(())

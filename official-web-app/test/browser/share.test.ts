@@ -45,7 +45,7 @@ const RESTARTED = "LeafPeek had a fault and has started again by itself: what it
 const PLUGINS = ["Debugger", "Market Analyzer", "Party Quester", "Progression Tracker"];
 
 /** The reader's files in the order in which they are loaded. */
-const LOADS = ["worker.js", "leafpeek.wasm", "own-debugger.js", "own-party_quester.js"], ITSELF = "leafpeek.wasm", LOADING = "LeafPeek is loading.";
+const LOADS = ["worker.js", "leafpeek.wasm", "own-debugger.js", "own-party_quester.js", "own-progression_tracker.js"], ITSELF = "leafpeek.wasm", LOADING = "LeafPeek is loading.";
 
 const skipped = whySkipped();
 let folder: string;
@@ -124,7 +124,7 @@ const running = (page: Page) => page.evaluate(() => window.stand.running());
 const calls = (page: Page) => page.evaluate(() => window.stand.calls);
 const askedReader = () => front.asked.map(({ what }) => what).filter((what) => what.includes("/reader/"));
 /** What the reader needs before it reads. */
-const TO_READ = ["leafpeek.wasm", "own-debugger.js", "own-party_quester.js", "worker.js"];
+const TO_READ = ["leafpeek.wasm", "own-debugger.js", "own-party_quester.js", "own-progression_tracker.js", "worker.js"];
 /** The frame's page, for each plugin that is shut in and starts. The reader asks for it first to see whether it is there, and then the frame loads it. */
 const ITS_FRAME = ["plugin-frame.html", "plugin-frame.html"];
 /** What it loads when the first plugin that is shut in starts, which none does during the check. */
@@ -244,7 +244,7 @@ it("a player shares the game, sees that it is read, starts, and uses every page,
   expect(front.asked.map(({ what }) => what).filter((what) => !allowed.test(what))).toEqual([]);
   // At Start the page asks once whether the player is in a party. That names the account that the cookie names too, and nothing that was read.
   expect(front.asked.filter(({ body }) => body !== "").map(({ what, body }) => [what, body])).toEqual([["POST /party", expect.stringMatching(/^account=[0-9a-f-]{36}$/)]]);
-  askedFor(...TO_READ, ...TO_SHUT_IN, ...ITS_FRAME); // Party Quester, and the Debugger once it was turned on
+  askedFor(...TO_READ, ...TO_SHUT_IN, ...ITS_FRAME, ...ITS_FRAME); // Party Quester and the Progression Tracker, and the Debugger once it was turned on
 }, 120_000);
 
 it("where no game is seen Start stays off and the page says what to do, and another window is checked from the beginning", async () => {
@@ -974,7 +974,9 @@ describe("what LeafPeek keeps in this browser", () => {
   }
   /** Changes both copies of the one part that is there, as the page's own scripts could, and gives both lists. The reader's worker must have ended. */
   const inTheDatabase = async (page: Page, how: "newer" | "a file less" | "nothing") => [await inOneCopy(page, how, false), await inOneCopy(page, how, true)].join();
-  const inOneCopy = (page: Page, how: "newer" | "a file less" | "nothing", second: boolean) => page.evaluate(async ([how, second]) => {
+  /** Of the two copies the first is damaged, and the second is whole, three saves older and from two hours and a quarter before. */
+  const onlyAnOlderOne = async (page: Page) => { await inOneCopy(page, "three saves older", true); await inOneCopy(page, "a file less", false); };
+  const inOneCopy = (page: Page, how: "newer" | "a file less" | "three saves older" | "nothing", second: boolean) => page.evaluate(async ([how, second]) => {
     const { storageBuckets } = navigator as unknown as { storageBuckets: { open(name: string): Promise<{ indexedDB: IDBFactory }> } };
     const bucket = second ? await storageBuckets.open("leafpeek-second") : null, browsers = bucket?.indexedDB ?? indexedDB;
     const name = (await browsers.databases()).map(({ name }) => name!).find((name) => name.startsWith("leafpeek:"))!;
@@ -985,6 +987,7 @@ describe("what LeafPeek keeps in this browser", () => {
     const list = await settled(files.get("/list"));
     if (how === "newer") files.put({ ...list, format: list.format + 1 }, "/list");
     if (how === "a file less") files.delete("settings/plugins/market_analyzer.yaml");
+    if (how === "three saves older") files.put({ ...list, count: list.count - 3, savedAt: list.savedAt - 135 * 60_000 }, "/list");
     await over;
     // A reader that kept nothing must have changed nothing.
     const held = JSON.stringify({ ...list, files: [...list.files] });
@@ -1135,6 +1138,37 @@ describe("what LeafPeek keeps in this browser", () => {
     await says(page, lost); // it looked once more, with another reader
     expect(await page.evaluate(() => window.stand.readers.length)).toBe(2);
     expect(await inTheDatabase(page, "nothing")).toBe(before);
+    await press(page, "Go on without them");
+    await says(page, THE_CHECK);
+    await canPress(page, "Start", true);
+    await press(page, "Start");
+    await hasDays(page, "7");
+    await setDays(page, "14");
+
+    // The newest copy is damaged and the other one is older: the player is told of it, and chooses.
+    const older = /^There is an older copy, and LeafPeek can read every file in it\. It is from \d{4}-\d\d-\d\d \d\d:\d\d, 2 hours older than the newest one \(\d{4}-\d\d-\d\d \d\d:\d\d\)\.$/;
+    const asks = async () => {
+      for (const sentence of [lost, "It holds the Market Analyzer's settings.", older, "Nothing changes until you choose.", "LeafPeek looks at both copies once more. Nothing is lost by it.", /^Everything is as it was then: settings, records, /,
+        /^What was in the files that cannot be read is lost for good, since the older copy is overwritten too\. /]) await says(page, sentence);
+      for (const name of ["Try again", "Use the older copy", "Go on without them"]) await there(page, button(page, name));
+    };
+    await anew(() => onlyAnOlderOne(page));
+    await press(page, "Share the game");
+    await asks();
+    const both = await inTheDatabase(page, "nothing");
+    await press(page, "Try again");
+    await saysNoMore(page, older);
+    await asks();
+    expect(await inTheDatabase(page, "nothing")).toBe(both);
+    await press(page, "Use the older copy");
+    await says(page, THE_CHECK);
+    await canPress(page, "Start", true);
+    await press(page, "Start");
+    await hasDays(page, "14");
+
+    await anew(() => onlyAnOlderOne(page)); // both copies were whole again: else the second one would not be what is asked about
+    await press(page, "Share the game");
+    await asks();
     await press(page, "Go on without them");
     await says(page, THE_CHECK);
     await canPress(page, "Start", true);

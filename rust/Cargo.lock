@@ -306,7 +306,6 @@ dependencies = [
  "leafpeek-server",
  "leafpeek-system",
  "leafpeek-telling",
- "leafpeek-tracker",
  "leafpeek-types",
  "leafpeek-windows-dev",
 ]

@@ -5,7 +5,7 @@ import { troubles, written } from "../reader/strip.js";
 
 const LOOK = { width: 2732, height: 1592, took: 100, perSecond: 2, again: false, slow: null, problem: null };
 const state = (change: Partial<ReaderState> = {}): ReaderState => ({ stage: "ready", loading: "leafpeek", why: null, sharing: true, keeping: null, leaving: false, restarted: false, look: LOOK, ...change });
-const KEEPING: NonNullable<ReaderState["keeping"]> = { state: "on", why: null, lost: [], empty: false, heldBack: [], files: 1, bytes: 1, savedAt: null };
+const KEEPING: NonNullable<ReaderState["keeping"]> = { state: "on", why: null, lost: [], other: null, empty: false, heldBack: [], files: 1, bytes: 1, savedAt: null };
 const DOUBLE = { scale: 2, status_bar: 1500 };
 
 describe("the strip's sentences", () => {
