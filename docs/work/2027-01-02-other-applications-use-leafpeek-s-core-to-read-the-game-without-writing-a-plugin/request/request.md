@@ -38,3 +38,7 @@ The owner: "Yes, desktop applications or apps written in other languages should 
 - **Who takes the pictures** is settled there as well: the application, or LeafPeek for it.
 - **It is given out ready to use,** since nobody wants to build Rust for it: for which systems, how it is signed, and how large it is.
 - **An example in Python and one in C#,** both tested as far as the build allows.
+
+## Added 2027-01-02: the name on npm
+
+The owner has reserved `@leafpeek` on npm, as an organization. Nothing is published there. Each publication is done by the owner.
