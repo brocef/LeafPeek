@@ -43,6 +43,7 @@ use types::{Json, Object};
 use crate::changes::{changed, difference, plain};
 use crate::making::repository::Repository;
 use crate::{gzip, side_by_side};
+pub use messages::Chance;
 use playing::{Became, Beside, Of, Playing};
 
 const FORMAT: i64 = 1;

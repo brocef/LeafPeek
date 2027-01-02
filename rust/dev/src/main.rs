@@ -27,6 +27,7 @@ mod look_files;
 mod mac;
 mod making;
 mod making_book;
+mod market_questions;
 mod market_store;
 mod messages;
 mod newer;
@@ -199,6 +200,9 @@ fn run(all: Vec<String>) -> Result<bool, String> {
     if command == "faults" {
         return faults::run(&words.collect::<Vec<_>>());
     }
+    if command == "market-questions" {
+        return market_questions::run(&words.collect::<Vec<_>>(), std::io::stdin().lock());
+    }
     if command == "write-played" {
         return played::write(&words.collect::<Vec<_>>());
     }
@@ -263,7 +267,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),
         _ => Err(format!(
-            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{HELP}",
+            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{HELP}",
             testing::HELP,
             look_files::HELP,
             elements::HELP,
@@ -272,7 +276,8 @@ fn run(all: Vec<String>) -> Result<bool, String> {
             kit_reader::HELP,
             kit_states::HELP,
             faults::HELP,
-            played::HELP
+            played::HELP,
+            market_questions::HELP
         )),
     }
 }
