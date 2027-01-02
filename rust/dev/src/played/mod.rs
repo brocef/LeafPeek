@@ -1,4 +1,5 @@
-//! The book of evenings that the Market Analyzer played, `market-played.jsonl.gz`. A plugin that takes its place, in whatever language, has to answer the same. The Progression Tracker's,
+//! The books of evenings that the Market Analyzer played: `market-played.jsonl.gz`, and `market-refused.jsonl.gz` with a database that refuses the visits of one shop. A plugin that takes its
+//! place, in whatever language, has to answer the same. The Progression Tracker's,
 //! `tracker-played.jsonl.gz`, has the same form: its Rust version wrote it, nothing writes it anew, and `npm test` plays it (`plugins/test/books.test.ts`).
 //!
 //! **Form:** gzip, UTF-8, a JSON object in each line. The first has `book`, `format`, `leafpeek`, the version that gave the answers, and how many `runs` and
@@ -6,8 +7,10 @@
 //!
 //! - `run`: the run's name. Each run begins with a plugin that knows nothing and an empty folder, so it can be read without the runs before it.
 //! - `web`, in a run's first line: whether the plugin runs in a web page.
+//! - `ahead`, in a run's first line: how many whole seconds the computer's clock is ahead of LeafPeek's own, which every time in a message is of (`clocks`).
+//!   Where it is missing, both say the same.
 //! - `date`: the date and time with its zone from here on, for who asks for it.
-//! - `clock`: the seconds since 1970 from here on. Where it is missing, a state sets the clock to its own `time`, and another message leaves it as it is.
+//! - `clock`: the seconds since 1970 from here on. Where it is missing, a state sets the clock to its own `time` and `ahead`, and another message leaves it as it is.
 //!   A clock that only measures how long something takes stands still.
 //! - `laid`: what somebody else puts into the plugin's folder before the message, by the names of the files: a text, null for a file that is taken away,
 //!   `{"folder": true}` for a folder in its place, `{"bytes": hexadecimal digits}` for what is no text, or for an SQLite database `{"database": {"schema": [the
@@ -30,13 +33,14 @@
 //!
 //! `leafpeek-dev write-played` writes the Market Analyzer's. What is played is in `market`.
 
+pub mod clocks;
 pub mod form;
 mod market;
 mod messages;
 mod playing;
 mod seen;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use types::{Json, Object};
 
@@ -47,9 +51,9 @@ pub use messages::Chance;
 use playing::{Became, Beside, Of, Playing};
 
 const FORMAT: i64 = 1;
-pub const HELP: &str = "leafpeek-dev write-played
-    Plays the made-up evenings of the Market Analyzer, and writes their book in rust/books anew. Only for when it is to answer otherwise.
-leafpeek-dev write-played --tries <first> <last> <file.jsonl.gz>
+pub const HELP: &str = "leafpeek-dev write-played [--into <folder>]
+    Plays the made-up evenings of the Market Analyzer, and writes their two books in rust/books anew, or in this folder. Only for when it is to answer otherwise.
+leafpeek-dev write-played --tries|--tries-refused <first> <last> <file.jsonl.gz>
     Writes a book of the runs that these numbers make by chance, to find one that notices a planted fault. Its number then goes into `KEPT` (dev/src/played/).";
 
 /// Whether what is clicked, searched or turned has to be in the last drawing. The plugin passes over what is not, so such a message plays nothing.
@@ -92,17 +96,25 @@ fn has_id(drawing: &Json, id: &str) -> bool {
 #[derive(Debug, Clone)]
 struct Run {
     name: String,
+    /// How its two clocks were put apart.
+    apart: clocks::Apart,
     steps: Vec<Step>,
 }
 
-fn runs(of: Of) -> Result<Vec<Run>, String> {
+/// The runs as they are put together, with one clock.
+fn one_clock(of: Of) -> Result<Vec<Run>, String> {
     match of {
         Of::Market => market::runs(),
+        Of::Refused => market::refused(),
     }
 }
 
+fn runs(of: Of) -> Result<Vec<Run>, String> {
+    one_clock(of)?.into_iter().map(clocks::apart).collect()
+}
+
 /// How many are played or compared side by side.
-fn at_once() -> usize {
+pub fn at_once() -> usize {
     std::thread::available_parallelism().map_or(1, usize::from).clamp(1, 6)
 }
 
@@ -112,7 +124,7 @@ fn is_state(message: &Json) -> bool {
 
 /// The run's lines, each with its end.
 fn played(run: &Run) -> Result<String, String> {
-    let mut playing = Playing::new()?;
+    let mut playing = Playing::new(run.apart.ahead())?;
     let (mut state, mut answer, mut lines) = (Json::Null, Json::Null, String::new());
     for (number, step) in run.steps.iter().enumerate() {
         let wrong = |why: String| format!("{}, message {}: {why}", run.name, number + 1);
@@ -126,6 +138,7 @@ fn played(run: &Run) -> Result<String, String> {
         let mut line = Object::new().with("run", run.name.as_str());
         if number == 0 {
             line.set("web", false); // whether it runs in a web page, which only the Progression Tracker asks
+            line.set("ahead", run.apart.ahead());
         }
         let Beside { clock, laid } = &step.beside;
         clock.iter().for_each(|clock| line.set("clock", *clock));
@@ -168,23 +181,30 @@ fn book_of(of: Of, leafpeek: &str, runs: &[Run]) -> Result<String, String> {
     Ok(Json::from(head).written() + "\n" + &lines)
 }
 
+/// The folder that these words name for the books: `--into <folder>`, or rust/books. None for other words.
+pub fn into(words: &[String], command: &str) -> Result<Option<PathBuf>, String> {
+    Ok(match words {
+        [] => Some(Repository::own().map_err(|refusal| format!("{command}: {refusal}"))?.top().join("rust/books")),
+        [into, folder] if into == "--into" => Some(folder.into()),
+        _ => None,
+    })
+}
+
 /// `leafpeek-dev write-played`.
 pub fn write(words: &[String]) -> Result<bool, String> {
     if let [tries, first, last, file] = words
-        && tries == "--tries"
+        && let Some(of) = [("--tries", Of::Market), ("--tries-refused", Of::Refused)].into_iter().find(|(word, _)| word == tries).map(|(_, of)| of)
     {
         let number = |word: &String| word.parse::<u64>().map_err(|_| HELP.to_owned());
-        let runs: Vec<Run> = (number(first)?..=number(last)?).map(market::by_chance).collect();
-        std::fs::write(file, gzip::packed_text(&book_of(Of::Market, env!("CARGO_PKG_VERSION"), &runs)?)).map_err(|error| files::said(&error, Path::new(file)))?;
+        let one = |number| clocks::apart(if of == Of::Market { market::by_chance(number) } else { market::refused_by_chance(number)? });
+        let runs = (number(first)?..=number(last)?).map(one).collect::<Result<Vec<Run>, _>>()?;
+        std::fs::write(file, gzip::packed_text(&book_of(of, env!("CARGO_PKG_VERSION"), &runs)?)).map_err(|error| files::said(&error, Path::new(file)))?;
         return Ok(true);
     }
-    if !words.is_empty() {
-        return Err(HELP.to_owned());
-    }
-    let top = Repository::own().map_err(|refusal| format!("write-played: {refusal}"))?.top().to_owned();
+    let folder = into(words, "write-played")?.ok_or(HELP)?;
     for of in Of::ALL {
         let text = book(of, env!("CARGO_PKG_VERSION"))?;
-        let (packed, file) = (gzip::packed_text(&text), top.join("rust/books").join(of.file()));
+        let (packed, file) = (gzip::packed_text(&text), folder.join(of.file()));
         std::fs::write(&file, &packed).map_err(|error| files::said(&error, &file))?;
         let counted = Counted::of(&text)?;
         println!("{}: {} runs, {} messages, {} bytes, {} unpacked", of.file(), counted.runs, counted.messages, packed.len(), text.len());
@@ -243,7 +263,8 @@ fn by_run(lines: &[Line]) -> Result<Vec<(&str, &[Line])>, String> {
 /// The first line of a run that is answered otherwise now, and what differs; None when all is as in the book.
 fn differs(run: &[Line]) -> Result<Option<String>, String> {
     const WHO: (&str, &str) = ("book", "now");
-    let mut playing = Playing::new()?;
+    let ahead = run.first().and_then(|(_, line)| line.get("ahead")).map_or(Some(0), Json::whole).ok_or("an ahead that is no whole number")?;
+    let mut playing = Playing::new(ahead)?;
     let (mut state, mut answer) = (Json::Null, Json::Null);
     for (number, line) in run {
         let (Some(given), Some(expected)) = (line.get("given"), line.get("answer")) else {

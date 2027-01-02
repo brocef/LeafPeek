@@ -111,6 +111,10 @@ fn a_text_has_a_million_bytes_at_most() {
     assert_eq!(kit.ask("select length(?)", &[V::T(&most)]).unwrap(), [json!(999_990)]);
     assert_eq!(kind(kit.ask("select length(?)", &[V::T(&more)])), REFUSED);
     assert_eq!(kind(kit.ask("select length(replace(hex(zeroblob(400000)), '0', '000'))", &[])), TOO_MUCH);
+    // A row whose texts are each short enough. The answer names the limit and a way out, where SQLite says "string or blob too big"
+    kit.run("create table a(b, c)").unwrap();
+    let (kind_of_it, says) = kit.change("insert into a values (hex(zeroblob(260000)), hex(zeroblob(260000)))", &[]).unwrap_err();
+    assert_eq!((kind_of_it, says.as_str()), (TOO_MUCH, "a text or a row would have more than 1,000,000 bytes. Divide it into several rows."));
     assert_eq!(kind(kit.run(&format!("select 1 -- {more}"))), REFUSED);
 }
 
@@ -222,6 +226,7 @@ fn what_sql_may_not_do_is_refused_and_changes_nothing() {
         "pragma hard_heap_limit = 1",
         "pragma locking_mode = normal",
         "pragma auto_vacuum = full",
+        "pragma secure_delete = off",
         "select * from pragma_journal_mode",
         "create virtual table mine using sqlite_dbpage",
         "create virtual table mine using fts5(b)",

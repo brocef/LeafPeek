@@ -5,8 +5,8 @@ import { PART } from "./database-program.js";
 
 const MOST_FILES = 200;
 
-/** The file with these parts in it. */
-function putIn(old: Uint8Array, { size }: Piece, pieces: readonly Uint8Array[]): Uint8Array {
+/** The file with these parts in it. `pieces`: as they are handed over. */
+export function putIn(old: Uint8Array, size: number, pieces: readonly Uint8Array[]): Uint8Array {
   const file = new Uint8Array(size);
   file.set(old.subarray(0, size));
   for (const piece of pieces) {
@@ -16,8 +16,9 @@ function putIn(old: Uint8Array, { size }: Piece, pieces: readonly Uint8Array[]):
   return file;
 }
 
-/** @param files where they lie. A file that somebody changes has to become another array of bytes, by which it is known that it is another version */
-export function databasesInMemory(files: Map<string, Uint8Array>, { program, after, room = ROOM }: Pick<DatabasePlace, "program" | "after"> & { room?: number }): DatabasePlace {
+/** @param files where they lie. A file that somebody changes has to become another array of bytes, by which it is known that it is another version
+ * @param of `folders`: the names at which a folder lies in a file's place */
+export function databasesInMemory(files: Map<string, Uint8Array>, { program, after, room = ROOM, folders = new Set() }: Pick<DatabasePlace, "program" | "after"> & { room?: number; folders?: ReadonlySet<string> }): DatabasePlace {
   const versions = new WeakMap<Uint8Array, number>(), taken = new Map<string, NonNullable<Stands["taken"]>>();
   let last = 0, gathers: { first: Piece; pieces: Uint8Array[]; came: number } | null = null;
   function versionOf(name: string): number | null {
@@ -32,7 +33,10 @@ export function databasesInMemory(files: Map<string, Uint8Array>, { program, aft
   return {
     program,
     after,
-    read: async (name) => ({ bytes: files.get(name)?.slice() ?? null, version: versionOf(name), mayBecome: mayBecome(name) }),
+    async read(name) {
+      if (folders.has(name)) throw new Error("a folder lies there");
+      return { bytes: files.get(name)?.slice() ?? null, version: versionOf(name), mayBecome: mayBecome(name) };
+    },
     async change(piece) {
       const { name, number, version, size, parts, before, bytes } = piece, begun = gathers;
       gathers = null;
@@ -51,7 +55,7 @@ export function databasesInMemory(files: Map<string, Uint8Array>, { program, aft
       // Somebody else may have changed something since the first piece
       if (version !== versionOf(name)) return { refused: "another version" };
       if (size > mayBecome(name)) return { refused: "no room" };
-      files.set(name, putIn(files.get(name) ?? new Uint8Array(), piece, all.pieces));
+      files.set(name, putIn(files.get(name) ?? new Uint8Array(), size, all.pieces));
       const now = versionOf(name)!;
       taken.set(name, { number, version: now });
       return { version: now, mayBecome: mayBecome(name) };

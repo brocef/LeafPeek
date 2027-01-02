@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { textForChecksum } from "../src/book.js";
-import type { FileError, Plugin } from "../src/index.js";
+import type { Database, FileError, LeafPeek, Plugin } from "../src/index.js";
 import { readYaml } from "../src/yaml.js";
-import { event, play, playBook, playBookInTurn, state } from "../src/testing.js";
+import { event, play, playBook, playBookInTurn, playInTurn, state } from "../src/testing.js";
 import { manifest } from "./given.js";
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
@@ -63,7 +63,7 @@ test("the first difference of each run is told, with its line and place", () => 
 test("a book that cannot be played is refused, and not passed", () => {
   expect(() => playBook(counts, book(LINES))).toThrow("line 10 has a checksum");
   expect(() => playBook(counts, changedAt(0, { laid: {} }), { sha256 })).toThrow("line 2 has laid: playBook waits for nothing, and a plugin with files does. Use: await playBookInTurn(plugin, text)");
-  expect(() => playBook(counts, changedAt(0, { database: {} }), { sha256 })).toThrow("line 2 has database: a book with a database cannot be played yet");
+  expect(() => playBook(counts, changedAt(0, { database: {} }), { sha256 })).toThrow("line 2 has a database: playBook waits for nothing, and a plugin with a database does. Use: await playBookInTurn(plugin, text, { database: ");
   expect(() => playBook(counts, changedAt(0, { given: undefined }), { sha256 })).toThrow("line 2 lacks run, given or answer");
   for (const text of ["", '{"book": "x", "format": 2}']) expect(() => playBook(counts, text)).toThrow("no answer book of format 1");
 });
@@ -236,13 +236,202 @@ describe("a book with files", () => {
 
   test("what cannot be played is refused, and not passed", async () => {
     const refuses = (at: number, fields: object, why: string) => expect(playBookInTurn(keeps, keepsWith(at, fields))).rejects.toThrow(why);
-    await refuses(3, { database: {} }, "line 3 has database: a book with a database cannot be played yet");
-    await refuses(3, { laid: { "scans.sqlite3": { database: {} } } }, "line 3: scans.sqlite3 is of a kind that is not known here");
+    await refuses(3, { database: {} }, "line 3 has a database: playBookInTurn needs to know which file of the plugin it is");
+    await refuses(3, { laid: { "scans.sqlite3": { database: {} } } }, "line 3 has a database: playBookInTurn needs to know which file of the plugin it is");
     await refuses(3, { laid: { "a.txt": { bytes: "0" } } }, "line 3: a.txt is of a kind that is not known here");
     await refuses(3, { laid: { "../a.txt": "x" } }, 'line 3: "../a.txt" cannot be the name of a plugin\'s file');
     await refuses(3, { given: undefined }, "line 3 lacks run, given or answer");
     await expect(playBookInTurn(counts, book(LINES))).rejects.toThrow("line 10 has a checksum for an answer: playBookInTurn needs a function sha256");
     await expect(playBookInTurn(keeps, "")).rejects.toThrow("no answer book of format 1");
+  });
+});
+
+describe("a book with a database", () => {
+  const HELLO = { type: "hello", protocol: 1, leafpeek: "0.4.0", data_folder: "/made/up", settings: {} };
+  const at = (time: number) => ({ type: "state", time, picture_time: null, new_picture_time: null, values: {}, areas: {}, scale: 1, text_size: 1, unread: [] });
+  /** Opens its database, and makes one of these steps at each death. */
+  const does = (file: string, ...steps: ((db: Database, leafpeek: LeafPeek, time: number) => void)[]): Plugin => async (leafpeek) => {
+    const db = await leafpeek.database.open(file);
+    leafpeek.on("died", ({ time }) => steps.shift()?.(db, leafpeek, time));
+  };
+  const MINE = "mine.sqlite3", DATABASE = { file: MINE }, TABLES = "create table visits (id integer primary key, seller text); create table rows (visit integer, item text, price real)";
+  /** Lines of one run: the plugin's start, and a death for each of these. */
+  const run = (first: object, ...then: object[]) => [{ run: "x", given: HELLO, answer: null, ...first }, ...then.map((fields) => ({ run: "x", given: DIED, answer: null, ...fields }))];
+  const played = async (plugin: Plugin, lines: unknown[], given: Parameters<typeof playBookInTurn>[2] = {}) => (await playBookInTurn(plugin, book(lines), { database: DATABASE, ...given })).different;
+
+  /** A visit with two rows comes, a row gets another price, and the visit goes. */
+  const comesAndGoes = () => does(MINE,
+    (db) => db.whole(() => {
+      db.run(TABLES);
+      db.change("insert into visits values (1, 'A')");
+      for (const [item, price] of [["Cap", 5], ["Ore", 7]] as const) db.change("insert into rows values (1, ?, ?)", [item, price]);
+    }),
+    (db) => db.change("update rows set price = 6.5 where item = 'Cap'"),
+    () => undefined,
+    (db) => db.run("delete from rows; delete from visits"));
+  const COMES = [
+    { database: { visits: { gone: [], new: [[1, 1, "A"]] }, rows: { gone: [], new: [[1, 1, "Cap", 5.0], [2, 1, "Ore", 7]] } } }, // 3
+    { database: { rows: { gone: [[1, 1, "Cap", 5]], new: [[1, 1, "Cap", 6.5]] } } },
+    {}, // 5
+    { database: { visits: { gone: [[1, 1, "A"]], new: [] }, rows: { gone: [[1, 1, "Cap", 6.5], [2, 1, "Ore", 7]], new: [] } } },
+  ];
+  const comesWith = (line: number, fields: object) => run({}, ...COMES.map((one, place) => (place === line - 3 ? { ...one, ...fields } : one)));
+
+  test("rows that come, change and go are compared after each message", async () => {
+    expect(await playBookInTurn(comesAndGoes(), book(run({}, ...COMES)), { database: DATABASE })).toEqual({ runs: 1, messages: 5, different: [], leftOut: [] });
+  });
+
+  const VISIT = { gone: [], new: [[1, 1, "A"]] };
+  test.each<[string, number, object, string]>([
+    ["a row that the plugin lacks", 3, { database: { visits: VISIT, rows: { gone: [], new: [[1, 1, "Cap", 5], [2, 1, "Ore", 7], [3, 1, "Hat", 7]] } } }, "database/rows/3: only in the book"],
+    ["a row too many", 3, { database: { visits: VISIT, rows: { gone: [], new: [[1, 1, "Cap", 5]] } } }, "database/rows/2: not in the book"],
+    ["another value", 3, { database: { visits: VISIT, rows: { gone: [], new: [[1, 1, "Cap", 5], [2, 1, "Ore", 7.5]] } } }, "database/rows/2/3: 7.5 in the book, 7 now"],
+    ["a number in the place of a text", 3, { database: { visits: { gone: [], new: [[1, "1", "A"]] }, rows: COMES[0]!.database!.rows } }, 'database/visits/1/1: "1" in the book, 1 now'],
+    ["a table that only the book has", 3, { database: { ...COMES[0]!.database, more: { gone: [], new: [[1, 1]] } } }, "database/more: 1 rows in the book, 0 now"],
+    ["a table that only the plugin has rows in", 3, { database: { visits: VISIT } }, "database/rows: 0 rows in the book, 2 now"],
+    ["a row that should have changed", 4, { database: { rows: { gone: [[1, 1, "Cap", 5]], new: [[1, 1, "Cap", 6]] } } }, "database/rows/1/3: 6 in the book, 6.5 now"],
+    ["a row that changed without a word of the book", 4, { database: undefined }, "database/rows/1/3: 5 in the book, 6.5 now"],
+    ["rows that should be there where nothing changed", 5, { database: { rows: { gone: [], new: [[3, 1, "Hat", 1]] } } }, "database/rows/3: only in the book"],
+    ["rows that should have gone", 6, { database: undefined }, "database/visits: 1 rows in the book, 0 now"],
+  ])("finds %s", async (_, line, fields, why) => {
+    expect(await played(comesAndGoes(), comesWith(line, fields))).toEqual([{ line, run: "x", why }]);
+  });
+
+  test("a row that is written one message late is told where it should have come", async () => {
+    const late = does(MINE, (db) => db.run(TABLES), (db) => db.change("insert into visits values (1, 'A')"));
+    expect(await played(late, run({}, { database: { visits: VISIT } }, {}))).toEqual([{ line: 3, run: "x", why: "database/visits: 1 rows in the book, 0 now" }]);
+  });
+
+  const LAID = { schema: [TABLES.split("; ")[0], TABLES.split("; ")[1], "create trigger refuses before insert on visits when new.seller = 'B' begin select raise(abort, 'not this one'); end"], rows: { visits: [[3, 3, "B"]], rows: [[7, 3, "Cap", 2], [9, 3, "Ore", 0.5]] } };
+  test("a laid database is there when the plugin starts, whatever the book calls it, and its rows are no news", async () => {
+    const first: unknown[] = [];
+    const looks: Plugin = async ({ database, on }) => {
+      const db = await database.open(MINE);
+      first.push(...db.ask("select rowid as number, seller from visits"), ...db.ask("select rowid as number, price from rows"));
+      on("died", () => db.change("insert into rows values (3, 'Hat', 1)"));
+    };
+    const lines = run({ laid: { "scans.sqlite3": { database: LAID } } }, { database: { rows: { gone: [], new: [[10, 3, "Hat", 1]] } } });
+    expect(await played(looks, lines)).toEqual([]);
+    expect(first).toEqual([{ number: 3, seller: "B" }, { number: 7, price: 2 }, { number: 9, price: 0.5 }]);
+    // A plugin that loses what was there
+    expect(await played(does(MINE, (db) => db.change("delete from rows where price = 2")), run(lines[0]!, {}))).toEqual([{ line: 3, run: "x", why: "database/rows/7: only in the book" }]);
+  });
+
+  test("a laid trigger sees no laid row go in, and refuses the plugin's", async () => {
+    const kinds: unknown[] = [];
+    const inserts = does(MINE, (db) => { for (const seller of ["B", "C"]) try { db.change("insert into visits (seller) values (?)", [seller]); } catch (error) { kinds.push((error as { kind: string }).kind, (error as Error).message); } });
+    expect(await played(inserts, run({ laid: { [MINE]: { database: LAID } } }, { database: { visits: { gone: [], new: [[4, 4, "C"]] } } }))).toEqual([]);
+    expect(kinds).toEqual(["refused", "database.change: not this one"]);
+  });
+
+  /** The plugin has one table, in which each row of a visit has its place. */
+  const OTHER = { file: MINE, asks: { visits: "select distinct visit, seller from mine order by visit", rows: "select visit, item, price from mine order by visit, place" } };
+  const other = (...rows: [number, number, string, string, number][]) => (db: Database) => db.whole(() => {
+    db.run("create table if not exists mine (visit integer, place integer, seller text, item text, price real, primary key (visit, place)) without rowid");
+    for (const row of rows) db.change("insert into mine values (?, ?, ?, ?, ?)", row);
+  });
+  // The first visit was written again after the second, so its last row has a higher number
+  const AGAIN = { database: { visits: { gone: [], new: [[1, 1, "A"], [2, 2, "B"]] }, rows: { gone: [], new: [[1, 1, "Cap", 5], [2, 2, "Ore", 7], [3, 1, "Hat", 1]] } } };
+  test("the plugin can have other tables than the book: `asks` finds its rows, and their order counts within one visit", async () => {
+    const its = other([1, 1, "A", "Cap", 5], [1, 2, "A", "Hat", 1], [2, 1, "B", "Ore", 7]), swapped = other([1, 1, "A", "Hat", 1], [1, 2, "A", "Cap", 5], [2, 1, "B", "Ore", 7]);
+    expect(await played(does(MINE, its), run({}, AGAIN), { database: OTHER })).toEqual([]);
+    expect(await played(does(MINE, swapped), run({}, AGAIN), { database: OTHER })).toEqual([{ line: 3, run: "x", why: 'database/rows/0/1: "Cap" in the book, "Hat" now' }]);
+    // A row that changes keeps its place, though the book tells of it last
+    const dearer = { database: { rows: { gone: [[1, 1, "Cap", 5]], new: [[1, 1, "Cap", 6]] } } };
+    expect(await played(does(MINE, its, (db) => db.change("update mine set price = 6 where item = 'Cap'")), run({}, AGAIN, dearer), { database: OTHER })).toEqual([]);
+    // A question that gives the number too: then that counts
+    const numbered = { file: MINE, asks: { ...OTHER.asks, visits: "select distinct visit as number, visit, seller from mine order by visit desc" } };
+    expect(await played(does(MINE, its), run({}, AGAIN), { database: numbered })).toEqual([]);
+    expect(await played(does(MINE, its), run({}, AGAIN), { database: { ...numbered, asks: { ...numbered.asks, visits: numbered.asks.visits.replace("visit as number", "3 - visit as number") } } })).toEqual([{ line: 3, run: "x", why: "database/visits/1/1: 1 in the book, 2 now" }]);
+    expect(await played(does(MINE, its), run({}, AGAIN), { database: { ...numbered, asks: { ...numbered.asks, visits: "select 1 as number, visit, seller from mine" } } })).toEqual([{ line: 3, run: "x", why: "database/visits: the number 1 stands at two rows now" }]);
+  });
+
+  test("`made` lays the book's rows in the plugin's own form, and what it loses is told", async () => {
+    const laid = { schema: LAID.schema, rows: { visits: [[1, 1, "A"]], rows: [[1, 1, "Cap", 5], [2, 1, "Hat", 1]] } };
+    const makes = (most: number) => async ({ rows }: { rows: Record<string, unknown[][]> }) => {
+      const its = rows.rows!.slice(0, most).map(([, visit, item, price], place) => [visit, place, rows.visits!.find(([, id]) => id === visit)![2], item, price] as [number, number, string, string, number]);
+      return (await playInTurn(does(MINE, other(...its)), [event("died")])).files[MINE] as Uint8Array;
+    };
+    const lines = run({ laid: { "scans.sqlite3": { database: laid } } }, { database: { rows: { gone: [], new: [[3, 1, "Ore", 7]] } } });
+    expect(await played(does(MINE, other([1, 5, "A", "Ore", 7])), lines, { database: { ...OTHER, made: makes(9) } })).toEqual([]);
+    expect(await played(does(MINE), lines, { database: { ...OTHER, made: makes(1) } })).toEqual([{ line: 2, run: "x", why: "database/rows: 2 in the book, 1 now" }]);
+  });
+
+  test("a question that fails or gives other columns is told with its table", async () => {
+    const asks = (rows: string) => played(does(MINE, other([1, 1, "A", "Cap", 5], [1, 2, "A", "Hat", 1], [2, 1, "B", "Ore", 7])), run({}, AGAIN), { database: { file: MINE, asks: { ...OTHER.asks, rows } } });
+    expect(await asks("select no_such from mine")).toEqual([{ line: 3, run: "x", why: expect.stringMatching(/^database\/rows: it cannot be asked: .*no such column: no_such/) }]);
+    expect(await asks("select visit from mine")).toEqual([{ line: 3, run: "x", why: "database/rows: a row has 4 values in the book, its number among them, and 1 now" }]);
+  });
+
+  test("a file that is no database, and a folder in its place, are laid as the book says", async () => {
+    const kinds: string[] = [];
+    const opens: Plugin = async ({ database, files }) => {
+      try { await database.open(MINE); } catch (error) { kinds.push((error as { kind: string }).kind); }
+      if (kinds.at(-1) === "damaged") await files.move(MINE, "aside.sqlite3");
+    };
+    expect(await played(opens, [{ run: "x", given: HELLO, answer: null, laid: { "scans.sqlite3": "no database" }, files: { "aside.sqlite3": "no database" } }, { run: "y", given: HELLO, answer: null, laid: { "scans.sqlite3": { folder: true } } }])).toEqual([]);
+    expect(kinds).toEqual(["damaged", "refused"]);
+  });
+
+  test("`ahead` sets the computer's clock so many seconds before LeafPeek's own", async () => {
+    const dated: Plugin = async ({ clock, database, draw }) => {
+      const db = await database.open(MINE);
+      db.run("create table if not exists times (computers real, leafpeeks real)");
+      draw(({ time }) => { db.change("insert into times values (?, ?)", [clock.seconds(), time]); return []; });
+    };
+    const drawn = { type: "draw", shapes: [], panel: [], data: null };
+    const lines = (ahead?: number) => [
+      { run: "x", given: HELLO, answer: null, ...(ahead !== undefined && { ahead }) },
+      { run: "x", given: at(2.25), answer: drawn, database: { times: { gone: [], new: [[1, 1296000002.25, 2.25]] } } },
+      { run: "x", given: at(3), clock: 7, answer: { "~": {} }, database: { times: { gone: [], new: [[2, 7, 3]] } } },
+      { run: "y", given: HELLO, answer: null },
+      { run: "y", given: at(4), answer: drawn, database: { times: { gone: [], new: [[1, 4, 4]] } } },
+    ];
+    expect(await played(dated, lines(1296000000))).toEqual([]);
+    expect(await played(dated, lines())).toEqual([{ line: 3, run: "x", why: "database/times/1/1: 1296000002.25 in the book, 2.25 now" }]);
+    await expect(played(dated, lines(0.5))).rejects.toThrow("line 2 has an ahead that is no whole number");
+    await expect(played(dated, lines().map((line, place) => (place === 1 ? { ...line, ahead: 1 } : line)))).rejects.toThrow("line 3 has ahead, which belongs into the first line of a run");
+    // Where nothing waits it is the same
+    const says: Plugin = ({ clock, draw }) => draw(({ time }) => [{ type: "stat", label: "Time", value: { number: clock.seconds() - time } }]);
+    expect(playBook(says, book([{ run: "x", ahead: 9, given: at(2), answer: { ...drawn, panel: [{ type: "stat", label: "Time", value: { number: 9 } }] } }])).different).toEqual([]);
+  });
+
+  test("a change that goes over in pieces is compared after its own message", async () => {
+    const LONG = "x".repeat(900), rows = (from: number, many: number) => Array.from({ length: many }, (_, place) => [from + place, LONG]);
+    const large = does(MINE, (db) => db.run(`create table a (b); with recursive m(x) as (select 1 union all select x + 1 from m limit 2000) insert into a select '${LONG}' from m`), (db) => db.change("insert into a values (?)", [LONG]));
+    expect(await played(large, run({}, { database: { a: { gone: [], new: rows(1, 2000) } } }, { database: { a: { gone: [], new: rows(2001, 1) } } }))).toEqual([]);
+  });
+
+  test("a hand-over that was refused is compared when it has gone over", async () => {
+    const fills: Plugin = async ({ database, files, on, draw }) => {
+      const db = await database.open(MINE), asked: string[] = [];
+      db.run("create table a (b)");
+      await db.saved();
+      await files.write("large.txt", "x".repeat(60_000));
+      on("died", () => { db.run("with recursive m(x) as (select 1 union all select x + 1 from m limit 30) insert into a select hex(zeroblob(500)) from m"); db.saved().catch(({ kind }) => asked.push(kind)); });
+      on("revived", () => files.remove("large.txt"));
+      draw(() => asked.map((text) => ({ type: "notice", text })));
+    };
+    const drawn = { type: "draw", shapes: [], panel: [{ type: "notice", text: "full" }], data: null }, added = { a: { gone: [], new: Array.from({ length: 30 }, (_, place) => [place + 1, "00".repeat(500)]) } };
+    const NO_ROOM = "leafpeek.database: LeafPeek had no room for the last changes of mine.sqlite3, so they are not kept yet, and it takes no others until there is room. It is asked again every 10 seconds";
+    const lines = (...told: object[]) => [
+      { run: "x", given: HELLO, answer: null, files: { "large.txt": "x".repeat(60_000) } },
+      { run: "x", given: DIED, answer: null, log: [NO_ROOM], ...told[0] },
+      { run: "x", given: at(1), answer: drawn },
+      { run: "x", given: REVIVED, answer: null, files: { "large.txt": null } },
+      { run: "x", given: at(5), answer: { "~": {} } },
+      { run: "x", given: at(30), answer: { "~": {} }, ...told[1] },
+    ];
+    expect(await played(fills, lines({}, { database: added }), { room: 80_000 })).toEqual([]);
+    expect(await played(fills, lines({ database: added }, {}), { room: 80_000 })).toEqual([{ line: 3, run: "x", why: "database/a: 30 rows in the book, 0 now" }]);
+  });
+
+  test("a book that says what cannot be is refused", async () => {
+    const refuses = (lines: unknown[], why: string, given = {}) => expect(played(comesAndGoes(), lines, given)).rejects.toThrow(why);
+    await refuses(comesWith(4, { database: { rows: { gone: [[8, 1, "Cap", 5]], new: [] } } }), "line 4: the book takes row 8 out of rows, where it is not");
+    await refuses(comesWith(4, { database: { rows: { gone: [], new: [[1, 1, "Cap", 5]] } } }), "line 4: the book has row 1 of rows twice");
+    await refuses(run({}, ...COMES), "line 3: the book has a table visits, for which `asks` has no question", { database: { file: MINE, asks: { rows: "select 1 as a" } } });
+    await refuses(run({ laid: { "scans.sqlite3": { database: { schema: [], rows: { visits: [[1, 1]] } } } } }), "line 2: there are rows for visits, and no statement makes this table");
   });
 });
 

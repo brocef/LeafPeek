@@ -161,6 +161,38 @@ fn bytes_that_changed_since_the_look_are_not_given_out() {
     same(&mut kit, &reader, "after a change between the look and its bytes");
 }
 
+/// A name that stands nowhere else in a file.
+const NAME: &str = "Quillwhistle";
+
+fn has_the_name(reader: &Reader) -> bool {
+    reader.0.windows(NAME.len()).any(|its| its == NAME.as_bytes())
+}
+
+/// SQLite by itself only notes that the room of a deleted row is free, and what stood there stays until something else comes. Looked at is the file as the reader has it, put together from what was handed over, and not SQLite's own memory.
+#[test]
+fn what_is_deleted_is_overwritten_in_the_readers_file() {
+    // The numbers go through the table in another order than they come, so that SQLite divides pages and moves rows between them
+    let fills = format!(
+        "create table a(id integer primary key, b text); create index i on a(b); create table stays(c); insert into stays values ('stays');
+        with recursive m(x) as (select 1 union all select x + 1 from m limit 500) insert into a select x * 211 % 503, '{NAME}' || x from m;
+        insert into a select 1000, '{NAME}' || group_concat(b) from a"
+    );
+    for (goes, sql) in [("delete", "delete from a"), ("update", "update a set b = 'x'"), ("drop table", "drop table a"), ("one by one", "")] {
+        let (mut kit, mut reader) = (Kit::new(), Reader(Vec::new()));
+        kit.run(&fills).unwrap();
+        assert!(kit.one("select max(length(b)) from a").as_u64().unwrap() > 4096, "one row is longer than a page");
+        reader.hand_over(&mut kit, true);
+        assert!(has_the_name(&reader), "{goes}: it was there before");
+        kit.run(sql).unwrap();
+        if sql.is_empty() {
+            (0..=1000).for_each(|id| _ = kit.change("delete from a where id = ?", &[V::N(f64::from(id * 211 % 1001))]).unwrap());
+        }
+        reader.hand_over(&mut kit, true);
+        assert!(!has_the_name(&reader), "{goes}: the name is still in the file");
+        same(&mut kit, &reader, goes);
+    }
+}
+
 /// From one moment: what changes while a hand-over is on its way goes with the next one.
 #[test]
 fn a_change_while_the_parts_are_on_their_way_goes_with_the_next() {

@@ -231,14 +231,24 @@ LeafPeek was written in Python up to version 0.3. The files in `rust/books/` hol
   Python answered.
 - **When a whole part changes so much** that most of its cases are on such a list, write what still matters as tests and delete that book, in a commit of its own.
 
-**Three books are not Python's.** `market-played.jsonl.gz` holds what the Market Analyzer answers, message by message as the host sends them, with the database rows that change. It is for a version of this plugin in another
-language, which must answer the same. `rust/dev/src/played/mod.rs` describes its form.
-`tracker-played.jsonl.gz` has the same form, and holds what the Progression Tracker answered while it was written in Rust, with the files that changed. Nothing writes it anew. `npm test` plays it (`plugins/test/books.test.ts`), and a new case is a test in `plugins/test/`.
-The third, `debugger-pictures.jsonl.gz`, holds what the Debugger drew from pictures between two looks while it was written in Rust. Nothing writes it anew. `npm test` plays it (`plugins/test/debugger-book.test.ts`), and a new case is a test in `plugins/test/debugger.test.ts`.
+**Six books are not Python's.** Four say what the Market Analyzer answers today. They are for its version in TypeScript, which must answer the same:
 
-- `cargo dev test` plays the Market Analyzer's again. When it is to answer otherwise, look at each difference (`cargo dev played rust/books/market-played.jsonl.gz --show`), then write the book anew with
-  `cargo dev write-played`, and commit it with the change.
+| Book | What it holds | Its form | Written by |
+|---|---|---|---|
+| `market-played.jsonl.gz` | whole evenings, message by message as the host sends them, with the database rows that change | `rust/dev/src/played/mod.rs` | `cargo dev write-played` |
+| `market-refused.jsonl.gz` | the same on a database that refuses the visits of one shop | the same | `cargo dev write-played` |
+| `market-visits-now.jsonl.gz` | today's answers to every step and function of `market-visits.jsonl.gz` | `rust/dev/src/market_now.rs` | `cargo dev write-market visits` |
+| `market-store-now.jsonl.gz` | today's answers to those lines of `market-store.jsonl.gz` that are answered otherwise than in 0.3 | the same | `cargo dev write-market store` |
+
+In the first three LeafPeek's clock begins near 0 and the computer's counts from 1970, as on a player's computer (`rust/dev/src/played/clocks.rs`). `plugins/test/market-book.ts` plays the last two for a test in TypeScript.
+
+`tracker-played.jsonl.gz` has the same form, and holds what the Progression Tracker answered while it was written in Rust, with the files that changed. Nothing writes it anew. `npm test` plays it (`plugins/test/books.test.ts`), and a new case is a test in `plugins/test/`.
+The last, `debugger-pictures.jsonl.gz`, holds what the Debugger drew from pictures between two looks while it was written in Rust. Nothing writes it anew. `npm test` plays it (`plugins/test/debugger-book.test.ts`), and a new case is a test in `plugins/test/debugger.test.ts`.
+
+- `cargo dev test` plays the Market Analyzer's again. When it is to answer otherwise, look at each difference (`cargo dev played rust/books/market-played.jsonl.gz --show`, and `cargo dev market-now` for the last two), then
+  write the book anew and commit it with the change.
 - A new situation goes into `rust/dev/src/played/market/`, and the book is written anew.
+- **Every version of a book stays in Git for good.** So write into a folder outside the repository while you work (`--into <folder>`), and commit a book once. A test refuses one that is larger than was reckoned with.
 - `rust/books/faults-played.md` says which planted faults they notice, and why not the others.
 
 ### Before a commit

@@ -167,6 +167,19 @@ withStore("room that is not to be had is said, and the next question is answered
   assert.deepEqual(store.ask("select 1"), [1]);
 });
 
+/** 180,000,000 bytes are what LeafPeek keeps of all databases together (rust/host/src/plugins/room.rs). Until the statement is over the memory holds every page twice. */
+withStore("the largest database that LeafPeek keeps can be emptied by one statement", () => {
+  const store = startedEmpty(standing, 180 * MB);
+  store.run("create table a(id integer primary key, b text); create index by_text on a(b)");
+  assert.throws(() => { for (;;) store.change("with recursive m(x) as (select 1 union all select x + 1 from m limit 3000) insert into a(b) select x || hex(zeroblob(145)) from m"); }, kind("full"));
+  assert.ok(store.look().size > 179 * MB);
+  store.taken();
+  store.run("delete from a");
+  store.change("insert into a(b) values (?)", "once more");
+  assert.deepEqual(store.ask("select count(*) from a"), [1]);
+  assert.ok(store.memory <= MEMORY);
+});
+
 /** It was told that it may become larger than the memory. So the memory decides. */
 withStore("a database that fills the memory can still be read, made smaller and handed over", () => {
   const store = startedEmpty(standing, 1000 * MB);
@@ -183,7 +196,10 @@ withStore("a database that fills the memory can still be read, made smaller and 
   assert.ok(store.memory > 0.85 * MEMORY, `${store.memory} bytes`);
   assert.deepEqual(store.ask("select count(*) from a"), [rows]);
   assert.throws(() => store.ask(LARGE_SORT), kind("too much"));
-  store.run("delete from a where id > 20");
+  // What is deleted is overwritten, and SQLite keeps each page as it was until the statement is over. So beside so large a file there is no room for all at once
+  assert.throws(() => store.run("delete from a where id > 20"), kind("too much"));
+  assert.deepEqual(store.ask("select count(*) from a"), [rows]);
+  for (let last = rows; last > 20; last -= 10) store.change("delete from a where id > ?", Math.max(20, last - 10));
   store.change("insert into a(b) values (?)", "once more");
   const look = store.look();
   assert.ok(look.size > 300 * MB && look.parts.length === look.size / PART);

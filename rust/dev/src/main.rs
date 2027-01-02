@@ -27,6 +27,7 @@ mod look_files;
 mod mac;
 mod making;
 mod making_book;
+mod market_now;
 mod market_questions;
 mod market_store;
 mod messages;
@@ -66,7 +67,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 const HELP: &str =
-    "The answer books are in rust/books. Python wrote them, with scripts that are at the tag last-python (tools/answers*.py), but for two: `write-played` writes those.
+    "The answer books are in rust/books. Python wrote them, with scripts that are at the tag last-python (tools/answers*.py), but for those that `write-played` and `write-market` write, and two of plugins that
+    are in TypeScript now.
 
 leafpeek-dev books <book.jsonl> --pictures <folder> [--show] [--first]
     Reads every picture of an answer book and compares with what Python read. It prints how many differ and the pictures' numbers (their place in
@@ -206,6 +208,9 @@ fn run(all: Vec<String>) -> Result<bool, String> {
     if command == "write-played" {
         return played::write(&words.collect::<Vec<_>>());
     }
+    if command == "write-market" {
+        return market_now::write(&words.collect::<Vec<_>>());
+    }
     if command == "plugin" {
         return plugin_program::run(&words.next().unwrap_or_default()).map(|()| true);
     }
@@ -249,6 +254,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "evenings" => evenings::compare(one_file()?, given.show, given.first),
         "together" => together::compare(one_file()?, given.show, given.first),
         "market-store" => market_store::compare(one_file()?, given.show, given.first),
+        "market-now" => market_now::compare(one_file()?, given.show),
         "server" => cases::compare(one_file()?, "server", server::answer, server::OTHERWISE, given.show, given.first),
         "host" => json_book::compare_but(one_file()?, "host-loop", host::WANTED, host::answer, given.show, given.first).map(|equal| through_overlay::some_views_went() && equal),
         "hidden" => hidden::compare(one_file()?, given.show, given.first),
@@ -267,7 +273,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),
         _ => Err(format!(
-            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{HELP}",
+            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{HELP}",
             testing::HELP,
             look_files::HELP,
             elements::HELP,
@@ -277,6 +283,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
             kit_states::HELP,
             faults::HELP,
             played::HELP,
+            market_now::HELP,
             market_questions::HELP
         )),
     }

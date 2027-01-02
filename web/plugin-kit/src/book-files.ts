@@ -11,7 +11,7 @@ declare const TextDecoder: new (label: string, how: { fatal: boolean; ignoreBOM:
 type Lies = Uint8Array | "folder";
 
 /** What a book says of a file: a text, `{"bytes": hexadecimal digits}` for what is no text, `{"folder": true}`, or null for none. */
-function liesBy(name: string, what: unknown): Lies | null {
+export function liesBy(name: string, what: unknown): Lies | null {
   if (wrongName(name)) throw new Error(`"${name}" cannot be the name of a plugin's file`);
   if (what === null) return null;
   if (typeof what === "string") return new TextEncoder().encode(what);
@@ -67,8 +67,12 @@ export class BookFolder {
   /** What was the same when it was last looked at. */
   readonly #same = new Map<string, readonly [Lies, Lies]>();
 
-  constructor(stage: Stage) {
+  /** The plugin's database, which is compared by its rows (book-database.ts). */
+  readonly #database: string | undefined;
+
+  constructor(stage: Stage, database?: string) {
     this.#stage = stage;
+    this.#database = database;
   }
 
   /** Somebody else puts these there, or takes them away. */
@@ -113,6 +117,7 @@ export class BookFolder {
   compared(isSame: (book: unknown, now: unknown) => boolean): [book: object, now: object] {
     const { files, folders } = this.#stage, [book, now]: Record<string, unknown>[] = [{}, {}];
     for (const name of new Set([...this.#expected.keys(), ...files.keys(), ...folders])) {
+      if (name === this.#database) continue;
       const expected = this.#expected.get(name), lies = folders.has(name) ? "folder" : files.get(name), before = this.#same.get(name);
       if (expected && lies && before?.[0] === expected && before[1] === lies) continue;
       const laid = this.#laidIn(expected), aside = this.#isAside(name, expected);

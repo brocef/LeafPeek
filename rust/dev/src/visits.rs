@@ -97,10 +97,14 @@ impl Playing {
 }
 
 pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
+    compared(&book::lines(file, "market-visits")?, Otherwise::of("market-visits")?, show, first)
+}
+
+/// The lines after a book's first.
+pub fn compared(lines: &[String], mut on_purpose: Otherwise, show: bool, first: bool) -> Result<bool, String> {
     let mut told: BTreeMap<String, Told> = BTreeMap::new();
-    let mut playing: Option<Playing> = None;
-    let (mut good, mut on_purpose) = (true, Otherwise::of("market-visits")?);
-    for (number, text) in (2..).zip(&book::lines(file, "market-visits")?) {
+    let (mut playing, mut good): (Option<Playing>, bool) = (None, true);
+    for (number, text) in (2..).zip(lines) {
         let line = Json::parse(text).map_err(|why| format!("line {number}: {why}"))?;
         if line.get("run").is_some() {
             playing = Some(Playing::new(&line)?);

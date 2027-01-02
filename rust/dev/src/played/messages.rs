@@ -9,6 +9,7 @@ use types::{
     UnreadPart, Value,
 };
 
+use super::clocks::Apart;
 use super::playing::Of;
 use super::seen::{Core, Looked, Whereabouts};
 use super::{Beside, Click, Run, Step};
@@ -171,7 +172,7 @@ pub struct Writing {
 
 impl Writing {
     pub fn new(of: Of, name: impl Into<String>) -> Self {
-        let run = Run { name: name.into(), steps: Vec::new() };
+        let run = Run { name: name.into(), apart: Apart::default(), steps: Vec::new() };
         Self { of, run, beside: Beside::default(), core: Err("nothing is played before a hello".to_owned()), last: None }
     }
 
@@ -188,9 +189,7 @@ impl Writing {
     fn events(&mut self, events: Vec<Event>) {
         let plugin = self.of.plugin();
         for event in events.iter().filter(|event| web::plugins::hears(plugin, event.kind)) {
-            if self.of == Of::Market {
-                self.beside.clock.get_or_insert(event.time);
-            }
+            self.beside.clock.get_or_insert(event.time);
             self.message(send::event(event));
         }
     }

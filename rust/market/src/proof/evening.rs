@@ -77,10 +77,12 @@ pub fn value(given: &Json) -> Result<Value, String> {
 fn made(database: &Json, connection: Connection) -> Result<Connection, String> {
     let said = |error: rusqlite::Error| error.to_string();
     let list = |of: Option<&Json>| of.and_then(Json::list).unwrap_or_default().to_vec();
+    let schema: Vec<String> = list(database.get("schema")).iter().map(|sql| sql.text().unwrap_or_default().to_owned()).collect();
+    // A trigger that refuses a row is there for what the plugin writes, and not for the rows that lie there before it
+    let (triggers, first): (Vec<String>, Vec<String>) =
+        schema.into_iter().partition(|sql| sql.trim_start().get(..14).is_some_and(|begin| begin.eq_ignore_ascii_case("create trigger")));
     connection.execute_batch("pragma foreign_keys = off; begin").map_err(said)?;
-    for sql in list(database.get("schema")) {
-        connection.execute_batch(sql.text().unwrap_or_default()).map_err(said)?;
-    }
+    first.iter().try_for_each(|sql| connection.execute_batch(sql)).map_err(said)?;
     for (table, rows) in database.get("rows").and_then(Json::object).into_iter().flat_map(Object::iter) {
         let columns: Vec<String> = {
             let mut asked = connection.prepare(&format!("pragma table_info(\"{table}\")")).map_err(said)?;
@@ -94,8 +96,22 @@ fn made(database: &Json, connection: Connection) -> Result<Connection, String> {
             put.execute(rusqlite::params_from_iter(values)).map_err(said)?;
         }
     }
+    triggers.iter().try_for_each(|sql| connection.execute_batch(sql)).map_err(said)?;
     connection.execute_batch("commit").map_err(said)?;
     Ok(connection)
+}
+
+/// The columns of each table that such a database has, in their order.
+pub fn columns(database: &Json) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let schema = Object::new().with("schema", database.get("schema").cloned().unwrap_or_default());
+    let connection = made(&schema.into(), Connection::open_in_memory().map_err(|error| error.to_string())?)?;
+    let sql = "select m.name, c.name from sqlite_master m, pragma_table_info(m.name) c where m.type = 'table' order by m.name, c.cid";
+    let found = || -> rusqlite::Result<Vec<(String, String)>> { connection.prepare(sql)?.query_map([], |line| Ok((line.get(0)?, line.get(1)?)))?.collect() };
+    let mut columns = BTreeMap::<String, Vec<String>>::new();
+    for (table, column) in found().map_err(|error| error.to_string())? {
+        columns.entry(table).or_default().push(column);
+    }
+    Ok(columns)
 }
 
 /// Writes such a database into a file that is not there yet.
