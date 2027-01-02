@@ -654,7 +654,7 @@ One database has one owner at a time. So every record in it is this run's own, o
 
 **The case, tried in Rust:** a shop has 2 Opal, then 20 after it was stocked anew, seen for 20 seconds. The clock goes back by 15 seconds, LeafPeek starts again, and the shop has 15. Rust finds no sale, since it compares with the 2. Here 5 are sold. By chance it does not come up: in 120,000 steps in which Rust forgot its records after such a start too, no answer differed.
 
-**Three differences on purpose** follow, each with its own test:
+**Three differences on purpose** follow from it, each with its own test:
 
 1. A sale after a new start with the clock set back is counted. Rust leaves it out.
 2. In an old store with two openings of one evening, a part is held against its own opening alone. At worst a sale is left out; none is stored twice.
@@ -783,6 +783,22 @@ The kit, `days.ts`, `tools/market-year.mjs` but for what its checksums show, the
 ### Done when
 
 The two answers are proven, 10,000 steps are answered without a difference that is not named, an end at every point ends as said above, the ten faults are noticed, and the checks pass. The size of a file in which each visit was written many times is measured and written down here.
+
+### What came of it
+
+- **Steps by chance:** 80,000 steps from eight seeds have the same rows as Rust, and no answer differs. Five of their sequences are kept with Rust's answers (526 lines).
+- **An end at every point:** an evening of 450 calls of the database and every hand-over in it. What is refused at the goodbye has no later try: the shop that is still open then can lack its last 10 seconds, and the player's log says so.
+- **The file does not grow by writing a visit many times.** 60 days with 100 visits each, and all older than 40 days summed up:
+
+| Each visit written | The file | Free in it |
+|---|---|---|
+| once | 11.6 MB | 0.08 MB |
+| 10 times | 11.9 MB | 0.09 MB |
+| 60 times | 11.9 MB | 0.09 MB |
+
+- **One write takes 0.4 milliseconds** on the Mac, and 95 of 100 take less than 0.6. That is without the hand-over to LeafPeek.
+- **A fourth difference on purpose:** where the table `counted` holds something damaged, the visit is compared as that of any shop. In Rust it is an error, and no later visit to the own shop can be written.
+- **What was wrong here:** `wrote` and `rows` prove nothing of writing (above), and what loses sales after a clock set back is `before_it`, not `without_others`.
 
 **Windows:** the plugins' tests, and the questions with another seed.
 
