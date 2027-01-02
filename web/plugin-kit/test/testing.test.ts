@@ -346,6 +346,24 @@ describe("a book with a database", () => {
     expect(await played(does(MINE, its), run({}, AGAIN), { database: { ...numbered, asks: { ...numbered.asks, visits: "select 1 as number, visit, seller from mine" } } })).toEqual([{ line: 3, run: "x", why: "database/visits: the number 1 stands at two rows now" }]);
   });
 
+  test("a row's number is a whole number: a text that looks like one, or a part of one, is told", async () => {
+    const numbered = (...numbers: (number | string | null)[]) => played(does(MINE, (db) => db.whole(() => {
+      db.run("create table mine (number, item text)"); // without a type, so that a text stays one
+      for (const [place, number] of numbers.entries()) db.change("insert into mine values (?, ?)", [number, ["Cap", "Hat", "Cap"][place]!]);
+    })), run({}, { database: { rows: { gone: [], new: [[1, "Cap"], [2, "Hat"]] } } }), { database: { file: MINE, asks: { rows: "select number, item from mine" } } });
+    const told = (why: string) => [{ line: 3, run: "x", why: `database/rows: ${why}` }];
+    expect(await numbered(1, 2)).toEqual([]);
+    expect(await numbered(2, 1)).not.toEqual([]);
+    // As an object's key both are alike, so the first would be lost without a word
+    expect(await numbered("1", 2, 1)).toEqual(told('a row\'s number is "1" now, which is no whole number'));
+    expect(await numbered("1", 2)).toEqual(told('a row\'s number is "1" now, which is no whole number'));
+    expect(await numbered(1.5, 2)).toEqual(told("a row's number is 1.5 now, which is no whole number"));
+    expect(await numbered(null, 2)).toEqual(told("a row's number is null now, which is no whole number"));
+    expect(await numbered(1, 2, 2)).toEqual(told("the number 2 stands at two rows now"));
+    // And in the book itself
+    for (const number of ["1", 1.5, null]) await expect(played(does(MINE), run({}, { database: { rows: { gone: [], new: [[1, "Cap"], [number, "Hat"]] } } }))).rejects.toThrow(`line 3: the book has a row of rows with the number ${JSON.stringify(number)}, which is no whole number`);
+  });
+
   test("`made` lays the book's rows in the plugin's own form, and what it loses is told", async () => {
     const laid = { schema: LAID.schema, rows: { visits: [[1, 1, "A"]], rows: [[1, 1, "Cap", 5], [2, 1, "Hat", 1]] } };
     const makes = (most: number) => async ({ rows }: { rows: Record<string, unknown[][]> }) => {
@@ -394,6 +412,28 @@ describe("a book with a database", () => {
     // Where nothing waits it is the same
     const says: Plugin = ({ clock, draw }) => draw(({ time }) => [{ type: "stat", label: "Time", value: { number: clock.seconds() - time } }]);
     expect(playBook(says, book([{ run: "x", ahead: 9, given: at(2), answer: { ...drawn, panel: [{ type: "stat", label: "Time", value: { number: 9 } }] } }])).different).toEqual([]);
+  });
+
+  test("with `ahead` the computer's clock is right from the run's first line on, before any state", async () => {
+    const starts: Plugin = async ({ clock, database, on }) => {
+      const db = await database.open(MINE), notes = (what: string) => db.change("insert into times values (?, ?)", [what, clock.seconds()]);
+      db.run("create table if not exists times (what text, computers real)");
+      notes("start");
+      on("died", () => notes("died"));
+    };
+    const lines = (first: object, second: object, seconds: number[]) => [
+      { run: "x", given: HELLO, answer: null, ...first, database: { times: { gone: [], new: [[1, "start", seconds[0]]] } } },
+      { run: "x", given: event("died"), answer: null, ...second, database: { times: { gone: [], new: [[2, "died", seconds[1]]] } } },
+      // The next run has its own, and without one both clocks begin at 0
+      { run: "y", given: HELLO, answer: null, database: { times: { gone: [], new: [[1, "start", 0]] } } },
+    ];
+    expect(await played(starts, lines({ ahead: 1296000000 }, {}, [1296000000, 1296000000]))).toEqual([]);
+    expect(await played(starts, lines({ ahead: 1296000000, clock: 1296000007.5 }, {}, [1296000007.5, 1296000007.5]))).toEqual([]);
+    expect(await played(starts, lines({ ahead: 1296000000 }, { clock: 5 }, [1296000000, 5]))).toEqual([]);
+    // Where nothing waits it is the same
+    const began: number[] = [], says: Plugin = ({ clock }) => { began.push(clock.seconds()); };
+    playBook(says, book([{ run: "x", ahead: 9, given: HELLO, answer: null }, { run: "y", given: HELLO, answer: null }]));
+    expect(began).toEqual([9, 0]);
   });
 
   test("a change that goes over in pieces is compared after its own message", async () => {

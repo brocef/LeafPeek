@@ -487,7 +487,7 @@ export default async ({ clock, database, draw, settings }) => {
 
 - **From a file a plugin has 5 MB** for its database and its other files together, and in a browser sometimes less, as said under ["Files"](#files).
 - **Removing rows makes room for new ones.** The file itself does not become smaller. Only one that another program made with `auto_vacuum = full` does.
-- **What you delete or change is overwritten** in the file. So something like another player's name is no longer in it after the next save.
+- **What you delete or change is overwritten** in the file. So something like another player's name is no longer in it after the next save. This is so for what your plugin itself deletes: in a file that another program made, text that was deleted there can still stand in free room until that room is used again.
 
 **Open it while the plugin starts.** The whole file is checked first. With `database: true` a plugin has 60 seconds until its own function is over, and 10 for everything later.
 
@@ -827,8 +827,8 @@ test("two caps are worth 600 mesos", () => {
 - **`playBook(plugin, text)`** plays an answer book, a file that holds many messages with the drawing that has to follow each. LeafPeek's own plugins are tested so. **`await playBookInTurn(plugin, text)`** does the same for a plugin with files: it waits as `playInTurn` does, lays the files that the book names, and compares what the plugin left there. The system's own words in a notice such as "could not save the session: Is a directory" are not compared: `leftOut` of what it gives has them, for your test to look at.
 - **A book of a plugin with a database** needs its file's name: `await playBookInTurn(plugin, text, { database: { file: "scans.sqlite3" } })`. In a line of the book `database` has, for each table that changes, the rows that are `gone` and `new`, each with its rowid first. After each message all tables have to hold what the book has by then.
   - **`laid`** of a line can put a database there first: `{"scans.sqlite3": {"database": {"schema": [the statements that make it], "rows": {table: [each row, with its rowid first]}}}}`. Triggers are made after the rows are in.
-  - **When your plugin's tables are others than the book's,** such as after you changed them, `asks` has for each table of the book a question that gives its rows from yours. It can leave out the rowid. Then the rows are compared by what stands first after it, and their order counts only where that is alike. `made` makes the file's bytes of what the book lays.
-- **LeafPeek's own clock is not the computer's.** `ahead` in the first line of a book's run says by how many whole seconds the computer's is ahead. Then `clock.seconds()` is so much more than a state's `time`, as it is when LeafPeek runs. Without it both are the same, and nobody notices when a plugin mixes them up.
+  - **When your plugin's tables are others than the book's,** such as after you changed them, `asks` has for each table of the book a question that gives its rows from yours. Its first column is the row's number in the book, which has to be a whole one, or the question leaves it out. Then the rows are compared by what stands first after it, and their order counts only where that is alike. `made` makes the file's bytes of what the book lays.
+- **LeafPeek's own clock is not the computer's.** `ahead` in the first line of a book's run says by how many whole seconds the computer's is ahead. Then `clock.seconds()` is so much more than a state's `time`, as it is when LeafPeek runs, and just `ahead` from the start until the first state. Without it both are the same, and nobody notices when a plugin mixes them up.
 
 ## The kit's helpers
 

@@ -11,9 +11,9 @@ export interface Line { number: number; line: Fields }
 
 /** What a run is played on. */
 export interface Playing {
-  /** Does a step, and gives what came of it, in the form of the book. */
+  /** Does a step, and gives what came of it, in the form of the book: all of it is compared but `visits`, for which `told` is asked. */
   step(line: Fields): unknown;
-  /** Every field of the visit with this number as it is now, for a step whose `then` tells of visits. */
+  /** Every field of the visit with this number as it is now, for a step that has a `then`. Nothing for one that is not there: the number after the last visit of the book is asked for too. */
   told?(visit: number): Fields | undefined;
 }
 
@@ -40,9 +40,9 @@ export interface Wanted {
 
 export interface Asked {
   answers: Answers;
-  /** How many answers of each kind are compared at least. A kind that is played and has no number here counts as wrong. */
+  /** How many answers of each kind are compared at least, from 1 on. A kind that is played and has no number here counts as wrong. */
   least: Record<string, number>;
-  /** The kinds that nothing answers yet, each with the step of the plan in which it comes. */
+  /** The kinds of runs and the functions that nothing answers yet, each with the step of the plan in which it comes. A single step of a run cannot come later, since what follows it would be asked of another state. */
   later?: Record<string, string>;
   wanted?: readonly Wanted[];
 }
@@ -172,7 +172,9 @@ export function played(book: Book, { answers, least, later = {}, wanted = [] }: 
     } else if (playing) {
       const its: Playing = playing, kind = kindOf(of, line);
       if (kind in later) {
+        wrong.push(`line ${number}, ${kind}: a step cannot come later, only a whole run or a function`);
         met.add(kind);
+        playing = undefined;
         continue;
       }
       const now = tried(number, kind, () => its.step(line));
@@ -180,8 +182,10 @@ export function played(book: Book, { answers, least, later = {}, wanted = [] }: 
       else if (isFields(line.then)) {
         const { visits: told, ...gave } = line.then;
         for (const [visit, changed] of Object.entries(isFields(told) ? told : {})) visits.set(Number(visit), { ...visits.get(Number(visit)), ...(changed as Fields) });
-        const parts: [string, unknown, unknown][] = Object.entries(gave).map(([name, value]) => [`then/${name}`, value, isFields(now.gave) ? now.gave[name] : undefined]);
-        for (const [visit, fields] of visits) parts.push([`then/visits/${visit}`, fields, its.told?.(visit)]);
+        const { visits: _, ...given } = isFields(now.gave) ? now.gave : {};
+        const parts: [string, unknown, unknown][] = [["then", gave, isFields(now.gave) ? given : now.gave]];
+        // And one visit more than the book has told of, which is not to be there
+        for (const visit of [...visits.keys(), Math.max(-1, ...visits.keys()) + 1]) parts.push([`then/visits/${visit}`, visits.get(visit), its.told?.(visit)]);
         if (!isRight(number, kind, parts)) playing = undefined;
       } else if ("answer" in line) {
         if (!isRight(number, kind, [["answer", line.answer, now.gave]])) playing = undefined;
@@ -193,7 +197,8 @@ export function played(book: Book, { answers, least, later = {}, wanted = [] }: 
   }
 
   for (const kind of Object.keys(later)) if (!met.has(kind)) wrong.push(`${kind} is to come later, and the book does not ask it`);
-  for (const [kind, many] of Object.entries(least)) if ((right[kind] ?? 0) < many) wrong.push(`${kind}: ${right[kind] ?? 0} answers were right, and there are to be ${many}`);
+  for (const [kind, many] of Object.entries(least)) if (!Number.isSafeInteger(many) || many < 1) wrong.push(`${kind}: at least ${many} answers is no whole number from 1 on`);
+  else if ((right[kind] ?? 0) < many) wrong.push(`${kind}: ${right[kind] ?? 0} answers were right, and there are to be ${many}`);
   for (const kind of Object.keys(right)) if (!(kind in least)) wrong.push(`${kind}: nobody says how many answers there are to be`);
   for (const one of open) wrong.push(`line ${one.line}, ${one.at}: this was to differ, and does not so (${one.reason})`);
   return { right, wrong };

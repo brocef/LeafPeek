@@ -9,6 +9,8 @@
 //!
 //! Both numbers are whole, so what lay a quarter of a second apart still does.
 
+use std::collections::BTreeMap;
+
 use types::{Json, Object};
 
 use super::Run;
@@ -87,12 +89,21 @@ pub(super) fn apart(mut run: Run) -> Result<Run, String> {
         return Err(wrong("nothing says what the computer's clock is at the first message".to_owned(), &run));
     }
     let mut earliest = Earliest::default();
-    times(&mut run, &mut |clock, time| time.number().into_iter().for_each(|time| earliest.take(clock, time))).map_err(|why| wrong(why, &run))?;
-    // A state without a `clock` beside it sets the computer's clock to its own time
-    let of_states = run.steps.iter().filter(|step| step.beside.clock.is_none() && super::is_state(&step.message));
-    of_states.filter_map(|step| step.message.get("time")?.number()).for_each(|time| earliest.take(Clock::Computer, time));
+    each_time(&mut run, &mut |clock, time| earliest.take(clock, time)).map_err(|why| wrong(why, &run))?;
     let apart = earliest.apart();
-    times(&mut run, &mut |clock, time| apart.moves(clock, time)).map_err(|why| wrong(why, &run))?;
+    put_apart(run, apart)
+}
+
+/// Tells every time of the run, and for each state that has no `clock` beside it also the computer's, which it sets to its own time.
+pub(super) fn each_time(run: &mut Run, one: &mut dyn FnMut(Clock, f64)) -> Result<(), String> {
+    times(run, &mut |clock, time| time.number().into_iter().for_each(|time| one(clock, time)))?;
+    let of_states = run.steps.iter().filter(|step| step.beside.clock.is_none() && super::is_state(&step.message));
+    of_states.filter_map(|step| step.message.get("time")?.number()).for_each(|time| one(Clock::Computer, time));
+    Ok(())
+}
+
+pub(super) fn put_apart(mut run: Run, apart: Apart) -> Result<Run, String> {
+    times(&mut run, &mut |clock, time| apart.moves(clock, time)).map_err(|why| format!("{}: {why}", run.name))?;
     run.apart = apart;
     Ok(run)
 }
@@ -173,23 +184,124 @@ fn of_message(message: &mut Json, each: Each) -> Result<(), String> {
     }
 }
 
-/// The columns of the Market Analyzer's tables that hold a date.
-const DATES: [&str; 6] = ["started", "seen", "time", "read", "ended", "opened"];
+type Columns = &'static [(&'static str, bool)];
+
+/// Every column of the Market Analyzer's tables, in their order, and whether it holds a date. Each date is the computer's.
+const TABLES: [(&str, Columns); 10] = [
+    (
+        "visits",
+        &[
+            ("id", false),
+            ("seller", false),
+            ("server", false),
+            ("channel", false),
+            ("map", false),
+            ("title", false),
+            ("started", true),
+            ("seen", true),
+            ("finished", false), // 1 or 0
+            ("own", false),
+            ("pages", false),
+        ],
+    ),
+    (
+        "listings",
+        &[
+            ("visit", false),
+            ("name", false),
+            ("item_id", false),
+            ("category", false),
+            ("price", false),
+            ("per_bundle", false),
+            ("count", false),
+            ("sold", false),
+            ("rows", false),
+            ("was", false), // the price before
+        ],
+    ),
+    ("sales", &[("visit", false), ("name", false), ("item_id", false), ("category", false), ("each", false), ("items", false), ("time", true)]),
+    (
+        "checks",
+        &[
+            ("visit", false),
+            ("name", false),
+            ("item_id", false),
+            ("price", false),
+            ("per_bundle", false),
+            ("stats", false),
+            ("slots", false),
+            ("improved", false),
+            ("gender", false),
+            ("type", false),
+            ("read", true),
+            ("ended", true),
+            ("sold", false),
+            ("slot", false),
+        ],
+    ),
+    (
+        "slots",
+        &[
+            ("visit", false),
+            ("slot", false),
+            ("certain", false),
+            ("name", false),
+            ("item_id", false),
+            ("price", false),
+            ("per_bundle", false),
+            ("count", false),
+            ("sold", false),
+            ("seen", true),
+            ("read", true),
+        ],
+    ),
+    ("stocked", &[("seller", false), ("server", false)]),
+    ("counted", &[("visit", false), ("opened", true), ("sold", false)]),
+    ("places", &[("visit", false), ("pages", false), ("shown", false)]),
+    ("unnamed", &[("id", false), ("server", false), ("channel", false), ("map", false), ("title", false), ("started", true), ("seen", true)]),
+    (
+        "unnamed_rows",
+        &[
+            ("unnamed", false),
+            ("name", false),
+            ("item_id", false),
+            ("category", false),
+            ("price", false),
+            ("per_bundle", false),
+            ("count", false),
+            ("sold", false),
+            ("rows", false),
+        ],
+    ),
+];
+
+fn columns_of(table: &str) -> Option<Columns> {
+    TABLES.iter().find(|(name, _)| *name == table).map(|(_, columns)| *columns)
+}
+
+/// For each of these columns whether it holds a date. One that is not known here is refused, since its dates would stay on the wrong clock.
+fn dates_of(table: &str, columns: &[String]) -> Result<Vec<bool>, String> {
+    let known = columns_of(table).ok_or_else(|| format!("nobody knows which columns of the table {table} are dates"))?;
+    let is_date = |column: &String| known.iter().find(|(name, _)| name == column).map(|(_, is_date)| *is_date);
+    columns.iter().map(|column| is_date(column).ok_or_else(|| format!("nobody knows whether {column} of the table {table} is a date"))).collect()
+}
 
 fn of_database(database: &mut Json, each: Each) -> Result<(), String> {
     let columns = market::proof::evening::columns(database)?;
+    // Of every table, also of one that has no rows yet
+    let dates = columns.iter().map(|(table, columns)| Ok((table.as_str(), dates_of(table, columns)?))).collect::<Result<BTreeMap<_, _>, String>>()?;
     let Json::Object(database) = database else { return Ok(()) };
     let Some(Json::Object(tables)) = database.get_mut("rows") else { return Ok(()) };
     fields(tables, |table, rows| {
-        let columns = columns.get(table).ok_or_else(|| format!("rows of a table {table} that the schema does not make"))?;
+        let dates = dates.get(table).ok_or_else(|| format!("rows of a table {table} that the schema does not make"))?;
         let Json::List(rows) = rows else { return Err(format!("the rows of {table} are no list")) };
         for row in rows {
             let Json::List(row) = row else { return Err(format!("a row of {table} is no list")) };
-            if row.len() != columns.len() + 1 {
-                return Err(format!("a row of {table} has {} values, and the table {} columns", row.len(), columns.len()));
+            if row.len() != dates.len() + 1 {
+                return Err(format!("a row of {table} has {} values, and the table {} columns", row.len(), dates.len()));
             }
             // The row's number stands first
-            row.iter_mut().skip(1).zip(columns).filter(|(_, column)| DATES.contains(&column.as_str())).for_each(|(value, _)| each(Clock::Computer, value));
+            row.iter_mut().skip(1).zip(dates).filter(|(_, is_date)| **is_date).for_each(|(value, _)| each(Clock::Computer, value));
         }
         Ok(())
     })
@@ -202,57 +314,131 @@ pub mod comparing {
 
     use types::Json;
 
-    use super::Apart;
+    use super::{Apart, BEGINS, Clock, Earliest, MUCH_LATER, YEAR_2001, columns_of};
 
-    /// Whose clock a number of an answer is on, by how it differs between an evening with one clock and the same with two.
+    /// The evenings and most runs that are not of this century count from about 1,000,000. Other runs begin at 1 or 100, where a time cannot be told from a price.
+    const EVENINGS_COUNT_FROM: f64 = 900_000.0;
+
+    /// The fifth entry of a piece says when it was read. `pieces_sold` gets no clock and uses it only to tell which piece was read before which, and the book asks with 1 and 2, which
+    /// look like no date. So these places are noted wherever a number stands there.
+    const ONLY_AN_ORDER: [&str; 2] = ["asked/pieces_sold/arguments/visits/*/checks/*/0/4", "pieces_sold/answer/*/3/4"];
+
+    /// What became of a number that is a time, or looks like one.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
     pub enum Moved {
-        Not,
         WithLeafPeek,
         WithTheComputer,
+        /// It stays the same with two clocks, though it looks like a date.
+        Stays,
     }
 
-    /// By the place of a number, without the numbers of rows and entries: how it moved.
+    /// By the place of a number: how it moved. Entries of a list whose entries are all of one kind have one place, `*`, and so have the fields of an object that are numbers.
     pub type Places = BTreeMap<String, BTreeSet<Moved>>;
 
-    /// What is otherwise with two clocks, beside that each time went with its own.
-    pub fn otherwise(one: &Json, two: &Json, apart: Apart, at: &str, places: &mut Places) -> Option<String> {
-        let names = |name: &str| if name.parse::<u64>().is_ok() { format!("{at}/*") } else { format!("{at}/{name}") };
-        match (one, two) {
-            (Json::Object(one), Json::Object(two)) if one.len() == two.len() => {
-                one.iter().find_map(|(name, one)| two.get(name).map_or(Some(format!("{at}: no {name}")), |two| otherwise(one, two, apart, &names(name), places)))
-            }
-            // A row of the database by its columns
-            (Json::List(one), Json::List(two)) if one.len() == two.len() => {
-                let is_row = at.starts_with("database/") && at.ends_with("/*");
-                let at = |place: usize| if is_row { format!("{at}/{}", "column ".to_owned() + &place.to_string()) } else { format!("{at}/*") };
-                one.iter().zip(two).enumerate().find_map(|(place, (one, two))| otherwise(one, two, apart, &at(place), places))
-            }
-            _ => {
-                let by = one.number().zip(two.number()).map(|(one, two)| two - one);
-                let is = |wanted: i64| by.is_some_and(|by| wanted != 0 && (by - wanted as f64).abs() < 0.00001);
-                let moved = match by {
-                    _ if one == two || by == Some(0.0) => Moved::Not,
-                    _ if is(-apart.back) => Moved::WithLeafPeek,
-                    _ if is(apart.on) => Moved::WithTheComputer,
-                    _ => return Some(format!("{at}: {} with one clock, {} with two", one.written(), two.written())),
-                };
-                places.entry(at.to_owned()).or_default().insert(moved);
-                None
+    /// The times that a run begins with, by which another number is known that looks like one.
+    #[derive(Debug, Clone, Copy, Default)]
+    pub struct Times {
+        earliest: Earliest,
+        latest: Option<f64>,
+    }
+
+    impl Times {
+        pub fn take(&mut self, clock: Clock, time: f64) {
+            self.earliest.take(clock, time);
+            self.latest = Some(self.latest.map_or(time, |latest| latest.max(time)));
+        }
+
+        /// By how much the clocks are put apart for the comparison: each one moves, also where the book leaves it as it is. So nothing that stays is a time that went with its clock.
+        pub fn apart(&self) -> Apart {
+            let back = self.earliest.leafpeek.map_or(0, |time| time.floor() as i64 - BEGINS);
+            Apart { back: if back == 0 && self.earliest.leafpeek.is_some() { -1 } else { back }, on: self.earliest.computer.map_or(0, |_| MUCH_LATER) }
+        }
+
+        /// A number of this century, or one among the times of the run.
+        fn has(&self, number: f64) -> bool {
+            let first = self.earliest.leafpeek.into_iter().chain(self.earliest.computer).reduce(f64::min);
+            number >= YEAR_2001 || number >= EVENINGS_COUNT_FROM && first.zip(self.latest).is_some_and(|(first, latest)| (first..=latest).contains(&number))
+        }
+
+        /// What is otherwise with two clocks, beside that each time went with its own.
+        pub fn otherwise(&self, one: &Json, two: &Json, at: &str, places: &mut Places) -> Option<String> {
+            let found = |at: &str, moved: Moved, places: &mut Places| _ = places.entry(at.to_owned()).or_default().insert(moved);
+            match (one, two) {
+                (Json::Object(one), Json::Object(two)) if one.len() == two.len() => one.iter().find_map(|(name, one)| {
+                    let inner = if name.parse::<u64>().is_ok() { format!("{at}/*") } else { format!("{at}/{name}") };
+                    two.get(name).map_or(Some(format!("{at}: no {name}")), |two| self.otherwise(one, two, &inner, places))
+                }),
+                (Json::List(one), Json::List(two)) if one.len() == two.len() => {
+                    let names = names_of(at, one);
+                    one.iter().zip(two).enumerate().find_map(|(place, (one, two))| {
+                        let name = names.as_ref().map_or("*".to_owned(), |names| names.get(place).cloned().unwrap_or_else(|| place.to_string()));
+                        self.otherwise(one, two, &format!("{at}/{name}"), places)
+                    })
+                }
+                _ if one == two || one.number().zip(two.number()).is_some_and(|(one, two)| one == two) => {
+                    let in_text = |text: &str| text.split(|letter: char| !letter.is_ascii_digit() && letter != '.').any(|part| part.parse().is_ok_and(|number| self.has(number)));
+                    if one.number().is_some_and(|number| self.has(number) || ONLY_AN_ORDER.contains(&at)) || one.text().is_some_and(in_text) {
+                        found(at, Moved::Stays, places);
+                    }
+                    None
+                }
+                _ => {
+                    let (by, apart) = (one.number().zip(two.number()).map(|(one, two)| two - one), self.apart());
+                    let is = |wanted: i64| by.is_some_and(|by| wanted != 0 && (by - wanted as f64).abs() < 0.00001);
+                    let moved = match by {
+                        _ if is(-apart.back) => Moved::WithLeafPeek,
+                        _ if is(apart.on) => Moved::WithTheComputer,
+                        _ => return Some(format!("{at}: {} with one clock, {} with two", one.written(), two.written())),
+                    };
+                    found(at, moved, places);
+                    None
+                }
             }
         }
     }
 
-    /// Puts the places of a run to those of the runs before. `is_later`: the computer's clock was moved. Where it was not, its times cannot be told from other numbers.
-    pub fn together(all: &mut Places, places: Places, is_later: bool) {
-        for (at, moved) in places {
-            all.entry(at).or_default().extend(moved.into_iter().filter(|moved| is_later || *moved != Moved::Not));
+    /// What the places of a list are called, if each has a meaning of its own: in a row of the database its columns, in a chart's point what it is, and else its numbers from 0 where the
+    /// entries are of several kinds. A row that did not read is null beside the time of that.
+    fn names_of(at: &str, entries: &[Json]) -> Option<Vec<String>> {
+        let table = at.strip_prefix("database/").and_then(|rest| rest.split_once('/')).and_then(|(table, rest)| columns_of(table).filter(|_| rest.ends_with("/*")));
+        if let Some(columns) = table {
+            return Some(std::iter::once("rowid").chain(columns.iter().map(|(name, _)| *name)).map(str::to_owned).collect());
         }
+        if at.ends_with("/points/*") {
+            return Some(["time", "price"].map(str::to_owned).to_vec());
+        }
+        if at.ends_with("/cells") {
+            return None; // each cell says itself what it holds
+        }
+        let kinds: BTreeSet<u8> = entries
+            .iter()
+            .filter_map(|entry| match entry {
+                Json::Null => None,
+                Json::Bool(_) => Some(0),
+                Json::Whole(_) | Json::Huge(_) | Json::Fraction(_) => Some(1),
+                Json::Text(_) | Json::HalfLetter(_) => Some(2),
+                Json::List(_) => Some(3),
+                Json::Object(_) => Some(4),
+            })
+            .collect();
+        let is_unread_row = matches!(entries, [Json::Null, when] if when.number().is_some());
+        (kinds.len() > 1 || is_unread_row).then(|| (0..entries.len()).map(|place| place.to_string()).collect())
     }
 
-    /// The places whose numbers go now with one clock and now with the other: there is a mix-up behind each.
-    pub fn mixed(all: &Places) -> Vec<&str> {
-        all.iter().filter(|(_, moved)| moved.contains(&Moved::WithLeafPeek) && moved.contains(&Moved::WithTheComputer)).map(|(at, _)| at.as_str()).collect()
+    pub fn together(all: &mut Places, places: Places) {
+        places.into_iter().for_each(|(at, moved)| all.entry(at).or_default().extend(moved));
+    }
+
+    /// What is otherwise than in a written list of places, each with its clock and what it is: every place has to be there, and each of the list has to come.
+    pub fn unexpected(places: &Places, wanted: &[(&str, Moved, &str)]) -> Vec<String> {
+        let named: BTreeMap<&str, Moved> = wanted.iter().map(|(at, moved, _)| (*at, *moved)).collect();
+        let twice = (named.len() != wanted.len()).then(|| "a place is in the list twice".to_owned());
+        let found = places.iter().filter_map(|(at, moved)| {
+            let is_right = named.get(at.as_str()).is_some_and(|wanted| moved.iter().eq([wanted]));
+            (!is_right).then(|| format!("{at}: {moved:?}, and the list says {:?}", named.get(at.as_str())))
+        });
+        let missing = named.iter().filter(|(at, _)| !places.contains_key(**at)).map(|(at, moved)| format!("{at}: does not come, and the list says {moved:?}"));
+        twice.into_iter().chain(found).chain(missing).collect()
     }
 }
 
@@ -317,6 +503,58 @@ mod tests {
         let rows = found.steps.first().and_then(|step| step.beside.laid.get(DATABASE)?.get("database")?.get("rows")).map(Json::written);
         let expected = r#"{"visits": [[7, 7, "SellerA", 1296001000.25, 1296002000]], "listings": [[1, 7, 500, 400.0]], "checks": [[1, 7, 1296001500.5, null]], "counted": [[1, 7, 1296000900]], "sales": [[1, 7, 1296001600.0]]}"#;
         assert_eq!(rows.as_deref(), Some(expected));
+        Ok(())
+    }
+
+    /// Also where it has no rows yet, and a table too.
+    #[test]
+    fn a_column_that_is_not_known_is_refused() -> Result<(), String> {
+        for (schema, rows, why) in [
+            ("create table visits (id integer primary key, left_at real)", r#"{"visits": [[1, 1, 1000.0]]}"#, "left_at of the table visits"),
+            ("create table visits (id integer primary key, left_at real)", "{}", "left_at of the table visits"),
+            ("create table offers (id integer primary key, seen real)", r#"{"offers": [[1, 1, 1000.0]]}"#, "table offers"),
+        ] {
+            let laid = format!(r#"{{"schema": ["{schema}"], "rows": {rows}}}"#);
+            let found = apart(run(&[(Some(5000.0), &laid, r#"{"type": "hello"}"#)])?);
+            assert!(found.as_ref().is_err_and(|found| found.contains(why)), "{schema}: {found:?}");
+        }
+        Ok(())
+    }
+
+    /// A time goes with its clock, a price stays and is none, and a date that stays is noted. What looks like none is not.
+    #[test]
+    fn each_place_is_noted_with_its_clock_or_as_a_date_that_stays() -> Result<(), String> {
+        use comparing::{Moved, Places, Times, unexpected};
+        let (mut times, mut places) = (Times::default(), Places::new());
+        times.take(Clock::LeafPeek, 1_000_000.0);
+        times.take(Clock::Computer, 1_000_500.0);
+        let apart = times.apart();
+        assert_eq!((apart.back, apart.on), (999_900, 1_296_000_000));
+        let text = |own: f64, computer: f64| {
+            Json::parse(&format!(r#"{{"own": {own:?}, "seen": [{computer:?}], "price": 500, "stays": 1000200, "said": "at 1000200.5", "two": [null, {computer:?}]}}"#))
+        };
+        let (one, two) = (text(1_000_001.5, 1_000_400.0)?, text(101.5, 1_297_000_400.0)?);
+        assert_eq!(times.otherwise(&one, &two, "a", &mut places), None);
+        let wanted = [
+            ("a/own", Moved::WithLeafPeek, ""),
+            ("a/seen/*", Moved::WithTheComputer, ""),
+            ("a/stays", Moved::Stays, ""),
+            ("a/said", Moved::Stays, ""),
+            ("a/two/1", Moved::WithTheComputer, ""),
+        ];
+        assert_eq!(unexpected(&places, &wanted), Vec::<String>::new());
+        // On the wrong clock, too many, too few, and twice
+        assert_eq!(unexpected(&places, &wanted.map(|(at, moved, why)| (at, if at == "a/own" { Moved::WithTheComputer } else { moved }, why))).len(), 1);
+        assert_eq!(unexpected(&places, wanted.split_at(1).1).len(), 1);
+        assert_eq!(unexpected(&places, &[&wanted[..], &[("a/more", Moved::Stays, "")]].concat()).len(), 1);
+        assert_eq!(unexpected(&places, &[&wanted[..], &wanted[..1]].concat()).len(), 1);
+        // By anything else than a clock no number moves
+        assert!(times.otherwise(&one, &text(102.5, 1_297_000_400.0)?, "a", &mut places).is_some_and(|why| why.contains("a/own")));
+        // Where the book leaves a clock as it is, it moves here too
+        let mut late = Times::default();
+        late.take(Clock::LeafPeek, 100.5);
+        late.take(Clock::Computer, 1_798_000_000.0);
+        assert_eq!((late.apart().back, late.apart().on), (-1, 1_296_000_000));
         Ok(())
     }
 

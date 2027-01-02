@@ -3,7 +3,9 @@ use std::collections::BTreeSet;
 use super::*;
 use crate::otherwise::Otherwise;
 use crate::played::clocks::YEAR_2001;
-use crate::played::clocks::comparing::{Moved, Places, mixed, otherwise, together};
+use crate::played::clocks::comparing::{Moved, Places, Times, together, unexpected};
+
+mod places;
 
 fn lines_of(text: &str) -> Vec<String> {
     text.lines().skip(1).map(str::to_owned).collect()
@@ -33,7 +35,7 @@ impl Following {
 /// The writer is right where nothing is moved: its book has the answers of the closed one, but for those that are others on purpose.
 #[test]
 fn without_a_shift_the_answers_are_those_of_the_closed_book() -> Result<(), String> {
-    let (now, ..) = visits_now("", false)?;
+    let now = visits_apart("", |_| Ok(Apart::default()))?;
     let (closed_lines, lines) = (book::lines(&closed("market-visits.jsonl.gz"), "market-visits")?, lines_of(&now));
     assert_eq!(closed_lines.len(), lines.len());
     let (mut before, mut after, mut on_purpose) = (Following::default(), Following::default(), Otherwise::of("market-visits")?);
@@ -56,35 +58,50 @@ fn without_a_shift_the_answers_are_those_of_the_closed_book() -> Result<(), Stri
 /// Who plays the book as the closed one is played finds today's answers in it, with nothing that is otherwise.
 #[test]
 fn the_book_can_be_played_as_the_closed_one() -> Result<(), String> {
-    let (now, ..) = visits_now("", true)?;
+    let (now, _) = visits_now("")?;
     assert!(visits::compared(&lines_of(&now), Otherwise::of("a book of today")?, true, false)?);
     Ok(())
 }
 
-/// The same with one clock and with two: every time went with its own, and nothing else changed.
-#[test]
-fn with_two_clocks_nothing_changes_but_the_times() -> Result<(), String> {
-    let ((one, ..), (two, _, aparts)) = (visits_now("", false)?, visits_now("", true)?);
+/// The questions answered with one clock, and with two: by its place, which clock each time of an answer goes with, and what looks like a date and stays. Of the questions only the
+/// last, under `asked/`.
+fn places() -> Result<Places, String> {
+    let (one, mut asked) = (visits_apart("", |_| Ok(Apart::default()))?, Vec::new());
+    let two = visits_apart("", |one| {
+        let mut times = Times::default();
+        one.each_time(&mut |at, clock, time| {
+            if !is_no_moment(at, time) {
+                times.take(clock, time)
+            }
+        })?;
+        asked.push(times);
+        Ok(times.apart())
+    })?;
     let (one, two) = (lines_of(&one), lines_of(&two));
     assert_eq!(one.len(), two.len());
-    let (mut all, mut wrong, mut asked) = (Places::new(), Vec::new(), aparts.into_iter());
-    let (mut of, mut apart) = (String::new(), Apart::default());
+    let (mut all, mut given, mut wrong, mut asked) = (Places::new(), Places::new(), Vec::new(), asked.into_iter());
+    let (mut of, mut times) = (String::new(), Times::default());
     for (number, (one, two)) in (2..).zip(one.iter().zip(&two)) {
-        let (one, two) = (Json::parse(one)?, Json::parse(two)?);
+        let (mut one, mut two) = (Json::parse(one)?, Json::parse(two)?);
         let function = one.get("function").and_then(Json::text);
         if let Some(its) = one.get("of").and_then(Json::text).or(function) {
-            (of, apart) = (its.to_owned(), asked.next().ok_or("more runs than were written")?);
+            (of, times) = (its.to_owned(), asked.next().ok_or("more runs than were written")?);
         }
-        let mut places = Places::new();
         for part in ["then", "answer"] {
-            let (one, two) = (one.get(part).cloned().unwrap_or_default(), two.get(part).cloned().unwrap_or_default());
-            wrong.extend(otherwise(&one, &two, apart, &format!("{of}/{part}"), &mut places).map(|why| format!("line {number}: {why}")));
+            let its = |line: &mut Json| if let Json::Object(line) = line { line.remove(part) } else { None }.unwrap_or_default();
+            wrong.extend(times.otherwise(&its(&mut one), &its(&mut two), &format!("{of}/{part}"), &mut all).map(|why| format!("line {number}: {why}")));
         }
-        together(&mut all, places, apart.on != 0);
+        let what = one.get("do").and_then(Json::text).map(|what| format!("/{what}")).unwrap_or_default();
+        wrong.extend(times.otherwise(&one, &two, &format!("asked/{of}{what}"), &mut given).map(|why| format!("line {number}: {why}")));
     }
-    assert!(wrong.is_empty(), "{} lines:\n{}", wrong.len(), wrong.iter().take(20).map(String::as_str).collect::<Vec<_>>().join("\n"));
-    all.iter().filter(|(_, moved)| moved.iter().any(|one| *one != Moved::Not)).for_each(|(at, moved)| println!("{at}: {moved:?}"));
-    assert_eq!(mixed(&all), Vec::<&str>::new());
+    together(&mut all, given.into_iter().filter(|(_, moved)| moved.contains(&Moved::Stays)).collect());
+    if wrong.is_empty() { Ok(all) } else { Err(format!("{} lines:\n{}", wrong.len(), wrong.into_iter().take(20).collect::<Vec<_>>().join("\n"))) }
+}
+
+/// Every time goes with its own clock, as it is written in `places`, and nothing else changes.
+#[test]
+fn with_two_clocks_nothing_changes_but_the_times() -> Result<(), String> {
+    assert_eq!(unexpected(&places()?, &places::PLACES), Vec::<String>::new());
     Ok(())
 }
 

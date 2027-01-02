@@ -15,6 +15,10 @@ Together 5.0 MB, of which 2.6 MB take the place of the old `market-played`.
 
 Rust does not mix them up. Every evening, every step and every function was played with one clock and with two, and each time in an answer or a row went with its own clock. Nothing else changed.
 
+**Which place goes with which clock is written down,** and compared whole: `rust/dev/src/market_now/tests/places.rs` and `rust/dev/src/played/tests/places.rs`. Both also name each number that looks like a date and stays, with the reason. Most are prices. One is a time: when a piece in `pieces_sold` was read. That function gets no clock, and only asks which piece was read before which.
+
+**What these lists cannot show:** a time that is forgotten where every run counts from 1 or 100. There it looks like a price or a count.
+
 Times in the runs of `market-visits-now`:
 
 | Runs of | both clocks | only the computer's | only LeafPeek's | none |
@@ -36,6 +40,7 @@ Times in the runs of `market-visits-now`:
 | `clocks.rs`: the dates of the database forgotten | 3 tests, among them `the_dates_of_a_laid_database_go_with_the_computer_s_clock` |
 | `market_now.rs`: `own` not moved | `each_kind_of_time_is_moved_so_often` |
 | `market_now.rs`: the visits of `dates` not moved | the same, and `with_two_clocks_nothing_changes_but_the_times` |
+| `market_now.rs`: all times of `under` on the computer's clock; `dates` not moved at all; `clocks.rs`: `counted.opened` taken for no date | `with_two_clocks_nothing_changes_but_the_times`, each of them. Before it had its written lists it noticed none of the three |
 | `analyzer.rs`: now in place of the picture's time | `market-played`: 2 evenings. **No older book notices it,** the old `market-played` included |
 | `analyzer.rs`: the state's time in place of now | `market-played`: 252 of 283 evenings, `market-refused`: all 36. The old `market-played` does not notice it; `market` and `market-held` do in one evening each |
 

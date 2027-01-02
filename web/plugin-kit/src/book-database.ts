@@ -30,7 +30,10 @@ const clock = (): number => 0;
 let sqlite: Promise<Module> | undefined;
 const compiled = (): Promise<Module> => (sqlite ??= storeInNode().then(moduleOf));
 
-/** An object for the rows, by their numbers. */
+/** Whether this is a row's number. A text such as "1" is none, though as an object's key it is the same as 1. */
+const isNumber = (number: unknown): boolean => typeof number === "number" && Number.isInteger(number);
+
+/** An object for the rows, by their numbers, which have to be whole ones and each another. */
 const byNumber = (rows: Iterable<Row>): Record<string, Row> => Object.fromEntries([...rows].map((row) => [String(row[0]), row]));
 
 /** The order that SQLite has for values: nothing, then numbers, then texts by their letters' numbers. */
@@ -106,6 +109,7 @@ export class DatabaseOfRun {
     const rows = this.#known.get(table) ?? new Map<unknown, Row>();
     this.#known.set(table, rows);
     for (const row of added) {
+      if (!isNumber(row[0])) throw new Error(`the book has a row of ${table} with the number ${JSON.stringify(row[0])}, which is no whole number`);
       if (rows.has(row[0])) throw new Error(`the book has row ${row[0]} of ${table} twice`);
       rows.set(row[0], row);
     }
@@ -158,6 +162,8 @@ export class DatabaseOfRun {
     if (book.length === 0 || now.length === 0) return book.length === now.length ? undefined : `${at}: ${book.length} rows in the book, ${now.length} now`;
     if (wide === wanted - 1) return difference(book.map((row) => row.slice(1)).sort(([one], [other]) => inOrder(one, other)), now, at);
     if (wide !== wanted) return `${at}: a row has ${wanted} values in the book, its number among them, and ${wide} now`;
+    const other = now.find(([number]) => !isNumber(number));
+    if (other) return `${at}: a row's number is ${JSON.stringify(other[0])} now, which is no whole number`;
     const numbers = new Set<unknown>(), twice = now.find(([number]) => numbers.size === numbers.add(number).size);
     return twice ? `${at}: the number ${twice[0]} stands at two rows now` : difference(byNumber(book), byNumber(now), at);
   }

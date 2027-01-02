@@ -21,6 +21,19 @@ fn port_of(line: &str) -> u16 {
     line.trim().strip_prefix("The plugins are at http://127.0.0.1:").unwrap().parse().unwrap()
 }
 
+/// Whether the first line tells of these plugins and no others. No test here has Node, so the two that need it turn themselves off right after the start: before the line is made or after it.
+fn tells_of(line: &str, on: &[&str], off: &[&str]) -> bool {
+    let titles = |part: Option<&str>| part.map_or(Vec::new(), |part| part.split(", ").map(str::to_owned).collect::<Vec<_>>());
+    let running = line.strip_prefix("Running with ").and_then(|rest| rest.split_once('.')).unwrap().0;
+    let (running, turned_off) =
+        (titles(Some(running).filter(|one| *one != "no plugin")), titles(line.split_once("Turned off: ").and_then(|(_, rest)| rest.split_once('.')).map(|(off, _)| off)));
+    let is_in = |titles: &[String], title: &str| titles.iter().any(|one| one == title);
+    let needs_node = |title: &str| ["Party Quester", "Progression Tracker"].contains(&title);
+    on.iter().all(|title| is_in(&running, title) || (needs_node(title) && is_in(&turned_off, title)))
+        && off.iter().all(|title| is_in(&turned_off, title))
+        && running.len() + turned_off.len() == on.len() + off.len()
+}
+
 fn view(port: u16) -> Json {
     Json::parse(&asked(port, "GET /view", "").1).unwrap()
 }
@@ -30,7 +43,8 @@ fn it_runs_its_plugins_shows_them_on_the_page_and_shuts_down_when_the_page_asks(
     let folder = Folder::new();
     let run = run(&folder.0, &["run", "--port", "0"]);
     let running = run.lines.recv_timeout(PATIENCE).unwrap();
-    assert_eq!(running, "Running with Market Analyzer, Party Quester, Progression Tracker. Turned off: Debugger. Ctrl+C, or Shut down on the page's Controls, stops it.\n");
+    assert!(tells_of(&running, &["Market Analyzer", "Party Quester", "Progression Tracker"], &["Debugger"]), "{running}");
+    assert!(running.ends_with(". Ctrl+C, or Shut down on the page's Controls, stops it.\n"), "{running}");
     let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
     let begun = Instant::now();
     // Each plugin is a program of its own, whose first drawing comes when it has started. Party Quester and the Progression Tracker need Node, and are tried in with_node.rs and old_folder.rs
@@ -857,7 +871,7 @@ fn on_a_disk_that_knows_no_locks_no_plugin_that_keeps_data_runs() {
     let begin = || {
         let run = run_on(&folder.0, &["run", "--port", "0"], Given { files: Arc::new(Lacks::Locks), ..Given::default() });
         let running = run.lines.recv_timeout(PATIENCE).unwrap();
-        assert!(running.starts_with("Running with Party Quester. Turned off: Debugger, Market Analyzer, Progression Tracker. "), "{running}");
+        assert!(tells_of(&running, &["Party Quester"], &["Debugger", "Market Analyzer", "Progression Tracker"]), "{running}");
         let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
         (run, port)
     };
@@ -899,7 +913,7 @@ fn on_a_disk_that_knows_no_locks_no_plugin_that_keeps_data_runs() {
     // Their settings are as before, so they run again once the disk knows locks
     let run = run_on(&folder.0, &["run", "--port", "0"], Given::default());
     let running = run.lines.recv_timeout(PATIENCE).unwrap();
-    assert!(running.starts_with("Running with Market Analyzer, Party Quester, Progression Tracker. "), "{running}");
+    assert!(tells_of(&running, &["Market Analyzer", "Party Quester", "Progression Tracker"], &["Debugger"]), "{running}");
     when("a plugin that runs has no folder", || folder.0.join("plugin-data/market_analyzer").exists().then_some(())); // made at the first step, which may come after that line; asked to end before it, none starts
     let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
     when("the Tracker, which needs Node, is kept off for another reason", || of(port, "progression_tracker").1.contains("it needs Node 24").then_some(()));
@@ -927,7 +941,7 @@ fn a_program_that_lies_in_no_copy_of_the_repository_has_no_development_mode() {
     std::fs::copy(env!("CARGO_BIN_EXE_leafpeek"), &program).unwrap();
     let run = run_on(&folder.0.join("data"), &["LEAFPEEK_DEVELOPMENT=1", "run", "--port", "0"], Given { program, ..Given::default() });
     let running = run.lines.recv_timeout(PATIENCE).unwrap();
-    assert!(running.starts_with("Running with Market Analyzer, ") && !running.contains("Development"), "{running}");
+    assert!(running.starts_with("Running with Market Analyzer") && !running.contains("Development"), "{running}");
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
     let log = std::fs::read_to_string(folder.0.join("data/logs/core.log")).unwrap();

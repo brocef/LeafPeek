@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { playBookInTurn } from "@leafpeek/plugin-kit/testing";
 import { describe, expect, test } from "vitest";
-import { type Answers, type Asked, type Book, type Fields, type Wanted, bookFrom, laidOver, lineFrom, played, storeNow, visitsNow } from "./market-book.js";
+import { type Answers, type Asked, type Book, type Fields, type Playing, type Wanted, bookFrom, laidOver, lineFrom, played, storeNow, visitsNow } from "./market-book.js";
 
 const packed = (lines: readonly unknown[], name = "small"): Uint8Array => gzipSync([{ book: name, format: 1, lines: lines.length }, ...lines].map((line) => JSON.stringify(line)).join("\n"));
 
@@ -58,6 +58,25 @@ describe("the player of the books", () => {
     expect(wrongOf({ answers: { ...RIGHT, runs: { shops: begins } } })).toEqual(["line 4, shops: sell: then/gave: 1 in the book, 5 now; then/visits/0/sold: 1 in the book, 0 now", "shops: put: 2 answers were right, and there are to be 3", "shops: sell: 0 answers were right, and there are to be 1"]);
   });
 
+  test("what a step gave beside what the book has is wrong too, and so is a visit of which the book never told", () => {
+    const begins = (of: (line: Fields) => object, told: (visit: number) => Fields | undefined = () => undefined) => () => {
+      const its = shops()();
+      return { step: (line: Fields) => ({ ...its.step(line), ...of(line) }), told: (visit: number) => its.told(visit) ?? told(visit) };
+    };
+    const first = (runs: () => Playing) => wrongOf({ answers: { ...RIGHT, runs: { shops: runs } } })[0];
+    expect(first(begins((line) => line.do === "sell" ? { also: 5 } : {}))).toBe("line 4, shops: sell: then/also: nothing in the book, 5 now");
+    expect(first(begins((line) => line.do === "sell" ? { also: null } : {}))).toBe("line 4, shops: sell: then/also: nothing in the book, null now");
+    // Visits are asked for by `told`, so nothing is compared that stands beside what the step gave
+    expect(first(begins(() => ({ visits: "whatever" })))).toBeUndefined();
+    expect(first(begins(() => ({}), (visit) => visit === 1 ? { seen: 1 } : undefined))).toBe('line 3, shops: put: then/visits/1: nothing in the book, {"seen":1} now');
+    // Also where the book has told of no visit yet, and where the step gave nothing that is a field
+    const none = bookFrom(packed([{ run: "one", of: "shops" }, { do: "look", then: {} }]));
+    const asks = (gave: unknown, told?: Fields) => wrongOf({ answers: { runs: { shops: () => ({ step: () => gave, told: () => told }) } }, least: { "shops: look": 1 } }, none)[0];
+    expect(asks({})).toBeUndefined();
+    expect(asks({}, { seen: 1 })).toBe('line 3, shops: look: then/visits/0: nothing in the book, {"seen":1} now');
+    for (const gave of [undefined, null, 5, [1]]) expect(asks(gave)).toMatch(/^line 3, shops: look: then: \{\} in the book, .* now$/);
+  });
+
   test("a field that changes too late, and one that changes though the book tells of no change", () => {
     const late = shops((fields, line) => { if (line.do === "sell") fields.sold = 0; });
     expect(wrongOf({ answers: { ...RIGHT, runs: { shops: late } } })[0]).toBe("line 4, shops: sell: then/visits/0/sold: 1 in the book, 0 now");
@@ -95,6 +114,18 @@ describe("the player of the books", () => {
   test("too few answers, and a kind without a number", () => {
     expect(wrongOf({ least: { ...LEAST, twice: 3 } })).toEqual(["twice: 2 answers were right, and there are to be 3"]);
     expect(wrongOf({ least: { "shops: put": 3, "shops: sell": 1 } })).toEqual(["twice: nobody says how many answers there are to be"]);
+  });
+
+  test("a number of answers that asks for nothing is refused", () => {
+    for (const many of [0, -1, 1.5, NaN, Infinity]) expect(wrongOf({ least: { ...LEAST, twice: many } })).toEqual([`twice: at least ${many} answers is no whole number from 1 on`]);
+  });
+
+  test("a step cannot come later than its run, whose state is another one without it", () => {
+    const { "shops: sell": _, ...least } = LEAST;
+    const wrong = wrongOf({ least, later: { "shops: sell": "5" } });
+    expect(wrong[0]).toBe("line 4, shops: sell: a step cannot come later, only a whole run or a function");
+    // Nor where the whole run comes later
+    expect(wrongOf({ answers: { functions: RIGHT.functions }, least: { twice: 2 }, later: { shops: "5", "shops: sell": "6" } })).toEqual(["shops: sell is to come later, and the book does not ask it"]);
   });
 
   test("a wanted difference is let through at its line, its place and with its value alone, and has to be there", () => {

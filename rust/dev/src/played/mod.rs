@@ -10,7 +10,7 @@
 //! - `ahead`, in a run's first line: how many whole seconds the computer's clock is ahead of LeafPeek's own, which every time in a message is of (`clocks`).
 //!   Where it is missing, both say the same.
 //! - `date`: the date and time with its zone from here on, for who asks for it.
-//! - `clock`: the seconds since 1970 from here on. Where it is missing, a state sets the clock to its own `time` and `ahead`, and another message leaves it as it is.
+//! - `clock`: the seconds since 1970 from here on. Where it is missing, a state sets the clock to its own `time` and `ahead`, and another message leaves it as it is. Before both it is `ahead`.
 //!   A clock that only measures how long something takes stands still.
 //! - `laid`: what somebody else puts into the plugin's folder before the message, by the names of the files: a text, null for a file that is taken away,
 //!   `{"folder": true}` for a folder in its place, `{"bytes": hexadecimal digits}` for what is no text, or for an SQLite database `{"database": {"schema": [the
