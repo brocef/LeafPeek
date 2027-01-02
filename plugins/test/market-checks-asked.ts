@@ -50,13 +50,13 @@ const earlierFrom = ({ slots, loose, listings, ended, sold, pages, gives }: Earl
 // --- Into the book's form ---
 
 /** As the book has a list whose order says nothing: by the texts of its entries. In them a letter beyond ASCII is written as its number, and a number without an end stands without quotation marks. */
-const sorted = (them: readonly Json[]): Json => {
+export const sorted = (them: readonly Json[]): Json => {
   const text = (one: Json): string =>
     JSON.stringify(one, (_, its: unknown) => (typeof its === "number" && !Number.isFinite(its) ? `\0${its}` : its)).replace(/"\\u0000(-?Infinity)"/g, "$1").replace(/[^\0-\x7f]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`);
   return [...them].sort((one, other) => compareTexts(text(one), text(other)));
 };
 const toldPage = (page: ShopPage): string => String(page);
-const toldSpot = (spot: Spot | null): Json => spot && [toldPage(spot.page), spot.row];
+export const toldSpot = (spot: Spot | null): Json => spot && [toldPage(spot.page), spot.row];
 const toldKey = ({ kind, sold }: Key): readonly Json[] => [...toldKind(kind), sold];
 const toldCheck = (check: Check | null): Json => check && [
   check.name, check.id, check.price, check.perBundle, check.stats, check.slots, check.improved, check.gender, check.typeShown, check.read, check.sold, check.ended, toldSpot(check.spot), check.soldHere,
@@ -65,7 +65,7 @@ const toldShown = ({ what, certain, check }: Shown): readonly Json[] => [what &&
 const toldPieces = (pieces: Pieces): Json => sorted(pieces.all().map(({ kind, read, stats, slots }) => [...toldKind(kind), read, stats, slots]));
 const toldGroup = (group: Group | null): Json => group && [group.name, group.kind, group.totals, group.left];
 const toldOrigins = (found: Origins): Json => [...found].map(([slot, from]) => [slot, [...from].sort((one, other) => one - other)]);
-const bySpot = <V>(them: Keyed<Spot, V>, form: (one: V) => Json): Json => them.entries().map(([spot, one]) => [toldSpot(spot), form(one)]);
+export const bySpot = <V>(them: Keyed<Spot, V>, form: (one: V) => Json): Json => them.entries().map(([spot, one]) => [toldSpot(spot), form(one)]);
 const byPage = <V>(them: ReadonlyMap<ShopPage, V>, form: (one: V) => Json): Json => [...them].sort(([one], [other]) => comparePages(one, other)).map(([page, one]) => [toldPage(page), form(one)]);
 const maybeRow = (row: Row | null): Json => row && toldRow(row);
 
@@ -86,7 +86,7 @@ const toldKnown = ({ held, tried, seen, rows, gone, last, firm }: Known): { read
 });
 
 /** All that the checks of a visit say, and all that they keep. */
-function toldChecks(checks: Checks): Record<string, Json> {
+export function toldChecks(checks: Checks): Record<string, Json> {
   const slots = checks.slots();
   return {
     ...toldKnown(checks.now),
@@ -127,36 +127,48 @@ function asked(checks: Checks, { rows, spots, names, sight }: Given): Json {
   };
 }
 
+/** What each step asks of the checks of a visit: those of a run `checks`, and those of a visit in a run `visits`. */
+const STEPS: Readonly<Record<string, (its: Checks, line: Given) => Fields | void>> = {
+  earlier: (its, { earlier, asked: isAsked }) => {
+    its.earlier = (earlier as EarlierInBook[]).map(earlierFrom);
+    if (!isAsked) its.asked = null;
+  },
+  "ask again": (its) => { its.asked = null; },
+  look: (its, { rows, whole, spots, now, page, pages, number, followed, taken }) =>
+    its.see({ rows: pictureFrom(rows), whole, spots: (spots as (SpotInBook | null)[]).map(spotFrom), now, page: page === null ? null : pageFrom(page), pages, number, followed, taken }),
+  add: (its, { check }) => its.add(checkFrom(check)),
+  tried: (its, { row, spot }) => its.tried(rowFrom(row), spotFrom(spot)),
+  follow: (its, { now }) => follow(its, now),
+  seen_then: (its, { spot, fits }) => ({ found: toldCheck(seenThen(its, spotFrom(spot)!, () => fits ?? true)) }),
+  // No book has these
+  ask: (its, line) => ({ found: asked(its, line) }),
+  opened: (its) => its.opened(),
+  hold: (its, { rows }) => its.hold((rows as [SpotInBook, InBook][]).map(([spot, row]) => [spotFrom(spot)!, rowFrom(row)])),
+  together: (its) => its.together(),
+  "top now": (its, { rows, in_place }) => its.topNow(pictureFrom(rows), in_place),
+  before: (its, { listed, began }) => its.before(new Counted<Row>(rowText, (listed as [InBook, number][]).map(([row, times]) => [rowFrom(row), times])), began),
+};
+
+/** Does a step with these checks, and gives what came of it; null where checks have no such step. */
+export function checksStep(checks: Checks, line: Fields): Fields | null {
+  const step = STEPS[String(line.do)];
+  return step ? step(checks, line) ?? {} : null;
+}
+
 /** A run `checks`. The book tells of the checks as visit 0. After "next part" that is the new part, and visit 1 the one before it. */
 export function checksRun(): Playing {
   let checks = new Checks(LEAFPEEK), part: Checks | null = null;
-  const does: Record<string, (its: Checks, line: Given) => Fields | void> = {
-    earlier: (its, { earlier, asked: isAsked }) => {
-      its.earlier = (earlier as EarlierInBook[]).map(earlierFrom);
-      if (!isAsked) its.asked = null;
-    },
-    "ask again": (its) => { its.asked = null; },
-    look: (its, { rows, whole, spots, now, page, pages, number, followed, taken }) =>
-      its.see({ rows: pictureFrom(rows), whole, spots: (spots as (SpotInBook | null)[]).map(spotFrom), now, page: page === null ? null : pageFrom(page), pages, number, followed, taken }),
-    add: (its, { check }) => its.add(checkFrom(check)),
-    tried: (its, { row, spot }) => its.tried(rowFrom(row), spotFrom(spot)),
-    follow: (its, { now }) => follow(its, now),
-    seen_then: (its, { spot, fits }) => ({ found: toldCheck(seenThen(its, spotFrom(spot)!, () => fits ?? true)) }),
-    // No book has these
-    ask: (its, line) => ({ found: asked(its, line) }),
-    opened: (its) => its.opened(),
-    hold: (its, { rows }) => its.hold((rows as [SpotInBook, InBook][]).map(([spot, row]) => [spotFrom(spot)!, rowFrom(row)])),
-    together: (its) => its.together(),
-    "next part": (its) => { [part, checks] = [its, its.nextPart()]; },
-    "part from": (its, { began, counts }) => its.partFrom(part!, began, counts),
-    "top now": (its, { rows, in_place }) => its.topNow(pictureFrom(rows), in_place),
-    before: (its, { listed, began }) => its.before(new Counted<Row>(rowText, (listed as [InBook, number][]).map(([row, times]) => [rowFrom(row), times])), began),
-  };
   return {
     step(line) {
-      const its = line.part === true ? part : checks, step = does[String(line.do)];
-      if (!its || !step) throw new Error(`checks have no step ${String(line.do)}`);
-      return step(its, line) ?? {};
+      const { do: what, began, counts } = line as Given;
+      if (what === "next part") [part, checks] = [checks, checks.nextPart()];
+      else if (what === "part from") checks.partFrom(part!, began, counts);
+      else {
+        const its = line.part === true ? part : checks, gave = its && checksStep(its, line);
+        if (!gave) throw new Error(`checks have no step ${String(what)}`);
+        return gave;
+      }
+      return {};
     },
     told: (visit) => { const its = visit === 0 ? checks : visit === 1 ? part : null; return its ? { ...toldChecks(its) } : undefined; },
   };
@@ -216,4 +228,4 @@ export const answers = (equipment: EquipmentTable): Readonly<Record<string, (giv
 });
 
 // Step 4b asks in the same form
-export { type CheckInBook, type SpotInBook, checkFrom, pageFrom, spotFrom, toldSpot };
+export { type CheckInBook, type SpotInBook, checkFrom, pageFrom, spotFrom };

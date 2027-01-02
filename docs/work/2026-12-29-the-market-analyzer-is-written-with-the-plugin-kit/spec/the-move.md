@@ -87,6 +87,8 @@
 
 **A wanted difference** stands in `plugins/test/market-otherwise.json`, with its reason. The test fails for one that is no longer needed.
 
+- **A store that fails while it is asked for a seller's worlds** (step 10a). Where that is more than a refusal, Rust drops the visits that ended with that picture, and does not write them as ended. The next visit can then store the same sales again. The new version keeps them, and deals with the error afterwards. No book has the case; a test of its own has it.
+
 **The new tables** have no book.
 
 - **Reading:** the store of each run is changed into the new form first.

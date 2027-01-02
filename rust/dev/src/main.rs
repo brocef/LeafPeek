@@ -30,6 +30,7 @@ mod making_book;
 mod market_now;
 mod market_questions;
 mod market_store;
+mod market_year;
 mod messages;
 mod newer;
 mod npc_prices;
@@ -205,6 +206,12 @@ fn run(all: Vec<String>) -> Result<bool, String> {
     if command == "market-questions" {
         return market_questions::run(&words.collect::<Vec<_>>(), std::io::stdin().lock());
     }
+    if command == "market-year" {
+        return market_year::year(&words.collect::<Vec<_>>());
+    }
+    if command == "market-same" {
+        return market_year::compare(&words.collect::<Vec<_>>());
+    }
     if command == "write-played" {
         return played::write(&words.collect::<Vec<_>>());
     }
@@ -273,7 +280,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),
         _ => Err(format!(
-            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{HELP}",
+            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{HELP}",
             testing::HELP,
             look_files::HELP,
             elements::HELP,
@@ -284,7 +291,8 @@ fn run(all: Vec<String>) -> Result<bool, String> {
             faults::HELP,
             played::HELP,
             market_now::HELP,
-            market_questions::HELP
+            market_questions::HELP,
+            market_year::HELP
         )),
     }
 }

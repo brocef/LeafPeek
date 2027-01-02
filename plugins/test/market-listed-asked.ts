@@ -77,11 +77,11 @@ const byNameFrom = (names: readonly NameInBook[]): ByName => new Map(names.map((
 // --- Into the book's form ---
 
 export const toldRow = ({ name, id, category, price, perBundle, count, sold }: Row): Json => [name, id, category, price, perBundle, count, sold];
-const toldPicture = (picture: Picture | null): Json => picture && picture.map((row) => row && toldRow(row));
+export const toldPicture = (picture: Picture | null): Json => picture && picture.map((row) => row && toldRow(row));
 const toldPage = (page: Page | null): Json => page && [page.first, page.last, page.position];
 export const toldKind = ({ name, price, bundle }: Kind): readonly [string, number, number] => [name, price, bundle];
 const toldByKind = (sold: ByKind | null): Json => sold && sold.map(([kind, times]) => [...toldKind(kind), times]);
-const toldWaiting = (waiting: Waiting | null): Json => waiting && { rows: toldPicture(waiting.rows), since: waiting.since };
+export const toldWaiting = (waiting: Waiting | null): Json => waiting && { rows: toldPicture(waiting.rows), since: waiting.since };
 const toldTimes = (times: readonly Times[]): Json => times.map(([{ name, each }, items]) => [name, each, items]);
 const toldCounts = (counts: Counts | null): Json => counts && toldTimes(counts.entries());
 const toldCounted = (counted: Counted<string>): Json => counted.entries().map(([one, times]) => [one, times]);

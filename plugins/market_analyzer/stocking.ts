@@ -72,7 +72,8 @@ const sameListings = (one: Listings, other: Listings): boolean =>
     return listing && its ? listing.twice === its.twice && sameRow(listing.row, its.row) : listing === its;
   });
 
-const samePage = (one: Page | null, other: Page): boolean => one !== null && one.first === other.first && one.last === other.last && one.position === other.position;
+/** Whether both are the same page, with the bar at the same place. */
+export const samePage = (one: Page | null, other: Page): boolean => one !== null && one.first === other.first && one.last === other.last && one.position === other.position;
 
 /** The list after a picture, or null when nobody can say, and how many rows the page in sight has. */
 type Followed = readonly [rows: Listings | null, length: number];

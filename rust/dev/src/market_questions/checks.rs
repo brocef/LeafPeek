@@ -514,7 +514,7 @@ fn saw(chance: &mut Chance, told: &Object) -> Value {
 }
 
 /// The same with the other kind of JSON; a number without an end becomes the word for it again.
-fn plain(json: &Json) -> Value {
+pub(super) fn plain(json: &Json) -> Value {
     serde_json::from_str(&json.written().replace("Infinity", &format!("\"{ENDLESS}\""))).unwrap_or_default()
 }
 
@@ -527,13 +527,13 @@ fn piece_of(check: &Value) -> Value {
 }
 
 /// What stands at this path of the JSON, or nothing.
-fn at_path<'a>(json: &'a Value, path: &str) -> &'a Value {
+pub(super) fn at_path<'a>(json: &'a Value, path: &str) -> &'a Value {
     static NOTHING: Value = Value::Null;
     json.pointer(path).unwrap_or(&NOTHING)
 }
 
 /// Puts this at a path that the JSON has.
-fn put(json: &mut Value, path: &str, new: Value) {
+pub(super) fn put(json: &mut Value, path: &str, new: Value) {
     if let Some(its) = json.pointer_mut(path) {
         *its = new;
     }

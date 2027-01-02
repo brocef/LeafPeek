@@ -248,12 +248,26 @@ The last, `debugger-pictures.jsonl.gz`, holds what the Debugger drew from pictur
 - `cargo dev test` plays the Market Analyzer's again. When it is to answer otherwise, look at each difference (`cargo dev played rust/books/market-played.jsonl.gz --show`, and `cargo dev market-now` for the last two), then
   write the book anew and commit it with the change.
 - A new situation goes into `rust/dev/src/played/market/`, and the book is written anew.
-- **Questions by chance, where the books are thin.** `cargo dev market-questions listed <seed> <how many> <file.jsonl>` asks the Market Analyzer in Rust about a shop's list, `checks` in the place of `listed` about checks of equipment and price groups, and `hovers` about the mouse over that list. It writes each question with its answer. In `plugins/`,
-  `LEAFPEEK_MARKET_QUESTIONS=<file.jsonl> npx vitest run test/market-listed.test.ts`, `test/market-checks.test.ts` or `test/market-hovers.test.ts`, asks the version in TypeScript the same. Write the file outside the repository and never commit it. The shortest question that notices a fault
-  which the book does not goes into `plugins/test/market-listed-cases.jsonl`, `market-checks-cases.jsonl.gz` or `market-hovers-cases.jsonl.gz`; `cargo dev market-questions --answer` reads such lines on its input and writes them with Rust's answers. The last two files are packed: unpack one with
+- **Questions by chance, where the books are thin.** `cargo dev market-questions listed <seed> <how many> <file.jsonl>` asks the Market Analyzer in Rust about a shop's list, `checks` in the place of `listed` about checks of equipment and price groups, `hovers` about the mouse over that list, and `visits` about visits to shops. It writes each question with its answer. In `plugins/`,
+  `LEAFPEEK_MARKET_QUESTIONS=<file.jsonl> npx vitest run test/market-listed.test.ts`, `test/market-checks.test.ts`, `test/market-hovers.test.ts` or `test/market-visits.test.ts`, asks the version in TypeScript the same. Write the file outside the repository and never commit it. The shortest question that notices a fault
+  which the book does not goes into `plugins/test/market-listed-cases.jsonl`, `market-checks-cases.jsonl.gz`, `market-hovers-cases.jsonl.gz` or `market-visits-cases.jsonl.gz`; `cargo dev market-questions --answer` reads such lines on its input and writes them with Rust's answers. The last three files are packed: unpack one with
   `gunzip -c`, and pack what was written with `gzip -n`.
 - **Every version of a book stays in Git for good.** So write into a folder outside the repository while you work (`--into <folder>`), and commit a book once. A test refuses one that is larger than was reckoned with.
 - `rust/books/faults-played.md` says which planted faults they notice, and why not the others.
+
+### A year of the Market Analyzer's records
+
+The Market Analyzer in TypeScript sums up old shop visits day by day (`plugins/market_analyzer/store/days.ts`), and no price may change by that. `npm test` compares all answers before and after on a small made-up store (`tests/node/market-records.test.mjs`).
+After a change of the tables, of a day's sums, or of a rule for prices also run the whole comparison, which takes one or two minutes on a Mac:
+
+```sh
+node tools/market-year.mjs <folder outside the repository>
+```
+
+- **It makes two stores,** a made-up year of 100 shops a day and a second one with what that lacks, such as prices for a shop's spot, sellers in two worlds and evenings with a wrong clock (`rust/market/src/proof/year.rs`). They are the same on every computer, which their checksums show.
+- **On six days** it cuts each store at that moment, brings it into the new tables, sums up all that is older than 40 days, and asks the code in Rust the same of both. It ends with an error when one answer differs, and shows it. The few that may differ, as the spec's exceptions say, are counted apart, and what they say is held by a checksum: `EXCUSED` in `tools/market-year.mjs` and in the test. When a rule that an exception is about changes, look at the new answers before you write the new numbers there.
+- **`--keep 25` or `--fault "delete from own_price"`** plants a fault, to see that the comparison notices. `--only second:240` asks one day of one store.
+- **`--sizes`** plays five years day by day, and says how large the file gets and how long a day's work takes.
 
 ### Before a commit
 

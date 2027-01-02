@@ -10,15 +10,15 @@ export interface Sold {
 
 export type Times = readonly [one: Sold, items: number];
 
-/** The number stands first, so a name can hold any sign. 0 and -0 are one number. */
-const textOf = ({ name, each }: Sold): string => `${each} ${name}`;
+/** An item and its price as a text, for `Keyed`. The number stands first, so a name can hold any sign. 0 and -0 are one number. */
+export const soldText = ({ name, each }: Sold): string => `${each} ${name}`;
 
 const isLeft = ([, items]: Times): boolean => items > 0;
 
 export class Counts {
   readonly #counts: Keyed<Sold, number>;
 
-  constructor(counts: Iterable<Times> = []) { this.#counts = new Keyed(textOf, counts); }
+  constructor(counts: Iterable<Times> = []) { this.#counts = new Keyed(soldText, counts); }
 
   static sold(sales: Iterable<Sale>): Counts {
     const found = new Counts();

@@ -2,7 +2,7 @@
 
 1 January 2027. What and why stand in [the-move.md](../spec/the-move.md) ("the move") and [spec.md](../spec/spec.md) ("the records"). [The lists for builders](../resources/2027-01-01-the-move-for-builders.md) ("the lists") have the details.
 
-Steps 1, 2, 3, 4a and 4b are written out. The others are outlines: each is written out here when the one before it is merged.
+Steps 1, 2, 3, 4a, 4b and 5 are written out. The others are outlines: each is written out here when the one before it is merged.
 
 ## Order
 
@@ -202,21 +202,22 @@ Reckoned from today's books, in MB, gzipped: `market-visits-now` 1.6, `market-pl
 | New | What |
 |---|---|
 | `plugins/market_analyzer/store/tables.ts` | the statements of `market-records.sql`, one text each, and `user_version` 2 |
-| `plugins/market_analyzer/store/days.ts` | the statements of `one-day.sql`; `due(…)`, which days are due; `sumUp(database, day)`, one day in one `whole`; the same without its sums, for a visit dated into a day already summed up |
+| `plugins/market_analyzer/store/days.ts` | the statements of `one-day.sql`; `due(…)`, which days are due; `sumUp(database, day, now)`, one day in one `whole`; the same without its sums, for a visit dated into a day already summed up, or before one |
 | `plugins/test/market-database.ts` | gives a test a real database of the kit, by a plugin of a few lines that hands over its `leafpeek.database` |
 | `plugins/test/market-new-form.ts` | changes an old store's rows into the new form, after `trial/change.py`. `item.spot` is worked out by `spot-price.ts`, with the kit's item tables; without them it ends with an error. Also makes bytes of a book's laid rows, for `made` of step 1a |
 | `plugins/test/market-old-rows.ts` | for each old table the question that gives its rows from the new ones, for `asks` of step 1a |
 | `plugins/test/market-days.test.ts`, `market-new-form.test.ts` | the tests below |
 | `rust/market/src/proof/year.rs` | makes the made-up year after `trial/made.rs`, and the second store after `trial/plus.py`, each from a fixed seed |
-| `rust/market/src/proof/same.rs`, `views.sql` | asks an old and a new store the same, after `trial/compare.rs` |
+| `rust/market/src/proof/same.rs`, `old-names.sql` | asks an old and a new store the same, after `trial/compare.rs`. Not with the trial's views: the new rows go into tables of the old form, which have the old indexes. That took a day from 203 seconds to 13 |
+| `plugins/test/market-days-model.ts`, `market-days-second.test.ts` | every sum a second time without SQL, and both compared on stores made by chance |
 | `tools/market-year.mjs` | the whole comparison as one command, after `trial/one.py` |
 | `tests/node/market-records.test.mjs` | the same with a small store |
 
-**Changed:** `rust/dev/src/main.rs` (`market-year <folder> [--small]`, `market-same <old> <new>`), CONTRIBUTING.md.
+**Changed:** `rust/dev/src/main.rs` (`market-year <folder> [--small]`, `market-same <old> <new> <names.txt> <now> <whole>`), CONTRIBUTING.md.
 
 **All that the trial used is in `resources/trial/`,** now also `made.rs`, `plus.py`, `one.py` and `spots.tsv`. It is only read: our own code is what the table names, and opens no file there. A missing file is an error, and never passed over.
 
-**Node does not find `days.ts` under `./days.js`,** as plugins name their files. So `tools/market-year.mjs` builds `market-new-form.ts`, with what it imports, into a scratch folder by Vite, as `plugins/scripts/build.mjs` does, and loads that. Plain Node cannot import `spot-price.ts` either, since its class declares a field in the constructor; `runnerImport` of Vite, which is installed, loads it as it is.
+**Node does not find `days.ts` under `./days.js`,** as plugins name their files. So `tools/market-year.mjs` loads `market-new-form.ts`, with what it imports, by `runnerImport` of Vite, which is installed. Plain Node cannot import `spot-price.ts` either, since its class declares a field in the constructor.
 
 ### Tests, in the order in which they are written
 
@@ -235,14 +236,14 @@ Visits with a whole number above 2^53, or a price without an end, are named in t
 
 `node tools/market-year.mjs <folder>` makes both stores. Then, for each store and each of the six days:
 
-1. **The old store is cut at that moment:** visits and looks seen later go, with all that belongs to them. Rust asks this one as the old store.
+1. **The old store is cut at that moment:** visits and looks written later go, by their numbers, with all that belongs to them. Rust asks this one as the old store.
 2. **It is changed, and summed up with that moment as now,** 40 days whole. Rust asks that one as the new store. Summed up at the year's end, the visits that day 60 asks for would be gone.
 3. **Visits, offers, rows and sales,** kept and summed up together, are as many in both.
 
 - **Asked:** everything in `compare.rs`. All 1,050 items, three worlds, days 60, 120, 180, 240, 300 and 364, at the moments in `one.py` (14:11 UTC).
-- **The result:** how many of each kind were compared and how many differ. Each difference falls under one of the seven exceptions of the records' section 1, or the command fails.
-- **The trial's numbers to hold it against:** 23,407 prices in the year and 23,667 in the second store, none different. If prices are made in another way (`powf`, below), the numbers are written down anew: "none different" is what counts.
-- **Time:** some 3 minutes a day in the trial. Days can run side by side.
+- **The result:** how many of each kind were compared and how many differ. Each difference falls under one of the exceptions of the records' section 1 and is counted there, or the command fails. Since 2027-01-02 also: the visit before, all earlier ones of the shop, whether a seller had an item, and how many visits and rows there are.
+- **The trial's numbers to hold it against:** 23,407 prices in the year and 23,667 in the second store, none different. Ours has 23,514 in the second store, which has more kinds of rows than the trial's (`resources/2027-01-02-step-2-the-comparison.md`). If prices are made in another way (`powf`, below), the numbers are written down anew: "none different" is what counts.
+- **Time:** some 3 minutes a day in the trial, and 64 seconds for all twelve now.
 
 **Planted, each has to show a difference:** visits kept for 25 days; `seller_world` left out; `own_price` left out; shops without a seller left out. In test 3: a look at only the next 7 days. Faults in the questions are step 7's: here the same Rust code asks both stores, and both answers would change alike.
 
@@ -521,16 +522,105 @@ The book and 10,000 questions are answered without a difference, the ten faults 
 
 **Windows:** the full run, and the questions with another seed.
 
-## Steps 5 to 13, in outline
+## Step 5: visits, and looks at shops without a name
+
+A visit is everything that LeafPeek saw of one shop from its opening to its closing. This step says when one begins and ends, which rows belong to it, what sold since the one before, and which visits are to be written now. A look is the same for a shop whose seller does not read.
+
+**Read first:** `visit.rs`, `visits.rs`, `looks.rs`, whole; what plays them in `proof.rs`; who calls them (`analyzer.rs` from `open` to `moved`, `analyzer/checking.rs`); `store/writing.rs` and `store/earlier.rs`, for what two programs on one file needed; `tests/unnamed_shop.rs`; `rust/books/faults-market.md`, the lines on these files.
+
+### Files
+
+**New in `plugins/market_analyzer/`,** in this order:
+
+| File | What to know |
+|---|---|
+| `visit.ts` | `own`, `Watched`, and the class `Visit`: one shop window, or one part of the own shop's. Its checks are step 4a's |
+| `visits.ts` | the class `Visits`, which turns pictures into visits to write; then `soldSince` and `compare`, which find sales |
+| `looks.ts` | `OneLook` and `Looks` |
+
+- **Neither file calls the hovers.** Step 4b reads a visit's `checks` and `taken` from outside, in `analyzer/checking.rs`, and that is step 10a's.
+- **Nothing is written here.** `see` gives a list of visits with whether each has ended, and a look or null. Step 6 writes them.
+- **`known`,** in which worlds a seller was seen, is handed in as a function. It is asked in the middle of a picture, so it must not throw.
+
+**New elsewhere:** `plugins/test/market-visits.test.ts`, `market-visits-rules.test.ts`, `market-visits-asked.ts`, `market-visits-cases.jsonl.gz`; `rust/market/src/proof/visited.rs`; `rust/dev/src/market_questions/visits.rs`.
+
+**Changed:** `rust/dev/src/market_questions.rs` (`market-questions visits <seed> <how many> <file>`; the answers tell of every visit of a run, and not of two objects), `rust/market/src/proof.rs` (a run `looks`, and steps that no book asks), `plugins/test/market-checks-asked.ts` (its steps are played on a visit's checks too), `plugins/test/market-listed.test.ts` (its list `later`), `CONTRIBUTING.md`.
+
+### What two programs on one file needed
+
+Two LeafPeeks can no longer have one database: a browser's part and a data folder have one owner at a time. So another program's records are always older than this one's start.
+
+| In Rust | Here | Why |
+|---|---|---|
+| `Visit::before`, and the two conditions on it in `places` | goes | It is what another program saw sold since an opening that this one had not seen yet (`Store::opened_before`). With one owner no record of such an opening can be there |
+| `Visit::shut`, `Visits::shut` | goes | It is only asked by `Store::others_opening`, to tell another program's opening from an old one |
+| `Visits::stocked`, `told` | stays | a shop stocked before a new start, and seen open after it, sells nothing at that moment |
+| `told_late`, `Visit::missed` | stays | the store can open after the first shop was seen: after "over", and while an old one is being changed |
+| `seen_sold`, `counted` | stays | the parts of one program's own visit |
+| `Visit::first` | stays for now | Only the rule for another LeafPeek's records reads it (`store/writing.rs:255`). After a new start the plugin's own older records count as another's there. Step 6 decides, and the field goes if that rule goes |
+
+**In the book** `shut` stands in most runs, and three runs have a step `seen before` that says what the other program saw. The test takes `shut` out of the book and says how often. Those three runs are asked of Rust again without that step, and kept: so they are still played to their ends.
+
+### Tests, in the order in which they are written
+
+1. **The Rust tests beside the code:** `looks` 12, in `market-visits-rules.test.ts`. `visit` and `visits` have none.
+2. **The function `compare`,** 34 answers, as soon as it is there.
+3. **The 298 runs `visits`,** with at least 7,936 steps `see`, 6,771 `look`, 13,404 `follow`, 281 `add`, 252 `told`, 63 `seen_then`, 9 each of `still`, `place` and `told_late`, and 4 `tried`. After each, all fields of all visits are compared.
+4. **Of `unnamed_shop.rs`** what needs no store: that looks change no visit, that no row of a shop without a name goes to the seller who comes next, and that nothing of the own shop gets in. Its other cases play the whole plugin: 6, 7, 9 and 10a have them.
+5. **Questions by chance,** below.
+6. **Planted faults,** below.
+
+### Questions by chance
+
+**10,000 answers, of them:**
+
+- 6,500 steps of runs `visits`, whole sequences of pictures. A made-up street of three shops, one of them the player's own, is looked at for some minutes. A shop opens, is scrolled and closes; another one comes at once, or the same one again after a moment, a minute or five. Sellers, titles, rows and the bar fail to read; a picture is sent again, comes late, or does not come. The own shop is stocked, opened and sold from, its button is covered, and its rows are taken out and put up. World, channel and the character's name are learned and lost. After a picture the open visit's checks get it too, as the whole plugin does it.
+- 1,500 steps of runs `looks`, with the same pictures, in which fewer sellers read.
+- 2,000 questions to functions: `compare`, `own`, `stock_of`.
+- **Sales:** a step `sold since` asks a visit of a run against the record of another one of that run, whole or with parts left out.
+
+**The clocks** are some 57 years apart in every run, and the distance changes in the middle of some: the computer's clock is set forward and back. Nothing is tidied first: times can be equal or go back, and pictures can have more than six rows.
+
+### The ten planted faults
+
+1. **Clocks:** `place` compares `started`, and not `began`, with the moment since when the channel holds.
+2. **Clocks:** a new part's `first` is the time at which the visit `began`, and not when it `started`.
+3. Exactly `GONE` seconds without the shop end no visit.
+4. One picture without the shop ends a visit, however late the next one comes.
+5. A shop seen again goes on with its visit, however long ago that began.
+6. It goes on with a visit in another world.
+7. A change that only one of two pictures read cuts the own shop's visit.
+8. After a change otherwise, the next part keeps what the old view held at a place that did not read.
+9. Of several stacks that can be the row, the first counts, and not the one with the least left.
+10. A row counts for a look from a picture without "BUY ITEM".
+
+**Open in `faults-market.md`:** `visit.rs` 56, 59, 77, 255, 290, 372, 407, 428; `visits.rs` 149, 224, 258, 571, 618. Each is planted in the TypeScript too, and gets a question or a reason.
+
+### Traps
+
+- **Two clocks in one object.** `started`, `seen`, `written`, `unread` and every time in `held`, `earlier` and the checks are the computer's. `began` is LeafPeek's, and so are `shown` and `missing` in `Visits`, and `taken` in `Looks`. So a moment is handed in as one object with a name for each, and never as two numbers in a row.
+- **One visit, several places.** Rust has `Rc<RefCell<Visit>>`: the open visit, the ended ones, those without a channel and those that wait to be written are the same object, and go on changing. Here it is an object too, and nobody copies it.
+- **What is not shared:** the top view, rows and counted rows that go from one part to the next. A `Counted` of the one must not be the other's.
+- **`hold` takes `held` and `earlier` away** before it looks whether there is a view.
+- **Order** in `rows`, `order`, `stacks` and `ended`: the store writes rows in it, and of equal ones the first counts.
+- **The first of equal ones:** `min_by_key` gives the first, and a sort keeps the order.
+- **Equal pictures** are equal in everything, also an item's number and category. `showsAs` is another question.
+- **Halves** go to the even number where the place of a page is worked out (`round_ties_even`).
+- **An empty text** says as little as none for a seller, a title and a map, but a world that is an empty text is one.
+
+### What it must not touch
+
+`checks.ts`, `later.ts`, `hovers.ts`, `under-mouse.ts`, `store/`, the kit, `proof/year.rs`, `proof/same.rs`, `proof/old-names.sql`, and what the Rust plugin does. `proof.rs`, `market_questions.rs` and the list `later` are 4b's too: whoever is merged second puts both together.
+
+### Done when
+
+The book and 10,000 questions are answered without a difference, the ten faults and the open ones are dealt with, what the questions by chance never make is written down and was looked at by reading, and the checks pass.
+
+**Windows:** the full run, and the questions with another seed.
+
+## Steps 6 to 13, in outline
 
 What each waits for stands in the table above, and the criteria that it covers in the one below.
-
-### 5. Visits, and looks at shops without a name
-
-- **Files:** `visit.ts` (506), `visits.ts` (714), `looks.ts` (161).
-- **Book:** 298 runs `visits`, and `compare`.
-- **Rust tests:** `unnamed_shop.rs` in part.
-- **Traps:** `began` is LeafPeek's time and `started` the computer's, in one object. `then.visits` has only changed fields. In this book step 1's clocks matter most, so two of the ten faults mix them up. What two programs on one file need (`Shared`) is looked at line by line: what a new start needs of it stays.
 
 ### 6. The store
 
@@ -539,9 +629,35 @@ What each waits for stands in the table above, and the criteria that it covers i
 - **Rust tests:** `refused.rs`, `crashes.rs`, `reading.rs`, `unnamed_store.rs`.
 - **Covers** the refusals of the move's section 5 (criterion 17), with a stand-in in `plugins/test/` for what the kit hands over to. Also the records' criterion 4.
 - **Traps:** a question to the kit is answered at once, and `saved()` only later. A visit counts as kept only then. After "full" at the hand-over the database stays open. After "over" a waiting visit may be there already: it is looked for by number and start. Each visit with its rows is one `whole`. Lines with numbers above 2^53 are named in the test.
+- **From the comparison of step 2** (2027-01-02):
+  - `stack_was` is not ported as a question: `offer.was` has the old price of throwing stars, worked out once as the visit is written. Laid stores of the book come over with that price, where the book's rows have what was stored (`STARS` in `market-new-form.test.ts` counts them).
+  - These questions could be asked only of Rust's own code, over the kept rows: `previous`, `earlier`, `had`, `counts`, `listing_count`. That the plugin asks them rightly shows here. `counts` adds `total`; `previous` has to find nothing where the last visit is gone.
+  - **Sold pieces dated in the future** (decided 2027-01-02, neither built nor played). A sold piece that is still dated after now once `right` is done gets the date of the next written visit that is not dated after now.
+    - **If a number is missing** between the piece's visit and that next one, a visit in between was summed up. The sale is then older than the whole days, and the piece counts in no price. Without this the next visit can be from after a long break, and the sale would pass for a new one. It hangs on the condition below.
+    - Where there is no such visit, the piece counts in no price until there is one. Rust does otherwise: it takes every sold piece dated from the look-back on, also one in the future (`reading.rs`, `found.retain`).
+    - Where the visit before is still whole, Rust's answer stays. If a book differs by the new rule, the rule is used only where the visit before is gone.
+    - **The case:** a shop seen on days 100 and 110, a glove first seen sold on day 110 by a clock a year ahead, the shop again on day 112. On day 160, with day 100 summed up, the glove is in no price of 30 days. Without the rule it is.
+    - **The case with a break:** visits on days 90, 95 and 100, on day 110 with the clock a year ahead and the glove sold, on days 112, 113 and 114, and then none until day 158. On day 160 the glove is in no price either, though the next whole visit is that of day 158.
+  - **A shop's visit before is never one that is older than a summed up one** (decided 2027-01-02). A day that waits keeps old visits while newer ones of the same shop are gone. The visit before is left out when a number above its own is missing among the whole visits, and the shop counts as new (exception 2).
+    - **The condition, shown first:** nothing but summing up leaves a gap in the numbers, and nothing closes one. To look at: a write that was taken back, a visit that Rust deleted in an old store, the change of an old store into the new form, and a number that SQLite gives a second time because the highest visit was summed up. With a gap for another reason every older visit would count as gone, and real sales would be missed for players with a right clock.
+    - **If there is such a gap,** both rules by a missing number are left out, and their cases become part of exception 9.
+    - **It shows in step 2's comparison:** the answers counted as `older` are visits before that are older than a summed up one, 397 in the whole comparison and 12 in `npm test`. The rule brings both numbers to 0, and then `older` goes from `same.rs`.
+    - **Why not by the dates:** "no lower-numbered visit is dated between the limit and now" holds after any one evening that was behind, in 360 played cases and with breaks. It fails after one evening that was ahead (16 of 24 cases): that visit itself is dated within the limit, or later than now.
+    - **The case:** a shop is seen on days 22 and 50, and on day 82 the clock is behind by 60 days. On day 95 the visit of day 50 is summed up and that of day 22 is not. The shop seen again on day 95 counts as new. The same with a visit of day 22 that a clock a year ahead has dated.
+    - **For step 8:** a visit that does not come over from an old store must not leave a missing number, or its neighbours count as old.
+  - **The size is measured as it is in play,** with each visit written many times, as a shop that stays open is. Step 2 measured each visit written once.
 - **The order between visits** shows in two cases that no kept book asks for (counted). Each gets a test, with an older visit written again after a younger one. Rust goes by the rows' numbers there; TypeScript takes the older visit first, and the test says so:
   - two visits last seen at one moment: the newest listings and the item's price (`reading.rs:309`, `:320`);
   - a name with two numbers or categories: which of them the page shows (`identity`, now `item.first`).
+- **Which rules for two programs stay.** Step 6 begins with a table like step 5's: each rule, whether it stays or goes, and why.
+  - **The rules:** in `store/writing.rs` `opened_before`, `others_opening`, `shared`, `shared_later`, `without_others`, `evening`, `not_mine` with `mine`, and `as_of` with `mostSold`; in `store/earlier.rs` `before_it`. If `shared_later` no longer asks for `Visit.first`, that field goes too, also from the comparison.
+  - **The trap:** `mine` has only what this run wrote. After a new start the plugin's own older records count as another LeafPeek's. Mostly that does no harm. But where the computer's clock was set back before the start, an older record was last seen after the new visit started, and sales are left out. This was read in the code, and not tried.
+- **`toldLate` gets every visit that is not saved yet,** the oldest first, and not only those that wait to be written. In Rust a written visit is stored. Here it is only once `saved()` says so. **The case that step 6 has to test,** with the own shop:
+  1. It is being stocked with 9 of an item, and the store notes that.
+  2. It opens. Part 1 is written, and the note goes with it. Neither is saved yet.
+  3. Two are sold. Part 1 ends, and part 2 begins.
+  4. The kit says "over". The database that is opened again has no part 1, and has the note "being stocked" again.
+  5. Part 2 has to be compared with part 1 (`compared` true, `missed` false), and the two that sold are counted once. With an empty list they never are.
 
 ### 7. Prices, and the cost to make; then the time
 
@@ -558,6 +674,8 @@ What each waits for stands in the table above, and the criteria that it covers i
 - **Book:** the 13 `opening` of `market-store`, and the folder of 0.4.0 in `tests/from_0_4_0`.
 - **Rust tests:** `opening.rs`.
 - **Traps:** one database at a time, so reading and writing take turns. The old file is never written to: columns that it lacks are "not known". It is counted before anything new is written. Its 14 days are counted from a date kept in the new one. An end is tried after every statement.
+- **A pause after each day** (2027-01-02), and a shop that opens meanwhile is served in between. In step 2, 325 days took 12 seconds without one.
+- **What waits brings its places** when an old store comes over (the spec's section 7): every day with a visit whose number is higher than the lowest of those kept whole and not dated after now. Without the last words one early evening with a clock a year ahead makes nearly all old visits bring their places (195 of 200 in a played case, and not 40). `comeOver` in `plugins/test/market-new-form.ts` does it so.
 
 ### 9. The page and the card
 
@@ -573,6 +691,14 @@ What each waits for stands in the table above, and the criteria that it covers i
 - **Book:** the functions `deal_colours` and `widths` of `market-visits`. `market-played` without "to sell" and "character info": panel and drawings on the game alone. Here `database` in `playBookInTurn` is first used with this plugin.
 - **Rust tests:** `labels_follow.rs`, `buy_item_recordings.rs`, and the rest of `spot_price.rs`.
 - **Traps:** each label names the row and the look it was made from, by `follows` and `read_at`. The plugin answers a state at once, and never waits for `saved()`. Drawings are of the book's order.
+- **`known` must not throw.** `Visits.see` asks it in the middle of a picture, in which worlds a seller was seen.
+  - **In Rust** (`analyzer.rs`, `step`) a store that fails there counts as "in none", and `see` goes on to its end. Where the database refused, nothing is lost. After another error, such as a damaged record, `step` returns it, and what `see` gave is dropped: a visit that ended with this picture is not written as ended.
+  - **What follows from that in Rust:** the record of that visit stays "not finished" until the next start, and only finished ones are compared with. So the shop's next visit is compared with an older one, and can store sales again that the record has already. All this was read in the code, and not tried.
+  - **Here** the function that 10a hands in catches the error, answers with none and remembers it. What `see` gives goes to the waiting visits first, and the error is dealt with after that. So no visit is lost. **This is a difference from Rust on purpose,** and `spec/the-move.md` names it.
+  - **The case to test:** Seller B's shop, whose world is not known, is in sight. Seller A's comes at once after it, was seen a moment ago in a world that is known, and has none now, and the store fails at the question for its worlds. Seller B's visit is written as ended all the same, once the store takes it, and the error is told as any other. Then Seller B's shop is seen once more: it is compared with that visit, and no sale that the visit has is stored a second time.
+  - If it throws all the same, `see` throws too, and the visits that it had ended are lost. The next picture goes on as usual (`market-visits-rules.test.ts`).
+- **`toldLate`** gets every visit that is not saved yet, as step 6 says, and not only the queue of those to write.
+- **What is handed to the checks and the hovers** is kept there as it is, and not copied. So nobody may change it afterwards. `market-visits-rules.test.ts` holds that for what a visit hands over. 10a does the same for the rows, parts, spots and stats that it hands over itself.
 
 ### 10b. "To sell" and "Character Info"
 
