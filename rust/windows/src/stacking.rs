@@ -8,9 +8,14 @@
 //! only when they do not lie right: when one of them is not topmost or not in its order, or when another window above them touches the game's area. One that does
 //! not touch it may stay above ours. The two do not meet, but its shadow, which Windows draws outside its place, may fall on the overlay.
 //!
+//! Another program can have a see-through window over the whole game that lets clicks through and puts itself on top again and again. Two that both insist change places
+//! many times a second, and the overlay flickers. `Contest` ends that: ours rise above such a window once, and then leave it where it is.
+//!
 //! Hidden windows are passed over: they cover nothing, and Windows refuses to place ours beneath the game's own hidden windows for typing, which lie
 //! directly above it. The overlay of another LeafPeek is passed over too: two that took each other for a cover would each go beneath the other at every
 //! drawing.
+
+use std::time::{Duration, Instant};
 
 use system::Rect;
 
@@ -18,6 +23,9 @@ use system::Rect;
 const OVERLAP: f64 = 8.0;
 /// The most windows that are looked at, since Windows' documentation warns that such a walk can go on forever.
 pub const LONGEST: usize = 1000;
+
+/// Between two times that ours rise above windows that let clicks through, whichever those are: a program may make its window anew again and again.
+const RESTS: Duration = Duration::from_secs(10);
 
 /// A window above the game, as Windows describes it.
 #[derive(Debug, Clone, PartialEq)]
@@ -98,23 +106,66 @@ pub fn walk(start: isize, step: impl Fn(isize) -> Option<isize>, exists: impl Fn
     exists(last).then(|| found.split_off(1))
 }
 
+fn first_two<'a>(windows: &mut dyn Iterator<Item = &'a Above>) -> Option<(&'a Above, &'a Above)> {
+    Some((windows.next()?, windows.next()?))
+}
+
+/// Whether both of ours are topmost and in their order.
+fn both_topmost(above: &[Above], drawing: isize, controls: isize) -> bool {
+    first_two(&mut above.iter().filter(|window| window.own && window.topmost)).is_some_and(|(one, two)| (one.handle, two.handle) == (drawing, controls))
+}
+
+/// The windows above the drawing that touch the game's area.
+fn over<'a>(above: &'a [Above], game: &'a Rect, drawing: isize) -> impl Iterator<Item = &'a Above> {
+    above.iter().skip_while(move |window| window.handle != drawing).filter(|window| window.touches(game))
+}
+
+/// What is remembered of the windows that let clicks through and touch the game, so that ours do not strive with them for the top.
+#[derive(Debug, Default)]
+pub struct Contest {
+    /// Those above the game for which ours have risen already. One that is gone or hidden is forgotten.
+    known: Vec<isize>,
+    /// When ours last rose while there was such a window.
+    rose: Option<Instant>,
+}
+
+impl Contest {
+    /// What is to be done instead of `decided`, which is what `moved` says of the same windows. Where both of ours are topmost and in order, and only windows that let
+    /// clicks through lie above them, ours rise once for each that is new, and at most once in `RESTS`. All else stays as decided.
+    pub fn eased(&mut self, decided: Move, above: &[Above], game: &Rect, (drawing, controls): (isize, isize), now: Instant) -> Move {
+        let through: Vec<isize> = above.iter().filter(|window| window.click_through && window.touches(game)).map(|window| window.handle).collect();
+        self.known.retain(|handle| through.contains(handle));
+        if decided != Move::Topmost {
+            return decided;
+        }
+        if both_topmost(above, drawing, controls) && over(above, game, drawing).all(|window| window.click_through) {
+            let is_new = over(above, game, drawing).any(|window| !self.known.contains(&window.handle));
+            let rested = self.rose.is_none_or(|rose| now.saturating_duration_since(rose) >= RESTS);
+            if !(is_new && rested) {
+                return Move::Stay;
+            }
+        }
+        if !through.is_empty() {
+            (self.known, self.rose) = (through, Some(now));
+        }
+        decided
+    }
+}
+
 /// `above` are the windows above the game, the nearest first. `drawing` and `controls` are the overlay's two.
 pub fn moved(above: &[Above], game: &Rect, game_topmost: bool, drawing: isize, controls: isize) -> Move {
-    let ours = |windows: &mut dyn Iterator<Item = &Above>, topmost: Option<bool>| {
-        let first: Vec<&Above> = windows.take(2).collect();
-        matches!(first.as_slice(), [one, two] if (one.handle, two.handle) == (drawing, controls) && topmost.is_none_or(|topmost| two.topmost == topmost))
+    let ours = |windows: &mut dyn Iterator<Item = &Above>, topmost: bool| {
+        first_two(windows).is_some_and(|(one, two)| (one.handle, two.handle) == (drawing, controls) && two.topmost == topmost)
     };
     let other = above.iter().find(|window| window.is_other()).filter(|_| above.iter().any(|window| window.covers(game)));
     let Some(other) = other else {
-        // `ours` looks at the controls' style alone, so a window that is not topmost is left out before: both have to be.
-        let in_place = ours(&mut above.iter().filter(|window| window.own && window.topmost), None);
         // Beside another LeafPeek's overlay nothing else is asked, or each would go above the other at every drawing.
         let beside = above.iter().any(|window| window.overlay);
-        let below_another = || above.iter().skip_while(|window| window.handle != drawing).any(|window| window.touches(game));
-        return if in_place && (beside || !below_another()) { Move::Stay } else { Move::Topmost };
+        let below_another = || over(above, game, drawing).next().is_some();
+        return if both_topmost(above, drawing, controls) && (beside || !below_another()) { Move::Stay } else { Move::Topmost };
     };
     let topmost = other.topmost && game_topmost;
-    if ours(&mut above.iter().filter(|window| window.own || window.visible && !window.overlay), Some(topmost)) {
+    if ours(&mut above.iter().filter(|window| window.own || window.visible && !window.overlay), topmost) {
         Move::Stay
     } else if other.topmost && !game_topmost {
         Move::BeneathThenOrdinary(other.handle)
@@ -190,6 +241,95 @@ mod tests {
             // Also behind one that does not touch the game
             assert_eq!(with(&[own(DRAWING), own(CONTROLS), other(2000.0, 0.0, 300.0, 300.0), window.clone()]), Move::Topmost, "{window:?}");
         }
+    }
+
+    /// Another program's window over the whole game that lets clicks through.
+    fn through(handle: isize) -> Above {
+        Above { handle, click_through: true, rect: Some(GAME), ..other(0.0, 0.0, 0.0, 0.0) }
+    }
+
+    /// Looks at the windows as the overlay does, at these milliseconds after the start.
+    struct Looks(Contest, Instant);
+
+    impl Looks {
+        fn new() -> Self {
+            Self(Contest::default(), Instant::now())
+        }
+
+        fn at(&mut self, after: u64, above: &[Above]) -> Move {
+            self.0.eased(with(above), above, &GAME, (DRAWING, CONTROLS), self.1 + Duration::from_millis(after))
+        }
+
+        /// How often ours rise when they look every 125 ms until `end`, and each time find this above them.
+        fn rises(&mut self, (begin, end): (u64, u64), mut theirs: impl FnMut(u64) -> Above) -> usize {
+            (begin..end).step_by(125).filter(|&after| self.at(after, &[own(DRAWING), own(CONTROLS), theirs(after)]) == Move::Topmost).count()
+        }
+    }
+
+    #[test]
+    fn above_a_window_that_lets_clicks_through_and_insists_ours_rise_once() {
+        let mut looks = Looks::new();
+        assert_eq!(looks.rises((0, 60_000), |_| through(5)), 1);
+        // For one look ours lie above it, and then it is back
+        assert_eq!(looks.at(60_000, &[through(5), own(DRAWING), own(CONTROLS)]), Move::Stay);
+        assert_eq!(looks.rises((60_125, 90_000), |_| through(5)), 0);
+        // Between ours
+        assert_eq!(looks.at(90_000, &[own(DRAWING), through(5), own(CONTROLS)]), Move::Stay);
+        // Another beside it
+        let both = [own(DRAWING), own(CONTROLS), through(5), through(6)];
+        assert_eq!([looks.at(90_125, &both), looks.at(90_250, &both), looks.at(200_000, &both)], [Move::Topmost, Move::Stay, Move::Stay]);
+    }
+
+    #[test]
+    fn one_that_goes_and_comes_again_is_a_new_one_and_never_twice_within_the_rest() {
+        let (mut looks, rest) = (Looks::new(), RESTS.as_millis() as u64);
+        let (theirs, alone) = ([own(DRAWING), own(CONTROLS), through(5)], [own(DRAWING), own(CONTROLS)]);
+        assert_eq!(looks.at(0, &theirs), Move::Topmost);
+        assert_eq!(looks.at(500, &[own(DRAWING), own(CONTROLS), Above { visible: false, ..through(5) }]), Move::Stay);
+        assert_eq!(looks.at(1000, &theirs), Move::Stay);
+        assert_eq!(looks.at(rest - 1, &theirs), Move::Stay);
+        assert_eq!(looks.at(rest, &theirs), Move::Topmost); // it lies there still, and ours have not risen since it came
+        assert_eq!(looks.at(3 * rest, &alone), Move::Stay);
+        assert_eq!([looks.at(4 * rest, &theirs), looks.at(4 * rest + 125, &theirs)], [Move::Topmost, Move::Stay]);
+        // A new window at every look
+        assert_eq!(Looks::new().rises((0, 60_000), |after| through(100 + after as isize)), 6);
+    }
+
+    #[test]
+    fn what_does_not_lie_right_is_put_right_at_once_also_beside_such_a_window() {
+        let ordinary = |handle| Above { topmost: false, ..own(handle) };
+        let mut looks = Looks::new();
+        assert_eq!(looks.at(0, &[own(DRAWING), own(CONTROLS), through(5)]), Move::Topmost);
+        let wrong = [
+            vec![through(5)],
+            vec![own(CONTROLS), own(DRAWING), through(5)],
+            vec![own(DRAWING), ordinary(CONTROLS), through(5)],
+            vec![ordinary(DRAWING), own(CONTROLS), through(5)],
+        ];
+        for (at, above) in wrong.iter().enumerate() {
+            assert_eq!(looks.at(125 * (at as u64 + 1), above), Move::Topmost, "{above:?}");
+        }
+        // Put right is risen too: no further time follows
+        let mut looks = Looks::new();
+        assert_eq!(looks.at(0, &[through(5)]), Move::Topmost);
+        assert_eq!(looks.rises((125, 60_000), |_| through(5)), 0);
+    }
+
+    #[test]
+    fn a_window_that_takes_clicks_is_met_as_before_whatever_else_lies_there() {
+        let mut looks = Looks::new();
+        let touches = [own(DRAWING), own(CONTROLS), through(5), one_pixel()];
+        let covers = [own(DRAWING), own(CONTROLS), through(5), other(300.0, 300.0, 50.0, 50.0)];
+        for after in [0, 125, 250] {
+            assert_eq!(looks.at(after, &touches), Move::Topmost);
+            assert_eq!(looks.at(after, &covers), with(&covers));
+            assert!(!matches!(with(&covers), Move::Stay | Move::Topmost));
+        }
+        // The game topmost itself, and another LeafPeek beside ours
+        let decided = moved(&covers, &GAME, true, DRAWING, CONTROLS);
+        assert_eq!(looks.0.eased(decided, &covers, &GAME, (DRAWING, CONTROLS), looks.1), decided);
+        let theirs = Above { own: false, overlay: true, ..own(7) };
+        assert_eq!(looks.at(375, &[own(DRAWING), own(CONTROLS), theirs, through(5)]), Move::Stay);
     }
 
     /// Else each of two overlays would go above the other at every drawing.

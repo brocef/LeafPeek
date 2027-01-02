@@ -1,0 +1,5 @@
+tcw-version: 4.5.0
+title: An overlay started while the game is already shared in the browser is connected
+  with one press, without an address to paste
+stage: request
+priority: medium

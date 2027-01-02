@@ -1,4 +1,4 @@
 tcw-version: 4.4.2
 title: 'Overlay on Windows: now and then the whole overlay is gone for one frame'
-stage: request
-priority: low
+stage: completed
+priority: high
