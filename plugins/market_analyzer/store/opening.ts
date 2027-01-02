@@ -26,7 +26,7 @@ function removeBeyond(db: Database, log: (line: string) => void): void {
   let gone = 0;
   for (const table of ["item", "world", "seller", "visit", "unnamed"]) gone += db.change(`delete from ${table} where id > ?1 or id < -?1`, [HIGHEST]).changed;
   for (const table of ["visit", "unnamed"]) gone += db.change(`update sqlite_sequence set seq = (select ifnull(max(id), 0) from ${table}) where name = ?1 and not (typeof(seq) = 'integer' and seq between 0 and ?2)`, [table, HIGHEST]).changed;
-  if (gone > 0) log(`${gone} damaged numbers were found in ${FILE}, and what had them was taken out`);
+  if (gone > 0) log(`${FILE} had ${gone} row${gone === 1 ? "" : "s"} with a damaged number, which would have stopped all later records. What had it was taken out`);
 }
 
 /** Has the tables in it, and no visit that is still open. */

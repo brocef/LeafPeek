@@ -800,6 +800,7 @@ The two answers are proven, 10,000 steps are answered without a difference that 
 
 - **One write takes 0.4 milliseconds** on the Mac, and 95 of 100 take less than 0.6. That is without the hand-over to LeafPeek.
 - **No damaged value in a stored record stops a later visit.** Every column of every table that is read was given 13 such values, one at a time. In Rust some are an error each time, and no later visit to that shop can be written. That is a fourth difference on purpose.
+- **A row whose own number is damaged is taken out as the store is opened,** and the log says so. SQLite gives the next row the highest number plus one, and the kit gives no number beyond 2 to the power of 53. So nothing of that table could be written any more. Nothing can read such a row either.
 - **A damaged row of `counted` is not a missing one** (decided 2027-01-02):
   - It still marks an opening. Nothing passes over it into the evening before.
   - What the evening has stored already is not stored again.

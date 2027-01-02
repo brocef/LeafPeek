@@ -890,6 +890,10 @@ describe("the own shop's opening is known, and what is kept of it is damaged", (
     expect(await later(rows, 6, 4)).toEqual([[3, 2], 0]);
   });
 
+  test("the evening's only part is damaged: the next one's sales count on top of those that it has stored", async () => {
+    expect(await later([visit(1, opening), `insert into counted values (1, ${opening}, '{}')`, "insert into sale values (1, 5, 1, 1, 800, 5)", places(1, 9)], 7, 6)).toEqual([[2, 1], 0]);
+  });
+
   test("one LeafPeek, whose later part is damaged: at most that part's next sale is left out, and the ones after it count", async () => {
     const rows = [visit(1, opening), visit(2, opening + 30), `insert into counted values (1, ${opening}, '[["Opal", 800, 10]]'), (2, ${opening}, '{}')`, "insert into sale values (1, 5, 1, 1, 800, 10), (1, 6, 2, 1, 800, 5)", places(1, 14), places(2, 9)];
     expect(await later(rows, 6)).toEqual([[], 0]);
