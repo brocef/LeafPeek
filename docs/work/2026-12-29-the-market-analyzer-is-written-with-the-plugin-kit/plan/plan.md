@@ -1,0 +1,501 @@
+# Plan: the Market Analyzer moves to TypeScript
+
+1 January 2027. What and why stand in [the-move.md](../spec/the-move.md) ("the move") and [spec.md](../spec/spec.md) ("the records"). [The lists for builders](../resources/2027-01-01-the-move-for-builders.md) ("the lists") have the details.
+
+Steps 1, 2 and 3 are written out. The others are outlines: each is written out here when the one before it is merged.
+
+## Order
+
+| Step | What | After | Beside |
+|---|---|---|---|
+| 1a | The kit's two gaps | – | 3 |
+| 1b | The new books, and what plays them | 1a | 3 |
+| 2 | The new tables, and the comparison | 1, 3 | 4a |
+| 3 | A shop's list | starts at once, merged after 1 | 1 |
+| 4a | Checks, and price groups | 3 | 2 |
+| 4b | Hovers, and the item under the mouse | 4a | 5 |
+| 5 | Visits, and looks without a name | 4a | 4b |
+| 6 | The store | 2, 5 | – |
+| 7 | Prices; **then the time is measured** | 4b, 6 | 8 |
+| 8 | Summing up, and the change of an old store | 2, 6 | 7 |
+| 9 | The page and the card | 7 | 10a, 10b |
+| 10a | Beside a shop, and the panel | 4b, 7, the first commit of 9 | 9 |
+| 10b | "To sell" and "Character Info" | 10a | 9 |
+| 11 | The whole | 8, 9, 10b | – |
+| 12 | The change-over | 11 | – |
+| 13 | The Rust version goes | 12 | – |
+
+Until step 12 no player gets anything of the new plugin. After each step all tests pass.
+
+## For every step
+
+- **Own worktree and branch.** `npm ci` there first, then `npm run build:kit` and `npm run build:store`. Cargo runs in that worktree's `rust/`.
+- **Near tests while building.** One full run before the merge, of `cargo dev test` and `npm test`, each through `lockf -k /tmp/mac-heavy-tests.lock`. Its result is read in a step of its own.
+- **The checks before a commit** are those of `CLAUDE.md`.
+- **Windows:** the same full run there, before the merge.
+- **A review** of the code against its Rust files, with Codex as the second reader.
+- **The plugin uses the kit alone.** No import from `web/`, none from Node, no name of the browser.
+- **Nobody changes a line of** `market.jsonl.gz`, `market-held`, `market-store`, `market-together` or `market-visits`. They are version 0.3's answers.
+- **What is written into the item** (`implement/`): how many answers were compared, the seed of questions by chance, the ten planted faults with what noticed each, and every Rust test with its successor.
+
+**Ten planted faults.** Each is put into the finished TypeScript, one at a time, and the step's tests run. One that nothing notices gets a test, or a written reason why nobody could see it. All are taken out again: `git diff` is empty at the end.
+
+**Three things differ from the spec:**
+
+1. **Each of steps 3, 4a, 4b and 7 writes its own questions by chance,** not step 1. Who has just read the Rust files knows which questions are hard. Rust is there until step 13. Where chance alone notices a fault, its shortest question becomes a case in `plugins/test/`, with its answer.
+2. **The store's questions need no second clock.** Every time in `market-store` is the computer's. So no whole new book is written for it, but a small file with the answers that are others today.
+3. **Step 2 comes after 3 too,** since it needs `spot-price.ts`.
+
+## Step 1a: the kit's two gaps
+
+**Read first:** `rust/kit-store/src/store.rs` (`open`), `rust/kit-store/tests/parts.rs`; `web/plugin-kit/src/book.ts`, `book-files.ts`, `stage.ts`, `databases-in-memory.ts`, `database-program.ts`; the form of a book in `rust/dev/src/played/mod.rs`.
+
+### What is deleted is overwritten
+
+- **Changed:** `rust/kit-store/src/store.rs`. In `open`, `pragma secure_delete = on` joins the kit's other pragmas. A plugin still may not set it.
+- **Tests, before the change:** in `rust/kit-store/tests/parts.rs`, 500 rows with a name that stands nowhere else, one of them longer than a page. After a handed-over look the rows go in three ways: `delete`, `update`, `drop table`. After the next look the name is in no byte of the file as it was handed over. It fails without the line.
+- **One more** in `tests/statements.rs`: a plugin that sets the pragma is refused.
+- **The size of a save:** overwritten pages go over too. The agent notes how many parts a deletion of 1,000 rows hands over with the line and without it.
+- **The trap:** the test has to look at the file put together from the handed-over parts, and not at SQLite's own memory.
+
+### A book with a database can be played
+
+**Changed:** `book.ts`, `stage.ts` where the test has to reach the database's bytes, a new `web/plugin-kit/src/book-database.ts`, and `src/testing.ts`, which exports the new type.
+
+`playBookInTurn` takes one field more. `playBook` still refuses such a book, and its sentence names `playBookInTurn`.
+
+```ts
+database?: {
+  /** The plugin's file whose rows the book tells. */
+  file: string;
+  /** Makes the bytes of what a book lays there. Without it: these tables with these rows. */
+  made?: (laid: { schema: string[]; rows: Record<string, unknown[][]> }) => Uint8Array | Promise<Uint8Array>;
+  /** For each table of the book a question that gives its rows. Without it: each table as it stands, with its rowid first. */
+  asks?: Record<string, string>;
+};
+```
+
+**How it compares:**
+
+- The player keeps what each of the book's tables holds by then, by the rows' numbers: those laid at first, less `gone`, plus `new`.
+- After each message it asks the file, if its bytes changed or the book has a `database` on this line. All tables are compared, and not only those that the line names.
+- With `asks`, a question that gives as many columns as the book's rows has the number first, and it counts. One that gives a column less leaves the number out. Then **order counts within one visit alone:** the player sorts the book's rows by their first column after the number, and else keeps their order. The question does the same: `order by visit, n`.
+- **Why:** an older visit that Rust writes again gets higher numbers, as in 38 of the 272 evenings, and the new tables have none. Step 6 has the cases where that shows.
+- A table that the book has and `asks` does not is an error.
+- Numbers compare by value, as in the drawing.
+- In the book's `laid`, statements that begin with `create trigger` run after the rows are in.
+
+**The clock.** A run's first line may have `ahead`: whole seconds that the computer's clock is ahead of LeafPeek's. Where a line has no `clock`, a state sets the clock to its `time` plus `ahead`. Without `ahead` nothing changes.
+
+**Tests, in this order,** in `web/plugin-kit/test/testing.test.ts`, with a plugin of a few lines and small books written there:
+
+1. a book in which a row comes, changes and goes is played without a difference;
+2. each of these is told with its line: a row missing, one too many, two of one visit in another order, a value changed, a table that only the book has, and a row written one message late;
+3. a laid database is there when the plugin starts, and its rows are no news;
+4. `made` and `asks`: the plugin has other tables than the book, and both agree. So do the book's rows of the visits 1, 2, 1 with the plugin's of 1, 1, 2;
+5. a laid trigger that refuses gives the plugin "refused";
+6. `ahead`: the plugin writes `clock.seconds()` and the state's time, which are as far apart as the line says. The same book without `ahead` differs;
+7. a change of more than 1 MB, which goes over in pieces, is compared after its own message, and a hand-over that was refused once when it has gone over;
+8. the three books that are played today still pass (`npm run test -w @leafpeek/plugins`).
+
+**Also:** `npm run build:kit`, with `web/plugin-kit/built/node.mjs` committed. `npm run build:app`, if `rust/dev/tests/repository/built.rs` asks for it. `docs/plugins.md`, "A database" and "Trying it without the game". The capability `plugins/write-one`. The release note, under the heading for plugin authors.
+
+**Done when** the tests pass, on Windows too, and no other book answers otherwise. It may be merged by itself.
+
+## Step 1b: the new books, and what plays them
+
+**Read first:** `rust/dev/src/visits.rs`, `market_store.rs`, `testing.rs`; `rust/market/src/proof.rs`; all of `rust/dev/src/played/`; the lists, section 6; CONTRIBUTING.md, "Answer books".
+
+### What is written
+
+| Book in `rust/books/` | What it holds | Written by |
+|---|---|---|
+| `market-visits-now.jsonl.gz` (new) | the 664 runs and all functions, both clocks apart, today's answers | `leafpeek-dev write-market visits` (new) |
+| `market-store-now.jsonl.gz` (new, small) | every line of `market-store` whose answer by `proof/store.rs` is another today, **before** `but_for_nothing_yet` and `otherwise.jsonl` take anything out: `{"line", "answer"}` or `{"line", "read_only", "answer"}`. The first line says how many | `leafpeek-dev write-market store` |
+| `market-played.jsonl.gz` (anew) | the 272 evenings, and those added below, clocks apart | `leafpeek-dev write-played` |
+| `market-refused.jsonl.gz` (new) | 36 evenings in which the refused shop is opened | `leafpeek-dev write-played` too |
+
+**New in `rust/dev/src/`:** `market_now.rs` (the command), `played/clocks.rs`, `played/market/refused.rs`. **Changed:** `main.rs`; `testing.rs` (`BOOKS` gets the new ones, or `cargo dev test` fails); `played/mod.rs` (`Of::Refused`, `ahead`), `played/playing.rs` (`ahead`), `played/tests.rs`.
+
+**The old comparisons stay.** `visits` and `market-store` go on holding Rust to the books of 0.3. For the first two new files `leafpeek-dev market-now <book>` works the whole file out again and compares. `played` compares the other two, as today.
+
+### The two clocks
+
+**LeafPeek's clock** has every `time`, `read_at`, `picture_time` and `new_picture_time` of a message, and the `since` of an event. **The computer's** has `clock`, and every date in a database.
+
+For each run two whole numbers are worked out. A function's line counts as a run of its own.
+
+- **Back:** the smallest of LeafPeek's times in the run, rounded down, less 100. It is taken from all of them, which is exact.
+- **On:** 0, or 15,000 days where the computer's clock would else be before 2001. A `now` of 0 in `told` does not count for that. It is added to `clock` and, in every table of the laid database, to `started`, `seen`, `time`, `read`, `ended` and `opened`. This rounds a small time by less than a millionth of a second.
+
+`ahead` is the sum of both.
+
+**In `market-visits` the clock of each time is this** (held against the callers in `analyzer*` and every number in the book):
+
+| Clock | Times with a name | Times in a list, by their place |
+|---|---|---|
+| the computer's | `now` of `see`, `still`, `told`, `told_late`, `look`, `follow` and of the function `dates`; `seen` and `started` of `set` | the 4th and 5th entry of each visit in `dates`; the 10th and 12th of every check (`read`, `ended`), wherever one stands; the 4th of every name in `own` of `taken_over`, and in `ended` and `sold` of `earlier` |
+| LeafPeek's | `picture` of `see` and `still`; `since` of `place`; `now` of `look over`, `see under`, `follow under`, `miss`, `pause` | – |
+| stays as it is | `read` of a visit in `pieces_sold`: a count | the 5th entry of a piece in `pieces_sold`: a time of reading, but only which is earlier or equal counts |
+
+**The writer knows the form of every step and function,** by the same lists as `proof.rs`, and does not go by the size of a number. It refuses a field or a list of numbers in a place that it does not know, and a `shut` that is a number. The test names how many times it moved for each kind.
+
+### The evenings
+
+1. **`clocks.rs`** changes a finished `Run`, in one place, for all evenings. `situations.rs`, `earlier.rs` and `chance.rs` go on writing one clock.
+2. **`refused.rs`:** the six evenings of `market-held` that open the refused shop (1, 1002 to 1005, 1010), as messages like those of `earlier.rs`, and 30 by chance. The laid database has the trigger `refuses` in its `schema`. Rust runs it after the rows, as the kit does (`made` in `rust/market/src/proof/evening.rs`).
+3. **What the given-up books alone show.** The agent looks through the runs' names in `market`, `market-together` and `market-held`: a shop being stocked, a sale that must not count twice. What no kept book has becomes an evening in `situations.rs`. The list, with "kept in" or "needs two programs", goes into the item.
+
+### The common player in TypeScript
+
+**New:** `plugins/test/market-book.ts`, `plugins/test/market-book.test.ts`, `plugins/test/market-otherwise.json` (an empty list).
+
+- **It reads** a gzipped book, and lays `market-store-now.jsonl.gz` over the lines of `market-store`.
+- **Two tables are handed in:** what plays each kind of run (`listed`, `checks`, …), and what answers each function.
+- **After a step** it compares the fields in `then`. `then.visits` has only the changed fields of each visit, so it keeps the rest, as `Playing::step` in `visits.rs` does.
+- **A kind that no table has** must be in a list `later`, with its step: `deal_colours` and `widths` come in 10a. Otherwise the test fails.
+- **It gives back** how many answers of each kind were compared, and the test fails below the number written beside the kind.
+- **A wanted difference** names line, place, new value and reason. One that is not needed fails.
+
+### Tests, in the order in which they are written
+
+1. `clocks.rs`: a state, an event with `since`, a laid database and a `clock`, each by hand. Two times 0.25 s apart stay 0.25 s apart.
+2. `playing.rs`: with `ahead`, a visit is dated by the computer's clock.
+3. **Nothing but the clock changed.** Each old evening and its new one are played, and the times in answers and rows put back. Times may differ by less than 0.00001 s, all else by nothing. Any other difference is looked at by hand: if Rust mixes up its clocks, players have that fault. It is then mended, and named in the item.
+4. The same for `market-visits`, its functions too.
+5. In every run that has both clocks they are at least 30 years apart, and LeafPeek's times lie below 1 billion. For each kind the test names how many runs have both, one or none: of `visits` some 254 and 44, `checks` only the computer's, `hovers` only LeafPeek's, `listed` none. (Times inside checks come on top.)
+6. All 36 refused evenings log a refusal, and the shop's other visits are written.
+7. `the_books_are_what_would_be_written_now`, for the two that `write-played` writes. For the other two `market-now` does it, in the list `BOOKS`.
+8. `market-book.test.ts`, with a small book written there: a right answer, a wrong one, a field that came too late, an unknown kind, too few answers, a difference that is not needed.
+
+**Planted faults,** each to be noticed by the new books:
+
+- in `clocks.rs`: `read_at` forgotten; dates of the database forgotten;
+- in `market_now.rs`: `own` not moved; the visits of `dates` not moved;
+- in the Rust plugin, where `analyzer.rs` calls `visits.see`: `self.now()` in place of the picture's time; `state.time` in place of `self.now()`. The new evenings have to notice both; whether the old ones do is written down.
+
+### How large the books get
+
+Reckoned from today's books, in MB, gzipped: `market-visits-now` 1.6, `market-played` 2.8, `market-refused` 0.3, `market-store-now` 0.1. Together that adds 4.8 to the repository's history, once, to 134 today. A test refuses more than 2.2, 3.4, 0.5 and 0.2.
+
+- **Every version stays in Git for good.** So while building, books go to a scratch file (`--into <file>`, new for `write-played` and `write-market`).
+- **They are committed once,** in the last commit before the merge. If the review changes them, that commit is made anew.
+- **Later cases** are tests in `plugins/test/`. What needs a book anew is gathered, and done once before step 11.
+
+### What it must not touch
+
+`plugins/market_analyzer/` (step 3), what the Rust plugin does apart from a mended clock, and the five closed books. `rust/market/src/proof.rs` is step 3's.
+
+### Done when
+
+- `cargo dev test` plays old and new books, and `npm test` has the player's tests;
+- the numbers of runs, messages and answers stand in the item, and the new files and commands in CONTRIBUTING.md, "Answer books".
+
+**Windows:** the full run. All new books are written to a scratch file there too, and compared unpacked with the committed ones.
+
+## Step 2: the new tables, and the comparison
+
+**Read first:** the records' sections 1 to 5, `resources/market-records.sql`, `one-day.sql`, and everything in `resources/trial/`. From step 1: the kit's book player. From step 3: `spot-price.ts`.
+
+### Files
+
+| New | What |
+|---|---|
+| `plugins/market_analyzer/store/tables.ts` | the statements of `market-records.sql`, one text each, and `user_version` 2 |
+| `plugins/market_analyzer/store/days.ts` | the statements of `one-day.sql`; `due(…)`, which days are due; `sumUp(database, day)`, one day in one `whole`; the same without its sums, for a visit dated into a day already summed up |
+| `plugins/test/market-database.ts` | gives a test a real database of the kit, by a plugin of a few lines that hands over its `leafpeek.database` |
+| `plugins/test/market-new-form.ts` | changes an old store's rows into the new form, after `trial/change.py`. `item.spot` is worked out by `spot-price.ts`, with the kit's item tables; without them it ends with an error. Also makes bytes of a book's laid rows, for `made` of step 1a |
+| `plugins/test/market-old-rows.ts` | for each old table the question that gives its rows from the new ones, for `asks` of step 1a |
+| `plugins/test/market-days.test.ts`, `market-new-form.test.ts` | the tests below |
+| `rust/market/src/proof/year.rs` | makes the made-up year after `trial/made.rs`, and the second store after `trial/plus.py`, each from a fixed seed |
+| `rust/market/src/proof/same.rs`, `views.sql` | asks an old and a new store the same, after `trial/compare.rs` |
+| `tools/market-year.mjs` | the whole comparison as one command, after `trial/one.py` |
+| `tests/node/market-records.test.mjs` | the same with a small store |
+
+**Changed:** `rust/dev/src/main.rs` (`market-year <folder> [--small]`, `market-same <old> <new>`), CONTRIBUTING.md.
+
+**All that the trial used is in `resources/trial/`,** now also `made.rs`, `plus.py`, `one.py` and `spots.tsv`. It is only read: our own code is what the table names, and opens no file there. A missing file is an error, and never passed over.
+
+**Node does not find `days.ts` under `./days.js`,** as plugins name their files. So `tools/market-year.mjs` builds `market-new-form.ts`, with what it imports, into a scratch folder by Vite, as `plugins/scripts/build.mjs` does, and loads that.
+
+### Tests, in the order in which they are written
+
+1. **The tables** are made by the kit's own SQLite, each statement by itself. An empty store has version 2.
+2. **Sums by hand:** every case of `trial/hand.py`, one test each. Among them the three rows of the table in the records' section 3, and the records' criteria 5 and 13.
+3. **3,000 stores by chance,** as at the end of `hand.py`: no sum of sold rows is higher than the most that one visit showed. The seed is fixed.
+4. **All or nothing, and in order,** as far as one day goes: a statement that fails takes the whole day back.
+5. **Due days:** the setting's limit to the second; the third-newest date with visits; fewer than three dates; a clock a year ahead.
+6. **The new form:** from which price an offer is for the spot: `Silver Ore` 100,000, `Amethyst Ore` 200,000, equipment null. Then an old store with one of everything, made by hand, goes there, and `market-old-rows.ts` gives back every row, in its order within each visit. Then the same for every database that `market-store`, `market-played` and `market-refused` lay. Steps 6 and 11 rest on that.
+7. **The year is the same each time:** the same seed gives the same rows, told by a checksum over them.
+8. **The comparison with a small store:** 90 days of 20 shops, asked at noon of two days.
+
+Visits with a whole number above 2^53, or a price without an end, are named in test 6. The kit refuses such a number.
+
+### The whole comparison
+
+`node tools/market-year.mjs <folder>` makes both stores. Then, for each store and each of the six days:
+
+1. **The old store is cut at that moment:** visits and looks seen later go, with all that belongs to them. Rust asks this one as the old store.
+2. **It is changed, and summed up with that moment as now,** 40 days whole. Rust asks that one as the new store. Summed up at the year's end, the visits that day 60 asks for would be gone.
+3. **Visits, offers, rows and sales,** kept and summed up together, are as many in both.
+
+- **Asked:** everything in `compare.rs`. All 1,050 items, three worlds, days 60, 120, 180, 240, 300 and 364, at the moments in `one.py` (14:11 UTC).
+- **The result:** how many of each kind were compared and how many differ. Each difference falls under one of the seven exceptions of the records' section 1, or the command fails.
+- **The trial's numbers to hold it against:** 23,407 prices in the year and 23,667 in the second store, none different. If prices are made in another way (`powf`, below), the numbers are written down anew: "none different" is what counts.
+- **Time:** some 3 minutes a day in the trial. Days can run side by side.
+
+**Planted, each has to show a difference:** visits kept for 25 days; `seller_world` left out; `own_price` left out; shops without a seller left out. In test 3: a look at only the next 7 days. Faults in the questions are step 7's: here the same Rust code asks both stores, and both answers would change alike.
+
+**Size** (the records' criterion 16): the year played day by day is at most 20 MB as the file lies, and five at most 65.
+
+### Traps
+
+- **Midnight.** Asked there, a whole day and a part of one are the same, and step 7's two planted look-backs would pass.
+- **Ties.** Every question that takes "the newest" says what decides where two are alike.
+- **Two SQLites.** Node's own may read and cut an old file here. The new statements run in the kit's alone, since only that refuses what a plugin may not ask.
+- **Names of columns:** each `max()` or `coalesce()` needs `as`.
+- **`powf` and the like** can give another last digit on Windows. If the year's checksum differs there, the prices are made from whole numbers alone.
+- **Memory.** Rows go in as values, 250 in one statement. The kit has no `json_each`, so the statements of `trial/change-over.mjs` are not copied.
+
+### What it must not touch
+
+The Rust plugin outside `proof/`, the kit, the books. 4a adds names to `proof.rs` meanwhile, and step 2 gives way. `change-over` is step 8's: `market-new-form.ts` is a test's tool, and step 8 is held to it.
+
+### Done when
+
+The whole comparison ran for both stores, its table stands in the item, all planted faults were noticed, and the small one runs in `npm test`, which says so where cargo is missing.
+
+**Windows:** the full run, the year's checksum, and the whole comparison once.
+
+## Step 3: a shop's list
+
+**Read first:** the files below in `rust/market/src/`, whole; what plays them in `proof.rs`; `web/plugin-kit/src/helpers/shop-slots.ts`; `plugins/test/progression-tracker-bag.test.ts` as the model of a test; the lists, sections 1, 2 and 4.
+
+### Files
+
+**New in `plugins/market_analyzer/`,** each after the Rust file of its name:
+
+| Built in this order | What to know |
+|---|---|
+| `field.ts`, `small.ts`, `ordered.ts` | only what JavaScript lacks: keys made of several values, the order of texts by their bytes, a counted set |
+| `stacks.ts`, `spot.ts`, `spot-price.ts`, `worlds.ts`, `shops.ts` | small. Slots come from the kit (`slotOf`), NPC prices from `items` |
+| `rows.ts`, `counts.ts`, `names.ts` | |
+| `slot-sales.ts`, `stocking.ts` | they and `rows.ts` need each other's types |
+| `pictures.ts`, `pairing.ts` | |
+| `dates.ts`, `sold.ts` | the computer's clock |
+| `plugin.waiting.yaml`, `index.ts` | the manifest as the Rust version has it, with `database: true`. `index.ts` draws nothing yet. From then on the test `plugins-use-the-kit` looks at the folder |
+
+**New elsewhere:** `plugins/test/market-listed.test.ts`, `market-listed-rules.test.ts`; `rust/dev/src/market_questions.rs`.
+
+**Changed:** `rust/dev/src/main.rs` (`market-questions listed <seed> <how many> <file>`), and `rust/market/src/proof.rs`, which gets names for questions that no book asks.
+
+### Tests, in the order in which they are written
+
+1. **The Rust tests beside the code:** `field` 2, `names` 1, `spot_price` 3, in `market-listed-rules.test.ts`.
+2. **The functions of the book,** each as soon as its file is there, and never fewer than: `change` 7, `confirmed` 6, `news` 76, `rows_moved_up` 77, `sold_between` 33, `most_sold` 21, `pair` 21, `dates` 154, `pieces_sold` 517.
+3. **The 32 runs `listed`,** with at least 987 steps `take`. A trial of 114 lines gave all of them right.
+4. **Questions by chance,** below.
+5. **Planted faults,** below.
+
+`tests/pages.rs` and `tests/spot_price.rs` play the whole plugin, so their successors come in 9 and 10a. The item names each with its step.
+
+### Questions by chance
+
+`market-questions` makes lines in the form of `market-visits`, asks Rust, and writes question and answer to a file outside the repository. `LEAFPEEK_MARKET_QUESTIONS=<file>` gives it to `market-listed.test.ts`. Without it that one test says that it was left out.
+
+**10,000 answers, of them:**
+
+- 6,000 steps of `Listed`: shops of 1 to 24 rows with many alike, pages turned either way, rows that do not read, rows that sell or are taken out between two pictures, own shops being stocked;
+- 4,000 of the functions above, and of what no book asks by itself: `spot_price`, `counts`, `names`, `worlds`, `shops`, and `items`, `left` and `whole_stack` of a row. Among the names are some with letters beyond U+FFFF and some from U+E000 on. Prices lie at each limit, from both sides.
+
+### The ten planted faults
+
+1. `stocking`: `<=` to `<` where two counts are compared. The trial did not notice it.
+2. `stocking`: a limit of 2 in place of 1. The same.
+3. `stocking`: the condition on `twice` left out. The same.
+4. `stocking`, open in `faults-market.md`, line 67: `&& page.last` left out.
+5. `stocking`, line 209: `AT_ONCE` one higher.
+6. `slot_sales`, line 93: `0` to `1`, a last page of which no row read.
+7. `rows`, line 60: a stack that counts as 0. Only the questions by chance for `items` reach it.
+8. Texts ordered as JavaScript orders them by itself.
+9. `dates`: a gap of exactly `LONGEST_GAP` counts as too long.
+10. `null` and `undefined` taken for the same in a row's number.
+
+Nobody may be able to see faults 1 to 3. Then the reason is written down; that no question found one is not enough.
+
+### Traps
+
+- **Keys.** In Rust a row's kind is compared by value. In JavaScript two equal objects are two keys. Each kind becomes a text with a sign between its parts that no name can have.
+- **Order.** Rust's `BTreeMap` goes by key, JavaScript's `Map` by what came first. So TypeScript sorts.
+- **Order of texts:** Rust goes by bytes, JavaScript by units of 16 bits, which differ between letters from U+E000 on and those beyond U+FFFF.
+- **"Not known"** is `null` everywhere, as in the book. No field is left out.
+- **Changed by accident.** Rust hands on a copy of a row, TypeScript the same object. So lists that are kept are `readonly`.
+- **`counts.written`:** Rust writes 1000.0 and JavaScript 1000. Here it writes as JavaScript does. Step 6 compares `counted` as JSON. `read` takes both.
+- **The moment now** is `i64::MAX` in `dates.rs`. `Infinity` takes its place.
+- **Whole numbers:** what `divided` does above 2^53 is left out. The kit's database takes no such price.
+
+### What both steps touch, and who gives way
+
+Step 3 starts at once from `main`, and is merged after step 1. **So step 3 gives way each time.**
+
+| File | Step 1 | Step 3 |
+|---|---|---|
+| `rust/dev/src/main.rs` | adds `write-market` and options | adds `market-questions`, and puts it in again after step 1 |
+| `plugins/test/market-book.ts` | writes it | has a small reader of its own inside `market-listed.test.ts` until step 1 is merged, and then takes the common one |
+| `rust/books/` | writes the new ones | reads `market-visits` at first, and `market-visits-now` afterwards |
+| `CONTRIBUTING.md`, "Answer books" | writes it | adds its command afterwards |
+| `rust/market/src/proof.rs` | does not touch it | adds to it |
+| `rust/market/src/proof/evening.rs` | `made` runs triggers after the rows | does not touch it |
+
+With the new book the numbers in tests 2 and 3 are the same. Only then is step 3 reviewed.
+
+### What it must not touch
+
+The kit, `rust/market/src/` but for `proof.rs`, `plugins/built/`, and any list of LeafPeek's own plugins (`own.ts`, `own_plugins.rs`). No `plugin.yaml`: that would hand the plugin to players.
+
+### Done when
+
+The book and 10,000 questions are answered without a difference, the ten faults are dealt with, and the full runs pass.
+
+**Windows:** the full run. The questions are made and played there too, with another seed.
+
+## Steps 4a to 13, in outline
+
+What each waits for stands in the table above, and the criteria that it covers in the one below.
+
+### 4a. Checks, and price groups
+
+- **Files:** `checks.ts` (956 lines in Rust), `later.ts`, `groups.ts`. The first two need each other.
+- **Book:** the 70 runs `checks`; the functions `same_page`, `moves`, `taken_over`, `ways`, `origins`, `changed`, `full`, `named`, `short`, `group_of`, `average`, `misfit`, `needing_a_hover`. Questions by chance: which check belongs to which row after rows moved.
+- **Traps:** `see`, `look` and `follow` get the computer's clock, and the picture comes beside it. Alike pieces are told apart by place alone. Two answers of `group_of` are others than in 0.3, since attack counts for gloves. An open fault: `checks.rs` line 59 and its neighbours.
+
+### 4b. Hovers, and the item under the mouse
+
+- **Files:** `hovers.ts` (1,010), `under-mouse.ts` (543).
+- **Book:** 154 runs `hovers`, 110 `under`; `stats_text`, `not_read`, `every_code`, `unread_box`, `name_covered`. Questions by chance: hovers while the list is scrolled, and parts that do not read.
+- **Rust tests:** `unread_parts.rs`.
+- **Traps:** every time here is LeafPeek's, so a mix-up with 4a's clock is likely. The reason codes have to be those of `rust/telling/src/readings_file.rs`; a test compares both lists.
+
+### 5. Visits, and looks at shops without a name
+
+- **Files:** `visit.ts` (506), `visits.ts` (714), `looks.ts` (161).
+- **Book:** 298 runs `visits`, and `compare`.
+- **Rust tests:** `unnamed_shop.rs` in part.
+- **Traps:** `began` is LeafPeek's time and `started` the computer's, in one object. `then.visits` has only changed fields. In this book step 1's clocks matter most, so two of the ten faults mix them up. What two programs on one file need (`Shared`) is looked at line by line: what a new start needs of it stays.
+
+### 6. The store
+
+- **Files:** `store.ts` and `store/` (2,350), on step 2's tables. `db.rs` has no counterpart.
+- **Book:** `market-store`: the questions of the lists' section 1, and `wrote` and `rows` through `market-old-rows.ts`. The laid stores go in through `market-new-form.ts`.
+- **Rust tests:** `refused.rs`, `crashes.rs`, `reading.rs`, `unnamed_store.rs`.
+- **Covers** the refusals of the move's section 5 (criterion 17), with a stand-in in `plugins/test/` for what the kit hands over to. Also the records' criterion 4.
+- **Traps:** a question to the kit is answered at once, and `saved()` only later. A visit counts as kept only then. After "full" at the hand-over the database stays open. After "over" a waiting visit may be there already: it is looked for by number and start. Each visit with its rows is one `whole`. Lines with numbers above 2^53 are named in the test.
+- **The order between visits** shows in two cases that no kept book asks for (counted). Each gets a test, with an older visit written again after a younger one. Rust goes by the rows' numbers there; TypeScript takes the older visit first, and the test says so:
+  - two visits last seen at one moment: the newest listings and the item's price (`reading.rs:309`, `:320`);
+  - a name with two numbers or categories: which of them the page shows (`identity`, now `item.first`).
+
+### 7. Prices, and the cost to make; then the time
+
+- **Files:** `prices.ts` (993), `verdict.ts` (393), `scrolling.ts` (232), `npc.ts` (49).
+- **Book:** `market-store`: `values`, `low`, `item`, `checked` and their like, and the functions from `money` to `judge`. Questions by chance above all for words and means.
+- **Rust tests:** `npc_price.rs`, `spot_values.rs`, `unnamed_prices.rs`.
+- **Traps:** the mean needs `BigInt`: the plain sum was wrong in 140 of 702. Rust rounds half to even. Prices ask whole visits, and never the sums.
+- **Then `tools/market-year.mjs` lets TypeScript answer too,** after summing up, against Rust before it, for the six days of step 2 (criterion 6). **Planted here:** a look-back that begins at a whole day; one that passes over the oldest whole day. The first has to change prices, the second the newest listings.
+- **The time:** a small page of its own in `tests/browser/measure/`, 100 full shops not seen before, the year as step 2 sums it up, Chrome on the Mac and on the Windows PC: **35 ms at 95 of 100.** Above that 9, 10a and 10b do not begin. Statements and tables are changed first, and then step 2's comparison runs again.
+
+### 8. Summing up, and the change of an old store
+
+- **Files:** `store/summing.ts` (when `days.ts` is asked), `store/change-over.ts` after `trial/change-over.mjs`, `store/old-file.ts` after `store/opening.rs`. The setting `keep_visits_days` in the manifest.
+- **Book:** the 13 `opening` of `market-store`, and the folder of 0.4.0 in `tests/from_0_4_0`.
+- **Rust tests:** `opening.rs`.
+- **Traps:** one database at a time, so reading and writing take turns. The old file is never written to: columns that it lacks are "not known". It is counted before anything new is written. Its 14 days are counted from a date kept in the new one. An end is tried after every statement.
+
+### 9. The page and the card
+
+- **First of all,** before 9 and 10a begin: a short commit with the page's types (`Told`, `Shop`, `ShopRow`, `NoShop`, `Why`, `Advice`, `Action`), and the world, with whether it is assumed, as a thing of its own.
+- **Files:** `page.ts` and `page/` (2,035), and the button "Delete market records".
+- **Book:** `market-store`: 683 `parts` and 217 steps of searching, turning and choosing.
+- **Rust tests:** `pages.rs`, and the three of `spot_price.rs` about the page.
+- **Traps:** the ids of what can be clicked are kept to the letter: what a player folded open goes by them. "Newest listings" ends at the oldest whole visit. `market-store` has nothing of what NPCs pay: only `market-played` shows that. The button deletes the old file first.
+
+### 10a. Beside a shop, and the panel
+
+- **Files:** `analyzer.ts` (819), `analyzer/shop.ts` (695), `labels.ts` (351), `checking.ts` (326), `known.ts` (38). Stand-ins that know nothing for the page, `window-name` and `to-sell`.
+- **Book:** the functions `deal_colours` and `widths` of `market-visits`. `market-played` without "to sell" and "character info": panel and drawings on the game alone. Here `database` in `playBookInTurn` is first used with this plugin.
+- **Rust tests:** `labels_follow.rs`, `buy_item_recordings.rs`, and the rest of `spot_price.rs`.
+- **Traps:** each label names the row and the look it was made from, by `follows` and `read_at`. The plugin answers a state at once, and never waits for `saved()`. Drawings are of the book's order.
+
+### 10b. "To sell" and "Character Info"
+
+- **Files:** `to-sell.ts` (325), `analyzer/window-name.ts` (251), `analyzer/to-sell.ts` (139), in place of the stand-ins.
+- **Book:** all of `market-played`, panel and drawings alone.
+- **Rust tests:** `to_sell*.rs`, `character_info.rs`.
+- **Traps:** nothing moves these lines, so they go in the very drawing that answers the first look without the window. "Character Info" stays for development mode alone.
+
+### 11. The whole
+
+- **Files:** the real page in `analyzer.ts`; `plugins/test/market-evenings.test.ts`; measurements in `tests/browser/measure/`; in Rust `write-played --long <first> <last> <file>`.
+- **The long evenings by chance** begin with 60 days of made-up visits in the old tables. Every fifth leaves out states at random, never an event. Some end and start anew while a shop is open. They have a function of their own: one more random number in `evening(number)` of `chance.rs` makes other evenings of the 13 in `KEPT`.
+- **Plays:** `market-played` and `market-refused` whole, by the sources and by the file that `build.mjs --waiting` builds; 1,000 long evenings; the owner's recordings of shops, in both versions.
+- **Measured:** every limit of the move's section 4, and the records' 17 and 18, on the Mac and on the Windows PC.
+- **Traps:** a recording gives whole frames, which never leave the data folder. States left out are the same for both versions. If a limit fails, step 12 waits for the owner.
+
+### 12. The change-over
+
+- **One commit:** `plugin.waiting.yaml` becomes `plugin.yaml`; `npm run build:plugins`; the lists of own plugins in `own.ts` and `own_plugins.rs`; everything that the lists' section 3 marks with 12. `leafpeek price` goes, if the owner agrees.
+- **Before it:** the owner's own store in both versions (criterion 15), on their computer. Only counts leave it.
+- **With it:** the texts of the records' step 5, the button, the privacy page of the site (`official-web-app/app/privacy/shared.tsx`). The legal drafts belong to the same change.
+- **Right after it, by itself:** the page without the two empty panels (criterion 14).
+- **Traps:** the Rust version stays built and tested, or there is no way back. Going online needs the owner's word.
+
+### 13. The Rust version goes
+
+- **When:** 7 days on the site, nobody had to go back, and every Rust test in the item's list has a successor or a reason.
+- **One commit:** `rust/market`, its manifest, and what the lists' section 3 marks with 13.
+- **Before it:** the item on the README's pictures, which needs this code.
+- **Traps:** `tools/market-year.mjs` and `market-records.test.mjs` go too, since they ask Rust. Of `newer.rs` and `played/` some parts serve other books. This plugin's books of 0.3 can go later.
+
+## Which step covers which criterion
+
+| The move's | Step | The records' | Step |
+|---|---|---|---|
+| 1 | 3, whole in 11 | 1, 2 | 2, whole in 7 |
+| 2, 3 | 3 to 10b | 3, 4 | 8, and 6 for what is stocked |
+| 4, 5 | 11; 6 for the store alone | 5, 6 | 2 |
+| 6 | 7, again in 11 | 7 to 12 | 8; due days in 2 |
+| 7 | 8; the folder in 12 | 13 | 2; the page's worlds in 9 |
+| 8, 9 | 10a, 10b | 14 | 8 |
+| 10, 17 | 6 and 8, whole in 11 | 15 | 8; the button in 9 and 12 |
+| 11 | 7 and 11 | 16 | 2 |
+| 12, 13, 15 | 12 | 17, 18 | 11 |
+| 14 | right after 12 | | |
+| 16 | 13 | | |
+
+## Documentation Sync
+
+Done as one block at the end of the step that is named.
+
+| Entry | Step | What |
+|---|---|---|
+| `docs/plugins.md` [Public-Plugin-API] | 1a | what is deleted is overwritten; a book with a database, `ahead` |
+| `docs/release-notes/upcoming/2026-12-29-the-market-analyzer-is-written-with-the-plugin-kit.md` [User-Visible] | 1a, 12 | for authors at once; for players at 12: 40 days, the setting, the button, the message while records change |
+| `CONTRIBUTING.md` [Development-Workflow] | 1b, 2, 3, 12, 13 | the new books and commands; where the plugin lies |
+| `AGENTS.md` [Agent-Rules] | 12, 13 | which plugins are in TypeScript, if a line there says otherwise by then |
+| `docs/design.md` [Design-Decision] | 1a, 8, 12 | the kit's rule on deleting; how records are kept; the plugin is outside the core |
+| `docs/bundled-plugins.md` [Bundled-Plugins] | 12 | "Newest listings", the setting, the button |
+| `docs/privacy.md` [Privacy] | 12 | how long sellers' names stay, and the old file's 14 days |
+| `docs/for-developers.md` [Developer-CLI] | 12 | `leafpeek price` goes |
+| `README.md` [Public-API], `docs/screenshots/` [Screenshots] | 12 | only if something there shows what changed |
+| `docs/compatibility.md` [Compatibility] | 11, 12 | if a measured limit changes a mark |
+
+**Capabilities:** `plugins/write-one` in 1a; `plugins/market-analyzer`, `tools/price`, the two of the official web app and the word `market-day-sum` in 12, as `capabilities.yaml` has them.
+
+## Verification
+
+What no test shows:
+
+- **Whether a planted fault is fair,** and a reason "nobody can see it" true. Each step's reviewer reads that list.
+- **Times and memory** in 7 and 11: measured by hand on both computers, with nothing else running.
+- **The owner's own records** in 12: only the owner can do that.
+- **How it plays:** the QA plan in the item's comments.
+- **That nobody had to go back** before 13: reports, and the owner's word.
