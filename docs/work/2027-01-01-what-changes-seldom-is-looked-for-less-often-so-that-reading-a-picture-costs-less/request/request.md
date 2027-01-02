@@ -37,3 +37,12 @@ The owner in chat, 1 January 2027.
 - `docs/design.md`, 6.4 — the rules for readers, and what was measured before
 - `2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser` — the last work on this
 - `rust/engine/src/schedule.rs` — when looks are due today
+
+## Added 2027-01-01
+
+The owner, in chat: "Also we should use more heuristics like searching for images starting in more likely parts of the screen and work our way out. Also there are parts of the screen that certain things will never appear in."
+
+- **Where to begin:** at the place where the panel was last, then where it usually opens, then outwards from there.
+- **Where never to look:** for each panel the parts of the picture in which it cannot stand, from what the game allows and not only from where it was seen.
+- **What this cannot save:** when a panel is closed, which is most of the time, an order of search saves nothing, since all possible places are looked at before the answer is "not there". Only leaving places out, or not searching at all where nothing changed, makes that quicker.
+- **To take care of:** windows that the player can move may stand nearly anywhere, and partly outside the window. And where two places could fit, the order must not decide which one is taken.
