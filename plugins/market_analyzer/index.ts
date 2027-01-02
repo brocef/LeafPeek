@@ -7,6 +7,7 @@
 // - checks.ts, later.ts: what was read of a piece of equipment when the player pointed at it, to which row it belongs, and which checks of earlier visits still stand. groups.ts: the pieces that share a price.
 // - hovers.ts, under-mouse.ts: which row the description under the mouse belongs to, and what the player is told of it.
 // - spot.ts: a row's place by the scroll bar.
+// - store.ts: what was seen goes into the plugin's database, and waits while that refuses. store/: its tables (tables.ts), its opening, what is written, the shop's visit before, and the sums of each day (days.ts).
 // - ordered.ts, small.ts, field.ts: maps, counts and values.
 import type { Plugin } from "@leafpeek/plugin-kit";
 

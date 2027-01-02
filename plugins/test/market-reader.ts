@@ -67,7 +67,9 @@ export class Folder {
 
 /** The program, from its start to its end. */
 export class Game {
+  /** What the plugin says for the player's log, and what the kit says. */
   readonly log: string[] = [];
+  readonly kitLog: string[] = [];
   readonly records: Records;
   visits = new Visits(LEAFPEEK);
   looks = new Looks();
@@ -79,7 +81,9 @@ export class Game {
   /** The calls after a whole is kept: there SQLite can only be over, or the program. */
   readonly afterwards = new Set<number>();
   isGone = false;
-  /** How often the store was opened. */
+  /** How often it was tried to open the store. */
+  tries = 0;
+  /** How often it was opened. */
   openings = 0;
   #later: { at: number; does: () => void }[] = [];
   /** Seconds by LeafPeek's clock. */
@@ -93,11 +97,11 @@ export class Game {
     });
   }
 
-  static async start(folder: Folder, now = START, fault: Fault | null = null): Promise<Game> {
+  static async start(folder: Folder, now = START, fault: Fault | null = null, { waits = true } = {}): Promise<Game> {
     const game = new Game(folder, now);
     game.fault = fault;
     void game.records.open(now);
-    await settled();
+    if (waits) await settled(); // until the store is open
     return game;
   }
 
@@ -106,11 +110,12 @@ export class Game {
     return {
       open: async (name) => {
         if (this.isGone) throw new Error("the program is gone");
+        this.tries += 1;
         const { folder } = this, state: { over: Error | null } = { over: null };
         const after = (does: () => void, milliseconds: number): void => { this.#later.push({ at: this.now + milliseconds / 1000, does: () => { if (!state.over && !this.isGone) does(); } }); };
         const place = databasesInMemory(folder.files, { program: storeInNode, after, room: folder.room, folders: folder.folders });
         const kit = new DatabasesOfPlugin({
-          files, now: () => this.now * 1000, log: (line) => { this.log.push(line); },
+          files, now: () => this.now * 1000, log: (line) => { this.kitLog.push(line); },
           place: {
             ...place,
             stands: async (name, wants) => ({ ...(await place.stands(name, wants)), ...(folder.refuses === "no room" && { mayBecome: 1 }) }),

@@ -636,8 +636,8 @@ One database has one owner at a time. So every record in it is this run's own, o
 | `others_opening`, `opened_before` | go | They look for an opening that another program recorded while this one had not seen it yet. `Visit::shut` and `before`, on which they rest, went in step 5 |
 | The same check in `stocks` | goes | "Another LeafPeek has seen it open since" cannot be |
 | `mine`, `not_mine` | go | Nothing asks any more who wrote a record |
-| `without_others` | goes | It leaves out sales that a visit at the same time has counted. Two visits of one owner to one shop are never at the same time. **After a new start with the clock set back it takes the plugin's own older visit for such a one, and leaves real sales out.** That is a fault of Rust's, and not carried over |
-| `before_it` | goes | It passes over records from the time of this visit. With all records one's own it gives back what it was given: the loop ends at the first record, or finds none that fits |
+| `without_others` | goes | It leaves out sales that a visit at the same time has counted. Two visits of one owner to one shop are never at the same time |
+| `before_it` | goes | It passes over records from the time of this visit. With all records one's own it gives back what it was given: the loop ends at the first record, or finds none that fits. **After a new start with the clock set back it takes the plugin's own older visit for another program's, compares with the one before that, and leaves real sales out.** That is a fault of Rust's, and not carried over |
 | `as_of`, and `Visit::first` with it | go | They take back what another program can have seen later than this visit began |
 | `mostSold` in `slot-sales.ts` | goes | Only `as_of` asks it. Its questions in the kept cases go too, and by chance they are no longer asked of TypeScript |
 | `also` in `shared_later`: a second opening of the same shop within 5 seconds | goes | One owner writes one record of an opening. An old store can have two, see below |
@@ -650,7 +650,9 @@ One database has one owner at a time. So every record in it is this run's own, o
 | `stocked`, `open_now`, `opened`, `missed` | stay | A shop stocked before a new start, and seen open after it |
 | `finished = 1` for all at opening | stays | A visit that an end left open is over |
 
-**How it is proven.** Rust is asked the same evenings twice: once as it is, and once as if every record were its own (`Store::pretend`). Where no clock was set back before a new start, both answers have to be the same. Where one was, only the second is the plugin's, and a test shows the sales that Rust leaves out.
+**How it is proven.** Rust is asked the same evenings twice: once as it is, and once as if every record were its own (`Store::pretend`). Where no clock was set back before a new start, both answers have to be the same. Where one was, only the second is the plugin's.
+
+**The case, tried in Rust:** a shop has 2 Opal, then 20 after it was stocked anew, seen for 20 seconds. The clock goes back by 15 seconds, LeafPeek starts again, and the shop has 15. Rust finds no sale, since it compares with the 2. Here 5 are sold. By chance it does not come up: in 120,000 steps in which Rust forgot its records after such a start too, no answer differed.
 
 **Three differences on purpose** follow, each with its own test:
 
@@ -664,7 +666,7 @@ One database has one owner at a time. So every record in it is this run's own, o
 |---|---|
 | A write that is taken back | No gap. SQLite takes the number back with the rows, and the next visit gets it. Tried in the kit's own SQLite, by `whole` and by a trigger that refuses |
 | Visits that Rust deleted | There are none. Nothing in `rust/market/src` deletes from `visits`, and nothing in version 0.3 or in the history did. It deletes only rows that belong to a visit, and notes in `stocked` |
-| Old stores | In the 146 stores that `market-store`, `market-played` and `market-refused` lay there is no gap, and none comes up in 1,983 changes to them. Neither made-up store of step 2 has one in its 36,683 visits |
+| Old stores | In the 146 stores that `market-store`, `market-played` and `market-refused` lay there is no gap, and none comes up in 2,035 changes to their visits. Neither made-up store of step 2 has one in its 36,683 visits |
 | The change of an old store | Numbers are kept, so no gap comes up as long as every visit comes. Step 8 has to see to the rest |
 | A number that comes twice | **Yes, this closed one.** SQLite gives the highest number plus one. Once the highest visit was summed up, the next shop got its number, and the gap was gone. `item.first`, `world.last` and `own_price.visit` would also have named another visit |
 | After "over" | The file that is opened again is an older state of itself. Its numbers go on from there, and no gap comes up. But a visit in memory can have a number that the file gives to another one: so each write looks whether the number is still its own |
@@ -717,7 +719,7 @@ What holds 6a to Rust instead:
 | "full", "too long", "too much" at a change | that one and all after it wait, in order. Tried again after 10 seconds |
 | "full" at the hand-over | nothing is given up. The next change says "full" too, and waits. `saved()` is asked again every 10 seconds |
 | "not saved" | the same, and changes go on |
-| "over" | what is not saved goes back before what waits, in the order in which it was written. The file is opened again after the drawing, at once the first time, and then every 10 seconds at most. The notes on stocked shops are told anew (`toldLate`), then all is written |
+| "over" | what is not saved goes back before what waits, in the order in which it was written. The file is opened again after the drawing, at once, but not twice within 10 seconds. The notes on stocked shops are told anew (`toldLate`), then all is written |
 | "refused", or any error of the visit's own | it is dropped and counted, the others are written |
 | at opening: "damaged" | the file gets another name, and a new one begins |
 | at opening: all else, or a file of a newer form | it stays as it is, everything waits, and it is tried again every 10 seconds |

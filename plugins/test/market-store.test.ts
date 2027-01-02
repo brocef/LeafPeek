@@ -145,6 +145,46 @@ describe("no room, or a statement that takes too long", () => {
     expect([game.records.unsaved, game.records.trouble]).toEqual([0, null]);
   });
 
+  test("after a refusal the next try comes 10 seconds later, and not before", async () => {
+    const game = await Game.start(new Folder());
+    game.refuses = "full";
+    await game.show(other(10), 0);
+    await game.show(other(10), 0);
+    expect(game.records.trouble).toBe("full");
+    const since = game.now;
+    game.refuses = null;
+    game.now = since + AGAIN - 0.5;
+    await game.show(other(10), 0);
+    expect([game.records.trouble, game.records.unsaved]).toEqual(["full", 1]);
+    game.now = since + AGAIN;
+    await game.show(other(10), 0);
+    expect([game.records.trouble, game.records.unsaved]).toEqual([null, 0]);
+  });
+
+  test("a channel that is learned later is written, also while its visit waits, and takes no visit's place", async () => {
+    const folder = new Folder(), game = await Game.start(folder);
+    await game.look(other(10), 3);
+    const visit = game.visits.open!;
+    visit.channel = null; // the pictures did not show it
+    game.records.take([[visit, false]], null, game.now);
+    await game.passes(1);
+    expect(await folder.asked("select channel from visit")).toEqual([[null]]);
+    visit.channel = 7;
+    game.records.place([visit], game.now);
+    await game.passes(1);
+    expect([await folder.asked("select channel from visit"), game.records.unsaved]).toEqual([[[7]], 0]);
+    game.refuses = "full";
+    visit.seen += 5;
+    game.records.take([[visit, false]], null, game.now);
+    game.records.place([visit], game.now);
+    expect(game.records.unsaved).toBe(1);
+    game.refuses = null;
+    game.now += AGAIN;
+    game.records.take([], null, game.now);
+    await game.passes(1);
+    expect([await folder.asked("select seen from visit"), game.records.unsaved]).toEqual([[[visit.seen]], 0]);
+  });
+
   test.each([true, false])("what waits is written at the goodbye, if there is room then: %s", async (isFree) => {
     const folder = new Folder(), game = await Game.start(folder);
     game.refuses = "full";
@@ -397,4 +437,214 @@ describe("the visit before, by rows that are laid", () => {
     expect(before(highest, "Scania")).toBeNull();
     expect(highest.change("insert into visit(seller, started, seen, finished) values (1, 1, 1, 1)").last).toBe(3);
   });
+});
+
+describe("what is done otherwise than in Rust, which had to reckon with a second LeafPeek on the file", () => {
+  /** Rust finds no sale here: after a new start it takes the plugin's own visit, which was last seen after the new one began, for another LeafPeek's, and compares with the one before it, which had 2. Tried in Rust on 2 January 2027. */
+  test("a sale after a new start with the computer's clock set back is counted", async () => {
+    const folder = new Folder(), game = await Game.start(folder);
+    await game.look(other(2), 3);
+    await game.close(100);
+    await game.look(other(20), 40); // put up anew
+    const again = await Game.start(folder, game.kill() - 15);
+    await again.look(other(15), 4);
+    await again.goodbye();
+    expect(await folder.sold()).toEqual([["Opal", 5]]);
+  });
+
+  /** Of an old store: two LeafPeeks saw the own shop open with 9. Both saw 2 sold. The first has stored them, and the second left them out, as `counted` says. */
+  test("an evening that two LeafPeeks recorded goes on, and no sale is stored a second time", async () => {
+    const opening = START - 100, place = (count: number): string => `'[[1, "Opal", 800, 1, ${count}, 0, 0]]'`, sold = `'[["Opal", 800.0, 2]]'`;
+    const visit = (id: number, started: number): string => `insert into visit(id, seller, world, started, seen, finished, own, title) values (${id}, 1, 1, ${started}, ${started + 50}, 1, 1, 'Wares')`;
+    const folder = await laid(`insert into seller(name) values ('${ME}'); insert into world(name) values ('Scania'); insert into seller_world values (1, 1); insert into item(name, category) values ('Opal', 'Etc')`,
+      visit(1, opening), visit(2, opening + 2), `insert into counted values (1, ${opening}, ${sold}), (2, ${opening + 2}, ${sold})`, "insert into sale values (1, 5, 1, 1, 800, 2)", `insert into place values (1, 1, ${place(7)}), (2, 1, ${place(7)})`,
+      "insert into offer values (1, 1, 1, 800, 1, 9, 0, 1, null), (1, 2, 1, 800, 1, 9, 0, 1, null)");
+    const game = await Game.start(folder);
+    await game.look(own(4), 4);
+    await game.look(own(3), 4);
+    await game.goodbye();
+    expect([await folder.asked("select visit, pieces from sale order by visit"), await folder.asked("select sold from counted where visit > 2 order by visit")]).toEqual([[[1, 2], [3, 3], [4, 1]], [['[["Opal",800,5]]'], ['[["Opal",800,6]]']]]);
+  });
+
+  /** One of them knows of a sale that the other one never saw, and has stored it. The part after the second's record does not store it again, and counts what sold since. */
+  test("one that recorded the opening and keeps nothing of it, as an older LeafPeek wrote it, is of the evening too", async () => {
+    const opening = START - 100, place = `'[[1, "Opal", 800, 1, 7, 0, 0]]'`;
+    const visit = (id: number, started: number): string => `insert into visit(id, seller, world, started, seen, finished, own, title) values (${id}, 1, 1, ${started}, ${started + 50}, 1, 1, 'Wares')`;
+    const folder = await laid(`insert into seller(name) values ('${ME}'); insert into world(name) values ('Scania'); insert into seller_world values (1, 1); insert into item(name, category) values ('Opal', 'Etc')`,
+      visit(1, opening), visit(2, opening + 5), `insert into counted values (2, ${opening + 5}, '[["Opal", 800.0, 2]]')`, "insert into sale values (1, 5, 1, 1, 800, 2)", `insert into place values (1, 1, ${place}), (2, 1, ${place})`);
+    const game = await Game.start(folder);
+    await game.look(own(4), 4);
+    await game.goodbye();
+    expect(await folder.asked("select visit, pieces from sale order by visit")).toEqual([[1, 2], [3, 3]]);
+  });
+});
+
+describe("a record that is damaged", () => {
+  const PLACES = `'[[1, "Opal", 800, 1, 9, 0, 0]]'`;
+  const before = (offer: string, shown: string, more = ""): string[] => [`insert into seller(name) values ('${OTHER}'); insert into world(name) values ('Scania'); insert into seller_world values (1, 1); insert into item(name, category) values ('Opal', 'Etc')`,
+    `insert into visit(seller, world, started, seen, finished, title) values (1, 1, ${START - 200}, ${START - 200}, 1, 'Wares')`, `insert into offer values ${offer}`, ...(shown ? [`insert into place values (1, 1, ${shown})`] : []), ...(more ? [more] : [])];
+  const after = async (statements: string[]): Promise<unknown[]> => {
+    const folder = await laid(...statements), game = await Game.start(folder);
+    await game.look(other(6), 4);
+    await game.goodbye();
+    return [await folder.sold(), (await folder.visits()).length, game.records.lost];
+  };
+
+  test.each([["a number that the kit does not give", "(1, 1, 1, 9223372036854775807, 1, 9, 0, 1, null)"], ["a text for a number", "(1, 1, 1, 'much', 1, 9, 0, 1, null)"], ["more rows than any shop has", "(1, 1, 1, 800, 1, 9, 0, 100000, null)"]])("%s: the next visit is written all the same", async (_, offer) => {
+    expect(await after(before(offer, PLACES))).toEqual([[["Opal", 3]], 2, 0]);
+  });
+
+  test.each(["'[['", "'{}'", "'[1]'", `'[["one"]]'`, `'[[1, 5, 800, 1, 9, 0, 0]]'`, `'[[1, "Opal", "800", 1, 9, 0, 0]]'`, `'[[99, "Opal", 800, 1, 9, 0, 0]]'`])("places that say %s say nothing, and no sale is made up", async (shown) => {
+    expect(await after(before("(1, 1, 1, 800, 1, 9, 0, 1, null)", shown))).toEqual([[], 2, 0]);
+  });
+
+  test("a record without places, as an older LeafPeek wrote it, is compared by its slots, and without those by its rows", async () => {
+    expect(await after(before("(1, 1, 1, 800, 1, 9, 0, 1, null)", "", "update visit set pages = 1; insert into slot values (1, 1, 1, 1, 800, 1, 8, 0, 5, null), (1, 61, 1, 1, 800, 1, 8, 0, 5, null)"))).toEqual([[["Opal", 2]], 2, 0]);
+    expect(await after(before("(1, 1, 1, 800, 1, 9, 0, 1, null)", ""))).toEqual([[["Opal", 3]], 2, 0]);
+  });
+});
+
+describe("how often, and in which order", () => {
+  const sellers = (folder: Folder): Promise<unknown[][]> => folder.asked("select s.name from visit v join seller s on s.id = v.seller order by v.id");
+  const garnets = (count: number): Shown => shop("Seller B", [["Garnet", count]]);
+
+  test("after over, what was not saved is written in the order of its first write, and before what waited", async () => {
+    const folder = await laid(), game = await Game.start(folder);
+    folder.refuses = "failed";
+    await game.look(other(10), 2);
+    await game.look(garnets(5), 2);
+    await game.look(other(9), 24); // the first is written once more, after the second
+    expect(game.records.db!.ask("select count(*) as visits from visit")).toEqual([{ visits: 2 }]);
+    game.refuses = "full";
+    await game.look(shop("Seller C", [["Topaz", 1]]), 2);
+    expect(game.records.unsaved).toBe(3);
+    [folder.refuses, game.refuses] = [null, null];
+    folder.touch();
+    await game.show(null, AGAIN);
+    await game.show(null, AGAIN);
+    await game.show(null, AGAIN);
+    expect([await sellers(folder), game.records.unsaved, game.openings]).toEqual([[[OTHER], ["Seller B"], ["Seller C"]], 0, 2]);
+  });
+
+  test("a shop that was noted as being stocked has its place after all that was written since", async () => {
+    const folder = await laid(), game = await Game.start(folder);
+    folder.refuses = "failed";
+    await game.look(own(9, "stocking"), 2);
+    await game.look(other(10), 2);
+    await game.look(own(9), 4);
+    folder.refuses = null;
+    const before = game.records.db!.ask("select s.name from visit v join seller s on s.id = v.seller order by v.id").map((row) => Object.values(row));
+    folder.touch();
+    await game.show(null, AGAIN);
+    await game.show(null, AGAIN);
+    expect([before, await sellers(folder), game.openings]).toEqual([[[OTHER], [ME]], [[OTHER], [ME]], 2]);
+  });
+
+  test("what waits is written once, however often it came", async () => {
+    const game = await Game.start(new Folder());
+    game.refuses = "full";
+    await game.look(other(10), 15); // less than 10 seconds
+    game.refuses = null;
+    const { calls } = game;
+    for (let n = 0; n < 8; n += 1) await game.show(other(10), 0.5);
+    expect(game.records.unsaved).toBe(0);
+    expect(game.calls - calls).toBeLessThan(150);
+  });
+
+  test("a picture with nothing new asks nothing of the database", async () => {
+    const game = await Game.start(new Folder());
+    await game.look(other(10), 3);
+    await game.close(ANOTHER);
+    const { calls } = game;
+    for (let n = 0; n < 30; n += 1) await game.show(null, 1);
+    expect(game.calls).toBe(calls);
+  });
+
+  test("a file that cannot be used is tried every 10 seconds, and never after the goodbye", async () => {
+    const folder = await laid("pragma user_version = 3"), game = await Game.start(folder);
+    expect(game.tries).toBe(1);
+    for (let n = 0; n < 9; n += 1) await game.show(null, 1);
+    expect(game.tries).toBe(1);
+    await game.show(null, 1);
+    await game.show(null, 1);
+    expect(game.tries).toBe(2);
+    await game.goodbye();
+    const { tries } = game;
+    game.records.take([], null, game.now + 60);
+    await game.passes(60);
+    expect(game.tries).toBe(tries);
+  });
+
+  test("a database that is over again and again is not opened more often than every 10 seconds", async () => {
+    const folder = new Folder(), game = await Game.start(folder);
+    folder.onHandOver = (isTaken) => { if (!isTaken) folder.touch(); };
+    await game.look(other(10), 8);
+    expect(game.tries).toBeLessThanOrEqual(2);
+    for (let n = 0; n < 30; n += 1) await game.show(other(10), 1);
+    expect(game.tries).toBeGreaterThan(2);
+    expect(game.tries).toBeLessThanOrEqual(6);
+    folder.onHandOver = null;
+    await game.look(other(10), 50);
+    expect([await sellers(folder), game.records.unsaved]).toEqual([[[OTHER]], 0]);
+  });
+});
+
+describe("the goodbye", () => {
+  test("before the store is open: what comes is written, and nothing is open afterwards", async () => {
+    const elsewhere = await Game.start(new Folder());
+    await elsewhere.look(other(10), 3);
+    for (const visits of [[[elsewhere.visits.open!, true]] as const, [] as const]) {
+      const folder = new Folder(), game = await Game.start(folder, START, null, { waits: false });
+      await game.records.close(visits, null, START);
+      await game.passes(1);
+      expect([game.records.db, game.records.unsaved, game.log, await sellersOf(folder)]).toEqual([null, 0, [], visits.length]);
+    }
+  });
+  const sellersOf = async (folder: Folder): Promise<number> => (await folder.visits()).length;
+
+  test("what LeafPeek had not taken is handed over with it, and is not told as lost", async () => {
+    const folder = await laid(), game = await Game.start(folder);
+    folder.refuses = "failed";
+    await game.look(other(10), 3);
+    await game.close(ANOTHER);
+    expect([game.records.unsaved, await folder.visits()]).toEqual([1, []]);
+    folder.refuses = null;
+    await game.goodbye();
+    expect([game.records.unsaved, game.log, await folder.visits()]).toEqual([0, [], [[OTHER, 1]]]);
+  });
+
+  test("what LeafPeek does not take then is lost, and told", async () => {
+    const folder = await laid(), game = await Game.start(folder);
+    folder.refuses = "failed";
+    await game.look(other(10), 3);
+    await game.goodbye();
+    expect([game.log.length, game.log[0]!.startsWith("the newest records could not be kept"), game.log.at(-1), await folder.visits()]).toEqual([2, true, "1 shop visit could not be kept", []]);
+  });
+
+  test("nothing is written after it", async () => {
+    const folder = new Folder(), game = await Game.start(folder);
+    await game.look(other(10), 3);
+    const visit = game.visits.open!;
+    await game.records.close([[visit, true]], null, game.now);
+    const before = await folder.tables(), { tries } = game;
+    visit.seen += 50;
+    game.records.take([[visit, true]], null, game.now + 60);
+    await game.passes(60);
+    expect([await folder.tables(), game.tries, game.records.db]).toEqual([before, tries, null]);
+  });
+});
+
+test("a look and a channel that are refused for good: the one is told and counted, the other only told", async () => {
+  const folder = await laid("create trigger no_look before insert on unnamed begin select raise(abort, 'refused on purpose'); end", "create trigger no_channel before update of channel on visit when new.channel = 7 begin select raise(abort, 'refused on purpose'); end");
+  const game = await Game.start(folder);
+  await game.look(shop(null, [["Opal", 3]]), 8);
+  expect([game.records.lost, game.records.unsaved, game.log[0]!.startsWith("a look at a shop could not be written")]).toEqual([1, 0, true]);
+  const again = await Game.start(folder, game.kill() + 60);
+  await again.look(other(10), 3);
+  const visit = again.visits.open!;
+  visit.channel = null;
+  again.records.take([[visit, false]], null, again.now);
+  visit.channel = 7;
+  again.records.place([visit], again.now);
+  expect([again.records.lost, again.log.length, again.log[0]!.startsWith("a shop visit could not be written")]).toEqual([0, 1, true]);
 });
