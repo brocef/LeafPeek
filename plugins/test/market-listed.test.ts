@@ -32,7 +32,7 @@ const BY_THE_BOOK = { "listed: take": 987, change: 7, confirmed: 6, news: 76, ro
 /** What else the book asks, each with the step of the plan in which it comes. */
 const LATER: Record<string, string> = {
   ...Object.fromEntries(["checks", "same_page", "moves", "taken_over", "ways", "origins", "changed", "full", "named", "short", "group_of", "average", "misfit", "needing_a_hover"].map((kind) => [kind, "4a: market-checks.test.ts plays it"])),
-  ...Object.fromEntries(["hovers", "under", "stats_text", "not_read", "every_code", "unread_box", "name_covered"].map((kind) => [kind, "4b"])),
+  ...Object.fromEntries(["hovers", "under", "stats_text", "not_read", "every_code", "unread_box", "name_covered"].map((kind) => [kind, "4b: market-hovers.test.ts plays it"])),
   ...Object.fromEntries(["visits", "compare"].map((kind) => [kind, "5"])),
   ...Object.fromEntries(["deal_colours", "widths"].map((kind) => [kind, "10a"])),
 };

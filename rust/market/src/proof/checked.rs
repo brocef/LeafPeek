@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 
 use types::{Json, Object};
 
-use super::{Its, Run, Wrong, all, by_spot, check, counted, earlier, field, group, list, number, row, rows, sight, spot, told_check, told_held, told_row, truth, whole};
+use super::{Its, Run, Wrong, all, by_spot, check, counted, earlier, field, group, hovered, list, number, row, rows, sight, spot, told_check, told_held, told_row, truth, whole};
 use crate::checks::Checks;
 use crate::groups;
 use crate::later::Name;
@@ -95,7 +95,7 @@ pub(super) fn answer(name: &str, given: &Json) -> Result<Json, Wrong> {
             let beside = |one: &groups::Group| all(them.iter().map(|other| all([sign(groups::order(one).cmp(&groups::order(other))), (one == other).into()])));
             Some(all([all(them.iter().map(|one| groups::is_average(one).into())), all(them.iter().map(beside))]))
         }
-        _ => return Err(format!("the function {name} is not known")),
+        _ => return hovered::answer(name, given),
     };
     found.ok_or_else(|| format!("{name}: {NOT_ITS_FORM}"))
 }
