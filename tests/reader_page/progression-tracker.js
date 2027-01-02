@@ -18,12 +18,18 @@ class Seen extends Reader {
   button(id) { return this.until((view) => { const its = sound(view); return its?.on && text(its.panel).includes(`"id":${JSON.stringify(id)}`) && its; }); }
 }
 
-/** All that is kept of its files: their texts by name, without the folder. */
+/** All that is kept of its files: their texts by name, without the folder. The reader may save between the list and a file, which is then gone or of another size: so the list is asked again. */
 async function kept(part = PART) {
-  const store = await copiesOf(part)[0].find(), { files } = await store.list(), found = {};
-  for (const [path, size] of files) if (path.startsWith(FOLDER)) found[path.slice(FOLDER.length)] = new TextDecoder().decode(await wholeOf(store, path, size));
-  store.close();
-  return found;
+  const store = await copiesOf(part)[0].find();
+  try {
+    for (;;) {
+      const { files } = await store.list(), found = {};
+      for (const [path, size] of files) if (path.startsWith(FOLDER)) found[path.slice(FOLDER.length)] = await wholeOf(store, path, size);
+      if (!Object.values(found).includes(null)) return Object.fromEntries(Object.entries(found).map(([name, its]) => [name, new TextDecoder().decode(its)]));
+    }
+  } finally {
+    store.close();
+  }
 }
 /** Settles once a save has such files, and gives them. */
 async function saved({ reader }, fits, part = PART) {
