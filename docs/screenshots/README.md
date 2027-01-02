@@ -18,6 +18,7 @@ They show LeafPeek's own web page and overlay. `cargo dev readme-pictures` makes
 
 Only `overlay-equipment.png` and `item-history.png` are still made anew. The other six are from before 1 January 2027 and stay as they are: they show the Progression Tracker, the Debugger or Party Quester too, which the command
 cannot start any more, since they are files for a browser or for Node. It refuses to write over them. With `--to FOLDER` it makes the ones that it knows without those plugins, to look at.
+`overview.png` and `overlay-tracker.png` still show "EXP per hour", from before the tracker's time ran only while fighting.
 
 ## Names
 
