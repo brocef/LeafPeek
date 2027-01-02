@@ -21,9 +21,12 @@
     "build:shut-in": "npm run build:shut-in -w @leafpeek/plugin-kit",
     "build:store": "node tools/build-store.mjs",
     "build:reader-page": "npm run build:reader-page -w @leafpeek/local-app",
-    "test": "npm run build && npm run build:kit && npm run build:store -- --where-possible && npm run test --workspaces --if-present && npm run typecheck --workspaces --if-present && node web/library/scripts/import-check.mjs && node --test \"tests/node/*.test.mjs\"",
-    "test:browser": "node --test --test-concurrency=3 \"tests/browser/*.test.mjs\"",
-    "test:program": "node --test \"tests/program/*.test.mjs\"",
+    "test": "node tools/in-own-folder.mjs test:within",
+    "test:within": "npm run build && npm run build:kit && npm run build:store -- --where-possible && npm run test --workspaces --if-present && npm run typecheck --workspaces --if-present && node web/library/scripts/import-check.mjs && node --test \"tests/node/*.test.mjs\"",
+    "test:browser": "node tools/in-own-folder.mjs test:browser:within",
+    "test:browser:within": "node --test --test-concurrency=3 \"tests/browser/*.test.mjs\"",
+    "test:program": "node tools/in-own-folder.mjs test:program:within",
+    "test:program:within": "node --test \"tests/program/*.test.mjs\"",
     "check:next": "npm run build && npm run build -w @leafpeek/next-check"
   }
 }

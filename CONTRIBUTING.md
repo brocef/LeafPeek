@@ -267,6 +267,9 @@ npm test
 (at the top, not in `rust/`). It builds the library, runs its tests (which read the shared cases in `tests/ui_parts/`) and checks its types. When the
 library's exports or its packages change, also run `npm run check:next`, which builds a Next.js page that imports the library.
 
+**A temporary folder for each run:** `npm test`, `npm run test:browser`, `npm run test:program` and the official web app's tests give their tests a new one (`tools/in-own-folder.mjs`), and remove it at the end, also after a failed test and when the
+run is stopped or killed. What the tests themselves should have removed is named then, and fails nothing. `npm run test:within` and its like run without it, and so does a test that you start by itself: when that is killed, its folder stays.
+
 ### Live tests
 
 These need a person at the computer, and are left out of every other run.
