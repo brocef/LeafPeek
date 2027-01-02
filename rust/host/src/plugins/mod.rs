@@ -14,6 +14,7 @@ pub mod room;
 mod run;
 mod running;
 mod threads;
+mod writing;
 
 use reader::analysis::ALL;
 
@@ -30,6 +31,7 @@ pub use run::{GaveUp, OPENS_WITHIN, Run, Start, Starts};
 pub use running::{Collector, Events, Given, News, PATIENCE, Plugins, Running, ToShow};
 /// The owner of the core's settings, so no plugin may have this name.
 pub use types::ui::check::CORE;
+pub use writing::write_whole;
 
 /// Bytes in one message from a plugin; also, roughly, how much of a plugin's output is read between two renewals.
 pub const LONGEST: usize = 1_000_000;
