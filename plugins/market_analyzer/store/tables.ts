@@ -18,8 +18,9 @@ export const TABLES: readonly string[] = [
   "create table seller(id integer primary key, name text not null unique)",
   // Every world in which the seller was seen, written with each visit that has one
   "create table seller_world(seller integer, world integer, primary key(seller, world)) without rowid",
+  // `autoincrement`: no number is given a second time, also when the visit with the highest one was summed up. By the numbers it is known which of two visits was written later, and that one between them is gone (before.ts)
   // `last`, `reads`, `certain`: the last place in sight, how many were read, and whether each one's number is certain
-  `create table visit(id integer primary key, seller integer not null, world integer, channel integer, map text, title text, started real not null, seen real not null, finished integer not null, own integer, pages integer, last integer,
+  `create table visit(id integer primary key autoincrement, seller integer not null, world integer, channel integer, map text, title text, started real not null, seen real not null, finished integer not null, own integer, pages integer, last integer,
     reads integer, certain integer)`,
   // Ordered by item, since a shop that opens asks for everything about some 20 items. `n`: the row's place among those of its visit
   "create table offer(item integer, visit integer, n integer, price integer, per_bundle integer, count integer, sold integer, rows integer, was real, primary key(item, visit, n)) without rowid",
@@ -36,7 +37,7 @@ export const TABLES: readonly string[] = [
   "create table counted(visit integer primary key, opened real not null, sold text not null)",
   "create table stocked(seller text not null, world text)",
   // Shops whose seller did not read
-  "create table unnamed(id integer primary key, world integer, channel integer, map text, title text not null, started real not null, seen real not null)",
+  "create table unnamed(id integer primary key autoincrement, world integer, channel integer, map text, title text not null, started real not null, seen real not null)",
   "create table unnamed_offer(item integer, unnamed integer, n integer, price integer, per_bundle integer, count integer, sold integer, rows integer, primary key(item, unnamed, n)) without rowid",
   // The player's own last prices. `spot`: 0 for the rows of the newest visit with a real price, 1 for those of the newest with a price for the spot
   `create table own_price(item integer, world integer, spot integer, visit integer, n integer, seen real, price integer, per_bundle integer, sold integer,

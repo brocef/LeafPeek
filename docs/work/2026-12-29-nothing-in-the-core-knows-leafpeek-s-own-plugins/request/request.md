@@ -19,3 +19,10 @@ This is step 12 of the parent item. The spec there says it in section 9.
 ## When it can begin
 
 After the Progression Tracker, the Debugger and the Market Analyzer have moved.
+
+## Added 2027-01-02: `without_game` and `report` for every plugin
+
+Two fields of a manifest are open to LeafPeek's own plugins alone: `without_game` (a plugin's page is there without a shared game) and `report`. The owner wants the built-in plugins treated as plugins like any other (2 January 2027), so neither may stay a privilege: each is opened to every plugin, or goes.
+
+- **`without_game`:** open to everybody is the proposal. The Market Analyzer's project of its own waits for it (`2027-01-02-each-of-leafpeek-s-own-plugins-is-a-project-of-its-own-…`, step 6).
+- **`report`:** the spec looks at what a stranger's plugin could send by it, and to whom.

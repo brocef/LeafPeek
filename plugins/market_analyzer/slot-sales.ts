@@ -109,50 +109,34 @@ function listsOf(sight: Sight, most: number): List[] {
   return found;
 }
 
-/**
- * The least that was sold when the one became the other, in bundles, or null when it is another row. `either`: the second sight can also be the older one of the two at some places, which says of these that nothing was sold
- * after the first.
- */
-function leastSold(old: Place | null, now: Place | null, either: boolean): number | null {
+/** The least that was sold when the one became the other, in bundles, or null when it is another row. */
+function leastSold(old: Place | null, now: Place | null): number | null {
   if (!old || !now) return 0;
-  const otherwise = either ? 0 : null;
-  if (!sameKind(old.kind, now.kind)) return null;
-  if (old.sold && !now.sold) return otherwise;
+  if (!sameKind(old.kind, now.kind) || (old.sold && !now.sold)) return null;
   if (now.sold) return old.sold ? 0 : allOf(old);
   if (old.count === null || now.count === null) return 0;
   if (old.whole) return old.count === now.count ? 0 : null;
-  return now.count <= old.count ? old.count - now.count : otherwise;
+  return now.count <= old.count ? old.count - now.count : null;
 }
 
-/**
- * The most that can have been sold of a place of the first sight, where `leastSold` says that it can be the same row. A place that the first sight does not know counts nothing: no later sight finds a sale there against it.
- */
-function mostOf(old: Place | null, now: Place | null): number {
-  if (!old || old.sold) return 0;
-  if (old.count === null || !now || now.sold || now.count === null) return allOf(old);
-  return old.whole ? 0 : Math.max(old.count - now.count, 0);
-}
-
-type Range = readonly [least: number, most: number];
-
-/** The least and the most that was sold of a kind when `now` is `then` without some of its rows, or null when it is not. */
-function soldOf(then: List, now: List, kind: Kind | null, either: boolean): Range | null {
+/** The least that was sold of a kind when `now` is `then` without some of its rows, or null when it is not. */
+function soldOf(then: List, now: List, kind: Kind | null): number | null {
   const out = then.length - now.length;
   if (out < 0) return null;
   // After so many rows of `then`, by how many of them were taken out
-  const best = Array<Range | null>(out + 1).fill(null);
-  best[0] = [0, 0];
+  const best = Array<number | null>(out + 1).fill(null);
+  best[0] = 0;
   for (const [i, old] of then.entries()) {
     const counts = old !== null && kind !== null && sameKind(old.kind, kind);
     for (let gone = Math.min(out, i + 1); gone >= 0; gone -= 1) {
       const takenOut = best[gone - 1] ?? null;
       const at = i - gone, before = best[gone] ?? null;
-      let stays: Range | null = null;
-      if (before && at >= 0 && at < now.length) {
-        const its = now[at] ?? null, sold = leastSold(old, its, either);
-        if (sold !== null) stays = counts ? [before[0] + sold, before[1] + mostOf(old, its)] : before;
+      let stays: number | null = null;
+      if (before !== null && at >= 0 && at < now.length) {
+        const sold = leastSold(old, now[at] ?? null);
+        if (sold !== null) stays = counts ? before + sold : before;
       }
-      best[gone] = takenOut && stays ? [Math.min(takenOut[0], stays[0]), Math.max(takenOut[1], stays[1])] : takenOut ?? stays;
+      best[gone] = takenOut !== null && stays !== null ? Math.min(takenOut, stays) : takenOut ?? stays;
     }
   }
   return best[out] ?? null;
@@ -161,7 +145,7 @@ function soldOf(then: List, now: List, kind: Kind | null, either: boolean): Rang
 type Way = readonly [old: List, now: List];
 
 /** The pairs of lists of which the second can have come from the first. */
-function waysOf(then: Sight, now: Sight, either: boolean): Way[] {
+function waysOf(then: Sight, now: Sight): Way[] {
   const [one, other] = [knownPages(then), knownPages(now)];
   const pages = one === null && other === null ? MOST_PAGES : Math.max(one ?? 0, other ?? 0, 2);
   const news = listsOf(now, pages);
@@ -174,36 +158,22 @@ function waysOf(then: Sight, now: Sight, either: boolean): Way[] {
     const out = old.length - its.length;
     if (out < 0) continue;
     if (fewest !== null && out > fewest + MORE_OUT) break;
-    if (soldOf(old, its, null, either)) {
+    if (soldOf(old, its, null) !== null) {
       fewest ??= out;
       found.push([old, its]);
     }
   }
   if (found.length > 0) return found;
   // Else rows were put up. The list then grew at its end; where rows were taken out too, the shop was set up anew, and nothing says what sold
-  return pairs.filter(([old, its]) => its.length > old.length).map(([old, its]): Way => [old, its.slice(0, old.length)]).filter(([old, its]) => soldOf(old, its, null, either) !== null);
+  return pairs.filter(([old, its]) => its.length > old.length).map(([old, its]): Way => [old, its.slice(0, old.length)]).filter(([old, its]) => soldOf(old, its, null) !== null);
 }
-
-/** For each kind the number that `of` makes of what its ways say, without those of which nothing was sold. Each way is one in which the one list can have become the other, so it says something of every kind. */
-const byKind = (kinds: readonly Kind[], ways: readonly Way[], either: boolean, of: (ranges: readonly Range[]) => number): ByKind =>
-  kinds.map((kind) => [kind, of(ways.map(([old, now]) => soldOf(old, now, kind, either)).filter((range) => range !== null))] as const).filter(([, sold]) => sold > 0);
 
 /** What surely sold of each item, price and bundle from the last sight of a shop to this one, in bundles, or in stacks of what sells whole. */
 export function soldBetween(then: Sight, now: Sight): ByKind {
   const its = new Keyed<Kind, null>(kindText, kindsIn(now).map((kind) => [kind, null]));
   const kinds = kindsIn(then).filter((kind) => its.has(kind));
   if (kinds.length === 0 || sameSight(then, now)) return [];
-  const ways = waysOf(then, now, false);
-  return ways.length === 0 ? [] : byKind(kinds, ways, false, (ranges) => Math.min(...ranges.map(([least]) => least)));
-}
-
-/**
- * The most that can have been sold of each kind after `then`, at the places that it knows, until `beside`: another LeafPeek's sight of the same shop, which can be the older one at some places. null when the one list cannot
- * have become the other, so that nobody can tell.
- */
-export function mostSold(then: Sight, beside: Sight): ByKind | null {
-  const kinds = kindsIn(then);
-  if (kinds.length === 0 || sameSight(then, beside)) return [];
-  const ways = waysOf(then, beside, true);
-  return ways.length === 0 ? null : byKind(kinds, ways, true, (ranges) => Math.max(...ranges.map(([, most]) => most)));
+  const ways = waysOf(then, now);
+  // Each way is one in which the one list can have become the other, so it says something of every kind
+  return ways.length === 0 ? [] : kinds.map((kind) => [kind, Math.min(...ways.map(([old, its]) => soldOf(old, its, kind)).filter((sold) => sold !== null))] as const).filter(([, sold]) => sold > 0);
 }

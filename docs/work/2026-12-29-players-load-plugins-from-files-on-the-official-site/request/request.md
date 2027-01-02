@@ -25,3 +25,13 @@ How it works stands in the spec of the plugin kit's item (`2026-12-29-leafpeek-s
 - The tests of the kit item's criteria 1, 12, 13, 17 and 19 on the site itself, with a signed-in player.
 - Firefox and WebKit, by hand, with the result in `docs/compatibility.md`. Not in Safari at first: browsers of its kind do not keep plugins apart (`keepsPluginsApart`).
 - The documents, which were written anew before this, tell of it for players and for plugin authors.
+
+## Added 2027-01-02: it is wanted now
+
+The owner: "Let's also plan to take the plugin system a bit more seriously and modify the web UI to let the user load their own plugins and unload loaded plugins. that should be fully supported as well. And we need a test to make sure that it works. I would imagine that running it from the CLI without a web UI would entail us adding CLI flags to load plugins from folders on disk or something like that. I'm not exactly sure, but we need to let people actually use their own plugins in the production website."
+
+- **On the official site a player loads a plugin of their own, turns it off and on, puts a newer one in its place, and removes it again.** It is fully supported, and no trial.
+- **A test holds it on the site itself,** from choosing the file to its drawing, over a new visit, to its removal with all that it kept. Also with a plugin that goes wrong.
+- **From the command line, without a page,** somebody runs LeafPeek with plugins from a folder on the disk. The spec looks at what is there (`--plugins`, the data folder's `plugins`), and says what is lacking, such as naming a single file, running that plugin alone, and seeing at once what it logs.
+- **This is no longer something for weeks or months from now** (the owner's word of 30 December). The spec says which parts of the epic it truly waits for. Waiting for all of it is not asked any more.
+- **What stays:** it goes online only with the owner's yes, and with the site's texts on it.

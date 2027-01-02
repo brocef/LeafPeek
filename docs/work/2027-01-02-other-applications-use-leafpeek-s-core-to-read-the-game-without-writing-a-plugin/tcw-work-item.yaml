@@ -1,0 +1,5 @@
+tcw-version: 4.5.0
+title: Other applications use LeafPeek's core to read the game, without writing a
+  plugin
+stage: request
+priority: high

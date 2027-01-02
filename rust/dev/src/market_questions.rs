@@ -4,6 +4,7 @@
 mod checks;
 mod hovers;
 mod visits;
+mod written;
 
 use std::io::BufRead;
 use std::path::Path;
@@ -18,8 +19,9 @@ use crate::played::Chance;
 pub const HELP: &str = "leafpeek-dev market-questions <part> <seed> <how many> <file.jsonl>
     Asks the Market Analyzer so many questions by chance, and writes them with their answers. The part `listed` is a shop's list, where six of ten are steps of the own shop's list; `checks` is checks of
     equipment and price groups, where six of ten are steps of visits that check pieces; `hovers` is the mouse over a shop's list, where six of ten are pictures of it and of what is told of the item
-    under the mouse; `visits` is visits to shops and looks at shops without a name, where eight of ten are steps of whole sequences of pictures. In plugins/, `LEAFPEEK_MARKET_QUESTIONS=<file> npx
-    vitest run test/market-listed.test.ts`, or `test/market-checks.test.ts`, `test/market-hovers.test.ts` or `test/market-visits.test.ts`, then asks the version in TypeScript the same. Write the file
+    under the mouse; `visits` is visits to shops and looks at shops without a name, where eight of ten are steps of whole sequences of pictures; `written` is such sequences too, each with all
+    tables of the store that they are written into. In plugins/, `LEAFPEEK_MARKET_QUESTIONS=<file> npx
+    vitest run test/market-listed.test.ts`, or `test/market-checks.test.ts`, `test/market-hovers.test.ts`, `test/market-visits.test.ts` or `test/market-written.test.ts`, then asks the version in TypeScript the same. Write the file
     outside the repository.
 leafpeek-dev market-questions --answer
     Answers questions of that form, one a line on the input, such as one that was made shorter by hand. An answer that stands there already is left out.";
@@ -42,6 +44,7 @@ pub fn run(words: &[String], input: impl BufRead) -> Result<bool, String> {
         "checks" => checks::questions(seed, many)?,
         "hovers" => hovers::questions(seed, many)?,
         "visits" => visits::questions(seed, many)?,
+        "written" => written::questions(seed, many)?,
         _ => return Err(format!("there are no questions on {part}\n\n{HELP}")),
     };
     std::fs::write(Path::new(file), text).map_err(|error| format!("{file}: {error}"))?;
@@ -88,7 +91,7 @@ impl Answering {
             }
             (self.before, self.gave) = (told, gave.clone());
             line = step.object().cloned().unwrap_or_default();
-            line.set("then", if matches!(self.of.as_str(), "hovers" | "under") { gave } else { gave.with("visits", visits) });
+            line.set("then", if matches!(self.of.as_str(), "hovers" | "under" | "written") { gave } else { gave.with("visits", visits) });
         }
         Ok(Json::from(line).written())
     }
@@ -112,7 +115,7 @@ fn missing(of: &str, gave: &Object, before: &[Object], told: &[Object]) -> Optio
         // These say all with each step, as the books have it
         "hovers" | "under" => return (!told.is_empty()).then(|| "the run says twice what its object is".to_owned()),
         // A run begins with none of them, but each that a step names is there
-        "visits" | "looks" => {
+        "visits" | "looks" | "written" => {
             let list = |name: &str| gave.get(name).and_then(Json::list).unwrap_or_default();
             let ended = list("out").iter().filter_map(|out| out.list()?.first());
             let named = ended.chain(list("found")).chain(gave.get("out")).chain(gave.get("open")).filter_map(Json::whole);
@@ -156,7 +159,7 @@ fn listed(seed: u64, many: usize) -> Result<String, String> {
 type Make = fn(&mut Chance) -> Value;
 
 /// What is asked, each as often as the others; those on which more depends stand here more than once.
-const FUNCTIONS: [(&str, Make); 36] = [
+const FUNCTIONS: [(&str, Make); 34] = [
     ("change", two_views),
     ("news", two_views),
     ("confirmed", two_views),
@@ -167,8 +170,6 @@ const FUNCTIONS: [(&str, Make); 36] = [
     ("sold_between", sights),
     ("sold_between", sights),
     ("sold_between", sights),
-    ("most_sold", sights),
-    ("most_sold", sights),
     ("pair", pair),
     ("pair", pair),
     ("looked_at", pair),
@@ -799,9 +800,13 @@ mod tests {
     #[test]
     fn the_kept_questions_have_the_answers_of_today() -> Result<(), String> {
         let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/test");
-        for (name, least) in
-            [("market-listed-cases.jsonl", 150), ("market-checks-cases.jsonl.gz", 400), ("market-hovers-cases.jsonl.gz", 700), ("market-visits-cases.jsonl.gz", 1000)]
-        {
+        for (name, least) in [
+            ("market-listed-cases.jsonl", 150),
+            ("market-checks-cases.jsonl.gz", 400),
+            ("market-hovers-cases.jsonl.gz", 700),
+            ("market-visits-cases.jsonl.gz", 1000),
+            ("market-written-cases.jsonl.gz", 500),
+        ] {
             let text = crate::gzip::text(&kept.join(name))?;
             let (mut answering, mut asked) = (Answering::default(), 0);
             for line in text.lines() {
@@ -838,7 +843,7 @@ mod tests {
 
     #[test]
     fn a_seed_makes_the_same_questions_again_and_as_many_as_are_asked_for() -> Result<(), String> {
-        for ask in [listed, checks::questions, hovers::questions, visits::questions] {
+        for ask in [listed, checks::questions, hovers::questions, visits::questions, written::questions] {
             let (one, other) = (ask(5, 1000)?, ask(6, 1000)?);
             assert!(one == ask(5, 1000)? && one != other);
             let answers = |text: &str| text.lines().filter(|line| line.contains("\"then\"") || line.contains("\"answer\"")).count();

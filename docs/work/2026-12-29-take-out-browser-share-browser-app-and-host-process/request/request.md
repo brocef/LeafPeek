@@ -16,3 +16,9 @@ The list is in the spec of `2026-12-29-players-run-leafpeek-only-in-the-browser-
 ## Done when
 
 A search for the three names finds nothing in `README.md`, `docs/`, `rust/`, `web/`, `tests/`, `tools/`, `tasks/` and `official-web-app/`, but for work items, release notes and the design's review history.
+
+## Changed 2027-01-02: `host-process` does not go with the others
+
+The owner: "Yes, desktop applications or apps written in other languages should be able to use the core. The requirement for it to run in the browser was just for the official web app, not for all apps in general."
+
+So this item takes out `browser-share` and `browser-app` alone. `host-process` goes only once `leafpeek.work/2027-01-02-other-applications-use-leafpeek-s-core-to-read-the-game-without-writing-a-plugin` has put something in its place, or becomes that.

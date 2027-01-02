@@ -708,7 +708,7 @@ impl Analyzer {
 
 /// The first part after the own shop's opening has no sales against the shop before, since it was put up anew, but only those seen in it, and is stored as
 /// finished from the start: the next visit is compared with it, whatever becomes of this one.
-fn write(store: &Store, visit: &Shared, finished: bool) -> Answer<()> {
+pub(crate) fn write(store: &Store, visit: &Shared, finished: bool) -> Answer<()> {
     let visit = &mut *visit.borrow_mut();
     if visit.stocking {
         return store.stocks(visit);

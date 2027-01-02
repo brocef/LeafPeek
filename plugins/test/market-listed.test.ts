@@ -27,19 +27,20 @@ const ANSWERS = answers(LEAFPEEK.items);
 const ALL: Answers = { runs: { listed }, functions: ANSWERS };
 
 /** How many answers the book has for step 3. */
-const BY_THE_BOOK = { "listed: take": 987, change: 7, confirmed: 6, news: 76, rows_moved_up: 77, sold_between: 33, most_sold: 21, pair: 21, dates: 154, pieces_sold: 517 };
+const BY_THE_BOOK = { "listed: take": 987, change: 7, confirmed: 6, news: 76, rows_moved_up: 77, sold_between: 33, pair: 21, dates: 154, pieces_sold: 517 };
 
-/** What else the book asks, each with the step of the plan in which it comes. */
+/** What else the book asks, each with the step of the plan in which it comes, or why it does not. */
 const LATER: Record<string, string> = {
   ...Object.fromEntries(["checks", "same_page", "moves", "taken_over", "ways", "origins", "changed", "full", "named", "short", "group_of", "average", "misfit", "needing_a_hover"].map((kind) => [kind, "4a: market-checks.test.ts plays it"])),
   ...Object.fromEntries(["hovers", "under", "stats_text", "not_read", "every_code", "unread_box", "name_covered"].map((kind) => [kind, "4b: market-hovers.test.ts plays it"])),
   ...Object.fromEntries(["visits", "compare"].map((kind) => [kind, "5: market-visits.test.ts plays it"])),
+  most_sold: "never: only two programs on one database needed it (step 6a)",
   ...Object.fromEntries(["deal_colours", "widths"].map((kind) => [kind, "10a"])),
 };
 
 const sum = (counts: Record<string, number>): number => Object.values(counts).reduce((all, some) => all + some, 0);
 
-test("the book: 32 runs of the own shop's list, and nine functions", () => {
+test("the book: 32 runs of the own shop's list, and eight functions", () => {
   const book = visitsNow(), functions = Object.fromEntries(Object.entries(ANSWERS).filter(([name]) => name in BY_THE_BOOK));
   expect(played(book, { answers: { runs: { listed }, functions }, least: BY_THE_BOOK, later: LATER })).toEqual({ right: BY_THE_BOOK, wrong: [] });
   expect(book.lines.filter(({ line }) => line.of === "listed")).toHaveLength(32);
@@ -51,7 +52,7 @@ test("the book: 32 runs of the own shop's list, and nine functions", () => {
  */
 test("questions that notice what the book does not", () => {
   const least = {
-    "listed: take": 60, change: 1, confirmed: 2, counted: 3, counts: 9, dates: 4, divided: 2, fields: 2, limits: 8, look: 12, looked_at: 6, most_sold: 16, names: 6, pair: 3, pieces_sold: 5, row: 5, same_shop: 3, shops: 3, shows: 1,
+    "listed: take": 60, change: 1, confirmed: 2, counted: 3, counts: 9, dates: 4, divided: 2, fields: 2, limits: 8, look: 12, looked_at: 6, names: 6, pair: 3, pieces_sold: 5, row: 5, same_shop: 3, shops: 3, shows: 1,
     sold_between: 3, spot_price: 5, texts: 3, two_rows: 5, unread_place: 1, waiting: 11, worlds: 5,
   };
   expect(played(written("market-listed-cases", new URL("market-listed-cases.jsonl", import.meta.url)), { answers: ALL, least })).toEqual({ right: least, wrong: [] });
