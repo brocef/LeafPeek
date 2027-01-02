@@ -10,7 +10,9 @@ import { SMALL, STORES, compareAt, faultsOf, hasCargo, makeStores } from "../../
 
 const skip = hasCargo() ? (notForTests() ?? false) : "there is no cargo on this computer, which builds the Rust side of the comparison (CONTRIBUTING.md)";
 /** How many answers of a kind each store gives on both days together, at least. */
-const LEAST = { "1 beside a row, 30 days, listed": 200, "1 beside a row, 30 days, sold": 20, "2b equipment, the few prices there are": 500, "3 page: an item in full, 7 days": 2000, "5 your last price": 3000, "9 the newest listings": 5000, "10 own shops: sold since the opening": 1 };
+const LEAST = { "1 beside a row, 30 days, listed": 200, "1 beside a row, 30 days, sold": 20, "2b equipment, the few prices there are": 500, "3 page: an item in full, 7 days": 2000, "5 your last price": 3000, "9 the newest listings": 5000, "10 own shops: sold since the opening": 1, "12 the visit before": 800, "13 the visits before, for a second hover": 200, "14 whether a seller had an item": 500 };
+/** And how many of each store's are other ones as an exception of the spec says, so that each of these cases is there. */
+const EXCEPTED = { year: { 2: 100 }, second: { 2: 100, 3: 1 } };
 let folder, sums;
 
 before(async () => {
@@ -20,7 +22,7 @@ before(async () => {
   sums = await makeStores(folder, { isSmall: true });
 }, { timeout: 900_000 });
 
-test("the small store is the same on every computer", { skip }, () => assert.deepEqual(sums, { year: "d167ba20a441b699", second: "f676e8f676b59ec8" }));
+test("the small store is the same on every computer", { skip }, () => assert.deepEqual(sums, { year: "5ecc572cc21d9797", second: "891e9a24951bc04c" }));
 
 for (const store of STORES) {
   test(`${store}: every answer is the same when the visits older than 40 days are summed up`, { skip, timeout: 120_000 }, async () => {
@@ -30,20 +32,30 @@ for (const store of STORES) {
       const many = all.reduce((sum, { kinds }) => sum + (kinds[kind]?.compared ?? 0), 0);
       assert.ok(many >= least, `${kind}: ${many} answers were compared, and there are to be ${least}`);
     }
+    for (const [number, least] of Object.entries(EXCEPTED[store])) {
+      const many = all.flatMap(({ kinds }) => Object.values(kinds)).reduce((sum, { excepted }) => sum + (excepted[number] ?? 0), 0);
+      assert.ok(many >= least, `exception ${number}: ${many} answers, and there are to be ${least}`);
+    }
   });
 }
 
 /** What the comparison has to notice, each with a kind of answer that shows it. */
 const PLANTED = {
   "visits are whole for 25 days alone": [{ keep: 25 }, /beside a row, 30 days/],
+  "no day waits for a clock that was behind": [{ waits: false }, /equipment by its stats, sold/],
   "the worlds of each seller are left out": [{ fault: "delete from seller_world" }, /your last price/],
   "the player's own last prices are left out": [{ fault: "delete from own_price" }, /your last price/],
-  "shops without a seller are left out": [{ fault: "delete from unnamed; delete from unnamed_offer" }, /an item in full/],
+  "shops without a seller are left out": [{ fault: "delete from unnamed; delete from unnamed_offer" }, /the list of items/],
   "an item's last sight is left out": [{ fault: "update item set seen = null" }, /the list of items/],
   "what the own shops had sold since they opened is left out": [{ fault: "delete from counted" }, /sold since the opening/],
   "what they had sold is another number": [{ fault: "update counted set sold = '[[\"Silver Ore\", 90, 20]]'" }, /sold since the opening/],
   "the own shops being stocked are left out": [{ fault: "delete from stocked" }, /being stocked/],
   ...Object.fromEntries(["visits", "offers", "rows", "sales"].map((what) => [`one of the ${what} that were summed up is not counted`, [{ fault: `update total set many = many - 1 where what = '${what}'` }, new RegExp(`\\d ${what} before`)]])),
+  "no place of a list is known": [{ fault: "delete from place" }, /the visit before/],
+  "no visit ended well": [{ fault: "update visit set finished = 0" }, /the visit before/],
+  "the numbers of the places are left out": [{ fault: "delete from slot" }, /for a second hover/],
+  "what one shop had is lost": [{ fault: "delete from offer where visit in (select max(id) from visit group by seller)" }, /whether a seller had an item/],
+  "the old prices are left out": [{ fault: "update offer set was = null" }, /newest listings/],
   "a visit is lost": [{ fault: "delete from offer where visit = (select max(id) from visit)" }, /newest listings/],
 };
 test("faults are noticed", { skip, timeout: 120_000, concurrency: 3 }, async (t) => {

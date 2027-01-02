@@ -4,7 +4,8 @@
 //     node tools/market-year.mjs <folder> --sizes [--years 5]
 //
 // For each store and each of six days: the store is cut as it was at that moment, its rows go into the new tables (plugins/test/market-new-form.ts), and every day that is older than `--keep` whole days is summed up. Then the code in Rust is
-// asked for everything that a player is told at that moment, of the old store and of the new one (`leafpeek-dev market-same`). It ends with 1 when one answer differs, and says which.
+// asked for everything that a player is told at that moment, of the old store and of the new one (`leafpeek-dev market-same`). Some answers may be other ones, as the spec's exceptions say: those are counted apart. It ends with 1 when any
+// other answer differs, and says which.
 //
 // The stores are written into the folder, which has to be there, some 250 MB, and are taken again the next time. `--fault` changes the new store before it is asked, to see that the comparison notices. `--sizes` plays the year day by day, as
 // a player lives it, and says how large the file gets and how long a day's work takes.
@@ -58,7 +59,9 @@ async function loaded() {
 let its;
 const parts = () => (its ??= loaded());
 
-/** Writes the store as it was at that moment: visits and shops without a seller that were seen later are left out, with all that belongs to them. */
+/**
+ * Writes the store as it was at that moment: visits and shops without a seller that were written later are left out, with all that belongs to them. Their numbers say which these are, since a clock that was behind dates some too early.
+ */
 function cut(from, into, until) {
   const db = new DatabaseSync(into, { enableForeignKeyConstraints: false });
   try {
@@ -66,7 +69,7 @@ function cut(from, into, until) {
     db.prepare("attach ? as o").run(from);
     const made = (kind) => db.prepare("select sql from o.sqlite_master where type = ? and sql is not null and name not like 'sqlite_%'").all(kind).map(({ sql }) => sql);
     for (const sql of made("table")) db.exec(sql);
-    for (const table of ["visits", "unnamed"]) db.prepare(`insert into ${table} select * from o.${table} where seen <= ?`).run(until);
+    for (const table of ["visits", "unnamed"]) db.prepare(`insert into ${table} select * from o.${table} where id < ifnull((select min(id) from o.${table} where seen > ?), 1e18)`).run(until);
     for (const table of ["listings", "sales", "checks", "slots", "counted", "places"]) db.exec(`insert into ${table} select * from o.${table} where visit in (select id from visits) order by rowid`);
     db.exec("insert into unnamed_rows select * from o.unnamed_rows where unnamed in (select id from unnamed) order by rowid; insert into stocked select * from o.stocked");
     for (const sql of made("index")) db.exec(sql);
@@ -86,8 +89,8 @@ function counted(old, db) {
   };
 }
 
-/** Compares one store at one moment. `kinds`: for each kind of question how many answers there are and how many differ. */
-export async function compareAt(folder, store, day, { days, into, keep = 40, fault }) {
+/** Compares one store at one moment. `waits`: whether a day of a clock that was behind waits, which the tests switch off. `kinds`: for each kind of question how many answers there are and how many differ. */
+export async function compareAt(folder, store, day, { days, into, keep = 40, fault, waits = true }) {
   const { comeOver, dayOf, daysBefore, items, makeTables, opened, sumUp } = await parts();
   const now = END - (days - day) * DAY + into, temporary = mkdtempSync(join(resolve(folder), `${store}-${day}-`)), [oldFile, newFile] = [join(temporary, "old.sqlite3"), join(temporary, "new.sqlite3")];
   try {
@@ -97,7 +100,7 @@ export async function compareAt(folder, store, day, { days, into, keep = 40, fau
     // Counted from this moment alone, and not from the third-newest date with visits as `due` does it: so as few days as possible stay whole
     const first = dayOf(now) - keep;
     comeOver(old, db, { items, placesSince: first * DAY });
-    const summed = daysBefore(db, first);
+    const summed = daysBefore(db, first, waits ? now : 0); // up to 1970 no visit was written, so no day waits for one
     for (const one of summed) sumUp(db, one, now);
     for (const sql of fault?.split(";").filter((one) => one.trim()) ?? []) db.change(sql);
     const counts = counted(old, db);
@@ -111,7 +114,12 @@ export async function compareAt(folder, store, day, { days, into, keep = 40, fau
 }
 
 const differs = ({ price, words, gone, new: added }) => price + words + gone + added;
-/** What is wrong in this comparison, in words. The one exception of the spec that shows in these stores is "Newest listings", which is asked no further back than visits are whole. So each difference is one too many. */
+/** How many answers are other ones as this exception of the spec says. */
+const excepted = ({ excepted: its }, number) => its[number] ?? 0;
+/** The exceptions that show in these stores. The first one, "Newest listings" going no further back than visits are whole, does not: nobody asks for more here. */
+const EXCEPTIONS = { 2: "a shop's next visit, more than 40 days after the last one", 3: "equipment that stood sold for more than 40 days", clock: "sold equipment around an evening with a wrong clock" };
+
+/** What is wrong in this comparison, in words: each difference that no exception explains. */
 export function faultsOf({ store, day, summed, counts, kinds }) {
   return [
     ...(summed > 0 ? [] : [`${store}, day ${day}: no day was summed up, so nothing was compared`]),
@@ -124,8 +132,9 @@ export function faultsOf({ store, day, summed, counts, kinds }) {
 function table(all) {
   const kinds = [...new Set(all.flatMap(({ kinds: its }) => Object.keys(its)))].sort(), sum = (name, of) => STORES.map((store) => all.filter((one) => one.store === store).reduce((many, one) => many + (one.kinds[name] ? of(one.kinds[name]) : 0), 0));
   const line = (name, compared, other) => `| ${[name, ...compared.flatMap((many, at) => [many.toLocaleString("en-US"), other[at].toLocaleString("en-US")])].join(" | ")} |`;
+  const except = Object.entries(EXCEPTIONS).map(([at, what]) => `| ${at === "clock" ? "" : `Exception ${at}: `}${what} | ${STORES.flatMap((_, which) => ["", kinds.reduce((many, name) => many + sum(name, (one) => excepted(one, at))[which], 0).toLocaleString("en-US")]).join(" | ")} |`);
   const isPrice = (name) => /^[124] /.test(name), prices = kinds.filter(isPrice), total = (of) => prices.map((name) => sum(name, of)).reduce((one, other) => one.map((many, at) => many + other[at]), [0, 0]);
-  return ["| | Year: compared | differ | Second store: compared | differ |", "|---|---|---|---|---|", ...kinds.map((name) => line(name, sum(name, (one) => one.compared), sum(name, differs))), line("**All prices** (1, 2 and 4)", total((one) => one.compared), total(differs))].join("\n");
+  return ["| | Year: compared | differ | Second store: compared | differ |", "|---|---|---|---|---|", ...kinds.map((name) => line(name, sum(name, (one) => one.compared), sum(name, differs))), line("**All prices** (1, 2 and 4)", total((one) => one.compared), total(differs)), ...except].join("\n");
 }
 
 /** Plays years day by day: each day's visits come, and whatever is due is summed up. Later years are the first one again with other numbers and dates. */
@@ -193,7 +202,7 @@ async function main() {
       if (code !== 0) throw new Error(`${one} ended with ${code}`);
       const its = JSON.parse(said);
       all.push(its);
-      console.log(`${one}: ${its.summed} days summed up, ${Object.values(its.kinds).reduce((many, kind) => many + kind.compared, 0)} answers compared, ${Object.values(its.kinds).reduce((many, kind) => many + differs(kind), 0)} differ, ${((performance.now() - from) / 1000).toFixed(0)} s`);
+      console.log(`${one}: ${its.summed} days summed up, ${Object.values(its.kinds).reduce((many, kind) => many + kind.compared, 0)} answers compared, ${Object.values(its.kinds).reduce((many, kind) => many + differs(kind), 0)} differ, ${Object.values(its.kinds).reduce((many, kind) => many + Object.values(kind.excepted).reduce((one, other) => one + other, 0), 0)} more as an exception says, ${((performance.now() - from) / 1000).toFixed(0)} s`);
     }
   };
   await Promise.all(Array.from({ length: Math.min(Number(values["at-once"]), left.length) }, runs));

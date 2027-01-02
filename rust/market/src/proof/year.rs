@@ -165,6 +165,8 @@ struct Shop {
     channel: i64,
     world: &'static str,
     closes: f64,
+    /// It stands for weeks, and the player walks past it nearly each time.
+    is_passed: bool,
     rows: Vec<Row>,
 }
 
@@ -282,17 +284,32 @@ impl Year {
         let many = 6 + chance.below(13);
         let map = format!("Made-up market {}", 1 + chance.below(22));
         let channel = 1 + chance.below(20) as i64;
-        let closes = at + DAY * (0.5 + 3.5 * chance.part());
+        // Most stand for a few days, and a few for 10 to 60: by these it shows whether 40 whole days are enough
+        let stands = if chance.happens(0.015) { 10.0 + 50.0 * chance.part() } else { 0.5 + 3.5 * chance.part() };
+        let (closes, is_passed) = (at + DAY * stands, stands >= 10.0 && chance.happens(0.5));
         let rows = (0..many).map(|_| self.goods.row(chance)).collect::<Result<_, _>>()?;
         let [first, second] = WORLDS;
-        self.open.push(Shop { seller, title: format!("Made-up shop {}", self.number), map, channel, world: if seller % 10 == 9 { second } else { first }, closes, rows });
+        self.open.push(Shop {
+            seller,
+            title: format!("Made-up shop {}", self.number),
+            map,
+            channel,
+            world: if seller % 10 == 9 { second } else { first },
+            closes,
+            is_passed,
+            rows,
+        });
         Ok(())
     }
 
     /// The player looks into one of the open shops. Since the last look some of it sold, and some of what had sold is gone.
     fn looks_into_one(&mut self, db: &Connection, at: f64) -> Result<(), Wrong> {
         let (chance, goods) = (&mut self.chance, &self.goods);
-        let which = chance.place(self.open.len());
+        let passes = |which: usize, chance: &mut Chance| self.open.get(which).is_some_and(|shop| shop.is_passed) && !chance.happens(0.05);
+        let mut which = chance.place(self.open.len());
+        while passes(which, chance) {
+            which = chance.place(self.open.len());
+        }
         let shop = self.open.get_mut(which).ok_or("no shop is open")?;
         let mut noticed: Vec<(&'static str, u32, &'static str, f64, i64)> = Vec::new();
         shop.rows.retain(|one| !(one.sold && chance.happens(0.25)));
@@ -452,7 +469,10 @@ fn list<T>(db: &Connection, sql: &str, given: impl rusqlite::Params, one: impl F
 /// - own shops of four characters, in two worlds and without one, with own rows that were not seen again, and a shop being stocked;
 /// - sellers who are seen in both worlds and without one;
 /// - shops without a seller that have the title of one with a seller, seen on another day;
-/// - old prices, looks at equipment that ended, and places whose number is not certain or that did not read.
+/// - old prices, looks at equipment that ended, and places whose number is not certain or that did not read;
+/// - throwing stars that get cheaper from visit to visit;
+/// - evenings on which the clock was 60 days behind, and around each of them ten shops that sold the same glove;
+/// - shops in which a cape stood sold for four weeks, and only the first visit and the last showed it.
 fn add_what_it_lacks(db: &Connection) -> Result<(), Wrong> {
     let chance = &mut Chance(SEED_OF_SECOND);
     let [first, second] = WORLDS;
@@ -506,8 +526,10 @@ fn add_what_it_lacks(db: &Connection) -> Result<(), Wrong> {
             put(db, "update unnamed set title = ? where id = ?", params![title, look])?;
         }
     }
+    // What is stored is the price of a single star, as an older LeafPeek did: the right one is that of the stack in the visit before
+    let stars = "from listings where item_id between 2070000 and 2079999 and visit in (select id from visits where own = 0)";
+    put(db, &format!("update listings set price = max(1, price - 7 * (visit % 1009)), was = 1.5 where rowid in (select rowid {stars})"), [])?;
     for (ask, change, often) in [
-        // Not of throwing stars: Rust looks their old price up in the visit before, however long ago that was, and a summed up one is gone (the second exception of the spec)
         (
             "select rowid from listings where not coalesce(item_id between 2070000 and 2079999, 0) order by rowid",
             "update listings set was = price * 1.5 / per_bundle where rowid = ?",
@@ -528,7 +550,92 @@ fn add_what_it_lacks(db: &Connection) -> Result<(), Wrong> {
         }
     }
     put(db, "insert into stocked values ('Maker', ?)", [first])?;
+    long_sold(db)?;
+    clock_behind(db)?;
     db.execute_batch("commit").map_err(refused)
+}
+
+/// Equipment by its name, its number and its stats.
+type Sold = (&'static str, u32, &'static Equipment);
+
+/// Equipment of this kind that the made-up shops sell.
+fn piece_of(db: &Connection, kind: &str) -> Result<Sold, Wrong> {
+    let found = names(db)?.into_iter().find_map(|name| {
+        let its = equipment::of(&name, None, None).next().filter(|its| type_name(its.kind()) == kind && its.slots.is_some())?;
+        let item = items::table().iter().find(|item| item.key == name)?;
+        Some((item.key, *item.ids.first()?, its))
+    });
+    found.ok_or_else(|| format!("no shop sells {kind}"))
+}
+
+/// The first ten visits from this moment on, within a day, are made ones to ten other shops. Each sells a potion and this piece, which stands for sale, or sold, or is not shown.
+fn rewrite(db: &Connection, from: f64, (group, price): (&str, i64), (name, id, its): Sold, sold: Option<bool>) -> Result<(), Wrong> {
+    let [world, _] = WORLDS;
+    let visits = list(db, "select id, started, seen from visits where own = 0 and seen >= ? and seen < ? order by id limit 10", params![from, from + DAY], |row| {
+        Ok((row.get::<_, i64>(0)?, row.get::<_, f64>(1)?, row.get::<_, f64>(2)?))
+    })?;
+    for (shop, (visit, started, seen)) in (1_i64..).zip(visits) {
+        for (table, its) in
+            [("listings", "visit"), ("sales", "visit"), ("checks", "visit"), ("slots", "visit"), ("places", "visit"), ("unnamed_rows", "unnamed"), ("unnamed", "id")]
+        {
+            put(db, &format!("delete from {table} where {its} = ?"), [visit])?;
+        }
+        let change = "update visits set seller = ?, server = ?, title = ?, map = 'Made-up market 2', channel = 2, pages = 1 where id = ?";
+        put(db, change, params![format!("{group} {shop}"), world, format!("Made-up shop of {group} {shop}"), visit])?;
+        let stats = its.stats.iter().map(|(name, total)| (*name, *total, 0)).collect();
+        let piece = Piece { its, stats, left: its.slots.unwrap_or(0), read: Some(started + 1.0) };
+        let shown = |sold| Row { name, id, category: "Equip", price: price + 1000 * shop, per_bundle: 1, count: 1, sold, piece: Some(piece) };
+        let other = Row { name: "Red Potion", id: 2_000_000, category: "Use", price: 100 + shop, per_bundle: 1, count: 1, sold: false, piece: None };
+        let rows: Vec<Row> = sold.map(shown).into_iter().chain([other]).collect();
+        put_rows(db, visit, seen, &rows)?;
+    }
+    Ok(())
+}
+
+/// When the first and the last visit was seen.
+fn span(db: &Connection) -> Result<(f64, f64), Wrong> {
+    list(db, "select min(seen), max(seen) from visits", [], |row| Ok((row.get(0)?, row.get(1)?)))?.into_iter().next().ok_or_else(|| "a store without a visit".to_owned())
+}
+
+/// Every 30 days there is a cape that sells, and its shop shows it again only 28 days later: by then the first visit that showed it sold is summed up on the days on which the stores are asked.
+fn long_sold(db: &Connection) -> Result<(), Wrong> {
+    let (first, last) = span(db)?;
+    let mut evening = ((first - END) / DAY).floor() * DAY + END + 18.0 * DAY;
+    while evening + 29.0 * DAY <= last {
+        let group = format!("Caper of {evening}");
+        for (days, sold) in [(-1.0, Some(false)), (0.0, Some(true)), (5.0, None), (11.0, None), (17.0, None), (23.0, None), (28.0, Some(true))] {
+            rewrite(db, evening + days * DAY, (&group, 880_000), piece_of(db, "Cape")?, sold)?;
+        }
+        evening += 30.0 * DAY;
+    }
+    Ok(())
+}
+
+/// Every 30 days there is an evening on which the computer's clock was 60 days behind. Ten shops had the same glove two days before it, sold it that evening, and had it no more two days later: so a price hangs on visits that seem to be old.
+fn clock_behind(db: &Connection) -> Result<(), Wrong> {
+    let (first, last) = span(db)?;
+    let mut evening = ((first - END) / DAY).floor() * DAY + END + 22.0 * DAY;
+    while evening + 3.0 * DAY <= last {
+        let group = format!("Glover of {evening}");
+        for (days, sold) in [(-2.0, Some(false)), (0.0, Some(true)), (2.0, None)] {
+            rewrite(db, evening + days * DAY, (&group, 770_000), piece_of(db, "Gloves")?, sold)?;
+        }
+        // A look without a seller has the number of its visit
+        for visit in list(db, "select id from visits where seen >= ? and seen < ?", [evening, evening + DAY], |row| row.get::<_, i64>(0))? {
+            for change in [
+                "update visits set started = started - ?2, seen = seen - ?2 where id = ?1",
+                "update sales set time = time - ?2 where visit = ?1",
+                "update checks set read = read - ?2, ended = ended - ?2 where visit = ?1",
+                "update slots set seen = seen - ?2, read = read - ?2 where visit = ?1",
+                "update counted set opened = opened - ?2 where visit = ?1",
+                "update unnamed set started = started - ?2, seen = seen - ?2 where id = ?1",
+            ] {
+                put(db, change, params![visit, 60.0 * DAY])?;
+            }
+        }
+        evening += 30.0 * DAY;
+    }
+    Ok(())
 }
 
 /// A store on this connection with the tables that the Market Analyzer makes, as it makes them today.
@@ -554,8 +661,9 @@ pub fn write(folder: &Path, size: Size) -> Result<(u64, u64), Wrong> {
     }
     let (sum, names) = writes(&first, |db| fill(db, size))?;
     fs::copy(&first, &second).map_err(said)?;
-    let (of_second, _) = writes(&second, add_what_it_lacks)?;
-    fs::write(folder.join("names.txt"), names.join("\n")).map_err(said)?;
+    let (of_second, more) = writes(&second, add_what_it_lacks)?;
+    let names: BTreeSet<String> = names.into_iter().chain(more).collect();
+    fs::write(folder.join("names.txt"), names.into_iter().collect::<Vec<_>>().join("\n")).map_err(said)?;
     Ok((sum, of_second))
 }
 
@@ -607,9 +715,9 @@ mod tests {
         let (first, many) = made(TINY, false)?;
         assert_eq!((first, &many), (made(TINY, false)?.0, &many));
         // The same number on every computer. Another one means that the made-up year is another: after a change here, or when the game's tables have other items. Then the whole comparison runs once more (tools/market-year.mjs)
-        assert_eq!((format!("{first:016x}"), many), ("6c7f6510a23fa235".to_owned(), vec![126, 1317, 145, 412]));
+        assert_eq!((format!("{first:016x}"), many), ("0113a0765456dc03".to_owned(), vec![126, 1465, 165, 452]));
         let (second, _) = made(TINY, true)?;
-        assert_eq!((format!("{second:016x}"), second == first), ("2d2337785330c305".to_owned(), false));
+        assert_eq!((format!("{second:016x}"), second == first), ("bc093a4f6c538044".to_owned(), false));
         Ok(())
     }
 
