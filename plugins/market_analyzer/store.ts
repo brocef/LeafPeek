@@ -9,10 +9,14 @@
 //   the visit, so none is there twice (store/writing.ts).
 // - **Any other error is the visit's own:** it is dropped, or it would hold up the rest for good. It can come back with what is seen later, as long as no later visit of its own shop has a record.
 //
+// Whoever asks the store does it here too (`ask`), since a question can find out that the database is over.
+//
 // Nothing here asks what time it is, and nothing throws.
 import type { Database, LeafPeek } from "@leafpeek/plugin-kit";
 import type { OneLook } from "./looks.js";
-import { isOfShop, shopOf } from "./store/before.js";
+import { type Asked, isOfShop, shopOf } from "./store/before.js";
+import { Changes } from "./store/changes.js";
+import { had } from "./store/earlier.js";
 import { openStore } from "./store/opening.js";
 import { problemOf } from "./store/problem.js";
 import { type Items, isStored, leaveVisit, writeChannel, writeLook, writeStocked, writeVisit } from "./store/writing.js";
@@ -28,6 +32,13 @@ export const TRIES = 3;
 /** Why something is not saved yet: the kit's word, or "not opened" for a file that cannot be used as it is. */
 export type Trouble = NonNullable<ReturnType<typeof problemOf>> | "not opened";
 
+/**
+ * What a question to the store gives: the answer, or that it could not be asked. So nobody takes a refusal for "nothing there".
+ *
+ * `why` is the kit's word, "not opened" while the store is not open, or "wrong" for any other error. What is not asked now can be asked again later.
+ */
+export type Told<Answer> = { readonly asked: true; readonly is: Answer } | { readonly asked: false; readonly why: Trouble | "wrong" };
+
 /** One thing that is written. A visit that is being stocked is only noted, and has a record from its opening on. */
 type One =
   | { readonly does: "visit"; readonly what: Visit; readonly ended: boolean }
@@ -40,6 +51,9 @@ const isSame = (one: One, other: One): boolean => one.what === other.what && (on
 
 /** Whether the newer one goes in the older one's place. A visit that was left has its place still. A shop that was stocked and is open now comes to the end: its record begins only then. */
 const keepsPlace = (older: One, newer: One): boolean => { const [one, other] = [older, newer].map(({ does }) => (does === "leave" ? "visit" : does)); return one === other; };
+
+/** The items that a visit's record has, in its rows, its checks or its places. */
+const namesIn = ({ rows, checks }: Visit): string[] => [...[...rows.keys()].map(({ name }) => name), ...checks.all().map(({ name }) => name), ...checks.slots().flatMap(({ row }) => (row ? [row.name] : []))];
 
 /** One that was written. */
 interface Written { readonly one: One; /** How many writes there were with this one. */ readonly made: number }
@@ -83,14 +97,56 @@ export class Records {
   readonly #since = new Map<Visit, Visit[]>();
   /** The openings of the own shop that have no record, since they could not be written. */
   #openings: Visit[] = [];
+  /** When each question took too long or too much memory last. */
+  readonly #slow = new Map<string, { readonly when: number; readonly why: Trouble }>();
+  /** The errors that the log has of questions. */
+  readonly #told = new Set<string>();
+  /** How often it was written. */
+  readonly changes = new Changes();
   #isClosed = false;
   /** The newest time that it was told. */
   #now = 0;
 
   constructor(of: ForRecords) { this.#of = of; }
 
-  /** The store, for questions. null while it is not open. */
+  /** The store itself. null while it is not open. Questions go through `ask`. */
   get db(): Database | null { return this.#db; }
+
+  /**
+   * Asks the store.
+   *
+   * One that took too long or too much memory is not asked again for `AGAIN` seconds, or each picture would wait for it. Others are.
+   *
+   * @param what names the question with its values, but without the time, by which it is known again: "sold Opal Windia"
+   * @param question all of it: where one part is refused, the whole is not asked. It changes nothing
+   */
+  ask<Answer>(what: string, question: (db: Asked) => Answer): Told<Answer> {
+    const slow = this.#slow.get(what);
+    if (slow && !this.#isOver(slow.when)) return { asked: false, why: slow.why };
+    this.#slow.delete(what);
+    if (!this.#db) return { asked: false, why: this.#refused?.why ?? "not opened" };
+    try {
+      return { asked: true, is: question(this.#db) };
+    } catch (error) {
+      const why = problemOf(error), text = String(error);
+      if (why === "over") this.#ends();
+      else if (why === "too long" || why === "too much") this.#slow.set(what, { when: this.#now, why });
+      else if (!this.#told.has(text)) {
+        this.#told.add(text);
+        this.#of.log(`the market records could not be asked: ${text}`);
+      }
+      return { asked: false, why: why ?? "wrong" };
+    }
+  }
+
+  /**
+   * Whether, since there were so many `changes`, a seller was written who ever had this item. Else what the store says of it is as it was: what sold is worked out from all visits of the sellers who had it, also from those without
+   * it. Where that could not be asked it is true: what is kept is not trusted then.
+   */
+  isNewOf(name: string, count: number): boolean {
+    const since = this.changes.since(count);
+    return since === null || since.some(({ seller, names }) => { if (names.has(name)) return true; const its = this.ask(`had ${JSON.stringify([seller, name])}`, (db) => had(db, seller, name)); return !its.asked || its.is; });
+  }
 
   /** How many visits and looks LeafPeek has not said yet that it has. They can be lost if the page is closed now. A note and a channel are none. */
   get unsaved(): number { return new Set([...this.#written.map(({ one }) => one), ...this.#waits].filter(({ does, what }) => (does === "visit" || does === "look") && !this.#lost.includes(what)).map(({ what }) => what)).size; }
@@ -289,10 +345,10 @@ export class Records {
   #write(db: Database, one: One): void {
     const { items } = this.#of;
     switch (one.does) {
-      case "visit": this.#writeVisit(db, one.what, one.ended); break;
+      case "visit": this.#writeVisit(db, one.what, one.ended); this.changes.visit(one.what.seller, namesIn(one.what)); break;
       case "note": writeStocked(db, one.what); break;
-      case "look": writeLook(db, items, one.what); break;
-      case "channel": writeChannel(db, one.what);
+      case "look": writeLook(db, items, one.what); this.changes.look(one.what.title); break;
+      case "channel": writeChannel(db, one.what); this.changes.visit(one.what.seller, []);
     }
     this.#keeps(one);
   }
@@ -341,6 +397,8 @@ export class Records {
    */
   #ends(): void {
     this.#db = null;
+    this.changes.everything();
+    this.#slow.clear();
     const isLeftOut = ({ does, what }: One): boolean => (does === "look" || does === "channel") && (this.#gone.has(what) || this.#lost.includes(what)), left = this.#written.filter(({ one }) => one.does === "leave").map(({ one }) => one.what);
     this.#openings = this.#openings.filter((visit) => !left.includes(visit)); // their notes can be gone, and are made anew
     const newest = (one: One): One => this.#waits.find((other) => isSame(other, one)) ?? one, again = this.#written.filter(({ one }) => !isLeftOut(one)).map(({ one }) => newest(one));
@@ -360,6 +418,7 @@ export class Records {
     try {
       const { db, stocked } = await openStore(this.#of, (line) => this.#of.log(line));
       [this.#db, this.#refused] = [db, null];
+      this.changes.everything();
       this.#of.opened(stocked, this.#waits.flatMap((one) => (one.does === "visit" || one.does === "note" ? [one.what] : [])));
       this.#goOn();
     } catch (error) {

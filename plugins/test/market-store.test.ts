@@ -1,7 +1,9 @@
 // What the Market Analyzer keeps of what was seen, when the database refuses, is over, or the program ends. Successor of rust/market/tests/crashes.rs, refused.rs and of what unnamed_store.rs says of writing; a program that held the file
 // there is a store that is full here. That the rows themselves are right, market-written.test.ts holds against the version in Rust, and an end at every point is in market-store-ends.test.ts.
 import { describe, expect, test } from "vitest";
-import { comparedWith, lastFinished, shopOf } from "../market_analyzer/store/before.js";
+import type { DatabaseProblem } from "@leafpeek/plugin-kit";
+import { databaseError } from "../../web/plugin-kit/src/database-error.js";
+import { type Asked, comparedWith, lastFinished, shopOf } from "../market_analyzer/store/before.js";
 import { sumUp } from "../market_analyzer/store/days.js";
 import { FILE, openStore } from "../market_analyzer/store/opening.js";
 import { makeTables } from "../market_analyzer/store/tables.js";
@@ -815,6 +817,94 @@ describe("what single rows say", () => {
         expect([keeps, await folder.asked("select pieces from sale where visit = 3")]).toEqual([keeps, pieces.map((one) => [one])]);
       }
     });
+});
+
+describe("the store is asked", () => {
+  const visitsIn = (db: Asked): number => db.ask<{ many: number }>("select count(*) as many from visit")[0]!.many;
+  const fails = (what: DatabaseProblem | null, text = "made up") => (): never => { throw what ? databaseError(what, text) : new Error(text); };
+
+  test("before it is open and after the goodbye it says so, and never that nothing is there", async () => {
+    const folder = new Folder(), game = await Game.start(folder, START, null, { waits: false });
+    expect(game.records.ask("visits", visitsIn)).toEqual({ asked: false, why: "not opened" });
+    await game.show(null, 1);
+    expect(game.records.ask("visits", visitsIn)).toEqual({ asked: true, is: 0 });
+    await game.look(other(10), 4);
+    expect(game.records.ask("visits", visitsIn)).toEqual({ asked: true, is: 1 });
+    await game.goodbye();
+    expect(game.records.ask("visits", visitsIn)).toEqual({ asked: false, why: "not opened" });
+  });
+
+  test("over, and nothing waits to be written: the question opens it again", async () => {
+    const folder = new Folder(), game = await Game.start(folder);
+    await game.look(other(10), 4);
+    await game.close(ANOTHER);
+    const before = game.records.changes.all;
+    game.fault = { at: game.calls + 1, what: "over" };
+    expect(game.records.ask("visits", visitsIn)).toEqual({ asked: false, why: "over" });
+    expect(game.records.ask("visits", visitsIn)).toEqual({ asked: false, why: "over" });
+    await game.passes(1);
+    expect([game.openings, game.records.ask("visits", visitsIn), game.records.trouble]).toEqual([2, { asked: true, is: 1 }, null]);
+    expect([game.records.changes.all > before, game.records.changes.since(before)]).toEqual([true, null]);
+  });
+
+  test.each(["too long", "too much"] as const)("%s: that question is not asked for 10 seconds, and others are", async (what) => {
+    const game = await Game.start(new Folder());
+    let asked = 0;
+    const slow = (): never => { asked += 1; return fails(what)(); };
+    for (let n = 0; n < 19; n += 1) {
+      expect(game.records.ask("sold Opal", slow)).toEqual({ asked: false, why: what });
+      expect(game.records.ask("sold Garnet", visitsIn).asked).toBe(true);
+      await game.show(null, 0.5);
+    }
+    expect([asked, game.records.trouble]).toEqual([1, null]);
+    await game.show(null, 1);
+    await game.show(null, 0.5);
+    expect([game.records.ask("sold Opal", visitsIn), game.log]).toEqual([{ asked: true, is: 0 }, []]);
+  });
+
+  test("any other error: the log says it once, and the question is asked again", async () => {
+    const game = await Game.start(new Folder());
+    for (let n = 0; n < 3; n += 1) expect(game.records.ask("sold Opal", fails("refused"))).toEqual({ asked: false, why: "refused" });
+    expect(game.records.ask("sold Opal", fails(null, "another one"))).toEqual({ asked: false, why: "wrong" });
+    expect([game.log.length, game.records.ask("sold Opal", visitsIn).asked]).toEqual([2, true]);
+  });
+
+  test("full, and nothing can be written: questions are answered", async () => {
+    const game = await Game.start(new Folder());
+    await game.look(other(10), 4);
+    await game.close(ANOTHER);
+    game.refuses = "full";
+    await game.look(other(6), 4);
+    expect([game.records.trouble, game.records.ask("visits", visitsIn)]).toEqual(["full", { asked: true, is: 1 }]);
+  });
+
+  test("the counts go up with each write, and with nothing else", async () => {
+    const game = await Game.start(new Folder()), { changes } = game.records, start = changes.all, kept = (): unknown => [changes.all, changes.ofOthers(OTHER), changes.butLooks("Wares")].map((count) => count - start);
+    await game.look(other(10), 0.5);
+    expect(kept()).toEqual([1, 0, 1]);
+    for (let n = 0; n < 5; n += 1) { game.records.take([], null, game.now); game.records.ask("visits", visitsIn); }
+    expect(kept()).toEqual([1, 0, 1]);
+    await game.close(ANOTHER);
+    const seen = changes.all, others = changes.ofOthers(OTHER), butLooks = changes.butLooks("Wares");
+    await game.look(shop(null, [["Opal", 10]]), 8);
+    await game.close(ANOTHER);
+    expect([changes.all > seen, changes.ofOthers(OTHER) - others, changes.butLooks("Wares") - butLooks, changes.since(seen)]).toEqual([true, 0, 0, []]);
+    await game.look(shop("Seller B", [["Garnet", 5]]), 4);
+    expect([changes.ofOthers(OTHER) > others, changes.since(seen)!.map(({ seller }) => seller), changes.since(start)!.map(({ seller }) => seller)]).toEqual([true, ["Seller B"], ["Seller B", OTHER]]);
+  });
+
+  test("an item is new again once a seller is written who ever had it, and where that cannot be asked", async () => {
+    const game = await Game.start(new Folder()), { records } = game;
+    await game.look(other(10), 4);
+    await game.look(shop("Seller B", [["Garnet", 5]]), 4);
+    await game.close(ANOTHER);
+    const count = records.changes.all, isNew = (): boolean[] => ["Opal", "Garnet"].map((name) => records.isNewOf(name, count));
+    expect(isNew()).toEqual([false, false]);
+    await game.look(shop(OTHER, [["Blue Avenger", 1]]), 4); // it has no Opal any more, and that is new too
+    expect(isNew()).toEqual([true, false]);
+    game.fault = { at: game.calls + 1, what: "too long" };
+    expect(records.isNewOf("Garnet", count)).toBe(true);
+  });
 });
 
 test("a file of another form is closed again, so that it can be tried once more", async () => {
