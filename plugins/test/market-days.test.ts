@@ -436,13 +436,33 @@ describe("a clock that was wrong", () => {
     }
   });
 
-  test("the own shop's opening is kept for as long as a visit that waits tells of it, also in the visits after it", () => {
-    const first = store.visit(1, 100, [], { own: 1 }), behind = store.visit(1, 40, [], { own: 1 }), after = store.visit(1, 101, [], { own: 1 }), older = store.visit(1, 41, [], { own: 1 });
-    db.change("update visit set id = 99 where id = ?", [older]);
-    db.change("insert into counted values (?, ?, '[]'), (?, ?, '[]'), (?, ?, '[]'), (99, ?, '[]')", [first, 100 * DAY, behind, 40 * DAY + 5, after, 40 * DAY + 8, 41 * DAY - 90]);
+  test("what a visit that waits has sold counts on no later day", () => {
+    store.visit(1, 100, []);
+    store.visit(1, 41, [], { sales: [{ each: 100, pieces: 3 }] });
+    store.look("Cheap", 41, []);
+    // In the last seconds of day 40, and written after the visit of day 100
+    const waits = store.visit(1, 40, [sold(2)]);
+    store.look("Cheap", 40, [sold(2)]);
+    db.change("update visit set seen = ? where id = ?", [41 * DAY - 20, waits]);
+    db.change("update unnamed set seen = ? where title = 'Cheap' and seen < ?", [41 * DAY - 20, 41 * DAY]);
+    sumUp(db, 41, 110 * DAY);
+    expect(store.sales).toEqual([[41, 1, 3]]);
+  });
+
+  // Two times are of one opening when they are no more than 5 seconds apart (rust/market/src/store/writing.rs)
+  test.each<[string, seen: number, apart: number, kept: boolean]>([
+    ["5 seconds apart", 40 * DAY, 5, true],
+    ["more than that apart, which is another opening", 40 * DAY, 5.5, false],
+    ["told of by a visit in the last seconds of the day before", 41 * DAY - 20, 5, true],
+    ["told of only by a visit of the day's first moment, which goes itself", 41 * DAY, 5, false],
+    ["told of only by a visit a little later", 41 * DAY + 20, 5, false],
+  ])("the own shop's opening is kept for as long as a visit that waits tells of it, also in the visits after it: %s", (_, seen, apart, kept) => {
+    const [first, behind, after, other, older] = [100, 40, 101, 102, 41].map((day) => store.visit(1, day, [], { own: 1 })) as [number, number, number, number, number];
+    db.change("update visit set seen = ? where id = ?", [seen, behind]);
+    for (const [visit, opened] of [[first, 100 * DAY], [behind, 40 * DAY + 5], [after, 40 * DAY + 5 + apart], [other, 40 * DAY - 90], [older, 41 * DAY - 90]] as const) db.change("insert into counted values (?, ?, '[]')", [visit, opened]);
     const told = (): unknown[] => store.rows("select visit from counted order by visit").flat();
     sumUp(db, 41, 110 * DAY);
-    expect(told()).toEqual([first, behind, after]);
+    expect(told()).toEqual([first, ...(seen < 41 * DAY ? [behind] : []), ...(kept ? [after] : [])]);
     sumUp(db, 40, 150 * DAY);
     expect(told()).toEqual([first]);
   });
@@ -472,6 +492,23 @@ describe("a title in two worlds", () => {
     expect([store.rows("select world, shops from day_offer"), store.rows("select day, world, rows from day_sale")]).toEqual([[[A, 1]], [[10, A, 1]]]);
   });
 
+  test("a later look without a world shows the rows of a seller's shops in both", () => {
+    store.visit(1, 10, [sold(2)], { title: "Cheap" });
+    store.visit(1, 10, [sold(2)], { title: "Cheap", world: B });
+    store.look("Cheap", 11, [sold(1)], { world: null });
+    store.all();
+    expect(store.rows("select day, world, rows from day_sale order by day, world")).toEqual([[10, A, 1], [10, B, 1], [11, 0, 1]]);
+  });
+
+  test("a later visit that can be of either world shows none of a shop without a seller and a world", () => {
+    store.look("Cheap", 10, [sold(1)], { world: null });
+    store.visit(1, 11, []);
+    store.visit(1, 11, [], { world: B });
+    store.visit(1, 11, [sold(1)], { title: "Cheap", world: null });
+    store.all();
+    expect(store.rows("select day, world, rows from day_sale")).toEqual([[10, 0, 1]]);
+  });
+
   test("a later visit or look in the other world shows none of a shop's sold rows", () => {
     store.look("Cheap", 10, [sold(1)]);
     store.visit(1, 10, [sold(1, 120)], { title: "Dear", sales: [{ each: 70, pieces: 1 }] });
@@ -481,6 +518,15 @@ describe("a title in two worlds", () => {
     store.all();
     expect(store.rows("select day, world, rows from day_sale")).toEqual([[10, A, 3], [11, B, 2], [12, B, 1]]);
   });
+});
+
+test("a later visit shows two rows of one price apart, and a later look two items at one price", () => {
+  store.visit(1, 10, [{ ...sold(1), count: 3 }, { ...sold(1), count: 4 }]);
+  store.visit(1, 11, [{ ...sold(1), count: 3 }, { ...sold(1), count: 4 }]);
+  store.visit(2, 20, [sold(1), { ...sold(1), item: CAP }], { title: "Cheap" });
+  store.look("Cheap", 21, [sold(1), { ...sold(1), item: CAP }]);
+  store.all();
+  expect(store.rows("select day, item, rows from day_sale order by day, item")).toEqual([[11, MEAT, 2], [21, MEAT, 1], [21, CAP, 1]]);
 });
 
 test("a row in bundles of 0 has no price for one: it counts for nothing, and the player's own is kept as Rust shows it", () => {

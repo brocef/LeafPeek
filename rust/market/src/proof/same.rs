@@ -16,7 +16,7 @@ use types::{Json, Object};
 use super::Wrong;
 use super::year::WORLDS;
 use crate::checks::needs_hover;
-use crate::dates::{Dates, Visited};
+use crate::dates::{Dates, Visited, same_shop};
 use crate::db::Trouble;
 use crate::prices::{self, MarketValue};
 use crate::shops::LeftOut;
@@ -106,6 +106,8 @@ struct Excepted {
     third: BTreeSet<String>,
     /// Equipment that stood sold in a whole visit whose date Rust corrects by visits that are summed up, or would correct without them: the clock was wrong in between.
     clock: BTreeSet<String>,
+    /// Shops of which whole visits count as another shop's, or no longer do, once those before are summed up. The cause is the same: a wrong clock makes a gap, and only visits on both sides of it show that it is none.
+    parted: BTreeSet<String>,
 }
 
 impl Excepted {
@@ -114,6 +116,7 @@ impl Excepted {
         let name = rest.split('|').next()?;
         match kind.split(' ').next()? {
             "12" if self.second.contains(rest) => Some("2"),
+            "13" if self.parted.contains(rest) => Some("clock"),
             "2" | "2b" | "3b" | "4" if self.third.contains(name) => Some("3"),
             "2" | "2b" | "3b" | "4" if self.clock.contains(name) => Some("clock"),
             _ => None,
@@ -147,7 +150,7 @@ fn visits_of(db: &Connection, seller: &str, servers: &[Option<String>]) -> Resul
 }
 
 /// What the old store says of the answers that can be other ones.
-fn excepted(path: &Path, shops: &[Shop], now: f64, kept: &BTreeSet<i64>) -> Result<Excepted, Wrong> {
+fn excepted(path: &Path, shops: &[Shop], (now, oldest): (f64, f64), kept: &BTreeSet<i64>) -> Result<Excepted, Wrong> {
     let store = old_store(path, now)?;
     store.connection(|db| {
         db.execute_batch("create temp table kept (id integer primary key)").map_err(refused)?;
@@ -155,13 +158,22 @@ fn excepted(path: &Path, shops: &[Shop], now: f64, kept: &BTreeSet<i64>) -> Resu
         kept.iter().try_for_each(|id| one.execute([id]).map(|_| ())).map_err(refused)
     })?;
     let mut found = Excepted { third: dated_too_late(&store, now)?, ..Excepted::default() };
-    for [seller, server, ..] in shops {
+    for [seller, server, title, map] in shops {
         let seller = seller.as_deref().unwrap_or_default();
         let servers = servers(&store, seller, server.as_deref())?;
         store.connection(|db| {
             let all = visits_of(db, seller, &servers)?;
             if all.iter().find(|(_, finished)| *finished).is_some_and(|(last, _)| !kept.contains(&last.number)) {
                 found.second.insert(shop_key(seller, server.as_deref()));
+            }
+            // As `earlier` asks it, and compared as far back as visits are whole
+            let same = |only_kept: bool| {
+                let its: Vec<Visited> = all.iter().filter(|(visit, finished)| *finished && (!only_kept || kept.contains(&visit.number))).map(|(visit, _)| visit.clone()).collect();
+                let many = same_shop(&its, title.as_deref(), map.as_deref(), now, &Dates::new(&its, now));
+                its.iter().take(many).filter(|visit| visit.seen >= oldest).map(|visit| visit.number).collect::<Vec<_>>()
+            };
+            if same(true) != same(false) {
+                found.parted.insert(shop_key(seller, server.as_deref()));
             }
             let all: Vec<Visited> = all.into_iter().map(|(visit, _)| visit).collect();
             let whole: Vec<Visited> = all.iter().filter(|visit| kept.contains(&visit.number)).cloned().collect();
@@ -423,7 +435,7 @@ fn compared(old: &Found, new: &Found, excepted: &Excepted) -> BTreeMap<String, K
 /// Compares what both stores say at this moment of these items: for each kind of question how many answers there are and how many differ.
 pub fn same(old: &Path, new: &Path, now: f64, whole: f64, names: &[String]) -> Result<Json, Wrong> {
     let (kept, shops) = (&kept_in(new)?, &shops_of(old)?);
-    let excepted = excepted(old, shops, now, kept)?;
+    let excepted = excepted(old, shops, (now, whole), kept)?;
     let (moments, gone) = ((now, whole), &excepted.second);
     let (old, new) = std::thread::scope(|scope| {
         let (old, new) = (scope.spawn(move || of_old(old, moments, kept, shops, gone, names)), scope.spawn(move || of_new(new, moments, kept, shops, gone, names)));

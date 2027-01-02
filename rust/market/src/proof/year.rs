@@ -549,6 +549,13 @@ fn add_what_it_lacks(db: &Connection) -> Result<(), Wrong> {
             }
         }
     }
+    // A look that ended stays with the visit it ended in: no later one takes it over (`Checks::end`)
+    put(db, "create temp table over (name, read, visit, primary key (name, read))", [])?;
+    put(db, "insert into over select name, read, min(visit) from checks where ended is not null group by name, read", [])?;
+    let carried = "exists (select 1 from over where over.name = it.name and over.read = it.read and over.visit < it.visit)";
+    put(db, &format!("update slots as it set read = null where {carried}"), [])?;
+    put(db, &format!("delete from checks as it where {carried}"), [])?;
+    put(db, "drop table over", [])?;
     put(db, "insert into stocked values ('Maker', ?)", [first])?;
     long_sold(db)?;
     clock_behind(db)?;
@@ -620,13 +627,17 @@ fn clock_behind(db: &Connection) -> Result<(), Wrong> {
         for (days, sold) in [(-2.0, Some(false)), (0.0, Some(true)), (2.0, None)] {
             rewrite(db, evening + days * DAY, (&group, 770_000), piece_of(db, "Gloves")?, sold)?;
         }
+        // What was read that evening has the wrong time in later visits too, and what was read before keeps its own
+        for table in ["checks", "slots"] {
+            put(db, &format!("update {table} set read = read - ?2 where read >= ?1 and read < ?1 + 86400.0"), params![evening, 60.0 * DAY])?;
+        }
         // A look without a seller has the number of its visit
         for visit in list(db, "select id from visits where seen >= ? and seen < ?", [evening, evening + DAY], |row| row.get::<_, i64>(0))? {
             for change in [
                 "update visits set started = started - ?2, seen = seen - ?2 where id = ?1",
                 "update sales set time = time - ?2 where visit = ?1",
-                "update checks set read = read - ?2, ended = ended - ?2 where visit = ?1",
-                "update slots set seen = seen - ?2, read = read - ?2 where visit = ?1",
+                "update checks set ended = ended - ?2 where visit = ?1",
+                "update slots set seen = seen - ?2 where visit = ?1",
                 "update counted set opened = opened - ?2 where visit = ?1",
                 "update unnamed set started = started - ?2, seen = seen - ?2 where id = ?1",
             ] {
@@ -717,7 +728,7 @@ mod tests {
         // The same number on every computer. Another one means that the made-up year is another: after a change here, or when the game's tables have other items. Then the whole comparison runs once more (tools/market-year.mjs)
         assert_eq!((format!("{first:016x}"), many), ("0113a0765456dc03".to_owned(), vec![126, 1465, 165, 452]));
         let (second, _) = made(TINY, true)?;
-        assert_eq!((format!("{second:016x}"), second == first), ("bc093a4f6c538044".to_owned(), false));
+        assert_eq!((format!("{second:016x}"), second == first), ("aeca4aaa2ed34ac8".to_owned(), false));
         Ok(())
     }
 

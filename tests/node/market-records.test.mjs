@@ -22,7 +22,7 @@ before(async () => {
   sums = await makeStores(folder, { isSmall: true });
 }, { timeout: 900_000 });
 
-test("the small store is the same on every computer", { skip }, () => assert.deepEqual(sums, { year: "5ecc572cc21d9797", second: "891e9a24951bc04c" }));
+test("the small store is the same on every computer", { skip }, () => assert.deepEqual(sums, { year: "5ecc572cc21d9797", second: "dc5de10c5fccc00d" }));
 
 for (const store of STORES) {
   test(`${store}: every answer is the same when the visits older than 40 days are summed up`, { skip, timeout: 120_000 }, async () => {

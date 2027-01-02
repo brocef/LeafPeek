@@ -117,7 +117,7 @@ const differs = ({ price, words, gone, new: added }) => price + words + gone + a
 /** How many answers are other ones as this exception of the spec says. */
 const excepted = ({ excepted: its }, number) => its[number] ?? 0;
 /** The exceptions that show in these stores. The first one, "Newest listings" going no further back than visits are whole, does not: nobody asks for more here. */
-const EXCEPTIONS = { 2: "a shop's next visit, more than 40 days after the last one", 3: "equipment that stood sold for more than 40 days", clock: "sold equipment around an evening with a wrong clock" };
+const EXCEPTIONS = { 2: "a shop's next visit, more than 40 days after the last one", 3: "equipment that stood sold for more than 40 days", clock: "sold equipment, or a shop seen again, around an evening with a wrong clock" };
 
 /** What is wrong in this comparison, in words: each difference that no exception explains. */
 export function faultsOf({ store, day, summed, counts, kinds }) {
