@@ -41,10 +41,10 @@ These were planted in Rust in December, and no question noticed them then.
 | the book | 941 |
 | the program breaks, or never ends | 19 |
 | kept | 348 |
-| rules: how many visits wait for a channel (`visits.ts` 45, 161) | 5 |
-| nothing | 56 |
+| rules: how many visits wait for a channel (`visits.ts` 45, 161), and that no list is changed in place (`visit.ts` 359) | 6 |
+| nothing | 55 |
 
-**What nothing had noticed was tried again:** by sequences made by hand against it, and by 250,000 questions by chance more. That found one more, `visit.ts` 75, which the 348 include. Of the 56 that are left, 17 are refused by the type check.
+**What nothing had noticed was tried again:** by sequences made by hand against it, and by 250,000 questions by chance more. That found one more, `visit.ts` 75, which the 348 include. Of the 55 that are left, 16 are refused by the type check.
 
 ### Why: the opening of the own shop (`visit.ts` 198 to 205, `visits.ts` 189, 145)
 
@@ -59,7 +59,7 @@ These were planted in Rust in December, and no question noticed them then.
 - **71:** how many empty places are put after a short picture. All beyond six are cut, by the shortest of the three lists and by `filled`.
 - **79:** a page that shows no change is always explained by its last place, before and after the places not read are filled in. So nothing is counted, and nothing thrown away.
 - **96, 316:** `undefined` for null, where only "is there one" is asked.
-- **219, 359:** it only saves work, and the list is the visit's own.
+- **219:** it only saves work.
 - **243, 277:** `certain` and the watched pages are only filled in a part that is open.
 - **260:** of no row and of one the last page is the first.
 - **272:** the sign for "past the end" has the price 0. Only a row with no name and the price 0 is of its kind, and the kit reads none. Such a row was asked by hand too.
@@ -83,6 +83,10 @@ These were planted in Rust in December, and no question noticed them then.
 **`visit.ts` 75,** the shortest of three lists. The reason was: what a picture has beyond six rows is cut by `filled`. But where the page has become another one, the picture itself is what it is filled from, and nothing cuts it. Seed 203 showed it.
 
 **`visit.ts` 314,** whether the last page is the one at the bar's end. The reason was to be: no other page gets its numbers. The kit was asked about each place of the bar, and one pixel before the end it does. There is a question for it now.
+
+## Changes in place
+
+What a visit hands to its checks is kept there as it is, where Rust copies it. So one rule seals all that is handed over, all the way down, and plays the book and the kept questions on. Seven changes in place were planted: it noticed each, and five of them nothing else noticed.
 
 ## How much was compared
 

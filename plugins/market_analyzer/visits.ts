@@ -63,7 +63,10 @@ export interface Context {
   readonly character: string | null;
 }
 
-/** In which worlds a seller was seen before. It is asked in the middle of a picture, so it may not throw. */
+/**
+ * In which worlds a seller was seen before. It may not throw: it is asked in the middle of a picture, and the visits that the picture ended until then would never be given to be written. Where the store cannot say it, the answer
+ * is none, and whoever asks the store remembers that it failed and writes what `see` gives all the same.
+ */
 export type KnownWorlds = (seller: string) => Iterable<string>;
 
 /** A visit to write, and whether it has ended. */

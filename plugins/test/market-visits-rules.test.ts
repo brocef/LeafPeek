@@ -1,11 +1,17 @@
 // Single rules of the Market Analyzer on visits, and on looks at shops without a name: the tests that stand beside the code in Rust, those of `unnamed_shop.rs` that need no store, and what no question to both versions can ask.
 // The questions are in market-visits.test.ts.
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { Checks } from "../market_analyzer/checks.js";
 import { type OneLook, Looks } from "../market_analyzer/looks.js";
 import { type Button, type Look, type Row, lookOf } from "../market_analyzer/rows.js";
-import type { Visit } from "../market_analyzer/visit.js";
+import { Visit } from "../market_analyzer/visit.js";
 import { type Context, Visits } from "../market_analyzer/visits.js";
+import { Counted } from "../market_analyzer/small.js";
+import { Keyed } from "../market_analyzer/ordered.js";
+import { Waiting } from "../market_analyzer/pictures.js";
+import { type Answers, played, visitsNow, written } from "./market-book.js";
 import { LEAFPEEK } from "./market-leafpeek.js";
+import { ofOneProgram, visitsRun } from "./market-visits-asked.js";
 
 const [TITLE, ME] = ["Cheap wares", "Hero A"];
 /** The computer's clock when LeafPeek's shows 0. */
@@ -219,6 +225,85 @@ test("every visit is as without the looks, and nothing that is handed in is chan
   const [both, alone] = [evening(pictures), evening(pictures, false)];
   expect([both.visits.length, both.looks.length]).toEqual([3, 2]); // that there was something to compare
   expect(both.visits).toEqual(alone.visits);
+});
+
+// --- What is handed over ---
+
+afterEach(() => void vi.restoreAllMocks());
+
+const sealed = new WeakSet<object>();
+const refuses = (): never => { throw new Error("what was handed over is changed"); };
+
+/** Nothing in it can be changed afterwards, all the way down. Of the plugin's own classes only those that hold data are gone into: `Checks` goes on changing by itself. */
+function seal(value: unknown): void {
+  if (typeof value !== "object" || value === null || sealed.has(value)) return;
+  const form = Object.getPrototypeOf(value) as unknown, hasEntries = [Map, Set, Counted, Keyed].some((its) => value instanceof its);
+  if (!hasEntries && !(value instanceof Waiting) && form !== Object.prototype && form !== Array.prototype && form !== null) return;
+  sealed.add(value);
+  if (hasEntries) {
+    for (const name of ["set", "add", "atLeast", "delete", "clear", "retain"]) if (name in value) Object.defineProperty(value, name, { value: refuses });
+    for (const entry of (value as Map<unknown, unknown>).entries()) seal(entry);
+  }
+  Object.values(value).forEach(seal);
+  Object.freeze(value);
+}
+
+/** Rust copies what it keeps, and the checks and hovers here keep the very objects that they are given. So a visit makes a new one where it changes something. */
+test("nothing that a visit hands over is changed afterwards", () => {
+  const handed = { checks: 0, pictures: 0, answers: 0 };
+  /** Seals what goes into these functions, and what comes out of them. */
+  const watch = (form: object, names: readonly string[], counts: keyof typeof handed): void => {
+    for (const name of names) {
+      const real = (form as Record<string, (...given: unknown[]) => unknown>)[name]!;
+      vi.spyOn(form as Record<string, (...given: unknown[]) => unknown>, name).mockImplementation(function (this: unknown, ...given: unknown[]) {
+        given.forEach(seal);
+        handed[counts] += 1;
+        const answer = real.apply(this, given);
+        seal(answer);
+        return answer;
+      });
+    }
+  };
+  watch(Checks.prototype, ["hold", "topNow", "before", "doubtful", "lastRead", "firm"], "checks");
+  watch(Visit.prototype, ["places", "sight", "seenSold", "counted"], "answers");
+  // And all that stands in a visit after a step, but for its counted rows, to which the visit itself adds
+  let seen = new Set<Visit>();
+  const { see } = Visits.prototype;
+  vi.spyOn(Visits.prototype, "see").mockImplementation(function (this: Visits, ...given) {
+    given.forEach(seal);
+    handed.pictures += 1;
+    const out = see.apply(this, given);
+    for (const visit of [...out.map(([one]) => one), ...(this.open ? [this.open] : [])]) seen.add(visit);
+    return out;
+  });
+  const run = (): ReturnType<typeof visitsRun> => {
+    const { step, told } = visitsRun();
+    seen = new Set();
+    return {
+      step: (line) => {
+        const gave = step(line);
+        for (const { top, held, earlier, stacks, order, unsure, certain, watched, rows, last } of seen) [top, held, earlier, stacks, order, unsure, certain, watched.sales, watched.pages, rows.keys(), last.keys()].forEach(seal);
+        return gave;
+      },
+      told,
+    };
+  };
+  const answers: Answers = { runs: { visits: run }, functions: {} };
+  const ours = (wrong: readonly string[]): string[] => wrong.filter((one) => one.startsWith("line"));
+  for (const book of [visitsNow(), written("market-visits-cases", new URL("market-visits-cases.jsonl.gz", import.meta.url))]) expect(ours(played(ofOneProgram(book).book, { answers, least: {} }).wrong).slice(0, 3)).toEqual([]);
+  expect(Math.min(...Object.values(handed))).toBeGreaterThan(5000); // that there was something to change
+}, 120_000);
+
+/** It may not, and this is why: the first visit has ended, and nobody is told. */
+test("a question to the store that fails in the middle of a picture loses the visit that ended with it, and nothing after it", () => {
+  const visits = new Visits(LEAFPEEK);
+  const see = (at: number, seller: string, server: string | null, known = NO_WORLDS) => visits.see(named(seller), contextIn(server), { now: START + at, picture: at }, known).map(([visit, ended]) => [visit.seller, visit.server, ended]);
+  see(0, "Seller A", "Bera");
+  expect(see(1, "Seller B", null)).toEqual([["Seller A", "Bera", true], ["Seller B", null, false]]);
+  expect(() => see(2, "Seller A", null, () => { throw new Error("the store is full"); })).toThrow("the store is full");
+  expect(visits.open).toBeNull();
+  expect(see(3, "Seller A", null)).toEqual([["Seller A", "Bera", false]]); // it goes on, and nobody was told that the visit of Seller B ended
+  expect(see(4, "Seller B", null)).toEqual([["Seller A", "Bera", true], ["Seller B", null, false]]);
 });
 
 // --- What no question asks ---

@@ -661,6 +661,11 @@ What each waits for stands in the table above, and the criteria that it covers i
 - **Book:** the functions `deal_colours` and `widths` of `market-visits`. `market-played` without "to sell" and "character info": panel and drawings on the game alone. Here `database` in `playBookInTurn` is first used with this plugin.
 - **Rust tests:** `labels_follow.rs`, `buy_item_recordings.rs`, and the rest of `spot_price.rs`.
 - **Traps:** each label names the row and the look it was made from, by `follows` and `read_at`. The plugin answers a state at once, and never waits for `saved()`. Drawings are of the book's order.
+- **`known` must not throw.** `Visits.see` asks it in the middle of a picture, in which worlds a seller was seen.
+  - **In Rust** (`analyzer.rs`, `step`) a store that fails there counts as "in none", and `see` goes on to its end. But then `step` returns the error, and what `see` gave is dropped: a visit that ended with this picture is not written any more. This was read in the code, and not tried.
+  - **Here** the function that 10a hands in catches the error, answers with none and remembers it. What `see` gives goes to the waiting visits first, and the error is dealt with after that. So no visit is lost, and that is another answer than Rust's: a test says so.
+  - If it throws all the same, `see` throws too, and the visits that it had ended are lost. The next picture goes on as usual (`market-visits-rules.test.ts`).
+- **What is handed to the checks and the hovers** is kept there as it is, and not copied. So nobody may change it afterwards. `market-visits-rules.test.ts` holds that for what a visit hands over. 10a does the same for the rows, parts, spots and stats that it hands over itself.
 
 ### 10b. "To sell" and "Character Info"
 
