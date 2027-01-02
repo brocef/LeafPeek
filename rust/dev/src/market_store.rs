@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use market::proof::folder::Folder;
 use market::proof::store::{Run, answer, opening};
 use types::Json;
 
@@ -28,55 +29,69 @@ pub fn bytes(text: &str) -> Option<Vec<u8>> {
     Some(found)
 }
 
-pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
-    let folder = std::env::temp_dir().join(format!("leafpeek-market-store-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-    let found = compared(file, &folder, show, first);
-    std::fs::remove_dir_all(&folder).map_err(|error| error.to_string())?;
-    found
+/// A question of the book, with what Rust answers.
+pub struct Asked<'a> {
+    /// The number of its line in the book.
+    pub number: usize,
+    pub line: &'a Json,
+    /// The run that it belongs to.
+    pub run: &'a str,
+    pub kind: String,
+    /// For a file that was opened: what became of it when it was opened for reading alone.
+    pub only_read: Option<Json>,
+    pub now: Json,
 }
 
-fn compared(file: &Path, folder: &Path, show: bool, first: bool) -> Result<bool, String> {
-    let mut told: BTreeMap<String, (usize, Vec<usize>)> = BTreeMap::new();
-    let (mut run, mut name, mut good) = (None, String::new(), true);
-    let (null, mut on_purpose) = (Json::Null, Otherwise::of("market-store")?);
+/// Plays the book, and hands over each question that it has an answer to, until `one` gives false.
+pub fn each(file: &Path, one: &mut dyn FnMut(Asked) -> Result<bool, String>) -> Result<(), String> {
+    let folder = Folder::new("market-store")?;
+    let (mut run, mut name, null) = (None, String::new(), Json::Null);
     for (number, text) in (2..).zip(&book::lines(file, "market-store")?) {
         let at = |why: String| format!("line {number}, {name}: {why}");
         let line = Json::parse(text).map_err(at)?;
         let word = |name: &str| line.get(name).and_then(Json::text).unwrap_or_default().to_owned();
         if line.get("run").is_some() {
             name = word("run");
-            run = Some(Run::new(&line, folder).map_err(|why| format!("line {number}, {name}: {why}"))?);
+            run = Some(Run::new(&line, folder.path()).map_err(|why| format!("line {number}, {name}: {why}"))?);
             continue;
         }
-        let mut found = Vec::new();
-        let expected = line.get("answer").unwrap_or(&null);
-        let kind = if line.get("function").is_some() {
-            let ours = answer(&word("function"), line.get("arguments").unwrap_or(&null)).map_err(at)?;
-            differences(expected, &ours, "answer", &mut found);
-            word("function")
+        let (kind, only_read, now) = if line.get("function").is_some() {
+            (word("function"), None, answer(&word("function"), line.get("arguments").unwrap_or(&null)).map_err(at)?)
         } else if line.get("opening").is_some() {
             let data = bytes(&word("file")).ok_or_else(|| at("a file that is none".to_owned()))?;
-            let (only_read, ours) = opening(&data, &folder.join("opened"), Arc::new(files::Disk)).map_err(at)?;
-            differences(line.get("read_only").unwrap_or(&null), &only_read, "read_only", &mut found);
-            differences(expected, &ours, "answer", &mut found);
-            format!("opening {}", word("opening"))
+            let (only_read, ours) = opening(&data, &folder.path().join("opened"), Arc::new(files::Disk)).map_err(at)?;
+            (format!("opening {}", word("opening")), Some(only_read), ours)
         } else {
-            let run = run.as_mut().ok_or("a step without a run")?;
-            let ours = run.play(&line).map_err(at)?;
+            let ours = run.as_mut().ok_or("a step without a run")?.play(&line).map_err(at)?;
             if line.get("answer").is_none() {
                 continue;
             }
-            differences(expected, &ours, "answer", &mut found);
             let what = word("do");
-            if what.is_empty() { word("ask") } else { format!("page: {what}") }
+            (if what.is_empty() { word("ask") } else { format!("page: {what}") }, None, ours)
         };
+        if !one(Asked { number, line: &line, run: &name, kind, only_read, now })? {
+            break;
+        }
+    }
+    Ok(())
+}
+
+pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
+    let mut told: BTreeMap<String, (usize, Vec<usize>)> = BTreeMap::new();
+    let (mut good, null, mut on_purpose) = (true, Json::Null, Otherwise::of("market-store")?);
+    each(file, &mut |asked| {
+        let Asked { number, line, run: name, kind, only_read, now } = asked;
+        let mut found = Vec::new();
+        if let Some(only_read) = &only_read {
+            differences(line.get("read_only").unwrap_or(&null), only_read, "read_only", &mut found);
+        }
+        differences(line.get("answer").unwrap_or(&null), &now, "answer", &mut found);
         crate::newer::but_for_nothing_yet(&mut found);
         on_purpose.taken_out(number, &mut found);
         let (equal, different) = told.entry(kind.clone()).or_default();
         if found.is_empty() {
             *equal += 1;
-            continue;
+            return Ok(true);
         }
         different.push(number);
         good = false;
@@ -86,10 +101,8 @@ fn compared(file: &Path, folder: &Path, show: bool, first: bool) -> Result<bool,
                 println!("    {at}: {why}");
             }
         }
-        if first {
-            break;
-        }
-    }
+        Ok(!first)
+    })?;
     for (kind, (equal, different)) in &told {
         println!("{kind}: {equal} equal");
         if !different.is_empty() {

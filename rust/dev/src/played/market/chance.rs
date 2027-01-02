@@ -1,10 +1,11 @@
 //! Evenings by chance. Many were tried against planted faults (`write-played market --tries`), and those stay that notice one which no other run does.
 
-use types::DraggedItem;
+use types::{DraggedItem, Json, Object};
 
 use super::evening::{AVENGER, BAZLUD, CLEAN_BAZLUD, Evening, ME, Mouse, Offer, Scene, Shop, TO_SELL, Thing, hand, letters_of, own, shop, thing};
 use crate::played::Run;
 use crate::played::messages::Chance;
+use crate::played::playing::DATABASE;
 
 /// The numbers of the evenings that are in the book.
 pub const KEPT: [u64; 13] = [51, 69, 73, 98, 133, 144, 145, 146, 151, 155, 183, 186, 235];
@@ -189,8 +190,15 @@ impl Market {
 }
 
 pub fn evening(number: u64) -> Run {
+    on(format!("market by chance {number}"), number, None)
+}
+
+/// The evening of this number, on this database if there is one.
+pub fn on(name: String, number: u64, database: Option<Json>) -> Run {
     let mut chance = Chance(number.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x5e11);
-    let mut evening = Evening::new(format!("market by chance {number}"));
+    let mut evening = Evening::start(name);
+    database.into_iter().for_each(|database| evening.writing.beside().laid.set(DATABASE, Object::new().with("database", database)));
+    evening.hello();
     (evening.scale, evening.text_size) = (1 + chance.below(2) as i64, chance.of(&[1.0, 1.0, 1.5, 2.0]).unwrap_or(1.0));
     let sellers = [("Wares", Some("SellerA")), ("Wares", Some("SellerB")), ("Other wares", Some("SellerC")), ("Third wares", None)];
     let mut shops: Vec<Shop> = sellers.into_iter().map(|(title, seller)| shop(title, seller, &(0..=chance.below(4)).map(|_| offer(&mut chance)).collect::<Vec<_>>())).collect();

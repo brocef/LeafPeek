@@ -1,3 +1,4 @@
+use super::clocks::comparing::{Moved, Places, mixed, otherwise, together};
 use super::*;
 
 fn file(of: Of) -> std::path::PathBuf {
@@ -18,6 +19,149 @@ fn the_books_are_what_would_be_written_now() -> Result<(), String> {
         let now = book(of, head.get("leafpeek").and_then(Json::text).unwrap_or_default())?;
         let first = (1..).zip(recorded.lines().zip(now.lines())).find(|(_, (recorded, now))| recorded != now);
         assert!(first.is_none() && recorded == now, "{}: write it anew if it is to answer otherwise. The first line that differs: {first:?}", of.file());
+    }
+    Ok(())
+}
+
+/// The answers, rows and lines of the log of a run, each answer whole.
+fn whole_answers(run: &Run) -> Result<Vec<[Json; 3]>, String> {
+    let mut answer = Json::Null;
+    let lines = played(run)?;
+    let one = |line: &str| {
+        let line = Json::parse(line)?;
+        let part = |name: &str| line.get(name).cloned().unwrap_or_default();
+        let now = part("answer");
+        if !now.is_null() {
+            answer = changed(&answer, &now)?;
+        }
+        Ok([if now.is_null() { now } else { answer.clone() }, part("database"), part("log")])
+    };
+    lines.lines().map(one).collect()
+}
+
+/// Each evening is played with one clock, as it was put together, and with two. Every time in an answer and in a row has to go with its own clock, and nothing else may
+/// change: a plugin that takes one clock for the other does otherwise here.
+#[test]
+fn with_two_clocks_nothing_changes_but_the_times() -> Result<(), String> {
+    for of in Of::ALL {
+        let runs = one_clock(of)?;
+        let compared = side_by_side::answers(&runs, at_once(), |run| {
+            let (two, mut places) = (clocks::apart(run.clone())?, Places::new());
+            let (before, after) = (whole_answers(run)?, whole_answers(&two)?);
+            assert_eq!(before.len(), after.len(), "{}", run.name);
+            for (number, (one, two_)) in (1..).zip(before.iter().zip(&after)) {
+                for (name, (one, now)) in ["answer", "database", "log"].into_iter().zip(one.iter().zip(two_)) {
+                    if let Some(why) = otherwise(one, now, two.apart, name, &mut places) {
+                        return Err(format!("{}, message {number}: {why}", run.name));
+                    }
+                }
+            }
+            Ok((two.apart.on != 0, places))
+        });
+        let (mut all, mut wrong) = (Places::new(), Vec::new());
+        for found in compared {
+            match found {
+                Ok((is_later, places)) => together(&mut all, places, is_later),
+                Err(why) => wrong.push(why),
+            }
+        }
+        assert!(wrong.is_empty(), "{} evenings:\n{}", wrong.len(), wrong.join("\n"));
+        assert_eq!(mixed(&all), Vec::<&str>::new());
+        // Both clocks are there, and the database has the computer's alone
+        let of_clock = |clock: Moved| all.iter().filter(|(_, moved)| moved.contains(&clock)).map(|(at, _)| at.as_str()).collect::<Vec<_>>();
+        assert!(of_clock(Moved::WithLeafPeek).contains(&"answer/shapes/*/follows/read_at"), "{all:?}");
+        assert!(of_clock(Moved::WithTheComputer).contains(&"database/visits/new/*/column 7"), "{all:?}");
+        assert!(!of_clock(Moved::WithLeafPeek).iter().any(|at| at.starts_with("database/")), "{all:?}");
+    }
+    Ok(())
+}
+
+/// In every run the clocks are at least 30 years apart, and LeafPeek's stays below 1 billion. So a plugin that takes one for the other is far off.
+#[test]
+fn in_every_evening_the_clocks_are_far_apart() -> Result<(), String> {
+    for of in Of::ALL {
+        for run in runs(of)? {
+            assert!(run.apart.ahead() as f64 > 30.0 * 365.25 * 86_400.0, "{}", run.name);
+            let times: Vec<f64> = run.steps.iter().filter(|step| is_state(&step.message)).filter_map(|step| step.message.get("time")?.number()).collect();
+            assert!(!times.is_empty() && times.iter().all(|time| *time < 1e9 && time + run.apart.ahead() as f64 > clocks::YEAR_2001), "{}", run.name);
+        }
+    }
+    Ok(())
+}
+
+/// With the computer's clock ahead a visit is dated by it, whatever LeafPeek's says.
+#[test]
+fn a_visit_is_dated_by_the_computer_s_clock() -> Result<(), String> {
+    let first = runs(Of::Market)?.into_iter().find(|run| run.name == "to sell: a thing").ok_or("no such evening")?;
+    let (mut dated, mut last) = (0, 0.0);
+    for line in played(&first)?.lines() {
+        let line = Json::parse(line)?;
+        last = line.get("given").and_then(|given| given.get("~").unwrap_or(given).get("time")?.number()).unwrap_or(last);
+        let rows = line.get("database").and_then(|tables| tables.get("visits")?.get("new")?.list()).unwrap_or_default();
+        for seen in rows.iter().filter_map(|row| row.list()?.get(8)?.number()) {
+            let now = last + first.apart.ahead() as f64;
+            assert!((now - 10.0..=now).contains(&seen), "seen {seen}, and the clock says {now}");
+            dated += 1;
+        }
+    }
+    assert!(dated > 3, "{dated}");
+    Ok(())
+}
+
+/// What LeafPeek did not see sell is no sale, and a sale that it wrote down before a new start is not written once more.
+#[test]
+fn after_a_new_start_each_sale_counts_once() -> Result<(), String> {
+    let (_, lines) = opened(&text(Of::Market)?)?;
+    let sold = |run: &[Line]| {
+        let tables = run.iter().filter_map(|(_, line)| line.get("database")?.get("sales"));
+        let items = |part: &str| tables.clone().filter_map(|sales| sales.get(part)?.list()).flatten().filter_map(|row| row.list()?.get(6)?.whole()).sum::<i64>();
+        items("new") - items("gone")
+    };
+    let found: Vec<(&str, i64)> = by_run(&lines)?.into_iter().filter_map(|(name, run)| Some((name.strip_prefix("started again: ")?, sold(run)))).collect();
+    let expected = [
+        ("the own shop was being stocked before, and then is seen open", 1),
+        ("the own shop was being stocked before, and then its button is covered", 0),
+        ("the own shop was being stocked before, and then is seen open after the program had gone", 1),
+        ("the own shop had sold something, and is still open", 3),
+        ("the own shop had sold something, and is still open after the program had gone", 3),
+        ("the own shop had sold something, and is looked at again after 2 hours", 3),
+        ("the own shop is stocked and opened once more", 3),
+        ("the own shop had just opened, and no row was read yet", 1),
+        ("a stack of the second page had sold before a late look at it", 4),
+        ("a set of throwing stars of the second page had sold before a late look at it", 1),
+        ("on the records of the first LeafPeek", 5),
+    ];
+    assert_eq!(found, expected);
+    Ok(())
+}
+
+/// Each of these evenings says in its log that the shop was refused, and goes on to write the others.
+#[test]
+fn every_refused_evening_logs_it_and_writes_the_others() -> Result<(), String> {
+    let (_, lines) = opened(&text(Of::Refused)?)?;
+    let runs = by_run(&lines)?;
+    assert_eq!(runs.len(), 36);
+    for (name, run) in runs {
+        let laid = run.first().and_then(|(_, line)| line.get("laid")).map(Json::written).unwrap_or_default();
+        let refused = laid.split_once("new.seller = '").and_then(|(_, rest)| rest.split_once('\'')).map(|(seller, _)| seller).ok_or(format!("{name}: nobody is refused"))?;
+        let logs = |line: &Json| line.get("log").is_some_and(|log| log.written().contains("no visits of this seller"));
+        let at = run.iter().position(|(_, line)| logs(line)).ok_or(format!("{name}: no word of it in the log"))?;
+        let sellers: Vec<&str> =
+            run.iter().filter_map(|(_, line)| line.get("database")?.get("visits")?.get("new")?.list()).flatten().filter_map(|row| row.list()?.get(2)?.text()).collect();
+        assert!(!sellers.is_empty() && !sellers.contains(&refused), "{name}: {refused} is refused, and written are {sellers:?}");
+        let after = run.iter().skip(at + 1).any(|(_, line)| line.get("database").and_then(|tables| tables.get("visits")?.get("new")).is_some());
+        assert!(after || name.starts_with("before: "), "{name}: nothing is written after the refusal");
+    }
+    Ok(())
+}
+
+/// Each version of a book stays in the repository's history for good.
+#[test]
+fn the_books_are_no_larger_than_was_reckoned_with() -> Result<(), String> {
+    for (book, most) in [("market-visits-now", 2_200_000), ("market-store-now", 200_000), ("market-played", 3_400_000), ("market-refused", 500_000)] {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../books").join(format!("{book}.jsonl.gz"));
+        let size = std::fs::metadata(&file).map_err(|error| files::said(&error, &file))?.len();
+        assert!(size <= most, "{book}: {size} bytes");
     }
     Ok(())
 }

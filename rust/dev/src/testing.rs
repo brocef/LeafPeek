@@ -40,7 +40,7 @@ const IN_TYPESCRIPT: [(&str, &str); 5] = [
 const OF_BOOKS: &str = "program_books";
 
 /// Each answer book in `rust/books/`, with the command that compares it and the folder below the repository in which its pictures lie, if it has any.
-const BOOKS: [(&str, &str, Option<&str>); 38] = [
+const BOOKS: [(&str, &str, Option<&str>); 41] = [
     ("before-play.jsonl", "functions", None),
     ("commands.jsonl.gz", "commands", Some("")),
     ("cutting.jsonl.gz", "cutting", None),
@@ -62,8 +62,11 @@ const BOOKS: [(&str, &str, Option<&str>); 38] = [
     ("making.jsonl.gz", "making", None),
     ("market-held.jsonl.gz", "evenings", None),
     ("market-played.jsonl.gz", "played", None),
+    ("market-refused.jsonl.gz", "played", None),
+    ("market-store-now.jsonl.gz", "market-now", None),
     ("market-store.jsonl.gz", "market-store", None),
     ("market-together.jsonl.gz", "together", None),
+    ("market-visits-now.jsonl.gz", "market-now", None),
     ("market-visits.jsonl.gz", "visits", None),
     ("market.jsonl.gz", "evenings", None),
     ("messages.jsonl", "functions", None),
