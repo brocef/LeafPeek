@@ -3,7 +3,7 @@ import sqlite3, os, json, time, statistics
 HERE=os.path.dirname(os.path.abspath(__file__)); DAY=86400.0
 TABLES=open(HERE+'/../market-records.sql').read()
 STATEMENTS=[s for s in open(HERE+'/../one-day.sql').read().split(';\n') if s.strip()]
-SPOT=dict((n,float(p)) for n,p in (l.rstrip('\n').split('\t') for l in (open(HERE+'/spots.tsv') if os.path.exists(HERE+'/spots.tsv') else ())))
+SPOT=dict((n,float(p)) for n,p in (l.rstrip('\n').split('\t') for l in open(HERE+'/spots.tsv')))
 def opened(path, secure=True):
     c=sqlite3.connect(path,isolation_level=None); c.execute('pragma journal_mode=memory'); c.execute('pragma synchronous=off'); c.execute('pragma secure_delete='+os.environ.get('SECURE','on')); return c
 def come_over(old,new,hundred=100,keep=None):
