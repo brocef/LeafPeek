@@ -512,7 +512,10 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
     `2026-12-29-the-overlay-is-drawn-anew-only-when-what-it-shows-has-changed`): when one of them is not topmost, when they are not in their order above the game, or when
     another window that can be seen lies above the drawing and shares at least one pixel with the game. One that lets clicks through counts too, and one whose place
     Windows does not say. Until then they were put on top at every drawing. So another program's topmost window that lies wholly beside the game may now stay above
-    ours; the two do not meet, but its shadow may fall on the overlay. When another window covers it, the two lie directly above the game,
+    ours; the two do not meet, but its shadow may fall on the overlay. **Above windows that let clicks through they rise once** (decided 2027-01-02, work item
+    `2026-12-28-overlay-on-windows-now-and-then-the-whole-overlay-is-gone-for-one-frame`): another program's see-through window over the whole game put itself on top
+    again and again, as ours did, about 8 times a second, and the overlay flickered. Where both of ours are topmost and in order, and nothing but such windows lies above
+    them, ours rise once for each such window that appears, at most once in 10 seconds for all together, and then stay below it. So it may draw over ours. When another window covers the game, the two lie directly above the game,
     beneath the first visible window above it that is not ours, so that what covers the game covers them too. (Hidden windows are
     passed over: the real game's own hidden text-input windows lie directly above it, and Windows refuses, with access denied, to
     place ours beneath them, which left ours above every window, or behind the game; measured 2026-12-21.) When that window is
