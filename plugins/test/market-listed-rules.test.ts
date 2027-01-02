@@ -81,6 +81,13 @@ test("only etc and use items that an NPC pays more than a meso for can have one"
   expect(SpotPrices.NONE.has(2e9)).toBe(false);
 }, 60_000);
 
+/** Today's table has no name of both sorts for which NPCs pay more than a meso. */
+test("a name that an etc item and a piece of equipment share has none", () => {
+  const item = LEAFPEEK.items.named("Silver Ore")!, gloves = LEAFPEEK.items.named("Work Gloves", "Equip")!;
+  const from = (...named: typeof item[]): number | null => SpotPrices.of("Shared", { npcPrice: () => 80, allNamed: () => named }).from;
+  expect([from(item), from(item, gloves), from(gloves, item)]).toEqual([100_000, null, null]);
+});
+
 // --- rows.rs ---
 
 test("what a value does not have is null, and never missing", () => {
