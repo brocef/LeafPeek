@@ -299,8 +299,8 @@ Four plugins come with LeafPeek.
 
 - **Debugger:** shows everything that is read and where, outlined on the game, and each part that does not read, with the reason.
   Most players do not need it, so it is off until you turn it on: with **Run** on its page, or **Start** in the overlay's settings window.
-- **Progression Tracker:** counts EXP, mesos and items in sessions you start, pause and end. It counts items from the game's messages,
-  and from your inventory when you show it.
+- **Progression Tracker:** counts EXP, mesos and items in sessions you start, pause and end. Their time runs only while you fight. It counts items from
+  the game's messages, and from your inventory when you show it.
 - **Market Analyzer:** records what player shops sell and for how much. Beside a row of another player's shop it shows how far
   the price is from what the item sold for, green for a good deal and red for a bad one. In your own shop it also shows what an NPC shop
   pays you. While you set an item's price in the window "To sell", what it knows of the item stands beside that window, if it saw you drag

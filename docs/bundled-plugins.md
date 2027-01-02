@@ -18,10 +18,24 @@ Both the Tracker and the Market Analyzer are on at first, and then everything is
 
 Counts EXP, mesos and items in sessions you start, pause and end.
 
-Its card on the web page's Overview has the session's buttons, the EXP and mesos you gained, and both per hour: over the last 10 minutes, and below that over the whole session.
+Its card on the web page's Overview has the session's buttons, the EXP and mesos you gained, and both per hour of fighting: over the last 10 minutes, and below that over the whole session.
 
-**While you are away** the session waits: after two minutes without a sign of you, such as EXP, a gain message, MP that you use or a window that you open, it says so and leaves out the time since the last sign. It goes on by itself at the next sign, and what you gain meanwhile counts. `away_after_minutes` sets another time, from 1 to 30, and `pause_when_away` turns it off.
-Turning the pages of one player's shop is no such sign, whichever other plugins are on. Opening or closing the shop is one, and so is moving the mouse onto another item.
+**The time runs only while you fight.** LeafPeek goes by three things: EXP that you gain, MP that falls and HP that falls.
+
+- **After `Start session`** the time stands at 0 until your first fight.
+- **After 20 seconds without any of the three** the session says `waiting for a fight`. Those 20 seconds do not count either: the time ends at the last sign of a fight. It goes on by itself once you fight again, in the same session and with all its numbers.
+- **On a short walk** the clock stands still too, and has caught up at your next fight. It never runs back.
+- **`Pause` holds until you click `Resume`,** however much you fight meanwhile, and nothing counts until then.
+- **EXP, mesos and items count** while the session waits, and not while it is paused.
+
+**The numbers per hour are of this time,** so they say `per fighting hour`. An hour of play with walks and shops brings less. The time to the next level is time of fighting too. Mesos that you get while the session waits are in its sum and not in the numbers per hour, and so is the EXP of a kill that ends a wait.
+
+**Where nothing tells of a fight,** the session waits although you fight:
+
+- **A boss that you fight without MP,** while it does not hit you. Its EXP counts at the kill and the time of the fight does not, so the numbers per hour come out too high.
+- **From about level 57** the game shows your EXP only as a percentage, which LeafPeek does not read. Then it goes by MP and HP alone. If you use no MP, the session mostly waits.
+
+Turn `only_while_fighting` off in the Tracker's settings for these: then the time runs from `Start session` to `End`, but for your pauses and the time without the game.
 
 **Items** are counted from the game's messages, of which many are missed, most of all in a party. So the tracker also counts them from your inventory, when you show it:
 

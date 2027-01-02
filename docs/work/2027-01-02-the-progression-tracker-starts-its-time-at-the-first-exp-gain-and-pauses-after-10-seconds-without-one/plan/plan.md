@@ -43,7 +43,7 @@ One commit: the rule without the words would tell a fighting player that they se
   - `session.ts`: `HOLDS = 20` and `WORTH_A_LINE = 10`. `Fighting` in place of `Presence`. `leftOut` has "idle" in place of "away", open from `resume` or the last sign on; a sign cancels or ends it and begins it anew. `resume` is told whether the switch is on. `watch(state, isOn)` also turns the rule on and off in a session. A sign from before Resume, after Pause or not newer than the last is none, and `from` is never before Resume. A new `Fighting` at Resume, at switch-on and when the game is back. "idle" stays open through a pause. What came while the clock stood is kept apart from the rates and the average. `waits(now)`: no sign since Resume, or the last one more than 20 s ago. `clicked` goes. The log line.
   - `kept.ts`: the fields `time`, `exp_apart` and `mesos_apart`.
   - `tracker.ts`: `#awayAfter` becomes `#onlyFighting`, also in `Click` and for the states that wait in `#later`. The save at the beginning of a wait goes, and `#clicked` with its calls. The five minutes of the request stand still in a wait.
-  - `panel.ts`: the row with the status says "waiting for a fight"; `waiting` and its line go. `card.ts`: the same words in the first row, no line for it in the last; `of` goes by the pause, the time without the game and whether the session waits, in place of `leftOut.since` (the review's finding: by the status alone the book's "evening 10" would differ).
+  - `panel.ts`: the row with the status says "waiting for a fight"; `waiting` and its line go. `card.ts`: the same words in the first row, no line for it in the last; `of` goes by the pause and the time without the game, in place of `leftOut.since` (the review's finding: by the status alone the book's "evening 10" would differ).
   - `plugins/built/progression_tracker.js` by `npm run build:plugins`, and `leafpeek/host/web/app/` by `npm run build:app`.
 - **Changed tests of the plugin:**
   - `plugins/test/trackers-book.ts`: in both books the settings become `only_while_fighting: false`.
@@ -56,6 +56,7 @@ One commit: the rule without the words would tell a fighting player that they se
   - `tests/data/overview-cards.json`: "the player is away" becomes "waits for a fight", with 12 h 24 min, and one that waits and asks for the inventory. `tests/browser/overview.test.mjs` measures them (criterion 15).
   - `tests/reader_page/progression-tracker.js` and `tests/browser/progression-tracker-in-a-page.test.mjs`: after Resume the session of 0.4.0 `waits`. In place of the minutes: the new switch is on, no notice, and the file of settings still has what it had.
   - `rust/leafpeek/tests/old_folder.rs`, lines 151 and 221: the same under `leafpeek run`. That an old setting holds stays shown by the Market Analyzer's `lookback_days`. The folder in `tests/from_0_4_0/` is not changed; its README names the setting as one that is no more.
+  - The same test for a folder of 0.3.0: LeafPeek writes the Tracker's settings file anew, since it lacks the new setting. The test holds that every value in it stays, also of the two settings that are no more.
   - `rust/web/src/page.rs`, line 810: sets `only_while_fighting`.
 - **Planted faults,** each must be noticed: 20 seconds as "at least"; the first sign after Resume counts the time since Resume; the button's pause ended by a sign; `from` not used; `from` used for a usual gap; no bound of 90 s; HP left out; HP and MP kept over a pause; mesos of a wait in the rates; an older sign taken; the card's numbers made anew at each sign; the switch read late for a state that waited.
 - **Proof:** `npm test`, `npm run test:browser`, `cargo dev test` in `rust/`, one after the other.
@@ -64,14 +65,14 @@ One commit: the rule without the words would tell a fighting player that they se
 
 - **Changed:** `panel.ts` and `card.ts`: the labels of the spec's section 4, by the switch. `tests/data/overview-cards.json`: the same. Built again as in step 3.
 - **Tests first:** criterion 8, in `progression-tracker-time.test.ts`. The books hold the labels with the switch off.
-- **Proof:** `npm test`, and `tests/browser/overview.test.mjs` for the width of the longer labels. If "Mesos per fighting hour" does not fit a narrow card, it breaks to a second line in all four figures' room, and the card's height is measured anew; the words stay.
+- **Proof:** `npm test`, and `tests/browser/overview.test.mjs` for the width of the longer labels. If "Mesos per fighting hour" does not fit a narrow card, it breaks to a second line in all four figures' room, and the card's height is measured anew; the words stay. (It did, 700 wide with letters 3% further apart. Below 800 the card now keeps 32 pixels more free: `web/library/src/styles.css`, so `leafpeek/host/web/app/` is built anew.)
 
 ### 5. Documents, capability, pictures, task
 
 See "Documentation Sync". Also:
 
 - **`docs/capabilities/plugins/progression-tracker/`:** description and gaps, as the spec's first section says.
-- **`tasks/`:** a collection task for a fight with a boss, normal attacks only, 3 minutes or more; and for hunting alone for 10 minutes on a map with few monsters. In the form of `docs/recordings.md`, "Collection tasks".
+- **`tasks/`:** a collection task for a fight with a boss, normal attacks only, 3 minutes or more; and for hunting alone for 10 minutes on a map with few monsters. In the form of `docs/recordings.md`, "Collection tasks". `win-player-away.yaml` goes: it asks the owner for an absence longer than the two minutes, which are no more, and has no result yet.
 - **Proof:** `tcw validate`, and the tests of documents in `cargo dev test`.
 
 ### 6. The recordings through the plugin
@@ -87,7 +88,7 @@ See "Documentation Sync". Also:
 | `docs/release-notes/upcoming/2027-01-02-the-progression-tracker-starts-its-time-at-the-first-exp-gain-and-pauses-after-10-seconds-without-one.md` [User-Visible] | New. Numbers per hour are higher than before and why; both old settings are gone, also for who had turned the pause off |
 | `docs/design.md` [Design-Decision] | "Presence" and "Stretches" (lines 2081 to 2093): the tracker no longer uses `Presence`. The tracker's card (line 2680). A paragraph with the rule, the 20 seconds and what was turned down. The line on the pages of a shop (2620) |
 | `docs/compatibility.md` [Compatibility] | The three rows "wait while the player is away" become "time only while you fight": untested in play, with what the recordings showed |
-| `docs/screenshots/` and `README.md` [Screenshots] | `overview.png` and `overlay-tracker.png` by `cargo dev readme-pictures`, looked at one by one. The words and numbers in `README.md`, lines 173 and 315 |
+| `docs/screenshots/` and `README.md` [Screenshots] | Nothing for now. `overview.png` and `overlay-tracker.png` show the old words, and `cargo dev readme-pictures` no longer makes them (`STAY` in `rust/dev/src/making/readme/mod.rs`): a picture made by that program would lack the Tracker. Their texts in `README.md` say what the pictures show, so they stay too |
 | `README.md` [Public-API] | Line 302: the time runs while you fight |
 | `docs/plugins.md` [Public-Plugin-API] | Nothing: the kit stays as it is |
 | `docs/privacy.md` [Privacy] | Nothing: the log line has no name and no value, as the one before |

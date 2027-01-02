@@ -2080,7 +2080,7 @@ gaps when asked to: the window is of time that counts, so after a gap left out t
 
 `Stretches` (`rust/helpers/src/stretches.rs`) holds the time that does not count: stretches that touch or overlap are one, so each second is left
 out once, whatever for. The Progression Tracker has one for each session, with the pauses by hand, the time without the game and the time without
-the player. The session's length is all its time less what the list covers, and both rates rest on the same list (work item 2026-12-24 on the
+a fight (below). The session's length is all its time less what the list covers, and both rates rest on the same list (work item 2026-12-24 on the
 player who is away).
 
 `Presence` (`rust/helpers/src/presence.rs`) says since when the player gives no sign of themselves, from what the game shows and from nothing else:
@@ -2090,7 +2090,19 @@ rise come by themselves, and the rows of the player's own shop change when someb
 player is away, since the last sign; while grinding, the longest silence measured was 41 seconds. In doubt they are there: after two pictures more than 5
 seconds apart the two minutes begin again. After two minutes or more without any picture the first one after it tells: with a sign, such as more EXP, somebody
 played meanwhile, and without one they were away. So the computer's sleep does not count, during which a program's clock may run on under Windows. A picture handed in again counts as a picture, since a browser's share gives no new one while the
-game's window stands still.
+game's window stands still. None of LeafPeek's own plugins uses it since 2027-01-02.
+
+**The Progression Tracker's time runs only while the player fights** (asked by the owner, 2027-01-02). The time between two signs of fighting counts if it is no longer than 20 seconds, and no other time does.
+
+- **A sign** is EXP that rises (`exp_progress`), or MP or HP that falls. A window, a walk to another map or a gain message is none. HP is one for the player without MP at a boss; it cost 7 seconds of wrong time in the recordings.
+- **20 seconds and not 10:** in 7.7 minutes of recorded hunting 10 seconds stopped the time wrongly once, and 20 never. Both let about the same wrong time through, 26 seconds in 24 minutes without fighting. That is little to go by, so the log has a line for each silence above 10 seconds.
+- **The time shown is that of the last sign,** so it stands on a walk, catches up at the next sign, and never runs back. A clock that runs on and is taken back by 20 seconds was turned down.
+- **The session goes on by itself** at the next sign. Only the button ends a pause that the button began (the owner).
+- **No reading is no silence:** a gain of EXP stands for the time since the EXP was last read, from 5 to 90 seconds. One kill after ten minutes without a reading tells nothing of these ten minutes.
+- **What came while the clock stood** is in the session's sums and not in the numbers per hour, or one reward would make them jump.
+- **What it cannot tell:** a boss fought without MP and without hits, and from about level 57 any fight without MP, since the EXP is not read there. The switch `only_while_fighting` is for these.
+
+The code is `plugins/progression_tracker/fighting.ts` (what is a sign) and `session.ts` (the 20 seconds). The measurements are in the work item `2027-01-02-the-progression-tracker-starts-its-time-at-the-first-exp-gain-and-pauses-after-10-seconds-without-one`.
 
 `covered` (`rust/helpers/src/covered.rs`) says when a place of a list that is not read now (the mouse covers it) may be shown as it
 was read before: only while everything read shows that the list has not moved (the same key fields where both are known, the same
@@ -2617,7 +2629,7 @@ a plugin that is on needs them.
   - **The places of the panels stay for every plugin.** They say that a window is open and nothing of what stands in it. The Progression Tracker goes by the place of a player's shop, since what is bought there must not count as gained.
   - **A value or a reader that is in no list is given to nobody** but a plugin that does not say what it reads, and not to one that names every panel, so one that is new and forgotten is missed at once and never passed on by mistake.
   - **The line of a state is made once for each different portion,** when the first plugin with it needs it. With LeafPeek's four plugins these are the Debugger's own message and three states.
-- **One thing is lost:** turning the pages of one player's shop is no sign for the Progression Tracker that the player is there. Until 2026-12-29 it was one while the Market Analyzer was on, by chance. The mouse on another item of the shop still is one, since the Tracker names the descriptions, and a session that waited goes on by itself at it.
+- **One thing is lost:** turning the pages of one player's shop is no sign for the Progression Tracker that the player is there. Until 2026-12-29 it was one while the Market Analyzer was on, by chance. Since 2027-01-02 neither this nor the mouse on another item is one: the Tracker's time goes by signs of fighting alone.
 
 Work item `2026-12-24-leafpeek-reads-only-what-a-running-plugin-or-an-open-page-needs-and-the-debugger-is-off-until-the-player`, part 2.
 
@@ -2677,7 +2689,7 @@ the Progression Tracker's had one of its four numbers and the Market Analyzer's 
   It has no market value, since four columns do not fit half a page.
 - **It marks fewer rows than the plugin's page.** There a chip is paler from half the threshold on. On the card only a percent that reaches the threshold has one, as the overlay counts its deals, so what is coloured is a deal.
 - **The page gives up room for the card.** A drawing's limits hold all its lists, and the host refuses a drawing beyond them whole.
-- **The tracker's card has the pace of the last 10 minutes large,** as the overlay shows it under that name, and the session's average below it, since "EXP per hour" can mean either.
+- **The tracker's card has the pace of the last 10 minutes large,** as the overlay shows it under that name, and the session's average below it, since "EXP per fighting hour" can mean either.
 
 **A table's cell can name an item** (`item`, decided 2026-12-22), so that a display can show its icon beside the text. It is an ID or a name and
 never a file or an address, so a plugin cannot make LeafPeek load anything. The host turns it into the ID whose icon shows it, or leaves it out
@@ -4917,3 +4929,5 @@ The reviews of the code found six kinds of saves whose sizes, parts and list did
 **The Progression Tracker in TypeScript, the change-over (2027-01-01)**: it runs shut in now, and its files are saved with answers that come later. So an ended session is written as ended, added to the list, and only then removed from `current.json`, and a start finishes what was cut off. Seven states in which an older version or a crash can leave the files are opened in a browser and under `leafpeek run` (`tests/kept-sessions.json`): every session is in the list once. Older tests in the browser had clicked before the plugin had drawn, and that click was lost; a player cannot do so, for there is no button yet. Since every plugin of a page is in one process, what runs beside a measured plugin counts in its memory, so the measurement leaves it out there.
 
 **The older whole copy, reviews of the spec and plan (2026-12-31 and 2027-01-01)**: the review of saving only the changed parts found by reading that going on without damaged files could destroy the last whole copy of them, and a trial with the reader's own code proved it. Two reviews of the spec found two shorter ways to the same loss: one refused save and one file that cannot be read, and a second copy that does not open for one visit (section 12.5).
+
+**The Progression Tracker's time while fighting, review of the spec (2027-01-02)**: it found that a gain of EXP after minutes without a reading would have counted all of them, that HP and MP from before a pause could start the time at Resume, that one reward of mesos during a wait would have made the numbers per hour jump, and that the request for the inventory would have begun anew at every wait. Each has a rule and a test now (section on `Presence` and `Stretches`).

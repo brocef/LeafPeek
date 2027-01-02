@@ -1,0 +1,13 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The recording goes to tasks/boss-normal-attacks/ in the data folder.
+# Wanted: how long a fight with a boss goes without EXP, a fall of MP or a fall of HP, when no skill is used. No boss fight was ever recorded.
+# The Progression Tracker's time stands still after 20 seconds without one of them.
+title: A boss with normal attacks only
+work: leafpeek.work/2027-01-02-the-progression-tracker-starts-its-time-at-the-first-exp-gain-and-pauses-after-10-seconds-without-one
+kind: recording        # recording or capture
+platform: any          # mac, windows or any
+pictures: any          # exact, browser or any: may they come through a browser's screen sharing
+amount: 1              # how many results finish the task
+seconds: 300           # the longest one recording lasts
+instructions: |
+  Record 3 minutes or more of a fight with a boss, with normal attacks only.

@@ -168,7 +168,7 @@ For each silence of more than 10 seconds one line, when a sign ends it: `no sign
 - **`plugins/progression_tracker/fighting.ts`,** new: a class `Fighting` takes each state and event and gives the sign in it, or null: `{ at, from, readAt, words }`. `readAt` is when the EXP was last read before a gain, if that is more than 5 seconds ago, and else `at`. `from` is the same within 90 seconds, and else `at`. For MP and HP all three are one time.
 - **`session.ts`** holds the last sign, the 20 seconds and since when the clock runs. Its `leftOut` has the reason "idle" in place of "away". It is open from the last sign on, which is what makes the time shown that of the last sign, with no other change to the lengths. At a sign whose `from` is at most 20 seconds after the last one it is cancelled; otherwise it is ended at `from`. Then it is begun anew at `at`. Tried in a scratch program with the kit's `Stretches` and `RateTracker`, 300 evenings by chance with signs in order: the time never fell and always equalled the sum of the gaps of at most 20 seconds.
 - **A gain is in the rates** if the clock has run since `readAt` or before, and began before `at`.
-- **`card.ts`** makes its numbers anew at most every 10 seconds, and at once when `leftOut.since` changes. That would now be at every sign. So it goes by the pause, the time without the game and whether the session waits, and by nothing that changes at a sign.
+- **`card.ts`** makes its numbers anew at most every 10 seconds, and at once when `leftOut.since` changes. That would now be at every sign. So it goes by the pause and the time without the game, and by nothing that changes at a sign.
 
 ### Turned down
 
