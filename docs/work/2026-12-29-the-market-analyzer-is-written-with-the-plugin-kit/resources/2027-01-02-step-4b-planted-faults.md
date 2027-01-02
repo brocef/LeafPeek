@@ -61,7 +61,7 @@ Each was read, and an input that shows it was tried by hand where one seemed pos
 - **671,** the same hover as in the picture before. It then has two pictures, and has not moved.
 - **688,** a row that was found on no known page. `#whyOf` has given a reason already then.
 - **720.** The second is there only with the first.
-- **744,** some or every. With the hand known there is one row.
+- **744,** some or every. With the hand known there is one row, since rows lie apart: they are 36 pixels high and begin 40 apart.
 
 **`under-mouse.ts`**
 
@@ -87,8 +87,8 @@ The book's 5,264; 600,000 by chance (seeds 1 to 60, 10,000 each); 52,148 of whol
 
 ## What was found on the way
 
-- **A row whose name stays shortened never gets its stats.** The reader gives the whole name where only one item fits. Where several do, the row keeps "War B...", and no piece is called that. So `canBeCalled` says no, although `showsName` would allow it. Both versions do the same, and nothing was changed.
-- **One hover can give its tie twice,** as two alike hovers that wait, when a row that is not under the mouse sold between them. Both versions do. It is the same row with the same numbers.
+- **A row whose shortened name fits several items never comes here.** The reader leaves the whole row unread (`docs/design.md`, "Player shop"), so it has no price, and the player is told that the row does not read. `canBeCalled` says no to such a name, and that needs no mending.
+- **One hover can give its tie twice,** as two alike hovers that wait, when a row that is not under the mouse sold between them. Both versions do. It is the same row with the same numbers, and `Checks.add` leaves out the second. Step 10a has to keep that.
 
 ## The Rust tests and their successors
 
