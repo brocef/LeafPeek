@@ -8,12 +8,12 @@ All in `rust/market/src/`. A file becomes one of the same name in `plugins/marke
 
 | Step | Files (lines) | Its questions in the books | Tests in `rust/market/tests/` that get a successor |
 |---|---|---|---|
-| 3 | `rows` 155, `stocking` 249, `slot_sales` 231, `sold` 269, `pictures` 176, `small` 179, `field` 138, `names` 127, `pairing` 124, `dates` 122, `counts` 118, `ordered` 111, `worlds` 59, `shops` 46, `lib` 41, `stacks` 19, `spot` 5 | `market-visits`: 32 runs `listed`, and the functions (`pieces_sold`, `taken_over`, `same_page`, `dates`, `rows_moved_up`, `news`, `moves`, `compare`, `sold_between`, `full`) | `pages.rs` in part |
+| 3 | `rows` 155, `stocking` 249, `slot_sales` 231, `sold` 269, `pictures` 176, `small` 179, `field` 138, `names` 127, `pairing` 124, `dates` 122, `counts` 118, `ordered` 111, `worlds` 59, `shops` 46, `spot_price` 44, `lib` 41, `stacks` 19, `spot` 5 | `market-visits`: 32 runs `listed`, and the functions (`pieces_sold`, `taken_over`, `same_page`, `dates`, `rows_moved_up`, `news`, `moves`, `compare`, `sold_between`, `full`) | `pages.rs` in part, `spot_price.rs` |
 | 4a | `checks` 956, `later` 593, `groups` 194 | 70 runs `checks` | those beside the code |
 | 4b | `hovers` 1,010, `under_mouse` 543 | 154 runs `hovers`, 110 `under` | `unread_parts.rs` |
-| 5 | `visit` 506, `visits` 714 | 298 runs `visits` | `unnamed_shop.rs` in part |
+| 5 | `visit` 506, `visits` 714, `looks` 161 | 298 runs `visits` | `unnamed_shop.rs` in part |
 | 6 | `store` and `store/` 2,350, `db` 327 | `market-store`: `own_last`, `worlds_of`, `counts`, `previous`, `newest_world`, `values`, `earlier`, `sold`, `checked`, `checked_listings`, `wrote`, `rows` | `refused.rs`, `crashes.rs`, `reading.rs`, `unnamed_store.rs` |
-| 7 | `prices` 993, `verdict` 393, `scrolling` 232, `looks` 161, `npc` 49, `spot_price` 44 | `market-store`: `money`, `brief`, `mesos`, `percent`, `middle`, `mean`, `bundle_words`, `value_words`, `own_words`, `average_words`, `reachable`, `cost`, `judge` | `npc_price.rs`, `spot_price.rs`, `spot_values.rs`, `unnamed_prices.rs` |
+| 7 | `prices` 993, `verdict` 393, `scrolling` 232, `npc` 49 | `market-store`: `money`, `brief`, `mesos`, `percent`, `middle`, `mean`, `bundle_words`, `value_words`, `own_words`, `average_words`, `reachable`, `cost`, `judge` | `npc_price.rs`, `spot_values.rs`, `unnamed_prices.rs` |
 | 8 | new, with `store/opening` 406 as the model for old files | `market-store`: 13 `opening` | `opening.rs` |
 | 9 | `page` and `page/` 2,035 | `market-store`: 683 `parts`, 217 `search` | `pages.rs` |
 | 10a | `analyzer` 819, `analyzer/shop` 695, `labels` 351, `checking` 326, `known` 38 | `market-played` in part | `labels_follow.rs`, `buy_item_recordings.rs` |
@@ -25,8 +25,9 @@ Together 16,218. `proof.rs` and `proof/` (2,176) are not moved.
 
 - `visit` keeps checks, so 5 needs 4a. `hovers` needs no visit, so 4b can go beside 5.
 - `checks` and `later` need each other, and so do `rows`, `slot_sales`, `stacks` and `stocking`.
+- The store needs `spot_price` and `looks`, so these come before it. `npc` needs `under_mouse`, and so does `page/cells`.
 - `prices` asks the store. `scrolling` needs only item tables and prices that are handed in.
-- `analyzer` needs the page's types `Told` and `Shop` (`page/shop.rs`), not its code. 9 and 10a agree on them first.
+- `analyzer` needs the page's types, not its code: `Told`, `Shop`, `ShopRow`, `NoShop`, `Why`, `Advice` and `Action`. They are written before 9, 10a and 10b begin.
 
 **Old files** of a LeafPeek before 0.4.0 can lack tables and columns (`store/opening.rs`, `ADDED`, `REQUIRED`, `UNNAMED`). The Rust version adds them. The new one may not write to the old file, so it reads what is there and takes the rest as not known.
 
@@ -81,7 +82,7 @@ Together 16,218. `proof.rs` and `proof/` (2,176) are not moved.
 | `web/library/src/reader/plugins/own.ts` | names the built files | 12: one more |
 | `rust/leafpeek/src/price.rs`, `rust/leafpeek/tests/old_folder.rs`, `rust/dev/src/commands_book.rs` | `leafpeek price` | 12: goes, with the command's part in its book's comparison. The book keeps its lines |
 | `rust/dev/src/evenings.rs`, `together.rs`, `visits.rs`, `market_store.rs`, `npc_prices.rs`, `otherwise.rs` and its list, `rust/web/src/proof/market.rs` | compare the old books | 13: go. Parts of `newer.rs` that other books need stay |
-| `rust/dev/src/played/market/` | writes `market-played` and evenings by chance | 13: goes, after the last evenings by chance |
+| `rust/dev/src/played/`, with `market/`, `playing.rs`, `mod.rs` | writes and compares `market-played`, and evenings by chance. No other plugin has a book there any more | 13: goes, after the last evenings by chance. What another book still uses of it stays |
 | `rust/dev/src/hidden.rs` | the scene of this plugin in `hidden.jsonl.gz` | 12: as with the Debugger, its drawing comes from a book that `npm test` holds |
 | `rust/dev/src/plugin_program.rs`, `on_and_off.rs` | the plugin as a program; what it reads | 12: gone for the first; the second reads the new manifest |
 | `rust/dev/src/replay_live/counted.rs` | counts visits, rows and sales | 12: reads `market.sqlite3` |
