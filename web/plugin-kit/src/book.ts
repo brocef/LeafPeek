@@ -200,6 +200,7 @@ function* played(plugin: Plugin | PluginFile, text: string, { sha256, turned, da
       rows = ofDatabase && new DatabaseOfRun(stage, ofDatabase);
       ahead = line.ahead ?? 0;
       if (!Number.isSafeInteger(ahead)) throw new Error(`line ${number} has an ahead that is no whole number`);
+      stage.seconds = ahead; // LeafPeek's own clock begins at 0, and the plugin may look at the computer's while it starts
     } else if (line.ahead !== undefined) throw new Error(`line ${number} has ahead, which belongs into the first line of a run`);
     found.messages += 1;
     const message = changed(state, line.given) as ToPlugin;
@@ -263,7 +264,7 @@ function* played(plugin: Plugin | PluginFile, text: string, { sha256, turned, da
  * Plays every run of a book with the plugin. `text`: the whole book, unpacked. One whose first line says how many `runs` and `messages` it has is refused where it has others.
  *
  * The clocks are the book's: `seconds` says the time of the last state, unless a line names another. Numbers are compared as numbers, so 1.0 is 1. It waits for nothing, so a book of a plugin with files or a database is for `playBookInTurn`. A run's first line can say how many
- * seconds the computer's clock is `ahead` of LeafPeek's own: then `seconds` is so much more than the time of the last state.
+ * seconds the computer's clock is `ahead` of LeafPeek's own: then `seconds` is so much more than the time of the last state, and just that before the first one.
  */
 export function playBook(plugin: Plugin | PluginFile, text: string, given: Given = {}): PlayedBook {
   const { value, done } = played(plugin, text, given, false).next();

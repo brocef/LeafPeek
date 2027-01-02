@@ -89,6 +89,24 @@ fn in_every_evening_the_clocks_are_far_apart() -> Result<(), String> {
     Ok(())
 }
 
+/// The kit's player means the same by a book (`web/plugin-kit/src/book.ts`): a plugin may look at the clock while it starts, before any state.
+#[test]
+fn the_computer_s_clock_is_ahead_from_the_start() -> Result<(), String> {
+    let runs = runs(Of::Market)?;
+    let state = runs.iter().flat_map(|run| &run.steps).map(|step| &step.message).find(|message| is_state(message)).ok_or("no state")?;
+    let time = state.get("time").and_then(Json::number).ok_or("no time")?;
+    let (mut playing, hello) = (Playing::new(1_296_000_000)?, messages::hello(Of::Market, Object::default()));
+    let beside = |clock| Beside { clock, ..Beside::default() };
+    assert_eq!(playing.clock.get(), 1_296_000_000.0);
+    playing.tell(&beside(None), &hello)?;
+    assert_eq!(playing.clock.get(), 1_296_000_000.0);
+    playing.tell(&beside(None), state)?;
+    assert_eq!(playing.clock.get(), 1_296_000_000.0 + time);
+    playing.tell(&beside(Some(7.0)), &hello)?;
+    assert_eq!(playing.clock.get(), 7.0);
+    Ok(())
+}
+
 /// With the computer's clock ahead a visit is dated by it, whatever LeafPeek's says.
 #[test]
 fn a_visit_is_dated_by_the_computer_s_clock() -> Result<(), String> {
