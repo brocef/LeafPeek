@@ -1,5 +1,6 @@
 //! Plays the steps of the answer book of the visits (`tools/answers_market_visits.py`, which tells its form) and says what they gave, in Python's form.
 
+mod checked;
 pub mod evening;
 pub mod folder;
 mod listed;
@@ -654,6 +655,8 @@ enum Its {
 pub struct Run {
     its: Its,
     visits: Vec<Shared>,
+    /// Of a run of checks: those of the part of the own shop's visit before this one. No book has it.
+    part: Option<std::boxed::Box<Checks>>,
 }
 
 impl Run {
@@ -666,7 +669,7 @@ impl Run {
             "listed" => Its::Listed(Listed::default()),
             _ => return Err(format!("a run of {of}")),
         };
-        Ok(Self { its, visits: Vec::new() })
+        Ok(Self { its, visits: Vec::new(), part: None })
     }
 
     /// The number of a visit, by which the book knows it.
@@ -681,7 +684,8 @@ impl Run {
     pub fn told(&self, visit: usize) -> Option<Object> {
         match &self.its {
             Its::Visits(_) => self.visits.get(visit).map(|visit| told_visit(&visit.borrow())),
-            Its::Checks(checks) => Some(told_checks(checks)),
+            Its::Checks(checks) if visit == 0 => Some(told_checks(checks)),
+            Its::Checks(_) => self.part.as_ref().filter(|_| visit == 1).map(|part| told_checks(part)),
             Its::Listed(listed) => Some(told_list(listed)),
             Its::Hovers(_) | Its::Under(_) => None,
         }
@@ -689,6 +693,7 @@ impl Run {
 
     fn with_checks<T>(&mut self, step: &Json, ask: impl FnOnce(&mut Checks) -> T) -> Result<T, Wrong> {
         match &mut self.its {
+            Its::Checks(_) if step.get("part").and_then(Json::truth) == Some(true) => Ok(ask(self.part.as_mut().ok_or("no part before this one")?)),
             Its::Checks(checks) => Ok(ask(checks)),
             _ => Ok(ask(&mut self.visits.get(place(step, "visit")?).ok_or("a visit that is not known")?.borrow_mut().checks)),
         }
@@ -863,7 +868,7 @@ impl Run {
                 let found = self.with_checks(step, |checks| later::seen_then(checks, spot, |_| fits))?;
                 return Ok(Object::new().with("found", told_held(found.as_ref())));
             }
-            _ => return Err(format!("{what} is not known")),
+            _ => return self.play_part(what, step),
         }
         Ok(Object::new())
     }

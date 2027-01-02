@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 
 use types::{Json, Object};
 
-use super::{Wrong, all, field, list, point, row, rows, text_of, told_picture, told_text, told_waiting, visited, whole};
+use super::{Wrong, all, checked, field, list, point, row, rows, text_of, told_picture, told_text, told_waiting, visited, whole};
 use crate::counts::{Counts, Sold};
 use crate::dates::{Dates, Visited, same_shop};
 use crate::field::{Exact, Field, divided};
@@ -268,7 +268,7 @@ pub(super) fn answer(name: &str, given: &Json) -> Result<Json, Wrong> {
             let its = field(given, "number")?.whole().ok_or(NOT_ITS_FORM)?;
             Some(all([can_be_slot(its).into(), can_be_rows(its).into(), stored_pages(Some(its)).into(), stored_pages(None).into()]))
         }
-        _ => return Err(format!("the function {name} is not known")),
+        _ => return checked::answer(name, given),
     };
     found.ok_or_else(|| format!("{name}: {NOT_ITS_FORM}"))
 }
