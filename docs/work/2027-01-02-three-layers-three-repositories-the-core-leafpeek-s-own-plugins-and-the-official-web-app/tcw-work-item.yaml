@@ -1,0 +1,9 @@
+tcw-version: 4.5.0
+title: 'Three layers, three repositories: the core, LeafPeek''s own plugins and the
+  official web app'
+stage: request
+priority: medium
+blocked-by:
+- leafpeek.work/2027-01-02-leafpeek-keeps-what-it-knows-of-the-game-and-the-debugger-shows-that-in-place-of-what-the-newest-picture
+- leafpeek.work/2026-12-30-players-run-leafpeek-in-the-browser-plugins-stand-apart-from-the-core-and-the-overlay-only-draws/2027-01-02-each-of-leafpeek-s-own-plugins-is-a-project-of-its-own-with-its-own-readme-and-leafpeek-s-readme-is-for
+- leafpeek.work/2026-12-29-nothing-in-the-core-knows-leafpeek-s-own-plugins
