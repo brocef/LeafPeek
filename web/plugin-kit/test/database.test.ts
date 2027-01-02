@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { playCase } from "../../../tests/plugin-database.mjs";
+import { filesThatLie, playCase } from "../../../tests/plugin-database.mjs";
 import type { Piece } from "../src/database-place.js";
 import { Program, moduleOf } from "../src/database-program.js";
 import { DatabasesOfPlugin } from "../src/database.js";
@@ -19,7 +19,7 @@ import { type With, event, playInTurn, state } from "../src/testing.js";
 import { type End, NO_CARGO, NO_STORE, buildReader, hasCargo, inTheMemory, inTheReader, kitAt, onTheDisk, store } from "./database-places.js";
 import { manifest } from "./given.js";
 
-interface Case { what: string; room?: number; clock?: "runs"; steps: object[] }
+interface Case { what: string; room?: number; clock?: "runs"; lies?: object; steps: object[] }
 const { cases }: { cases: Case[] } = JSON.parse(readFileSync(new URL("../../../tests/plugin-database.json", import.meta.url), "utf8"));
 const OLD = readFileSync(new URL("../../../tests/from_0_4_0/folder/plugin-data/market_analyzer/scans.sqlite3", import.meta.url));
 const DB = "made-up.sqlite3";
@@ -92,14 +92,24 @@ describe.runIf(store).each(ENDS)("a database %s", (where, isThere, why, made) =>
     for (let taken = 0; left - taken > bytes; taken += 1_000_000) await end.write(`filling-${taken}.txt`, new Uint8Array(Math.min(1_000_000, left - taken - bytes)));
   }
 
-  for (const { what, room, clock, steps } of cases) its(what, async () => {
+  for (const { what, room, clock, lies, steps } of cases) its(what, async () => {
     if (room !== undefined) await roomFor(room);
-    let time = 0, breaks = 0;
+    for (const [name, bytes] of Object.entries(filesThatLie(lies))) await end.write(name, bytes);
+    let time = 0, breaks = 0, breaksProgram = false;
     const kit = kitAt(end, {
-      ...(clock === "runs" && { now: () => (time += 100) }),
+      now() {
+        if (breaksProgram) { breaksProgram = false; throw new Error("the clock broke"); } // which stands for any trap in the program
+        return clock === "runs" ? (time += 100) : 1_800_000_000_000;
+      },
       change: (piece, hands) => ((breaks -= 1) >= 0 ? Promise.reject(new Error("it broke")) : hands()),
     });
-    const outside = { write: (name: string, text: string) => end.write(name, utf8(text)), read: async (name: string) => { const bytes = await end.look(name); return bytes && new TextDecoder().decode(bytes); }, breaks: (times: number) => { breaks = times; } };
+    const outside = {
+      read: (name: string) => end.look(name),
+      async somebody(name: string) { const bytes = (await end.look(name))!; bytes[63] = 7; await end.write(name, bytes); },
+      fills: (bytes: number) => end.write("more.txt", new Uint8Array(bytes)),
+      breaks: (times: number) => { breaks = times; },
+      breaksProgram: () => { breaksProgram = true; },
+    };
     expect(await playCase(kit.databases.databases, structuredClone(steps), outside)).toEqual([]);
   }, 60_000); // a sort that fills the memory takes a second or two, and more beside other tests
 
@@ -151,7 +161,11 @@ describe.runIf(store).each(ENDS)("a database %s", (where, isThere, why, made) =>
     const next = kitAt(end);
     await kindOf(() => next.databases.databases.open(DB));
     await next.files.files.move(DB, "made-up-damaged.sqlite3");
-    if (!beside) await (await next.databases.databases.open(DB)).close();
+    if (beside) { // it stays under the old name, and nothing opens there as long as it does (docs/plugins.md, "A database")
+      expect(await kindOf(() => next.databases.databases.open(DB))).toBe("journal");
+      await next.files.files.remove(DB + beside);
+    }
+    await (await next.databases.databases.open(DB)).close();
   });
 
   its("a file from elsewhere that becomes shorter with each deletion is as short in LeafPeek", async () => {
