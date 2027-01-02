@@ -7,7 +7,13 @@
 /** A word from a list that can grow. Handle the words that you do not know. */
 export type Word<T extends string> = T | (string & {});
 
-export type WhyOld = Word<"covered" | "out_of_sight" | "could_be_exchanged" | "being_checked">;
+export type WhyOld = Word<
+  | "covered"
+  | "out_of_sight"
+  | "too_long_between_looks" // it could have changed and come back unseen
+  | "could_be_exchanged" // for another one that looks the same
+  | "being_checked"
+>;
 export type WhyMissing = Word<
   | "never_seen"
   | "does_not_read"
@@ -18,7 +24,7 @@ export type WhyMissing = Word<
   | "not_built_yet"
 >;
 
-/** `sure`: seen, with no sign that it changed. `was`: so when last seen. `missing`: not known. */
+/** `sure`: seen, with no sign that it changed, and no time in which it could change unseen. `was`: so when last seen. `missing`: not known. */
 export type Known<T> =
   | { is: "sure"; value: T; seen_at: Seconds }
   | { is: "was"; was: T; seen_at: Seconds; why: WhyOld }
