@@ -26,8 +26,9 @@ const ROOM = 100_000_000;
 const NUMBER = "the row's number";
 const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 const clock = (): number => 0;
-let module: Promise<Module> | undefined;
-const compiled = (): Promise<Module> => (module ??= storeInNode().then(moduleOf));
+// Not called `module`: a test runner can put the built kit into a function that has a `module` already
+let sqlite: Promise<Module> | undefined;
+const compiled = (): Promise<Module> => (sqlite ??= storeInNode().then(moduleOf));
 
 /** An object for the rows, by their numbers. */
 const byNumber = (rows: Iterable<Row>): Record<string, Row> => Object.fromEntries([...rows].map((row) => [String(row[0]), row]));
