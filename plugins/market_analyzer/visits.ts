@@ -52,6 +52,9 @@ export interface Shop {
   readonly server: string | null;
 }
 
+const compareShops = (one: Shop, other: Shop): number =>
+  compareTexts(one.seller, other.seller) || Number(one.server !== null) - Number(other.server !== null) || compareTexts(one.server ?? "", other.server ?? "");
+
 const shopText = ({ seller, server }: Shop): string => JSON.stringify([seller, server]);
 
 /** What is known beside the shop in a picture, each where it is known. */
@@ -127,7 +130,8 @@ export class Visits {
 
   get open(): Visit | null { return this.#open; }
 
-  get stocked(): readonly Shop[] { return this.#stocked.keys(); }
+  /** By their sellers, and of one seller's the one without a world first, as in Rust. */
+  get stocked(): readonly Shop[] { return this.#stocked.keys().sort(compareShops); }
 
   /** The shops that the store has as being stocked when it is opened. */
   told(stocked: Iterable<Shop>): void { for (const { seller, server } of stocked) this.#stocked.set({ seller, server }, null); }

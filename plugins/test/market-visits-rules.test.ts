@@ -308,6 +308,15 @@ test("a question to the store that fails in the middle of a picture loses the vi
 
 // --- What no question asks ---
 
+/** The questions tell of them in another order. As the `BTreeSet` in Rust: also by a letter's code and not by JavaScript's units, and a world that is an empty text is one. */
+test("the shops that are being stocked come by their sellers and worlds, however they were told", () => {
+  const visits = new Visits(LEAFPEEK), inOrder = [["A", null], ["A", ""], ["A", "Bera"], ["A", "Scania"], ["Z", null], ["a", "Bera"], ["\ue000", null], ["\u{1f341}", null]] as const;
+  visits.told([4, 7, 3, 0, 6, 2, 5, 1].map((at) => ({ seller: inOrder[at]![0], server: inOrder[at]![1] })));
+  expect(visits.stocked.map(({ seller, server }) => [seller, server])).toEqual(inOrder);
+  visits.told([{ seller: "B", server: null }]);
+  expect(visits.stocked.map(({ seller }) => seller)).toEqual(["A", "A", "A", "A", "B", "Z", "a", "\ue000", "\u{1f341}"]);
+});
+
 /** As many visits without a channel as are remembered: the oldest is left out once one more comes. */
 test("a channel that is read late goes to the newest 500 visits", () => {
   const visits = new Visits(LEAFPEEK), found: Visit[] = [];

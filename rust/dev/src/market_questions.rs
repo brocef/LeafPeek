@@ -83,14 +83,8 @@ impl Answering {
                 let changed: Object = now.iter().filter(|(name, value)| is_new(name, value)).map(|(name, value)| (name, value.clone())).collect();
                 visits.set(number.to_string(), changed);
             }
-            // Hovers say all with each step, as the books have it; a run of visits or of looks begins with none
-            let is_wrong = match self.of.as_str() {
-                "hovers" | "under" => !told.is_empty(),
-                "visits" | "looks" => false,
-                _ => told.is_empty(),
-            };
-            if is_wrong {
-                return Err("the run says nothing of its object, or says it twice".to_owned());
+            if let Some(why) = missing(&self.of, &gave, &self.before, &told) {
+                return Err(format!("{why}, after {}", step.written()));
             }
             (self.before, self.gave) = (told, gave.clone());
             line = step.object().cloned().unwrap_or_default();
@@ -110,6 +104,30 @@ impl Answering {
     fn told(&self) -> Option<Object> {
         self.before.first().cloned()
     }
+}
+
+/// What an answer lacks that has to be there, so that no question is asked whose answer is not complete. `gave`: what the step gave; `before` and `told`: what each object said before it, and says now.
+fn missing(of: &str, gave: &Object, before: &[Object], told: &[Object]) -> Option<String> {
+    match of {
+        // These say all with each step, as the books have it
+        "hovers" | "under" => return (!told.is_empty()).then(|| "the run says twice what its object is".to_owned()),
+        // A run begins with none of them, but each that a step names is there
+        "visits" | "looks" => {
+            let list = |name: &str| gave.get(name).and_then(Json::list).unwrap_or_default();
+            let ended = list("out").iter().filter_map(|out| out.list()?.first());
+            let named = ended.chain(list("found")).chain(gave.get("out")).chain(gave.get("open")).filter_map(Json::whole);
+            if let Some(number) = named.max().filter(|number| usize::try_from(*number).map_or(true, |number| number >= told.len())) {
+                return Some(format!("the run says nothing of number {number}"));
+            }
+        }
+        _ if told.is_empty() => return Some("the run says nothing of its object".to_owned()),
+        _ => {}
+    }
+    if told.len() < before.len() {
+        return Some(format!("the run says nothing of number {} any more", told.len()));
+    }
+    let gone = before.iter().zip(told).enumerate().find_map(|(number, (before, now))| before.iter().find(|(name, _)| !now.has(name)).map(|(name, _)| (number, name)));
+    gone.map(|(number, name)| format!("number {number} has no field {name} any more"))
 }
 
 fn listed(seed: u64, many: usize) -> Result<String, String> {
@@ -793,6 +811,27 @@ mod tests {
                 asked += 1;
             }
             assert!(asked > least, "{asked}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn an_answer_that_is_not_complete_is_refused() -> Result<(), String> {
+        let object = |text: &str| Json::parse(text)?.object().cloned().ok_or_else(|| text.to_owned());
+        let (nothing, one) = (Object::new(), [object(r#"{"seen": 1, "rows": []}"#)?]);
+        let named = |of: &str, gave: &str, told: &[Object]| Ok::<_, String>(missing(of, &object(gave)?, &[], told).is_some());
+        for gave in [r#"{"out": [[0, true], [1, false]], "open": null}"#, r#"{"out": [], "open": 1}"#, r#"{"found": [1]}"#] {
+            assert!(named("visits", gave, &one)?, "{gave}");
+        }
+        assert!(named("looks", r#"{"out": 1}"#, &one)? && named("looks", r#"{"out": 0}"#, &[])?);
+        assert!(!named("visits", r#"{"out": [[0, false]], "open": 0}"#, &one)? && !named("visits", r#"{"out": [], "open": null}"#, &[])?);
+        assert!(!named("visits", r#"{"found": [["Opal", null, "Etc", 5.0, 9, null]]}"#, &one)?); // sales, and no numbers
+        assert!(named("listed", "{}", &[])? && !named("listed", "{}", &one)? && named("under", "{}", &one)? && !named("under", "{}", &[])?);
+        // What was said before is said again
+        let fewer = [object(r#"{"seen": 2}"#)?];
+        for of in ["visits", "looks", "listed", "checks"] {
+            assert!(missing(of, &nothing, &one, &fewer).is_some_and(|why| why.contains("rows")) && missing(of, &nothing, &one, &[]).is_some());
+            assert!(missing(of, &nothing, &fewer, &one).is_none());
         }
         Ok(())
     }
