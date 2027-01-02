@@ -1,0 +1,460 @@
+// The Market Analyzer's tables, and how a day of shop visits is summed up: days reckoned by hand, stores made by chance, and what becomes of a day when a statement fails. That no price changes by it shows `node tools/market-year.mjs`.
+import type { Database } from "@leafpeek/plugin-kit";
+import { beforeEach, describe, expect, test } from "vitest";
+import { dayOf, daysBefore, due, sumUp } from "../market_analyzer/store/days.js";
+import { makeTables, TABLES, VERSION } from "../market_analyzer/store/tables.js";
+import { opened } from "./market-database.js";
+import { chance } from "./market-days-model.js";
+
+const DAY = 86_400;
+const [MEAT, STAR, CAP] = [1, 2, 3], [A, B] = [1, 2];
+
+/** A row of a shop. */
+interface Row { item: number; price: number; bundle: number; count: number; sold: 0 | 1; rows: number }
+const sold = (rows: number, price = 100): Row => ({ item: MEAT, price, bundle: 1, count: 0, sold: 1, rows });
+const offered = (price: number, more: Partial<Row> = {}): Row => ({ item: MEAT, price, bundle: 1, count: 1, sold: 0, rows: 1, ...more });
+
+interface Visit {
+  hour?: number;
+  world?: number | null;
+  title?: string;
+  own?: 0 | 1;
+  /** Noticed sales. */
+  sales?: { each: number; pieces: number; item?: number }[];
+  /** Looks at equipment: its price, and whether it was sold. */
+  looks?: { price: number; sold: 0 | 1; stats?: number; left?: number; ended?: number | null }[];
+}
+
+/** A store with three items, two worlds, and as many visits as a test writes. */
+class Store {
+  #number = 0;
+  constructor(readonly db: Database) {}
+
+  /** As it was made, with nothing in it but the items and the worlds. */
+  begin(): void {
+    this.#number = 0;
+    const { db } = this, tables = db.ask<{ name: string }>("select name from sqlite_schema where type = 'table' and name <> 'total'");
+    db.whole(() => {
+      for (const { name } of tables) db.change(`delete from ${name}`);
+      db.change("update total set many = 0");
+      db.change("insert into item values (1, 'Meat', 1, 'Etc', null, null, 100000), (2, 'Star', 2070005, 'Use', null, null, null), (3, 'Cap', 1000, 'Equip', null, null, null)");
+      db.change("insert into world values (1, 'A', null), (2, 'B', null)");
+      db.change("insert into totals values (1, '[]'), (2, '[1]')");
+      db.change("insert into stats values (1, '[]', 1), (2, '[1]', 2)");
+    });
+  }
+
+  visit(seller: number, day: number, rows: readonly Row[], { hour = 1, world = A, title = `t${seller}`, own = 0, sales = [], looks = [] }: Visit = {}): number {
+    const { db } = this, number = (this.#number += 1), at = day * DAY + hour * 3600;
+    db.change("insert or ignore into seller values (?, ?)", [seller, `s${seller}`]);
+    db.change("insert into visit values (?, ?, ?, 1, 'm', ?, ?, ?, 1, ?, 1, 0, 0, 1)", [number, seller, world, title, at, at, own]);
+    if (world !== null) db.change("insert or ignore into seller_world values (?, ?)", [seller, world]);
+    rows.forEach((one, n) => db.change("insert into offer values (?, ?, ?, ?, ?, ?, ?, ?, null)", [one.item, number, n, one.price, one.bundle, one.count, one.sold, one.rows]));
+    sales.forEach(({ item = MEAT, each, pieces }, n) => db.change("insert into sale values (?, ?, ?, ?, ?, ?)", [item, at, number, n, each, pieces]));
+    looks.forEach(({ price, sold: isSold, stats = 1, left = 0, ended = null }, n) => db.change("insert into looked values (3, ?, ?, ?, 1, ?, ?, 0, null, null, 0, ?, ?, null)", [number, n, price, stats, left, ended, isSold]));
+    return number;
+  }
+
+  /** A shop whose seller did not read. */
+  look(title: string, day: number, rows: readonly Row[], { hour = 1, world = A as number | null } = {}): void {
+    const { db } = this, number = (this.#number += 1), at = day * DAY + hour * 3600;
+    db.change("insert into unnamed values (?, ?, 1, 'm', ?, ?, ?)", [number, world, title, at, at]);
+    rows.forEach((one, n) => db.change("insert into unnamed_offer values (?, ?, ?, ?, ?, ?, ?, ?)", [one.item, number, n, one.price, one.bundle, one.count, one.sold, one.rows]));
+  }
+
+  /** Sums up every day that there is. */
+  all(): void { for (const day of daysBefore(this.db, 1000)) sumUp(this.db, day); }
+
+  rows(question: string): unknown[][] { return this.db.ask(question).map((row) => Object.values(row)); }
+  /** For each day how many sold rows and noticed pieces its sums have. */
+  get sales(): unknown[][] { return this.rows("select day, sum(rows) as rows, sum(pieces) as pieces from day_sale group by day order by day"); }
+  get soldRows(): unknown[][] { return this.sales.map(([day, rows]) => [day, rows]); }
+}
+
+const made = await opened();
+makeTables(made.db);
+const store = new Store(made.db), { db } = store;
+beforeEach(() => store.begin());
+
+test("the tables are made by the kit's own SQLite, each statement by itself", async () => {
+  const { db: its } = await opened();
+  for (const one of TABLES) its.run(one);
+  expect(its.ask("pragma user_version")).toEqual([{ user_version: VERSION }]);
+  expect([VERSION, its.ask("select count(*) as tables from sqlite_schema where type = 'table'")]).toEqual([2, [{ tables: 23 }]]);
+  expect(its.ask("select what, many from total order by what").map(({ what, many }) => [what, many])).toEqual([["offers", 0], ["rows", 0], ["sales", 0], ["visits", 0]]);
+  expect(its.ask("pragma quick_check")).toEqual([{ quick_check: "ok" }]);
+});
+
+describe("sold rows count on the last day that saw them", () => {
+  test.each<[string, [day: number, rows: number][], [day: number, rows: number][]]>([
+    ["2 and then 1", [[10, 2], [11, 1]], [[10, 1], [11, 1]]],
+    ["1 and then 2", [[10, 1], [11, 2]], [[11, 2]]],
+    ["2, 1 and 2, five days apart", [[10, 2], [15, 1], [20, 2]], [[20, 2]]],
+    ["2, 1, 2, 1 and 2", [[10, 2], [15, 1], [20, 2], [25, 1], [30, 2]], [[30, 2]]],
+    ["2, 1 and 2, 35 days apart in all", [[10, 2], [30, 1], [45, 2]], [[45, 2]]],
+    ["the same twice on one day", [[10, 1], [10, 1]], [[10, 1]]],
+  ])("%s", (_, visits, wanted) => {
+    for (const [day, rows] of visits) store.visit(1, day, [sold(rows)]);
+    store.all();
+    expect(store.soldRows).toEqual(wanted);
+  });
+
+  test("another price, another bundle, another seller and another world are other rows", () => {
+    store.visit(1, 10, [sold(1)]);
+    store.visit(1, 11, [sold(1, 120), { ...sold(1, 100), bundle: 2 }]);
+    store.visit(2, 11, [sold(1)]);
+    store.visit(1, 11, [sold(1)], { world: B });
+    store.all();
+    expect(store.rows("select day, world, shops, rows, lowest, middle, highest from day_sale order by day, world")).toEqual([[10, A, 1, 1, 100, 100, 100], [11, A, 2, 3, 85, 92.5, 100], [11, B, 1, 1, 100, 100, 100]]);
+  });
+});
+
+describe("noticed sales", () => {
+  test("one counts once, though its sold row stands for two days", () => {
+    store.visit(1, 10, [sold(1)], { sales: [{ each: 100, pieces: 2 }] });
+    store.visit(1, 11, [sold(1)]);
+    store.all();
+    expect(store.sales).toEqual([[10, 0, 2], [11, 1, 0]]);
+  });
+  test("two without a row", () => {
+    store.visit(1, 10, [], { sales: [{ each: 200, pieces: 3 }, { each: 200, pieces: 4 }] });
+    store.all();
+    expect(store.sales).toEqual([[10, 2, 7]]);
+  });
+  test("one, and its row seen later without the seller", () => {
+    store.visit(1, 10, [], { sales: [{ each: 100, pieces: 2 }] });
+    store.look("t1", 11, [sold(1)]);
+    store.all();
+    expect(store.sales).toEqual([[10, 0, 2], [11, 1, 0]]);
+  });
+  test("three, of which a later look without the seller shows 1 row at 100 and 2 bundles of two at 200: the higher number counts, and not both", () => {
+    store.visit(1, 10, [], { sales: [1, 2, 3].map((pieces) => ({ each: 100, pieces })) });
+    store.look("t1", 11, [sold(1), { ...sold(2, 200), bundle: 2 }]);
+    store.all();
+    expect(store.sales).toEqual([[10, 1, 6], [11, 3, 0]]);
+  });
+
+  test("and with the seller both count", () => {
+    store.visit(1, 10, [], { sales: [1, 2, 3].map((pieces) => ({ each: 100, pieces })) });
+    store.visit(1, 11, [sold(1), { ...sold(2, 200), bundle: 2 }]);
+    store.all();
+    expect(store.sales).toEqual([[10, 0, 6], [11, 3, 0]]);
+  });
+
+  test("the same on one day", () => {
+    store.visit(1, 10, [], { sales: [{ each: 100, pieces: 2 }] });
+    store.look("t1", 10, [sold(1)], { hour: 5 });
+    store.all();
+    expect(store.sales).toEqual([[10, 1, 2]]);
+  });
+  test("a stack of stars, whose row has the price of the stack", () => {
+    store.visit(1, 10, [{ item: STAR, price: 5000, bundle: 700, count: 0, sold: 1, rows: 1 }], { sales: [{ item: STAR, each: 5000, pieces: 1 }] });
+    store.all();
+    expect(store.rows("select rows, pieces, lowest, highest from day_sale")).toEqual([[1, 1, 5000, 5000]]);
+  });
+});
+
+describe("prices", () => {
+  test("one for the spot counts for nothing", () => {
+    store.visit(1, 10, [sold(1, 100_000), offered(100_000), offered(90, { count: 5 })], { sales: [{ each: 100_000, pieces: 1 }] });
+    store.all();
+    expect([store.sales, store.rows("select shops, rows, pieces, lowest from day_offer")]).toEqual([[], [[1, 1, 5, 90]]]);
+  });
+  test("a stack of stars has one price, and a bundle has one for each piece", () => {
+    store.visit(1, 10, [{ ...offered(5000), item: STAR, bundle: 700 }, offered(500, { bundle: 10, count: 3, rows: 2 })]);
+    store.all();
+    expect(store.rows("select item, lowest, rows, pieces from day_offer order by item")).toEqual([[MEAT, 50, 2, 60], [STAR, 5000, 1, 700]]);
+  });
+  test("two shops that ask the same are two", () => {
+    store.visit(1, 10, [offered(80)]);
+    store.visit(2, 10, [offered(80)]);
+    store.all();
+    expect(store.rows("select shops, rows from day_offer")).toEqual([[2, 2]]);
+  });
+  test("each shop has one price, its lowest: of 1 to 7 shops the lowest, the quarters and the middle", () => {
+    for (const shops of [1, 2, 3, 4, 5, 6, 7]) for (let shop = 1; shop <= shops; shop += 1) store.visit(shop, shops, [offered(shop * 10), offered(900)]);
+    store.all();
+    expect(store.rows("select shops, rows, lowest, quarter, middle, upper from day_offer order by day")).toEqual([
+      [1, 2, 10, 10, 10, 10], [2, 4, 10, 10, 15, 20], [3, 6, 10, 10, 20, 30], [4, 8, 10, 10, 25, 30], [5, 10, 10, 20, 30, 40], [6, 12, 10, 20, 35, 50], [7, 14, 10, 20, 40, 60],
+    ]);
+  });
+  test("a row that was only there when the own shop opened is none", () => {
+    store.visit(1, 10, [offered(80, { rows: 0 })], { own: 1 });
+    store.all();
+    expect([store.rows("select * from day_offer"), store.rows("select seen from item where id = 1")]).toEqual([[], [[null]]]);
+  });
+  test("what sold in a shop at several prices counts once for the shop, at their middle", () => {
+    store.visit(1, 10, [sold(1, 100), sold(5, 200), sold(1, 600)]);
+    store.visit(2, 10, [sold(1, 300)]);
+    store.all();
+    expect(store.rows("select shops, rows, lowest, middle, highest from day_sale")).toEqual([[2, 8, 200, 250, 300]]);
+  });
+});
+
+describe("a shop whose seller did not read", () => {
+  const both = [offered(80, { count: 5 }), sold(1)];
+  test("counts by its title", () => {
+    store.look("x", 10, both);
+    store.look("x", 11, [sold(1)]);
+    store.all();
+    expect([store.rows("select day, shops from day_offer"), store.soldRows]).toEqual([[[10, 1]], [[11, 1]]]);
+  });
+  test("counts once together with the same shop under its seller, on one day", () => {
+    store.look("t1", 10, both);
+    store.visit(1, 10, both, { hour: 2 });
+    store.all();
+    expect([store.rows("select shops from day_offer"), store.soldRows]).toEqual([[[1]], [[10, 1]]]);
+  });
+  test("does not give way to the player's own shop of that title, nor to another title or item", () => {
+    store.look("t1", 10, both);
+    store.look("t2", 10, both);
+    store.visit(1, 10, both, { own: 1 });
+    store.visit(2, 10, [{ ...offered(5), item: CAP }, { ...sold(1), item: CAP }]);
+    store.all();
+    expect([store.rows("select shops from day_offer where item = 1"), store.rows("select shops, rows from day_sale where item = 1")]).toEqual([[[3]], [[3, 3]]]);
+  });
+  test("the same shop seen without, with and without its seller counts once", () => {
+    store.look("t1", 10, [sold(2)]);
+    store.visit(1, 11, [sold(1)]);
+    store.look("t1", 12, [sold(2)]);
+    store.all();
+    expect(store.soldRows).toEqual([[12, 2]]);
+  });
+  test("two titles of a seller on one day, and then the first without the seller", () => {
+    store.visit(1, 10, [sold(1)], { world: null, title: "A" });
+    store.visit(1, 10, [sold(1)], { hour: 9, title: "Z" });
+    store.look("A", 11, [sold(1)]);
+    store.all();
+    expect(store.soldRows).toEqual([[11, 1]]);
+  });
+  test("without a world it counts for none", () => {
+    store.look("x", 10, both, { world: null });
+    store.all();
+    expect([store.rows("select world, shops from day_offer"), store.rows("select world, rows from day_sale")]).toEqual([[[0, 1]], [[0, 1]]]);
+  });
+});
+
+describe("worlds", () => {
+  test("a visit without one counts for its seller's only one", () => {
+    store.visit(1, 10, [sold(1)], { world: null });
+    store.visit(1, 11, [sold(1)]);
+    store.all();
+    expect(store.rows("select world, day, rows from day_sale")).toEqual([[A, 11, 1]]);
+  });
+  test("and for none where the seller was seen in two", () => {
+    store.visit(1, 10, [sold(1), offered(80)], { world: null, sales: [{ each: 50, pieces: 1 }], looks: [{ price: 500, sold: 1 }] });
+    store.visit(1, 11, []);
+    store.visit(1, 12, [], { world: B });
+    store.all();
+    expect(["day_offer", "day_sale", "day_piece"].map((table) => store.rows(`select * from ${table}`))).toEqual([[], [], []]);
+  });
+  test("a second one counts from when it is seen, also when the first visits are summed up", () => {
+    const world = (number: number): unknown => store.rows(`select world from counts where id = ${number}`)[0]?.[0];
+    store.visit(1, 10, []);
+    const without = store.visit(1, 50, [], { world: null });
+    sumUp(db, 10);
+    expect(world(without)).toBe(A);
+    store.visit(1, 51, [], { world: B });
+    expect(world(without)).toBe(-1);
+  });
+  test("a seller who was seen in none counts for none", () => {
+    store.visit(1, 10, [offered(80)], { world: null });
+    store.all();
+    expect(store.rows("select world from day_offer")).toEqual([[0]]);
+  });
+  test("the last world is known, also when no whole visit has one", () => {
+    store.visit(1, 10, []);
+    store.visit(2, 10, [], { world: B });
+    store.visit(1, 11, [], { world: null });
+    sumUp(db, 10);
+    expect(store.rows("select name, last from world order by last desc")).toEqual([["B", 2], ["A", 1]]);
+  });
+});
+
+describe("equipment", () => {
+  test("sold pieces count as sold rows do, and what is for sale apart", () => {
+    for (const [day, pieces] of [[10, 2], [15, 1], [20, 2]] as const) store.visit(1, day, [], { looks: Array(pieces).fill({ price: 500, sold: 1 }) });
+    store.visit(2, 10, [], { looks: [{ price: 400, sold: 0 }] });
+    store.all();
+    expect(store.rows("select day, sold, shops, rows, lowest from day_piece order by sold, day")).toEqual([[10, 0, 1, 1, 400], [20, 1, 1, 2, 500]]);
+  });
+  test("other stats or other enhancements left are other pieces, and a look that ended is none", () => {
+    store.visit(1, 10, [], { looks: [{ price: 500, sold: 1 }, { price: 300, sold: 0, ended: 5 }] });
+    store.visit(1, 11, [], { looks: [{ price: 500, sold: 1, stats: 2 }, { price: 500, sold: 1, left: 1 }, { price: 700, sold: 1, left: 1 }] });
+    store.visit(1, 12, [], { looks: [{ price: 500, sold: 1, ended: 5 }] });
+    store.all();
+    expect(store.rows("select day, stats, left, shops, rows, lowest, middle, highest from day_piece order by day, stats, left")).toEqual([[10, 1, 0, 1, 1, 500, 500, 500], [11, 1, 1, 1, 2, 500, 500, 500], [11, 2, 0, 1, 1, 500, 500, 500]]);
+  });
+});
+
+describe("what outlives the visits", () => {
+  test("the player's own last price, and that for the spot", () => {
+    store.visit(1, 10, [offered(70), offered(75)], { own: 1 });
+    store.visit(1, 11, [offered(200_000)], { own: 1 });
+    store.visit(1, 12, [], { own: 1 });
+    store.visit(2, 12, [offered(60)]);
+    store.all();
+    expect(store.rows("select spot, visit, price from own_price")).toEqual([[0, 1, 70], [0, 1, 75], [1, 2, 200_000]]);
+  });
+  test("a later own price takes the place of an earlier one in its world, whatever the order of the days", () => {
+    store.visit(1, 12, [offered(90)], { own: 1 });
+    store.visit(1, 10, [offered(70)], { own: 1 });
+    store.visit(1, 10, [offered(60)], { own: 1, world: B });
+    sumUp(db, 12);
+    sumUp(db, 10);
+    expect(store.rows("select world, price from own_price")).toEqual([[A, 90], [B, 60]]);
+  });
+  test("each item's first and last sight, and how much there was", () => {
+    store.visit(1, 10, [offered(70), offered(80, { rows: 3 })], { sales: [{ each: 5, pieces: 1 }] });
+    store.visit(1, 11, [{ ...offered(5), item: CAP }, offered(70)]);
+    store.look("x", 12, [{ ...offered(5), item: STAR }, { ...offered(5), item: CAP }]);
+    store.all();
+    expect(store.rows("select id, first, seen from item")).toEqual([[MEAT, 1000, 11 * DAY + 3600], [STAR, null, 12 * DAY + 3600], [CAP, 2000, 12 * DAY + 3600]]);
+    expect(Object.fromEntries(store.rows("select what, many from total"))).toEqual({ visits: 2, offers: 4, rows: 6, sales: 1 });
+  });
+  test("an own shop's opening is forgotten with its day, whatever visit tells of it", () => {
+    const [first, second] = [store.visit(1, 10, [], { own: 1 }), store.visit(1, 11, [], { own: 1 })];
+    for (const visit of [first, second]) db.change("insert into counted values (?, ?, '[]')", [visit, 10 * DAY + 5]);
+    db.change("insert into stocked values ('s1', 'A')");
+    sumUp(db, 9);
+    expect(store.rows("select visit from counted")).toEqual([[first], [second]]);
+    sumUp(db, 10);
+    expect([store.rows("select visit from counted"), store.rows("select * from stocked")]).toEqual([[], [["s1", "A"]]]);
+  });
+  test("an opening is forgotten up to the last second of the day, and one in the next day's first moment is not", () => {
+    const day = 20_600, next = (day + 1) * DAY;
+    for (const [at, opened] of [next - 1, next].entries()) db.change("insert into counted values (?, ?, '[]')", [at + 1, opened]);
+    sumUp(db, day);
+    expect(store.rows("select opened from counted")).toEqual([[next]]);
+  });
+
+  test("nothing else: the day's visits go with all that is theirs, and the next day's stay", () => {
+    const rows = { looks: [{ price: 500, sold: 0 as const }], sales: [{ each: 5, pieces: 1 }] };
+    for (const [seller, day, hour] of [[1, 10, 0], [2, 10, 23.9999], [3, 11, 0]] as const) {
+      const visit = store.visit(seller, day, [offered(70)], { hour, ...rows, looks: [{ ...rows.looks[0]!, stats: day - 9 }] });
+      db.change("insert into slot values (?, 1, 1, 1, 70, 1, 1, 0, 0, null)", [visit]);
+      db.change("insert into place values (?, 1, '[]')", [visit]);
+      store.look(`x${seller}`, day, [offered(70)], { hour });
+    }
+    sumUp(db, 10);
+    const left = ["visit", "offer", "sale", "looked", "slot", "place", "unnamed", "unnamed_offer", "seller", "seller_world", "stats", "day_done"].map((table) => [table, store.rows(`select count(*) as many from ${table}`)[0]?.[0]]);
+    expect(left).toEqual(left.map(([table]) => [table, 1]));
+    expect(store.rows("select v.seller, s.name from visit v join seller s on s.id = v.seller")).toEqual([[3, "s3"]]);
+    expect(store.rows("select count(*) as many from totals")).toEqual([[2]]); // by which day_piece goes
+  });
+});
+
+test("a visit that is dated into a day which is summed up already changes no sum, and counts once", () => {
+  store.visit(1, 10, [offered(70)]);
+  store.visit(1, 12, []);
+  sumUp(db, 10);
+  store.visit(2, 10, [offered(60), sold(3)], { looks: [{ price: 5, sold: 0 }] });
+  sumUp(db, 10);
+  expect([store.rows("select shops, lowest from day_offer"), store.sales, store.rows("select * from day_piece")]).toEqual([[[1, 70]], [], []]);
+  expect([store.rows("select many from total where what = 'visits'"), store.rows("select id from visit"), store.rows("select day from day_done")]).toEqual([[[2]], [[2]], [[10]]]);
+});
+
+test("3,000 stores by chance: a shop's sold rows at a price never sum up to more than one visit showed", () => {
+  const one = chance(1), tooHigh: unknown[] = [];
+  let [lower, several] = [0, 0];
+  for (let number = 0; number < 3000; number += 1) {
+    store.begin();
+    const most = new Map<string, number>(), seen: unknown[] = [];
+    const days = Array.from({ length: 1 + one(9) }, () => 10 + one(40)).sort((a, b) => a - b);
+    for (const day of days) {
+      const seller = 1 + one(2), rows = one(4), price = [100, 120][one(2)]!, hour = one(24), its = rows ? [sold(rows, price)] : [];
+      const isLook = one(10) < 3, world = [A, A, null][one(3)]!;
+      if (isLook) store.look(`t${seller}`, day, its, { hour });
+      else store.visit(seller, day, its, { hour, world });
+      seen.push([isLook ? "look" : "visit", seller, day, hour, rows, price, world]);
+      most.set(`${seller} ${price}`, Math.max(most.get(`${seller} ${price}`) ?? 0, rows));
+    }
+    store.all();
+    const rows = Number(store.rows("select coalesce(sum(rows), 0) as rows from day_sale")[0]![0]), wanted = [...most.values()].reduce((sum, some) => sum + some, 0);
+    if (rows > wanted) tooHigh.push({ rows, wanted, seen });
+    lower += Number(rows < wanted);
+    several += Number(days.length > 2 && wanted > 2);
+  }
+  expect(tooHigh.slice(0, 3)).toEqual([]);
+  expect([lower < 150, several > 1500]).toEqual([true, true]);
+}, 120_000);
+
+/** Every table with its rows. */
+const everything = (its: Database): unknown => Object.fromEntries(its.ask<{ name: string }>("select name from sqlite_schema where type = 'table' order by name").map(({ name }) => [name, its.ask(`select * from ${name}`)]));
+
+test("all of a day is done, or nothing of it, whichever table refuses", () => {
+  const visits = (): void => {
+    store.visit(1, 10, [offered(70), sold(1)], { own: 1, sales: [{ each: 5, pieces: 1 }], looks: [{ price: 5, sold: 0 }] });
+    db.change("insert into slot values (1, 1, 1, 1, 70, 1, 1, 0, 0, null)");
+    db.change("insert into place values (1, 1, '[]')");
+    db.change(`insert into counted values (1, ${10 * DAY}, '[]')`);
+    store.look("x", 10, [offered(70)]);
+  };
+  const refuses = ["insert on day_offer", "insert on day_sale", "insert on day_piece", "insert on own_price", "update on item", "update on world", "update on total", "insert on day_done",
+    ...["counted", "offer", "sale", "looked", "slot", "place", "visit", "unnamed_offer", "unnamed", "seller", "seller_world", "stats"].map((table) => `delete on ${table}`)];
+  visits();
+  const before = everything(db);
+  for (const what of refuses) {
+    db.run(`create trigger refuses before ${what} begin select raise(abort, 'not now'); end`);
+    try {
+      expect(() => sumUp(db, 10), what).toThrow(/not now/);
+      expect(everything(db), what).toEqual(before);
+    } finally {
+      db.run("drop trigger refuses");
+    }
+  }
+  sumUp(db, 10);
+  expect(store.rows("select count(*) as many from visit")).toEqual([[0]]);
+});
+
+describe("which days are due", () => {
+  const at = (day: number, seconds = 0): number => day * DAY + seconds;
+
+  test("those of which every moment is as old as the setting says, to the second", () => {
+    for (const day of [10, 11, 12, 200, 201, 202]) store.visit(1, day, []);
+    expect([due(db, at(51) - 1, 40), due(db, at(51), 40), due(db, at(52) - 1, 40), due(db, at(52), 40)]).toEqual([[], [10], [10], [10, 11]]);
+    expect([due(db, at(101) - 1, 90), due(db, at(101), 90)]).toEqual([[], [10]]);
+  });
+  test("counted from the third-newest date with visits at the latest, however many visits a date has", () => {
+    for (const day of [10, 11, 52, 52, 53, 53, 54]) store.visit(1, day, []);
+    expect(due(db, at(1000), 40)).toEqual([10, 11]);
+    store.begin();
+    for (const day of [10, 11, 51, 52, 53]) store.visit(1, day, [], { hour: 23 });
+    expect(due(db, at(1000), 40)).toEqual([10]);
+  });
+  test("many visits on the newest date are one date", () => {
+    for (const day of [10, 11, 12, 51, 52, 53, 53, 53]) store.visit(1, day, []);
+    expect(due(db, 53 * DAY + 5, 40)).toEqual([10]);
+  });
+
+  test("a clock that is a year ahead on two dates brings none", () => {
+    for (const day of [10, 20, 45, 410, 411]) store.visit(1, day, []);
+    expect([due(db, at(411), 40), due(db, at(46), 40)]).toEqual([[], []]);
+  });
+  test("at today's dates too, from the first moment of a day to its last second", () => {
+    const today = 20_600;
+    for (const [day, hour] of [[10, 0], [11, 24 - 1 / 3600], [12, 0], [13, 24 - 1 / 3600], [50, 24 - 1 / 3600], [51, 0], [52, 0]] as const) store.visit(1, today + day, [], { hour });
+    store.look("x", today + 9, [], { hour: 24 - 1 / 3600 });
+    store.look("x", today + 12, [], { hour: 0 });
+    expect(daysBefore(db, today + 12)).toEqual([today + 9, today + 10, today + 11]);
+    expect(due(db, (today + 53) * DAY - 1, 40)).toEqual([today + 9]);
+    expect(due(db, (today + 53) * DAY, 38)).toEqual([today + 9, today + 10, today + 11]);
+  });
+
+  test("none with fewer than three dates, and looks without a seller are no dates", () => {
+    expect(due(db, at(1000), 40)).toEqual([]);
+    for (const day of [10, 100]) store.visit(1, day, []);
+    for (const day of [11, 12, 101]) store.look("x", day, []);
+    expect(due(db, at(1000), 40)).toEqual([]);
+    store.visit(1, 102, []);
+    expect(due(db, at(1000), 40)).toEqual([]); // the third-newest is the 10th
+    store.visit(1, 103, []);
+    expect(due(db, at(1000), 40)).toEqual([10, 11, 12]);
+  });
+  test("with the days that only looks without a seller have", () => {
+    for (const day of [60, 61, 62]) store.visit(1, day, []);
+    for (const day of [12, 10, 10]) store.look("x", day, []);
+    expect(due(db, at(62), 40)).toEqual([10, 12]);
+    expect([dayOf(at(10) - 1), dayOf(at(10))]).toEqual([9, 10]);
+  });
+});
