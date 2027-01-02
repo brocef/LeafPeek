@@ -82,7 +82,7 @@ test("the tables are made by the kit's own SQLite, each statement by itself", as
   const { db: its } = await opened();
   for (const one of TABLES) its.run(one);
   expect(its.ask("pragma user_version")).toEqual([{ user_version: VERSION }]);
-  expect([VERSION, its.ask("select count(*) as tables from sqlite_schema where type = 'table'")]).toEqual([2, [{ tables: 23 }]]);
+  expect([VERSION, its.ask("select count(*) as tables from sqlite_schema where type = 'table' and name <> 'sqlite_sequence'")]).toEqual([2, [{ tables: 23 }]]);
   expect(its.ask("select what, many from total order by what").map(({ what, many }) => [what, many])).toEqual([["offers", 0], ["rows", 0], ["sales", 0], ["visits", 0]]);
   expect(its.ask("pragma quick_check")).toEqual([{ quick_check: "ok" }]);
 });

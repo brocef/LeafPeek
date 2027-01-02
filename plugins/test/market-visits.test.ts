@@ -13,13 +13,13 @@ const BY_THE_BOOK = {
 };
 
 test("the book: 295 runs of visits, and one function", () => {
-  const { book, shut, without } = ofOneProgram(visitsNow());
+  const { book, shut, first, without } = ofOneProgram(visitsNow());
   const kinds = new Set(book.lines.map(({ line }) => line.of ?? line.function).filter((kind) => kind !== undefined).map(String));
   const elsewhere = Object.fromEntries([...kinds].filter((kind) => kind !== "visits" && kind !== "compare").map((kind) => [kind, "another test plays it, or market-listed.test.ts names the step in which it comes"]));
   expect(played(book, { answers: { runs: { visits: visitsRun }, functions: { compare: ANSWERS.compare! } }, least: BY_THE_BOOK, later: elsewhere })).toEqual({ right: BY_THE_BOOK, wrong: [] });
   expect(book.lines.filter(({ line }) => line.of === "visits")).toHaveLength(295);
   // What was taken out of the book, and no more: see `ofOneProgram`. The three runs are among the kept questions below, as one LeafPeek alone saw them
-  expect([shut, without.length]).toEqual([1133, 3]);
+  expect([shut, first, without.length]).toEqual([1133, 662, 3]);
 }, 120_000);
 
 /**

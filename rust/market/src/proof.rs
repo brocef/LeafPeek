@@ -10,6 +10,7 @@ pub mod store;
 pub mod together;
 mod visited;
 pub mod watched;
+mod written;
 pub mod year;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -666,6 +667,8 @@ enum Its {
 pub struct Run {
     its: Its,
     visits: Vec<Shared>,
+    /// Of a run that writes: the store. No book has it.
+    store: Option<written::Written>,
     /// Of a run of checks: those of the part of the own shop's visit before this one. No book has it.
     part: Option<std::boxed::Box<Checks>>,
 }
@@ -673,7 +676,7 @@ pub struct Run {
 impl Run {
     pub fn new(of: &str) -> Result<Self, Wrong> {
         let its = match of {
-            "visits" => Its::Visits(Visits::default()),
+            "visits" | "written" => Its::Visits(Visits::default()),
             "checks" => Its::Checks(std::boxed::Box::default()),
             "hovers" => Its::Hovers(std::boxed::Box::default()),
             "under" => Its::Under(std::boxed::Box::default()),
@@ -681,7 +684,8 @@ impl Run {
             "looks" => Its::Looks(visited::Looked::default()),
             _ => return Err(format!("a run of {of}")),
         };
-        Ok(Self { its, visits: Vec::new(), part: None })
+        let store = if of == "written" { Some(written::Written::new()?) } else { None };
+        Ok(Self { its, visits: Vec::new(), store, part: None })
     }
 
     /// The number of a visit, by which the book knows it.
@@ -717,6 +721,9 @@ impl Run {
         let what = field(step, "do")?.text().unwrap_or_default();
         if let Its::Looks(looked) = &mut self.its {
             return looked.play(what, step);
+        }
+        if self.store.is_some() && matches!(what, "begin" | "see" | "place") {
+            return self.play_written(what, step);
         }
         match what {
             "take" | "forget" => {

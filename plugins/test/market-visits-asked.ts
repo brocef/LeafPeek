@@ -25,9 +25,9 @@ interface RecordInBook { rows: CountedInBook; sight: Parameters<typeof sightFrom
 const countedFrom = (rows: CountedInBook): Counted<Row> => new Counted<Row>(rowText, rows.map(([row, times]) => [rowFrom(row), times]));
 const shopsFrom = (shops: readonly ShopInBook[]): Shop[] => shops.map(([seller, server]) => ({ seller, server }));
 const recordFrom = (record: RecordInBook | null): VisitRecord | null => record && { rows: countedFrom(record.rows), sight: sightFrom(record.sight), byPlaces: record.by_places };
-const momentFrom = ({ now, picture }: Given): Moment => ({ now, picture: picture ?? null });
-const contextFrom = ({ server, channel, map, character }: Given): Context => ({ server: server ?? null, channel: channel ?? null, map: map ?? null, character: character ?? null });
-const shopFrom = (value: unknown): Look | null => (typeof value === "object" && value !== null ? lookOf(value) : null);
+export const momentFrom = ({ now, picture }: Given): Moment => ({ now, picture: picture ?? null });
+export const contextFrom = ({ server, channel, map, character }: Given): Context => ({ server: server ?? null, channel: channel ?? null, map: map ?? null, character: character ?? null });
+export const shopFrom = (value: unknown): Look | null => (typeof value === "object" && value !== null ? lookOf(value) : null);
 
 // --- Into the book's form ---
 
@@ -48,7 +48,7 @@ function toldVisit(visit: Visit): Record<string, Json> {
     stacks: visit.stacks.map(({ first, newest }) => [toldRow(first), toldRow(newest)]),
     order: visit.order.map(toldRow),
     together: visit.together.entries().map(([kind, times]) => [toldKind(kind), times]),
-    parted: visit.parted, compared: visit.compared, began: visit.began, first: visit.first, length: visit.length, taken: visit.taken, recorded: visit.recorded, stocking: visit.stocking, opened: visit.opened,
+    parted: visit.parted, compared: visit.compared, began: visit.began, length: visit.length, taken: visit.taken, recorded: visit.recorded, stocking: visit.stocking, opened: visit.opened,
     orange: visit.orange, missed: visit.missed, unread: visit.unread,
     stocked: bySpot(visit.stocked, toldRow),
     listed: toldList(visit.listed),
@@ -66,7 +66,7 @@ const toldLook = ({ title, server, channel, map, started, seen, rows, number }: 
 // --- Runs ---
 
 /** Things by the number under which the book first tells of them. */
-class Numbered<T> {
+export class Numbered<T> {
   readonly #all: T[] = [];
 
   numberOf(one: T): number {
@@ -156,12 +156,12 @@ export const ANSWERS: Readonly<Record<string, (given: Given) => Json>> = {
 // --- What two programs on one file needed ---
 
 /**
- * The book without what only two LeafPeeks on one database need, which the new version does not have: when the own shop was last known to be stocked (`shut`), and the runs in which the other one saw something sold before (the
- * step `seen before`). `shut`: how many answers had it. `without`: the names of those runs.
+ * The book without what only two LeafPeeks on one database need, which the new version does not have: when the own shop was last known to be stocked (`shut`), when the first part of its evening began (`first`), and the runs in which the other one saw something sold before (the
+ * step `seen before`). `shut`: how many answers had the first of these, and `first` the second. `without`: the names of those runs.
  */
-export function ofOneProgram(book: Book): { book: Book; shut: number; without: string[] } {
+export function ofOneProgram(book: Book): { book: Book; shut: number; first: number; without: string[] } {
   const isOfTwo = new Set<unknown>();
-  let run: unknown, shut = 0;
+  let run: unknown, shut = 0, first = 0;
   for (const { line } of book.lines) {
     if (line.run !== undefined || line.function !== undefined) ({ run } = line);
     if (line.do === "seen before") isOfTwo.add(run);
@@ -174,9 +174,9 @@ export function ofOneProgram(book: Book): { book: Book; shut: number; without: s
     const then = line.then as { visits?: Record<string, Fields> } | undefined;
     if (!then?.visits) lines.push({ number, line });
     else {
-      const visits = Object.entries(then.visits).map(([visit, { shut: when, ...others }]) => { shut += when === undefined ? 0 : 1; return [visit, others] as const; });
+      const visits = Object.entries(then.visits).map(([visit, { shut: when, first: began, ...others }]) => { shut += when === undefined ? 0 : 1; first += began === undefined ? 0 : 1; return [visit, others] as const; });
       lines.push({ number, line: { ...line, then: { ...then, visits: Object.fromEntries(visits) } } });
     }
   }
-  return { book: { name: book.name, lines }, shut, without: [...isOfTwo].map(String) };
+  return { book: { name: book.name, lines }, shut, first, without: [...isOfTwo].map(String) };
 }

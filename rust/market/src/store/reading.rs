@@ -333,11 +333,15 @@ impl Store {
     /// The old price of a listing of throwing stars, as `compare` finds it. The stored one can be the price of a single star, by which an older LeafPeek
     /// compared: it also took a stack with fewer stars for a new price. Follows `_stack_was`.
     fn stack_was(&self, row: &Listing) -> Answer<Option<f64>> {
-        let seller = row.seller.as_deref().unwrap_or_default();
-        let servers = self.servers(seller, row.server.as_deref())?;
-        let earlier = self.last_finished(seller, "id < ?", Some(row.visit), &servers)?;
-        let prices = |visit: Option<i64>| self.ask("select price from listings where visit = ? and name = ?", &[&visit, &row.name], |line| line.number(0));
-        let (before, now) = (prices(earlier)?, prices(Some(row.visit))?);
+        self.stack_was_in(row.visit, row.seller.as_deref().unwrap_or_default(), row.server.as_deref(), &row.name)
+    }
+
+    /// The same by its visit, the visit's seller and world, and the item's name.
+    pub(crate) fn stack_was_in(&self, visit: i64, seller: &str, server: Option<&str>, name: &str) -> Answer<Option<f64>> {
+        let servers = self.servers(seller, server)?;
+        let earlier = self.last_finished(seller, "id < ?", Some(visit), &servers)?;
+        let prices = |visit: Option<i64>| self.ask("select price from listings where visit = ? and name = ?", &[&visit, &name], |line| line.number(0));
+        let (before, now) = (prices(earlier)?, prices(Some(visit))?);
         Ok(before.iter().copied().reduce(f64::min).filter(|_| !before.iter().any(|price| now.contains(price))))
     }
 

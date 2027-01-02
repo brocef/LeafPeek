@@ -139,6 +139,14 @@ All four with a year's records are measured too, without a limit. If a limit fai
 | The old store is changed | as in the first part, a hundred visits at a time | goes on where it was |
 | "Delete market records" | **the old file first,** then the new one | no deleted visit comes back. The button works again. Visits that wait go too |
 
+**What counts as damaged:**
+
+- A file that the kit calls "damaged".
+- A file in which a row of a table whose numbers SQLite gives (items, worlds, sellers, visits, shops without a name, what was read of a piece) has a number beyond 2 to the power of 52. Nobody wrote it, and nothing more could be written into that table, since SQLite goes on from the highest number.
+- Nothing is changed in such a file, or taken out of it. The plugin's log says what was wrong, and under which name the file is kept. If it cannot be given another name, nothing happens to it. The log then has both reasons, and it is tried again every 10 seconds.
+- **Not damaged:** a file in which only SQLite's own count of the numbers it gave (`sqlite_sequence`) is wrong. The count is set right, to the highest number that stands in a row or is still named by what was summed up. No record changes. A count beyond 2 to the power of 51 is wrong: so the plugin's own next numbers never come near the limit for rows.
+- **Not damaged either:** rows that stand under the number of a visit that is not there yet. They go once a visit gets that number.
+
 **An open shop** is written every 10 seconds and handed over about one later, so at most 15 seconds are lost. The exception is the change of an old store: shops opened meanwhile wait in memory, and the panel says so.
 
 **When the database refuses.** A visit, a shop without a name or one being stocked counts as kept only once the kit's `saved()` says so. Until then it stays in memory too.
@@ -149,8 +157,19 @@ All four with a year's records are measured too, without a limit. If a limit fai
 | "full", at the hand-over | leaves the database open: it can be read, so prices stay right, but nothing can be changed or deleted in it. New visits wait as above; the kit tries again | the same | what waits or was not handed over, if the page is closed |
 | "not saved" | goes on; the kit tries again | how many are not saved | the same |
 | "over": the file was changed by others, or SQLite broke | shows no market values, opens it again after the drawing, looks for each waiting visit by number and start, brings it up to date or adds it | that the records cannot be read now | nothing, while the page stays open |
-| "too long", "too much" | leaves the value out and asks again after 10 seconds; a visit waits as above | that the records cannot be read now, or how many are not saved | as above, for a visit |
+| "too long", "too much" | leaves the value out and asks again after 10 seconds; a visit waits as above, but not for ever (below) | that the records cannot be read now, or how many are not saved | as above, for a visit, or one that is given up |
 | "refused", for one visit | drops it and writes the others | that it could not be saved | that visit |
+
+**A visit that alone takes "too long" or "too much" is given up at last,** or it would keep all behind it from being written:
+
+- It was tried three times, 10 seconds apart, and fails once more.
+- At that same time a visit or a look behind it can be written. If none can, all wait on. The cause can pass by itself, and then all are written in their order.
+- It counts as lost, and the plugin's log says so.
+- It cannot wait on while others pass it. It would get a higher number than they have, a later visit would be compared with the wrong one, and sales would be stored twice.
+- "full" never gives anything up.
+- **It stays given up.** If the same visit goes on, such as a shop that is still open, nothing more of it is written. The shop's next visit is a new one, and the next part of the own shop too.
+- **What the next one is compared with:** what was stored of the given up visit before, which counts as ended. Where nothing was, the shop's visit before that.
+- **The own shop's opening without a record:** the part after it is compared with nothing and begins the evening, also after a new start. What sold between the two is not counted. The same goes for an opening that the kit refused.
 
 **Started anew while a shop is open,** after a failure or because much memory was used: the shop gets a second record, as with Rust after a new start. The number of visits is one higher, and no price changes.
 

@@ -392,7 +392,7 @@ export class Visits {
     const end = view.findIndex((row) => row !== null && isPastEnd(row));
     const part = Object.assign(new Visit(this.asks, visit.seller, began), {
       title: visit.title, server: visit.server, channel: visit.channel, map: visit.map, seen: now, player: visit.player, compared: found === "in place", parted: true, checks: visit.checks.nextPart(), began: visit.began,
-      unread: visit.unread, first: visit.first ?? visit.started, length: end < 0 ? null : end,
+      unread: visit.unread, length: end < 0 ? null : end,
     });
     if (found === "otherwise") part.checks.partFrom(visit.checks, began, visit.opened);
     if (visit.opened) part.checks.hold([...visit.places().values()].flatMap(([spot, row, isCounted]) => (isCounted && row ? [[spot, row] as const] : [])));
