@@ -18,9 +18,10 @@ use super::year::WORLDS;
 use crate::checks::needs_hover;
 use crate::dates::{Dates, Visited, same_shop};
 use crate::db::Trouble;
+use crate::groups::group_of;
 use crate::prices::{self, MarketValue};
 use crate::shops::LeftOut;
-use crate::store::{Outside, Store};
+use crate::store::{Outside, SoldPiece, Store};
 use crate::visit::Visit;
 use crate::worlds::counts_for;
 
@@ -102,9 +103,9 @@ fn kept_in(path: &Path) -> Result<BTreeSet<i64>, Wrong> {
 struct Excepted {
     /// Shops whose last visit is summed up: it is as if they were seen for the first time.
     second: BTreeSet<String>,
-    /// Equipment of which a piece stood sold in a visit that is summed up, where no whole visit shows that until less than 30 days ago.
+    /// The groups of pieces that stood sold in a visit that is summed up, where no whole visit shows that until less than 30 days ago: item, world and group, as in the keys of the answers.
     third: BTreeSet<String>,
-    /// Equipment that stood sold in a whole visit whose date Rust corrects by visits that are summed up, or would correct without them: the clock was wrong in between.
+    /// The same of pieces that were first seen sold in a whole visit whose date Rust corrects by visits that are summed up, or would correct without them: the clock was wrong in between. Another piece of the item is not excused.
     clock: BTreeSet<String>,
     /// Shops of which whole visits count as another shop's, or no longer do, once those before are summed up. The cause is the same: a wrong clock makes a gap, and only visits on both sides of it show that it is none.
     parted: BTreeSet<String>,
@@ -113,12 +114,12 @@ struct Excepted {
 impl Excepted {
     fn of(&self, key: &str) -> Option<&'static str> {
         let (kind, rest) = key.split_once('|')?;
-        let name = rest.split('|').next()?;
+        let is_of_sold = ["2 equipment by its stats, sold", "2b equipment, the few prices there are", "3b page: a piece in full, 30 days"].contains(&kind);
         match kind.split(' ').next()? {
             "12" if self.second.contains(rest) => Some("2"),
             "13" if self.parted.contains(rest) => Some("clock"),
-            "2" | "2b" | "3b" | "4" if self.third.contains(name) => Some("3"),
-            "2" | "2b" | "3b" | "4" if self.clock.contains(name) => Some("clock"),
+            _ if is_of_sold && self.third.contains(rest) => Some("3"),
+            _ if is_of_sold && self.clock.contains(rest) => Some("clock"),
             _ => None,
         }
     }
@@ -127,13 +128,29 @@ impl Excepted {
 /// 30 days in seconds.
 const MONTH: f64 = 30.0 * 86400.0;
 
+/// A seller, an item, its price and bundle.
+type Priced = (String, String, i64, i64);
+
 /// The third exception, as the old store has it.
-fn dated_too_late(store: &Store, now: f64) -> Result<BTreeSet<String>, Wrong> {
+fn dated_too_late(store: &Store, now: f64) -> Result<BTreeSet<Priced>, Wrong> {
     let query = "with sold as (select v.id, v.started, v.seller, l.name, l.price, l.per_bundle from listings l join visits v on v.id = l.visit where l.sold = 1)
-        select distinct gone.name from sold gone join (select seller, name, price, per_bundle, min(started) as first from sold where id in (select id from kept) group by 1, 2, 3, 4) whole
+        select distinct gone.seller, gone.name, gone.price, gone.per_bundle
+        from sold gone join (select seller, name, price, per_bundle, min(started) as first from sold where id in (select id from kept) group by 1, 2, 3, 4) whole
             on whole.seller = gone.seller and whole.name = gone.name and whole.price = gone.price and whole.per_bundle = gone.per_bundle
         where gone.id not in (select id from kept) and whole.first >= ?";
-    Ok(store.connection(|db| rows(db, query, [now - MONTH], |row| row.get(0)))?.into_iter().collect())
+    Ok(store.connection(|db| rows(db, query, [now - MONTH], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))))?.into_iter().collect())
+}
+
+/// The groups, as the keys of the answers name them, of an item's sold pieces for which this holds.
+fn groups_of(store: &Store, name: &str, holds: impl Fn(&SoldPiece) -> bool) -> Result<Vec<String>, Wrong> {
+    let mut found = Vec::new();
+    for world in [Some(WORLDS[0]), Some(WORLDS[1]), None] {
+        for piece in store.sold(name, 0.0, world).map_err(troubled)?.iter().filter(|piece| holds(piece)) {
+            let group = piece.check.as_ref().and_then(|check| group_of(name, check));
+            found.push(format!("{name}|{}|{group:?}", world.unwrap_or("any world")));
+        }
+    }
+    Ok(found)
 }
 
 /// The finished and unfinished visits of a seller that count for one of these worlds, the last one first.
@@ -157,7 +174,11 @@ fn excepted(path: &Path, shops: &[Shop], (now, oldest): (f64, f64), kept: &BTree
         let mut one = db.prepare("insert into kept values (?)").map_err(refused)?;
         kept.iter().try_for_each(|id| one.execute([id]).map(|_| ())).map_err(refused)
     })?;
-    let mut found = Excepted { third: dated_too_late(&store, now)?, ..Excepted::default() };
+    let (mut found, mut moved) = (Excepted::default(), BTreeSet::new());
+    let late = dated_too_late(&store, now)?;
+    for name in late.iter().map(|(_, name, ..)| name).collect::<BTreeSet<_>>() {
+        found.third.extend(groups_of(&store, name, |piece| !kept.contains(&piece.visit) && late.contains(&(piece.seller.clone(), name.clone(), piece.price, piece.per_bundle)))?);
+    }
     for [seller, server, title, map] in shops {
         let seller = seller.as_deref().unwrap_or_default();
         let servers = servers(&store, seller, server.as_deref())?;
@@ -180,11 +201,15 @@ fn excepted(path: &Path, shops: &[Shop], (now, oldest): (f64, f64), kept: &BTree
             let (before, after) = (Dates::new(&all, now), Dates::new(&whole, now));
             for visit in &whole {
                 if before.right(visit.number, visit.started) != after.right(visit.number, visit.started) {
-                    found.clock.extend(rows(db, "select name from listings where visit = ? and sold = 1", [visit.number], |row| row.get::<_, String>(0))?);
+                    let names = rows(db, "select name from listings where visit = ? and sold = 1", [visit.number], |row| row.get::<_, String>(0))?;
+                    moved.extend(names.into_iter().filter(|name| needs_hover(name)).map(|name| (name, visit.number)));
                 }
             }
             Ok(())
         })?;
+    }
+    for (name, visit) in moved {
+        found.clock.extend(groups_of(&store, &name, |piece| piece.visit == visit)?);
     }
     Ok(found)
 }
@@ -241,6 +266,9 @@ fn of_equipment(store: &Store, name: &str, now: f64, world: Option<&str>, key: &
         value(out, format!("2 equipment by its stats, listed|{key}"), piece.values.listed.as_ref());
         if piece.few.sold.is_some() || piece.few.listed.is_some() {
             says(out, format!("2b equipment, the few prices there are|{key}"), format!("{:?}", piece.few));
+        }
+        if group.is_none() && piece.pieces.every().next().is_none() && piece.listings.is_empty() {
+            continue; // stands there where nothing is known of the item
         }
         says(out, format!("3b page: a piece in full, 30 days|{key}"), without_worlds(format!("{:?} {:?} {:?}", piece.pieces, piece.listings, piece.history)));
     }
@@ -475,5 +503,16 @@ mod tests {
         let numbers: Vec<_> = found.iter().map(|(name, one)| (name.as_str(), one.compared, one.price, one.words, one.gone, one.new, one.most.round(), one.shown.len())).collect();
         assert_eq!(numbers, [("a", 4, 1, 1, 1, 1, 10.0, 3), ("b", 2, 0, 1, 0, 0, 0.0, 1)]);
         assert!(compared(&old, &old, &Excepted::default()).values().all(|one| one.shown.is_empty()));
+    }
+
+    #[test]
+    fn only_the_group_whose_sale_has_another_date_is_excused() {
+        let excepted = Excepted { clock: BTreeSet::from(["Shoes|any world|Some(5 left)".to_owned()]), ..Excepted::default() };
+        let (sold, listed) = ("2 equipment by its stats, sold", "2 equipment by its stats, listed");
+        let keys = ["Shoes|any world|Some(5 left)", "Shoes|any world|Some(4 left)", "Shoes|World A|Some(5 left)", "Gloves|any world|Some(5 left)"];
+        let all = |price| keys.iter().flat_map(|key| [sold, listed].map(|kind| (format!("{kind}|{key}"), Said { price: Some(price), words: String::new() }))).collect::<Found>();
+        let found = compared(&all(100.0), &all(90.0), &excepted);
+        let numbers: Vec<_> = found.iter().map(|(name, one)| (name.as_str(), one.price, one.excepted.get("clock").copied())).collect();
+        assert_eq!(numbers, [(listed, 4, None), (sold, 3, Some(1))]);
     }
 }

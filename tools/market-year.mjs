@@ -117,7 +117,7 @@ const differs = ({ price, words, gone, new: added }) => price + words + gone + a
 /** How many answers are other ones as this exception of the spec says. */
 const excepted = ({ excepted: its }, number) => its[number] ?? 0;
 /** The exceptions that show in these stores. The first one, "Newest listings" going no further back than visits are whole, does not: nobody asks for more here. */
-const EXCEPTIONS = { 2: "a shop's next visit, more than 40 days after the last one", 3: "equipment that stood sold for more than 40 days", clock: "sold equipment, or a shop seen again, around an evening with a wrong clock" };
+const EXCEPTIONS = { 2: "a shop's next visit, more than 40 days after the last one", 3: "equipment that stood sold for more than 40 days", clock: "sold equipment, or a shop seen again, after an evening with a wrong clock" };
 
 /** What is wrong in this comparison, in words: each difference that no exception explains. */
 export function faultsOf({ store, day, summed, counts, kinds }) {
@@ -132,7 +132,7 @@ export function faultsOf({ store, day, summed, counts, kinds }) {
 function table(all) {
   const kinds = [...new Set(all.flatMap(({ kinds: its }) => Object.keys(its)))].sort(), sum = (name, of) => STORES.map((store) => all.filter((one) => one.store === store).reduce((many, one) => many + (one.kinds[name] ? of(one.kinds[name]) : 0), 0));
   const line = (name, compared, other) => `| ${[name, ...compared.flatMap((many, at) => [many.toLocaleString("en-US"), other[at].toLocaleString("en-US")])].join(" | ")} |`;
-  const except = Object.entries(EXCEPTIONS).map(([at, what]) => `| ${at === "clock" ? "" : `Exception ${at}: `}${what} | ${STORES.flatMap((_, which) => ["", kinds.reduce((many, name) => many + sum(name, (one) => excepted(one, at))[which], 0).toLocaleString("en-US")]).join(" | ")} |`);
+  const except = Object.entries(EXCEPTIONS).map(([at, what]) => `| Exception ${at === "clock" ? 9 : at}: ${what} | ${STORES.flatMap((_, which) => ["", kinds.reduce((many, name) => many + sum(name, (one) => excepted(one, at))[which], 0).toLocaleString("en-US")]).join(" | ")} |`);
   const isPrice = (name) => /^[124] /.test(name), prices = kinds.filter(isPrice), total = (of) => prices.map((name) => sum(name, of)).reduce((one, other) => one.map((many, at) => many + other[at]), [0, 0]);
   return ["| | Year: compared | differ | Second store: compared | differ |", "|---|---|---|---|---|", ...kinds.map((name) => line(name, sum(name, (one) => one.compared), sum(name, differs))), line("**All prices** (1, 2 and 4)", total((one) => one.compared), total(differs)), ...except].join("\n");
 }

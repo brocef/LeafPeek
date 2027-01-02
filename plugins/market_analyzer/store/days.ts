@@ -170,7 +170,7 @@ const GOES: readonly string[] = [
  * All days before `limit` that can go, the oldest first.
  *
  * A clock that was behind dates a visit too early, and it would go while a price still needs it. By the visits' numbers, the order in which they were written, this shows: a visit goes only when every visit written before it that is dated
- * from the limit on is old too. Until then its day waits, and does not hold up the days after it. So a visit can stay longer than it has to, and none goes too early. Looks without a seller have numbers of their own.
+ * from the limit on is old too. Until then its day waits, and does not hold up the days after it. So a visit can stay longer than it has to, and after one such evening none goes too early, unless the player was away before it: then nothing shows that the date is wrong. Looks without a seller have numbers of their own.
  *
  * @param now seconds since 1970. What is dated later says nothing
  */

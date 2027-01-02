@@ -471,7 +471,7 @@ fn list<T>(db: &Connection, sql: &str, given: impl rusqlite::Params, one: impl F
 /// - shops without a seller that have the title of one with a seller, seen on another day;
 /// - old prices, looks at equipment that ended, and places whose number is not certain or that did not read;
 /// - throwing stars that get cheaper from visit to visit;
-/// - evenings on which the clock was 60 days behind, and around each of them ten shops that sold the same glove;
+/// - evenings on which the clock was 60 days behind, and around each of them ten shops that sold the same glove, and ten that sold the same shoes;
 /// - shops in which a cape stood sold for four weeks, and only the first visit and the last showed it.
 fn add_what_it_lacks(db: &Connection) -> Result<(), Wrong> {
     let chance = &mut Chance(SEED_OF_SECOND);
@@ -575,12 +575,13 @@ fn piece_of(db: &Connection, kind: &str) -> Result<Sold, Wrong> {
     found.ok_or_else(|| format!("no shop sells {kind}"))
 }
 
-/// The first ten visits from this moment on, within a day, are made ones to ten other shops. Each sells a potion and this piece, which stands for sale, or sold, or is not shown.
-fn rewrite(db: &Connection, from: f64, (group, price): (&str, i64), (name, id, its): Sold, sold: Option<bool>) -> Result<(), Wrong> {
+/// Ten visits from this moment on, within a day, after so many others, are made ones to ten other shops. Each sells a potion and this piece, which stands for sale, or sold, or is not shown.
+fn rewrite(db: &Connection, (from, after): (f64, i64), (group, price): (&str, i64), (name, id, its): Sold, sold: Option<bool>) -> Result<(), Wrong> {
     let [world, _] = WORLDS;
-    let visits = list(db, "select id, started, seen from visits where own = 0 and seen >= ? and seen < ? order by id limit 10", params![from, from + DAY], |row| {
-        Ok((row.get::<_, i64>(0)?, row.get::<_, f64>(1)?, row.get::<_, f64>(2)?))
-    })?;
+    let visits =
+        list(db, "select id, started, seen from visits where own = 0 and seen >= ? and seen < ? order by id limit 10 offset ?", params![from, from + DAY, after], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, f64>(1)?, row.get::<_, f64>(2)?))
+        })?;
     for (shop, (visit, started, seen)) in (1_i64..).zip(visits) {
         for (table, its) in
             [("listings", "visit"), ("sales", "visit"), ("checks", "visit"), ("slots", "visit"), ("places", "visit"), ("unnamed_rows", "unnamed"), ("unnamed", "id")]
@@ -611,21 +612,27 @@ fn long_sold(db: &Connection) -> Result<(), Wrong> {
     while evening + 29.0 * DAY <= last {
         let group = format!("Caper of {evening}");
         for (days, sold) in [(-1.0, Some(false)), (0.0, Some(true)), (5.0, None), (11.0, None), (17.0, None), (23.0, None), (28.0, Some(true))] {
-            rewrite(db, evening + days * DAY, (&group, 880_000), piece_of(db, "Cape")?, sold)?;
+            rewrite(db, (evening + days * DAY, 0), (&group, 880_000), piece_of(db, "Cape")?, sold)?;
         }
         evening += 30.0 * DAY;
     }
     Ok(())
 }
 
-/// Every 30 days there is an evening on which the computer's clock was 60 days behind. Ten shops had the same glove two days before it, sold it that evening, and had it no more two days later: so a price hangs on visits that seem to be old.
+/// Every 30 days there is an evening on which the computer's clock was 60 days behind. Ten shops had the same glove two days before it, sold it that evening, and had it no more two days later: so a price hangs on visits that seem to be old. Ten
+/// others sold shoes three days before.
 fn clock_behind(db: &Connection) -> Result<(), Wrong> {
     let (first, last) = span(db)?;
     let mut evening = ((first - END) / DAY).floor() * DAY + END + 22.0 * DAY;
     while evening + 3.0 * DAY <= last {
         let group = format!("Glover of {evening}");
         for (days, sold) in [(-2.0, Some(false)), (0.0, Some(true)), (2.0, None)] {
-            rewrite(db, evening + days * DAY, (&group, 770_000), piece_of(db, "Gloves")?, sold)?;
+            rewrite(db, (evening + days * DAY, 0), (&group, 770_000), piece_of(db, "Gloves")?, sold)?;
+        }
+        // By the first of these visits and the last, the clock seems to have been wrong between them, and Rust dates the sale weeks too early. Once the first is summed up it does not
+        let group = format!("Booter of {evening}");
+        for (days, sold) in [(-61.0, None), (-9.0, Some(false)), (-3.0, Some(true)), (0.0, None)] {
+            rewrite(db, (evening + days * DAY, 10), (&group, 990_000), piece_of(db, "Shoes")?, sold)?;
         }
         // What was read that evening has the wrong time in later visits too, and what was read before keeps its own
         for table in ["checks", "slots"] {

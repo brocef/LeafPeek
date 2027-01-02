@@ -11,8 +11,13 @@ import { SMALL, STORES, compareAt, faultsOf, hasCargo, makeStores } from "../../
 const skip = hasCargo() ? (notForTests() ?? false) : "there is no cargo on this computer, which builds the Rust side of the comparison (CONTRIBUTING.md)";
 /** How many answers of a kind each store gives on both days together, at least. */
 const LEAST = { "1 beside a row, 30 days, listed": 200, "1 beside a row, 30 days, sold": 20, "2b equipment, the few prices there are": 500, "3 page: an item in full, 7 days": 2000, "5 your last price": 3000, "9 the newest listings": 5000, "10 own shops: sold since the opening": 1, "12 the visit before": 800, "13 the visits before, for a second hover": 200, "14 whether a seller had an item": 500 };
-/** And how many of each store's are other ones as an exception of the spec says, so that each of these cases is there. */
-const EXCEPTED = { year: { 2: 100 }, second: { 2: 100, 3: 1 } };
+/** How many of each store's answers are other ones as an exception of the spec says, or by a wrong clock. Exactly: one more is a fault, and not one more excuse. */
+const EXCEPTED = { year: { 2: 355 }, second: { 2: 376, 3: 8, clock: 4 } };
+const exceptedOf = (all) => {
+  const found = {};
+  for (const { kinds } of all) for (const { excepted } of Object.values(kinds)) for (const [number, many] of Object.entries(excepted)) found[number] = (found[number] ?? 0) + many;
+  return found;
+};
 let folder, sums;
 
 before(async () => {
@@ -22,7 +27,7 @@ before(async () => {
   sums = await makeStores(folder, { isSmall: true });
 }, { timeout: 900_000 });
 
-test("the small store is the same on every computer", { skip }, () => assert.deepEqual(sums, { year: "5ecc572cc21d9797", second: "dc5de10c5fccc00d" }));
+test("the small store is the same on every computer", { skip }, () => assert.deepEqual(sums, { year: "5ecc572cc21d9797", second: "b08ce43336185579" }));
 
 for (const store of STORES) {
   test(`${store}: every answer is the same when the visits older than 40 days are summed up`, { skip, timeout: 120_000 }, async () => {
@@ -32,10 +37,7 @@ for (const store of STORES) {
       const many = all.reduce((sum, { kinds }) => sum + (kinds[kind]?.compared ?? 0), 0);
       assert.ok(many >= least, `${kind}: ${many} answers were compared, and there are to be ${least}`);
     }
-    for (const [number, least] of Object.entries(EXCEPTED[store])) {
-      const many = all.flatMap(({ kinds }) => Object.values(kinds)).reduce((sum, { excepted }) => sum + (excepted[number] ?? 0), 0);
-      assert.ok(many >= least, `exception ${number}: ${many} answers, and there are to be ${least}`);
-    }
+    assert.deepEqual(exceptedOf(all), EXCEPTED[store]);
   });
 }
 
@@ -58,6 +60,16 @@ const PLANTED = {
   "the old prices are left out": [{ fault: "update offer set was = null" }, /newest listings/],
   "a visit is lost": [{ fault: "delete from offer where visit = (select max(id) from visit)" }, /newest listings/],
 };
+test("a wrong price is noticed beside an evening with a wrong clock, whose own answers stay excused", { skip, timeout: 120_000 }, async () => {
+  const day = SMALL.asked.at(-1), right = await compareAt(folder, "second", day, SMALL);
+  assert.ok(exceptedOf([right]).clock > 0);
+  // The gloves of the same evening: another piece than the shoes that the clock excuses
+  const gloves = "(select o.item from offer o join visit v on v.id = o.visit join seller s on s.id = v.seller where s.name like 'Glover%' and o.price > 700000)";
+  const wrong = await compareAt(folder, "second", day, { ...SMALL, fault: `update looked set price = price + 1000 where item in ${gloves}; update offer set price = price + 1000 where price > 700000 and item in ${gloves}; update slot set price = price + 1000 where price > 700000 and item in ${gloves}` });
+  assert.ok(faultsOf(wrong).some((fault) => /equipment by its stats, sold: \d+ of/.test(fault)), faultsOf(wrong).join("\n") || "nothing differs");
+  assert.deepEqual(exceptedOf([wrong]), exceptedOf([right]));
+});
+
 test("faults are noticed", { skip, timeout: 120_000, concurrency: 3 }, async (t) => {
   await Promise.all(Object.entries(PLANTED).map(([name, [planted, shows]]) => t.test(name, async () => {
     const faults = faultsOf(await compareAt(folder, "second", SMALL.asked.at(-1), { ...SMALL, ...planted }));
