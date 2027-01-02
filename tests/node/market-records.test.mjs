@@ -1,0 +1,50 @@
+// No price of the Market Analyzer changes when its old shop visits are summed up: tools/market-year.mjs with a small store, 90 days of 20 shops, asked at noon of two days. The whole year is compared by hand (CONTRIBUTING.md). The sums
+// themselves are reckoned in plugins/test/market-days.test.ts.
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { before, test } from "node:test";
+import { notForTests } from "../../tools/build-store.mjs";
+import { SMALL, STORES, compareAt, faultsOf, hasCargo, makeStores } from "../../tools/market-year.mjs";
+
+const skip = hasCargo() ? (notForTests() ?? false) : "there is no cargo on this computer, which builds the Rust side of the comparison (CONTRIBUTING.md)";
+/** How many answers of a kind each store gives on both days together, at least. */
+const LEAST = { "1 beside a row, 30 days, listed": 200, "1 beside a row, 30 days, sold": 20, "2b equipment, the few prices there are": 500, "3 page: an item in full, 7 days": 2000, "5 your last price": 3000, "9 the newest listings": 5000 };
+let folder, sums;
+
+before(async () => {
+  if (skip) return;
+  folder = mkdtempSync(join(tmpdir(), "leafpeek-market-year-"));
+  process.once("exit", () => rmSync(folder, { recursive: true, force: true, maxRetries: 10 }));
+  sums = await makeStores(folder, { isSmall: true });
+}, { timeout: 900_000 });
+
+test("the small store is the same on every computer", { skip }, () => assert.deepEqual(sums, { year: "d167ba20a441b699", second: "f676e8f676b59ec8" }));
+
+for (const store of STORES) {
+  test(`${store}: every answer is the same when the visits older than 40 days are summed up`, { skip, timeout: 120_000 }, async () => {
+    const all = await Promise.all(SMALL.asked.map((day) => compareAt(folder, store, day, SMALL)));
+    assert.deepEqual(all.flatMap(faultsOf), []);
+    for (const [kind, least] of Object.entries(LEAST)) {
+      const many = all.reduce((sum, { kinds }) => sum + (kinds[kind]?.compared ?? 0), 0);
+      assert.ok(many >= least, `${kind}: ${many} answers were compared, and there are to be ${least}`);
+    }
+  });
+}
+
+/** What the comparison has to notice, each with a kind of answer that shows it. */
+const PLANTED = {
+  "visits are whole for 25 days alone": [{ keep: 25 }, /beside a row, 30 days/],
+  "the worlds of each seller are left out": [{ fault: "delete from seller_world" }, /your last price/],
+  "the player's own last prices are left out": [{ fault: "delete from own_price" }, /your last price/],
+  "shops without a seller are left out": [{ fault: "delete from unnamed; delete from unnamed_offer" }, /an item in full/],
+  "an item's last sight is left out": [{ fault: "update item set seen = null" }, /the list of items/],
+  "a visit is lost": [{ fault: "delete from offer where visit = (select max(id) from visit)" }, /newest listings/],
+};
+test("faults are noticed", { skip, timeout: 120_000, concurrency: 3 }, async (t) => {
+  await Promise.all(Object.entries(PLANTED).map(([name, [planted, shows]]) => t.test(name, async () => {
+    const faults = faultsOf(await compareAt(folder, "second", SMALL.asked.at(-1), { ...SMALL, ...planted }));
+    assert.ok(faults.some((fault) => shows.test(fault)), faults.join("\n") || "nothing differs");
+  })));
+});

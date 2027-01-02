@@ -3,9 +3,11 @@
 pub mod evening;
 pub mod folder;
 mod listed;
+pub mod same;
 pub mod store;
 pub mod together;
 pub mod watched;
+pub mod year;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;

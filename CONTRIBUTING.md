@@ -254,6 +254,20 @@ The last, `debugger-pictures.jsonl.gz`, holds what the Debugger drew from pictur
 - **Every version of a book stays in Git for good.** So write into a folder outside the repository while you work (`--into <folder>`), and commit a book once. A test refuses one that is larger than was reckoned with.
 - `rust/books/faults-played.md` says which planted faults they notice, and why not the others.
 
+### A year of the Market Analyzer's records
+
+The Market Analyzer in TypeScript sums up old shop visits day by day (`plugins/market_analyzer/store/days.ts`), and no price may change by that. `npm test` compares all answers before and after on a small made-up store (`tests/node/market-records.test.mjs`).
+After a change of the tables, of a day's sums, or of a rule for prices also run the whole comparison, which takes one or two minutes on a Mac:
+
+```sh
+node tools/market-year.mjs <folder outside the repository>
+```
+
+- **It makes two stores,** a made-up year of 100 shops a day and a second one with what that lacks, such as prices for a shop's spot and sellers in two worlds (`rust/market/src/proof/year.rs`). They are the same on every computer, which their checksums show.
+- **On six days** it cuts each store at that moment, brings it into the new tables, sums up all that is older than 40 days, and asks the code in Rust the same of both. It ends with an error when one answer differs, and shows it.
+- **`--keep 25` or `--fault "delete from own_price"`** plants a fault, to see that the comparison notices. `--only second:240` asks one day of one store.
+- **`--sizes`** plays five years day by day, and says how large the file gets and how long a day's work takes.
+
 ### Before a commit
 
 ```sh
