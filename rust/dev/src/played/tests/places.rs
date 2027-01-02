@@ -1,0 +1,77 @@
+//! Every place of a time in the answers and the rows of the evenings, and the clock that it goes with. Each line was read against the code in `rust/market`, and the list is compared
+//! whole: a place that goes with the other clock, that does not move any more or that is new has to be looked at there, and then written here with what it is.
+//!
+//! `Stays` is a number that does not go with a clock though it looks like a date, with the reason why it is none.
+
+use super::super::clocks::comparing::Moved::{self, Stays, WithLeafPeek, WithTheComputer};
+
+/// Those of `market-played.jsonl.gz`.
+pub const PLACES: [(&str, Moved, &str); 40] = [
+    ("answer/data/report/at", WithLeafPeek, "when the picture of which a report tells was looked at"),
+    ("answer/overview/*/rows/*/cells/*/price", Stays, "a price"),
+    ("answer/shapes/*/follows/read_at", WithLeafPeek, "the reading that a shape follows"),
+    ("answer/web_panel/*/pairs/*/value/time", WithTheComputer, "when something was last seen"),
+    ("answer/web_panel/*/parts/*/clip/high", Stays, "the highest price that the chart shows"),
+    ("answer/web_panel/*/parts/*/end", WithTheComputer, "the end of the chart, which is now"),
+    ("answer/web_panel/*/parts/*/rows/*/cells/*/price", Stays, "a price"),
+    ("answer/web_panel/*/parts/*/rows/*/cells/*/time", WithTheComputer, "when it was seen"),
+    ("answer/web_panel/*/parts/*/rows/*/detail/*/end", WithTheComputer, "the end of the chart, which is now"),
+    ("answer/web_panel/*/parts/*/rows/*/detail/*/rows/*/cells/*/time", WithTheComputer, "when it was seen"),
+    ("answer/web_panel/*/parts/*/rows/*/detail/*/series/*/points/*/time", WithTheComputer, "when this price was seen"),
+    ("answer/web_panel/*/parts/*/series/*/points/*/time", WithTheComputer, "when this price was seen"),
+    ("database/checks/gone/*/read", WithTheComputer, "when the check was read"),
+    ("database/checks/new/*/ended", WithTheComputer, "when the check ended"),
+    ("database/checks/new/*/read", WithTheComputer, "when the check was read"),
+    ("database/counted/gone/*/opened", WithTheComputer, "when the shop opened"),
+    ("database/counted/new/*/opened", WithTheComputer, "when the shop opened"),
+    ("database/listings/new/*/price", Stays, "a price"),
+    ("database/places/new/*/shown", Stays, "a text with the price of each place"),
+    ("database/sales/gone/*/time", WithTheComputer, "when the sale was seen"),
+    ("database/sales/new/*/time", WithTheComputer, "when the sale was seen"),
+    ("database/slots/gone/*/read", WithTheComputer, "when the check of the slot was read"),
+    ("database/slots/gone/*/seen", WithTheComputer, "when its row was last read, or came in sight without being read"),
+    ("database/slots/new/*/price", Stays, "a price"),
+    ("database/slots/new/*/read", WithTheComputer, "when the check of the slot was read"),
+    ("database/slots/new/*/seen", WithTheComputer, "when its row was last read, or came in sight without being read"),
+    ("database/unnamed/gone/*/seen", WithTheComputer, "when the shop was last seen"),
+    ("database/unnamed/gone/*/started", WithTheComputer, "when the visit or look began"),
+    ("database/unnamed/new/*/seen", WithTheComputer, "when the shop was last seen"),
+    ("database/unnamed/new/*/started", WithTheComputer, "when the visit or look began"),
+    ("database/visits/gone/*/seen", WithTheComputer, "when the shop was last seen"),
+    ("database/visits/gone/*/started", WithTheComputer, "when the visit or look began"),
+    ("database/visits/new/*/seen", WithTheComputer, "when the shop was last seen"),
+    ("database/visits/new/*/started", WithTheComputer, "when the visit or look began"),
+    ("given/laid/scans.sqlite3/database/rows/listings/*/10", Stays, "the price before"),
+    ("given/laid/scans.sqlite3/database/rows/listings/*/5", Stays, "a price"),
+    ("given/laid/scans.sqlite3/database/rows/slots/*/6", Stays, "a price"),
+    ("given/message/values/dragged_item/value/described", Stays, "the number of an item's picture"),
+    ("given/message/values/dragged_item/value/fits/*/picture", Stays, "the number of an item's picture"),
+    ("given/message/values/player_shop/value/rows/*/price", Stays, "a price"),
+];
+
+/// The ones among them that `market-refused.jsonl.gz` has too. It has no others.
+pub const OF_REFUSED: [&str; 23] = [
+    "answer/data/report/at",
+    "answer/shapes/*/follows/read_at",
+    "answer/web_panel/*/pairs/*/value/time",
+    "answer/web_panel/*/parts/*/end",
+    "answer/web_panel/*/parts/*/rows/*/cells/*/time",
+    "answer/web_panel/*/parts/*/series/*/points/*/time",
+    "database/checks/new/*/read",
+    "database/sales/new/*/time",
+    "database/slots/gone/*/read",
+    "database/slots/gone/*/seen",
+    "database/slots/new/*/read",
+    "database/slots/new/*/seen",
+    "database/unnamed/gone/*/seen",
+    "database/unnamed/gone/*/started",
+    "database/unnamed/new/*/seen",
+    "database/unnamed/new/*/started",
+    "database/visits/gone/*/seen",
+    "database/visits/gone/*/started",
+    "database/visits/new/*/seen",
+    "database/visits/new/*/started",
+    "given/message/values/dragged_item/value/described",
+    "given/message/values/dragged_item/value/fits/*/picture",
+    "given/message/values/player_shop/value/rows/*/price",
+];

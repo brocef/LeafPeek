@@ -1,5 +1,7 @@
-use super::clocks::comparing::{Moved, Places, mixed, otherwise, together};
+use super::clocks::comparing::{Moved, Places, Times, together, unexpected};
 use super::*;
+
+mod places;
 
 fn file(of: Of) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../books").join(of.file())
@@ -39,39 +41,42 @@ fn whole_answers(run: &Run) -> Result<Vec<[Json; 3]>, String> {
     lines.lines().map(one).collect()
 }
 
-/// Each evening is played with one clock, as it was put together, and with two. Every time in an answer and in a row has to go with its own clock, and nothing else may
-/// change: a plugin that takes one clock for the other does otherwise here.
+/// The evenings, each played with one clock, as it was put together, and with two: by its place, which clock each time of an answer and a row goes with, and what looks like a date
+/// and stays. Of what was given only the last, under `given/`.
+fn places(of: Of) -> Result<Places, String> {
+    let compared = side_by_side::answers(&one_clock(of)?, at_once(), |run| {
+        let (mut times, mut places, mut given) = (Times::default(), Places::new(), Places::new());
+        clocks::each_time(&mut run.clone(), &mut |clock, time| times.take(clock, time))?;
+        let two = clocks::put_apart(run.clone(), times.apart())?;
+        let wrong = |number: usize, why: String| format!("{}, message {number}: {why}", run.name);
+        for (number, (one, two)) in (1..).zip(run.steps.iter().zip(&two.steps)) {
+            let all = |step: &Step| Json::from(Object::new().with("laid", step.beside.laid.clone()).with("message", step.message.clone()));
+            times.otherwise(&all(one), &all(two), "given", &mut given).map_or(Ok(()), |why| Err(wrong(number, why)))?;
+        }
+        together(&mut places, given.into_iter().filter(|(_, moved)| moved.contains(&Moved::Stays)).collect());
+        let (before, after) = (whole_answers(run)?, whole_answers(&two)?);
+        assert_eq!(before.len(), after.len(), "{}", run.name);
+        for (number, (one, two)) in (1..).zip(before.iter().zip(&after)) {
+            for (name, (one, two)) in ["answer", "database", "log"].into_iter().zip(one.iter().zip(two)) {
+                times.otherwise(one, two, name, &mut places).map_or(Ok(()), |why| Err(wrong(number, why)))?;
+            }
+        }
+        Ok::<_, String>(places)
+    });
+    let (mut all, mut wrong) = (Places::new(), Vec::new());
+    for found in compared {
+        found.map_or_else(|why| wrong.push(why), |places| together(&mut all, places));
+    }
+    if wrong.is_empty() { Ok(all) } else { Err(format!("{} evenings:\n{}", wrong.len(), wrong.join("\n"))) }
+}
+
+/// Every time in an answer and in a row goes with its own clock, as it is written in `places`, and nothing else changes: a plugin that takes one clock for the other does otherwise here.
 #[test]
 fn with_two_clocks_nothing_changes_but_the_times() -> Result<(), String> {
     for of in Of::ALL {
-        let runs = one_clock(of)?;
-        let compared = side_by_side::answers(&runs, at_once(), |run| {
-            let (two, mut places) = (clocks::apart(run.clone())?, Places::new());
-            let (before, after) = (whole_answers(run)?, whole_answers(&two)?);
-            assert_eq!(before.len(), after.len(), "{}", run.name);
-            for (number, (one, two_)) in (1..).zip(before.iter().zip(&after)) {
-                for (name, (one, now)) in ["answer", "database", "log"].into_iter().zip(one.iter().zip(two_)) {
-                    if let Some(why) = otherwise(one, now, two.apart, name, &mut places) {
-                        return Err(format!("{}, message {number}: {why}", run.name));
-                    }
-                }
-            }
-            Ok((two.apart.on != 0, places))
-        });
-        let (mut all, mut wrong) = (Places::new(), Vec::new());
-        for found in compared {
-            match found {
-                Ok((is_later, places)) => together(&mut all, places, is_later),
-                Err(why) => wrong.push(why),
-            }
-        }
-        assert!(wrong.is_empty(), "{} evenings:\n{}", wrong.len(), wrong.join("\n"));
-        assert_eq!(mixed(&all), Vec::<&str>::new());
-        // Both clocks are there, and the database has the computer's alone
-        let of_clock = |clock: Moved| all.iter().filter(|(_, moved)| moved.contains(&clock)).map(|(at, _)| at.as_str()).collect::<Vec<_>>();
-        assert!(of_clock(Moved::WithLeafPeek).contains(&"answer/shapes/*/follows/read_at"), "{all:?}");
-        assert!(of_clock(Moved::WithTheComputer).contains(&"database/visits/new/*/column 7"), "{all:?}");
-        assert!(!of_clock(Moved::WithLeafPeek).iter().any(|at| at.starts_with("database/")), "{all:?}");
+        let wanted: Vec<_> = places::PLACES.into_iter().filter(|(at, ..)| of == Of::Market || places::OF_REFUSED.contains(at)).collect();
+        assert_eq!(wanted.len(), if of == Of::Market { places::PLACES.len() } else { places::OF_REFUSED.len() });
+        assert_eq!(unexpected(&places(of)?, &wanted), Vec::<String>::new(), "{of:?}");
     }
     Ok(())
 }

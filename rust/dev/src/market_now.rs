@@ -222,6 +222,11 @@ pub struct Counted {
     pub runs: BTreeMap<String, [usize; 4]>,
 }
 
+/// The moment 0 is given where nothing is known of the time.
+fn is_no_moment(at: &str, time: f64) -> bool {
+    at == "told, now" && time == 0.0
+}
+
 /// A run, or a function's question, which counts as a run of its own.
 struct Asked {
     /// The run's first line; None for a question.
@@ -230,17 +235,19 @@ struct Asked {
 }
 
 impl Asked {
+    /// Every time, with its step or function and its field.
+    fn each_time(&mut self, one: &mut dyn FnMut(&str, Clock, f64)) -> Found {
+        self.lines.iter_mut().try_for_each(|line| times_of(line, &mut |at, clock, time| time.number().into_iter().for_each(|time| one(at, clock, time))))
+    }
+
     fn earliest(&mut self, counted: &mut Counted) -> Result<Earliest, String> {
         let mut earliest = Earliest::default();
-        // The moment 0 is given where nothing is known of the time
-        let mut count = |at: &str, clock: Clock, time: &mut Json| {
-            let Some(number) = time.number() else { return };
+        self.each_time(&mut |at, clock, time| {
             *counted.times.entry(at.to_owned()).or_default() += 1;
-            if !(at == "told, now" && number == 0.0) {
-                earliest.take(clock, number);
+            if !is_no_moment(at, time) {
+                earliest.take(clock, time);
             }
-        };
-        self.lines.iter_mut().try_for_each(|line| times_of(line, &mut count))?;
+        })?;
         let of = self.head.as_ref().map_or("function", |head| head.get("of").and_then(Json::text).unwrap_or_default());
         let which = match (earliest.computer, earliest.leafpeek) {
             (Some(_), Some(_)) => 0,
@@ -320,21 +327,24 @@ fn answered(asked: &Asked) -> Result<String, String> {
     Ok(lines)
 }
 
-/// The book as a text. `moved`: whether the clocks are put apart, as in the book.
-fn visits_now(leafpeek: &str, moved: bool) -> Result<(String, Counted, Vec<Apart>), String> {
+/// The book as a text, and how many times it has.
+fn visits_now(leafpeek: &str) -> Result<(String, Counted), String> {
+    let mut counted = Counted::default();
+    let text = visits_apart(leafpeek, |asked| Ok(asked.earliest(&mut counted)?.apart()))?;
+    Ok((text, counted))
+}
+
+/// The book as a text. `apart`: how far the clocks of a run or a question are put apart.
+fn visits_apart(leafpeek: &str, mut apart: impl FnMut(&mut Asked) -> Result<Apart, String>) -> Result<String, String> {
     let mut all = asked(&book::lines(&closed("market-visits.jsonl.gz"), "market-visits")?)?;
-    let (mut counted, mut aparts) = (Counted::default(), Vec::new());
     for one in &mut all {
-        let apart = one.earliest(&mut counted)?.apart();
-        if moved {
-            one.lines.iter_mut().try_for_each(|line| times_of(line, &mut |_, clock, time| apart.moves(clock, time)))?;
-        }
-        aparts.push(apart);
+        let apart = apart(one)?;
+        one.lines.iter_mut().try_for_each(|line| times_of(line, &mut |_, clock, time| apart.moves(clock, time)))?;
     }
     let lines = crate::side_by_side::answers(&all, played::at_once(), answered).into_iter().collect::<Result<String, _>>()?;
     let runs = all.iter().filter(|one| one.head.is_some()).count();
     let head = Object::new().with("book", VISITS).with("format", 1).with("leafpeek", leafpeek).with("runs", runs as i64).with("lines", lines.lines().count() as i64);
-    Ok((Json::from(head).written() + "\n" + &lines, counted, aparts))
+    Ok(Json::from(head).written() + "\n" + &lines)
 }
 
 // --- The store ---
@@ -367,7 +377,7 @@ pub fn write(words: &[String]) -> Result<bool, String> {
     let leafpeek = env!("CARGO_PKG_VERSION");
     let (name, text) = match what.as_str() {
         "visits" => {
-            let (text, counted, _) = visits_now(leafpeek, true)?;
+            let (text, counted) = visits_now(leafpeek)?;
             counted
                 .runs
                 .iter()
@@ -390,7 +400,7 @@ pub fn compare(file: &Path, show: bool) -> Result<bool, String> {
     let head = Json::parse(recorded.lines().next().unwrap_or_default())?;
     let word = |name: &str| head.get(name).and_then(Json::text).unwrap_or_default();
     let now = match word("book") {
-        VISITS => visits_now(word("leafpeek"), true)?.0,
+        VISITS => visits_now(word("leafpeek"))?.0,
         STORE => store_now(word("leafpeek"))?,
         other => return Err(format!("\"{other}\" is no book that this command knows")),
     };
