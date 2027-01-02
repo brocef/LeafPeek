@@ -65,3 +65,11 @@ What does not keep to it today, and is to be looked at in the spec:
 - A description's edge is judged by an earlier picture that is nearly alike (`while_alike`, `rust/reader/src/kept.rs`).
 - The name of a slot under the mouse is worked out from several pictures beside the state (`Pointing`, `rust/engine/src/learning.rs`).
 - Each of LeafPeek's plugins remembers lists by rules of its own, with a helper of the plugin kit (`covered.remember`).
+
+## Added 2027-01-02: how the design is made
+
+The owner: "I want you to brainstorm with a variety of agents the proper design such that we don't have exceptions to this rule unless absolutely necessary. This is the most fundamental and critical part of the whole project, and we need to get it right, and we need to do it in such a way that it is intuitive and easy to build upon."
+
+- **The rule:** reading the screen is stateless, the core has the state, and a snapshot is applied to it. An exception stands only where it is shown that there is no other way, and is named with its reason.
+- **The way:** a map of the facts first; then several designs made apart from each other, by different models; then one design from them, which others try to break; then the owner decides. Nothing is built before that.
+- **The measure:** that it is right, and that somebody who builds a reader or a plugin finds it obvious.
