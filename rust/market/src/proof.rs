@@ -8,6 +8,7 @@ mod listed;
 pub mod same;
 pub mod store;
 pub mod together;
+mod visited;
 pub mod watched;
 pub mod year;
 
@@ -237,6 +238,11 @@ fn shops(of: &[Json]) -> Option<Vec<(String, Option<String>)>> {
         Some((text_of(seller)?, text_of(server)))
     };
     of.iter().map(shop).collect()
+}
+
+fn context_of(of: &Json) -> Context {
+    let text = |name: &str| of.get(name).and_then(text_of);
+    Context { server: text("server"), channel: of.get("channel").and_then(Json::whole), map: text("map"), character: text("character") }
 }
 
 fn page_of_list(of: &Json) -> Option<stocking::Page> {
@@ -652,6 +658,8 @@ enum Its {
     Listed(Listed),
     Hovers(std::boxed::Box<Hovers>),
     Under(std::boxed::Box<UnderMouse>),
+    /// No book has these.
+    Looks(visited::Looked),
 }
 
 /// One run of the book: an object that has just been made, and the visits that it has shown.
@@ -670,6 +678,7 @@ impl Run {
             "hovers" => Its::Hovers(std::boxed::Box::default()),
             "under" => Its::Under(std::boxed::Box::default()),
             "listed" => Its::Listed(Listed::default()),
+            "looks" => Its::Looks(visited::Looked::default()),
             _ => return Err(format!("a run of {of}")),
         };
         Ok(Self { its, visits: Vec::new(), part: None })
@@ -690,6 +699,7 @@ impl Run {
             Its::Checks(checks) if visit == 0 => Some(told_checks(checks)),
             Its::Checks(_) => self.part.as_ref().filter(|_| visit == 1).map(|part| told_checks(part)),
             Its::Listed(listed) if visit == 0 => Some(told_list(listed)),
+            Its::Looks(looked) => looked.told(visit),
             Its::Listed(_) | Its::Hovers(_) | Its::Under(_) => None,
         }
     }
@@ -705,6 +715,9 @@ impl Run {
     /// What the step gave: all but the fields of the visits.
     pub fn play(&mut self, step: &Json) -> Result<Object, Wrong> {
         let what = field(step, "do")?.text().unwrap_or_default();
+        if let Its::Looks(looked) = &mut self.its {
+            return looked.play(what, step);
+        }
         match what {
             "take" | "forget" => {
                 let Its::Listed(listed) = &mut self.its else { return Err(format!("{what} of no list")) };
@@ -719,6 +732,7 @@ impl Run {
             "ask hovers" | "ask under" => Ok(Object::new().with("found", self.ask_of_the_mouse(step)?)),
             "see under" | "follow under" | "speaks against" | "see box" | "miss" | "pause" | "forget under" => self.play_under(what, step),
             "see" | "still" | "told" | "told_late" | "place" => self.play_visits(what, step),
+            "sold since" => self.sold_since(step),
             "set" | "seen before" => {
                 let visit = &mut *self.visits.get(place(step, "visit")?).ok_or("a visit that is not known")?.borrow_mut();
                 if what == "seen before" {
@@ -797,8 +811,7 @@ impl Run {
             "see" => {
                 let (value, context) = (field(step, "value")?, field(step, "context")?);
                 let look = value.object().map(|_| Look::of(value));
-                let text = |name: &str| context.get(name).and_then(text_of);
-                let context = Context { server: text("server"), channel: context.get("channel").and_then(Json::whole), map: text("map"), character: text("character") };
+                let context = context_of(context);
                 let worlds: BTreeSet<String> = list(step, "known")?.iter().filter_map(text_of).collect();
                 visits.parted = field(step, "parted")?.truth();
                 let out = visits.see(look.as_ref(), &context, number(step, "now")?, picture, &|_| worlds.clone());
@@ -1028,6 +1041,7 @@ pub fn answer(name: &str, given: &Json) -> Result<Json, Wrong> {
             let right = visits.iter().map(|one| dates.right(one.number, one.started).into());
             all([all(right), whole(same_shop(&visits, Some("Made-up wares"), None, now, &dates))])
         }
+        "own" | "stock_of" => return visited::answer(name, given),
         _ => return listed::answer(name, given),
     })
 }
