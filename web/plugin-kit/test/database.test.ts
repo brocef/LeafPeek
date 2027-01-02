@@ -463,6 +463,33 @@ describe.runIf(store).each(ENDS)("a database %s", (where, isThere, why, made) =>
     }
   }, 60_000);
 
+  its("a wish for a new start that waits for its turn is not told any more once the plugin has changed something", async () => {
+    const { startAnew } = end.place, log: string[] = [], kit = kitAt(end);
+    end.place.startAnew = async () => { log.push("asked"); return true; };
+    try {
+      const db = await kit.databases.databases.open(DB);
+      db.run("create table a (b)");
+      db.ask(LARGE);
+      await db.saved();
+      await settled(kit);
+      let goesOn = (): void => undefined;
+      const before = kit.files.inTurn(() => new Promise<void>((goes) => { goesOn = goes; })); // such as a file that is being written
+      expect(kit.waits()).toContain(5000);
+      kit.timeIsOver();
+      await settledTurns();
+      db.change("insert into a values (1)");
+      goesOn();
+      await before;
+      await db.saved();
+      await settled(kit);
+      expect(log).toEqual([]);
+      expect([await quiet(kit), log]).toEqual([true, ["asked"]]); // once it has been quiet again
+      await db.close();
+    } finally {
+      end.place.startAnew = startAnew;
+    }
+  }, 60_000);
+
   its("a question within a `whole` that changes nothing asks for a new start when the whole is over", async () => {
     const { startAnew } = end.place, log: string[] = [], kit = kitAt(end);
     end.place.startAnew = async () => { log.push("asked"); return true; };

@@ -751,6 +751,9 @@ fn what_had_no_room_is_told_by_the_next_leafpeek_also_when_this_one_ends_without
     // The player has seen that one. What waits now is another matter: it is not told yet, and the next LeafPeek would tell it
     played.sends(r#"{"type": "seen", "plugin": "one"}"#);
     assert_eq!((not_kept(&played, "one"), not_kept(&next(), "one")), (None, Some(Json::Fraction(7.0))));
+    // Clicked twice: the second one is about nothing that was shown, and the note of what waits stays
+    played.sends(r#"{"type": "seen", "plugin": "one"}"#);
+    assert_eq!((not_kept(&played, "one"), not_kept(&next(), "one")), (None, Some(Json::Fraction(7.0))));
     let version = whole(&hands(11, &database(2, 4), &all(2)), "version");
     assert!(version.is_some() && note().is_none());
 }

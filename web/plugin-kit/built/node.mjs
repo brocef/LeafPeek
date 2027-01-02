@@ -12,7 +12,7 @@
 // 48849066b9eb55ede85987681e5df5935683bde0afb1a43fc0b17bdb70fa4002 web/plugin-kit/src/database-opening.ts
 // c9faaf627a2aebebb02b40c400f3faafed6bd313b460fb17b219889e469eec9a web/plugin-kit/src/database-program.ts
 // 794a803444a905d0f2451cbfd243760eff9196f55941689acbace65b8e479291 web/plugin-kit/src/database-saving.ts
-// 390f490b7579e84c2d37a62008b362810d6e0a582e46173599c0a06cbc186072 web/plugin-kit/src/database.ts
+// 80654d3e66b2bd015e8345fee955e1dc272b76238384f6070b8ff212dd4a4ddc web/plugin-kit/src/database.ts
 // 9de99af92fb9a0b2c137794633e29b51ea8564877dbfcb69a40fc111d474dca8 web/plugin-kit/src/described.ts
 // 4427d354d7f85b087f08caa9c558e1377fbab9c8f19e5d65b71a78effa29d3ac web/plugin-kit/src/equipment.ts
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
@@ -52,7 +52,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// 994f4f5ab2b583010f89c8ece2be969192407a9dfabe7c34045abc83c9bb17c0 the rest of this file
+// 69b7c7049369f9148921e56ab5c2c53ae98d76bd78549ef554eb809aba2749a7 the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -1475,7 +1475,7 @@ var DatabasesOfPlugin = class {
 				if (saving.made !== made) return looksAtMemory();
 				if (!hasTooMuch()) return;
 				told = "yes";
-				inTurn(() => place.startAnew(name)).then((will) => {
+				inTurn(async () => over !== null || saving.made !== made || place.startAnew(name)).then((will) => {
 					if (!will) told = "never";
 				}, () => {
 					if (told === "yes") told = "no";

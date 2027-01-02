@@ -148,7 +148,8 @@ export class DatabasesOfPlugin implements Databases {
         if (saving.made !== made) return looksAtMemory();
         if (!hasTooMuch()) return;
         told = "yes";
-        inTurn(() => place.startAnew(name)).then((will) => { if (!will) told = "never"; }, () => { if (told === "yes") told = "no"; });
+        // Something else may have its turn first, and the plugin change something meanwhile. Then it is waited for anew
+        inTurn(async () => over !== null || saving.made !== made || place.startAnew(name)).then((will) => { if (!will) told = "never"; }, () => { if (told === "yes") told = "no"; });
       }, QUIET);
     }
 

@@ -407,6 +407,10 @@ impl Starts for ShutIn {
     }
 
     fn has_seen(&self, folder: &Path) {
+        // The note that lies there now was shown to nobody (`gave_up`), as after a second click on the same notice
+        if self.all().iter().any(|run| run.files.path == folder && run.may_still_be_taken()) {
+            return;
+        }
         let path = not_kept_of(folder);
         if self.held.is_file(&path) {
             let removed = self.held.remove(&path);
