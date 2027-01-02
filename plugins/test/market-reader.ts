@@ -94,6 +94,10 @@ export class Game {
   fault: Fault | null = null;
   /** What every change is answered with, in place of being made. */
   refuses: DatabaseProblem | null = null;
+  /** The same for the visit alone that has this title. */
+  refusesTitle: { readonly title: string; readonly what: DatabaseProblem } | null = null;
+  /** What `saved()` and `close()` of a database wait for before they say what came of them. */
+  holds: { readonly saved?: Promise<void>; readonly close?: Promise<void> } = {};
   /** The calls after a whole is kept: there SQLite can only be over, or the program. */
   readonly afterwards = new Set<number>();
   isGone = false;
@@ -177,10 +181,17 @@ export class Game {
       if (fault.isDone) void Promise.resolve(does()).catch(() => undefined); // what comes of it nobody is told
       return fails();
     };
-    const later = async (does: () => Promise<void>): Promise<void> => { await call(does); if (state.over) throw state.over; };
+    const later = async (does: () => Promise<void>, holds?: Promise<void>): Promise<void> => {
+      const comes = call(does);
+      comes.catch(() => undefined); // it is waited for below
+      await holds;
+      if (state.over) throw state.over;
+      await comes;
+      if (state.over) throw state.over;
+    };
     return {
       ask: (sql, values) => call(() => db.ask(sql, values)), 
-      change: (sql, values) => call(() => { if (this.refuses) throw databaseError(this.refuses, "made up, for every change"); return db.change(sql, values); }), run: (sql) => { call(() => { db.run(sql); }); },
+      change: (sql, values) => call(() => { if (this.refuses) throw databaseError(this.refuses, "made up, for every change"); if (this.refusesTitle && values?.includes(this.refusesTitle.title)) throw databaseError(this.refusesTitle.what, "made up, for this visit"); return db.change(sql, values); }), run: (sql) => { call(() => { db.run(sql); }); },
       // Its end is two calls more, just before SQLite keeps all of it and just after
       whole: (does) => {
         const gave = db.whole((() => { const its = (does as () => unknown)(); call(() => undefined); return its; }) as never);
@@ -188,7 +199,7 @@ export class Game {
         call(() => undefined);
         return gave as never;
       },
-      saved: () => later(() => db.saved()), close: () => later(() => db.close()),
+      saved: () => later(() => db.saved(), this.holds.saved), close: () => later(() => db.close(), this.holds.close),
       get size() { return db.size; }, get most() { return db.most; },
     };
   }

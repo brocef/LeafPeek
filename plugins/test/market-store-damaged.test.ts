@@ -1,5 +1,8 @@
 // No damaged value in a stored record may stop a later visit. Another program can have written it, or a disk can have changed it, and the file is sound all the same. What a damaged record then means is in market-store.test.ts.
 import { describe, expect, test } from "vitest";
+import type { DatabaseProblem } from "@leafpeek/plugin-kit";
+import { databaseError } from "../../web/plugin-kit/src/database-error.js";
+import { type Asked, readable } from "../market_analyzer/store/before.js";
 import { FILE } from "../market_analyzer/store/opening.js";
 import { makeTables } from "../market_analyzer/store/tables.js";
 import { opened } from "./market-database.js";
@@ -43,4 +46,44 @@ describe("whatever one value of a stored record is, later visits are written", (
     }
     expect(wrong).toEqual([]);
   }, 60_000);
+});
+
+describe("rows that are looked through one by one", () => {
+  const shape = { a: (value: unknown): value is number => typeof value === "number" };
+  /** A database that refuses the whole answer, and the rows at these places. `asked`: every question. */
+  function refusing(many: number, wrong: readonly number[], why: DatabaseProblem = "refused", whyOne = why): { db: Asked; asked: string[] } {
+    const asked: string[] = [];
+    return { asked, db: { ask: ((sql: string) => {
+      asked.push(sql);
+      if (sql.startsWith("select count(*)")) return [{ many }];
+      const at = /offset (\d+)$/.exec(sql)?.[1];
+      if (at === undefined) throw databaseError(why, "made up");
+      if (wrong.includes(Number(at))) throw databaseError(whyOne, "made up, for one");
+      return [{ a: Number(at) }];
+    }) as Asked["ask"] } };
+  }
+
+  test("those that can be read are given, in their order, and that one is missing", () => {
+    const { db, asked } = refusing(4, [1]);
+    expect(readable<{ a: number }>(db, shape, "select a from t")).toEqual({ rows: [{ a: 0 }, { a: 2 }, { a: 3 }], isAll: false });
+    expect(asked).toHaveLength(6);
+  });
+
+  test("no more than 1,000 are looked at", () => {
+    const { db, asked } = refusing(1_000_000, []);
+    expect(readable<{ a: number }>(db, shape, "select a from t").rows).toHaveLength(1000);
+    expect(asked).toHaveLength(1002);
+  });
+
+  test.each(["over", "too long", "too much", "full"] as const)("an error that is none of the record's goes on: %s", (why) => {
+    const all = refusing(4, [], why), one = refusing(4, [1], "refused", why);
+    expect(() => readable<{ a: number }>(all.db, shape, "select a from t")).toThrow("made up");
+    expect(all.asked).toHaveLength(1);
+    expect(() => readable<{ a: number }>(one.db, shape, "select a from t")).toThrow("made up, for one");
+  });
+
+  test("wrong SQL is an error, and no record that is missing", async () => {
+    const { db } = await opened();
+    expect(() => readable<{ a: number }>(db, shape, "select a from nowhere")).toThrow("no such table");
+  });
 });

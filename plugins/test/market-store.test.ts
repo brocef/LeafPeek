@@ -943,6 +943,44 @@ describe("one visit alone takes too much", () => {
     expect(game.log).toHaveLength(1);
   });
 
+  /** Seller A's visit is refused and Seller B's is not. Gives how the store stands after each try. */
+  async function tries(what: "too much" | "too long" | "full", many: number, behind: (game: Game) => Promise<void>): Promise<{ game: Game; folder: Folder }> {
+    const folder = await laid(REFUSED), game = await Game.start(folder);
+    game.refusesTitle = { title: "Large", what };
+    await game.look(shop(OTHER, [["Opal", 10]], { title: "Large" }), 1); // the first try
+    await behind(game);
+    await game.close(1);
+    for (let n = 1; n < many; n += 1) { game.now += AGAIN; game.records.take([], null, game.now); }
+    await game.passes(0);
+    return { game, folder };
+  }
+  const small = (game: Game): Promise<void> => game.look(shop("Seller C", [["Garnet", 5]]), 2);
+
+  test("three tries are not enough, and the fourth is", async () => {
+    for (const what of ["too much", "too long"] as const) {
+      const three = await tries(what, 3, small), four = await tries(what, 4, small);
+      expect([what, await three.folder.visits(), three.game.records.lost, three.game.records.trouble]).toEqual([what, [], 0, what]);
+      expect([what, (await four.folder.visits()).length, four.game.records.lost, four.game.records.trouble]).toEqual([what, 1, 1, null]);
+      // It was the computer alone that was slow: both are written, in their order
+      three.game.refusesTitle = null;
+      await three.game.show(null, AGAIN);
+      await three.game.show(null, 1);
+      expect([what, await three.folder.visits(), three.game.records.lost]).toEqual([what, [[OTHER, 1], ["Seller C", 1]], 0]);
+    }
+  });
+
+  test("for want of room nothing is given up, also where a smaller one behind it would fit in", async () => {
+    const { game, folder } = await tries("full", 9, small);
+    expect([await folder.visits(), game.records.lost, game.records.unsaved, game.records.trouble]).toEqual([[], 0, 2, "full"]);
+  });
+
+  test("one behind it that is refused for its own sake, or a channel, says nothing of it", async () => {
+    const refused = await tries("too much", 9, (game) => game.look(shop("Seller B", [["Garnet", 5]]), 2));
+    expect([refused.game.records.lost, refused.game.records.unsaved, refused.game.records.trouble]).toEqual([1, 1, "too much"]); // Seller B's alone is lost
+    const channel = await tries("too much", 9, async (game) => { const visit = Object.assign(Object.create(game.visits.open!) as object, { channel: 7 }) as NonNullable<typeof game.visits.open>; game.records.place([visit], game.now); });
+    expect([channel.game.records.lost, channel.game.records.unsaved, channel.game.records.trouble]).toEqual([0, 1, "too much"]);
+  });
+
   test("where nothing can be written, nothing is given up, however long it lasts and whatever waits", async () => {
     const folder = new Folder(), game = await Game.start(folder);
     for (const why of ["too much", "too long"] as const) {
@@ -994,4 +1032,39 @@ test("the file is replaced by another one, with other visits, sales and numbers:
   expect(await folder.visits()).toEqual([["Seller C", 1], [OTHER, 1], ["Seller C", 1], [OTHER, 1], [OTHER, 1]]);
   expect(await folder.asked("select t.visit, t.pieces from sale t order by t.visit")).toEqual([[3, 1], [4, 3], [5, 1]]);
   expect(game.openings).toBe(2);
+});
+
+describe("an answer of a database that is over comes late, when another is open already", () => {
+  test.each(["saved", "close"] as const)("%s", async (which) => {
+    const folder = await laid(), game = await Game.start(folder);
+    let comes = (): void => undefined;
+    await game.look(other(10), 1);
+    await game.passes(AGAIN);
+    game.holds = { [which]: new Promise<void>((done) => { comes = done; }) };
+    game.visits.open!.seen += 1;
+    if (which === "saved") {
+      game.records.take([[game.visits.open!, false]], null, game.now);
+      game.fault = { at: game.calls + 1, what: "over" };
+      game.visits.open!.seen += 1;
+      game.records.take([[game.visits.open!, false]], null, game.now);
+      await game.passes(0);
+      expect(game.openings).toBe(2);
+      game.holds = {};
+      comes();
+      await game.passes(0);
+      expect(game.records.db).not.toBeNull();
+      await game.look(other(9), 30);
+      await game.goodbye();
+    } else {
+      folder.touch();
+      const ends = game.records.close([[game.visits.open!, true]], null, game.now);
+      game.holds = { saved: new Promise<void>(() => undefined) }; // and the new one has not said yet that it has all
+      await game.passes(0);
+      expect(game.openings).toBe(2);
+      comes();
+      await ends;
+    }
+    expect([(await folder.visits()).length, game.records.unsaved, game.log]).toEqual([1, 0, []]);
+    expect(game.openings).toBe(2);
+  });
 });
