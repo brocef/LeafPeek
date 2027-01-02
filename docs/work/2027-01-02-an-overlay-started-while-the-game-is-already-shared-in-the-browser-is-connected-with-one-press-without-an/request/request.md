@@ -30,3 +30,9 @@ The owner's test on Windows on 2 January 2027, passed on by the Windows session.
 
 - leafpeek.work/2026-12-26-official-web-app-connect-the-overlay-for-the-first-time-from-the-tab-that-already-shares-the-game-and-keep: the field for the address, built and at qa. It does not meet this wish.
 - docs/design.md, section 2, "The overlay joined to a page in the browser"
+
+## Added 2027-01-02
+
+The owner added, as a requirement: "I should not need to open any new tabs, refresh the browser (which stops sharing) or anything like that".
+
+So the whole joining happens in the tab that already shares, whichever of the two was started first. No other tab is opened, by the player or by the overlay, and nothing makes the player load the page again, since that ends the sharing.
