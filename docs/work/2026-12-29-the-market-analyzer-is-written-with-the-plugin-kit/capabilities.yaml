@@ -1,0 +1,12 @@
+# Only the part about the records. The move to TypeScript adds its own when it is specified.
+new: []
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/official-web-app/kept-between-visits
+  - leafpeek.capabilities/official-web-app/privacy-notice
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/market-day-sum
+  changed: []
+  removed: []
