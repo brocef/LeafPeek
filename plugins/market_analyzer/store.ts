@@ -220,7 +220,6 @@ export class Records {
   #leaves(db: Database, visit: Visit): boolean {
     try {
       if (leaveVisit(db, visit) && !this.#openings.includes(visit)) this.#openings.push(visit);
-      this.#made += 1; // so that it is saved
     } catch (error) {
       const why = problemOf(error);
       if (why === "over") this.#ends();

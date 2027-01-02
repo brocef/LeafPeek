@@ -804,6 +804,7 @@ The two answers are proven, 10,000 steps are answered without a difference that 
 - **Rows under a number that no visit has yet** go when a visit or look gets that number. One damaged `place.visit` would else have kept every later visit from being written.
 - **Known, and not built:**
   - A damaged `visit.finished` or `visit.world` makes its visit invisible. So its sales are found and stored a second time, once for each such visit.
+  - The same comes from a damaged name of a world, for the seller's visits whose world does not read.
   - At the goodbye, what stands behind a visit that had fewer than four tries is lost with it.
 - **Known limit:** "too long" means 5 seconds for a statement. Two visits that both take too long, tried in one go, can take 10 seconds, after which a plugin is turned off. Nothing like it was ever seen.
 - **A damaged row of `counted` is not a missing one** (decided 2027-01-02):
