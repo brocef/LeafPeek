@@ -98,7 +98,7 @@ export class Player {
   static async starts(disk: Disk, { time = 100, answers = () => "done" }: { time?: number; answers?: Player["answers"] } = {}): Promise<Player> {
     const player = new Player(disk, time, answers);
     player.#running = new Running(tracker as unknown as Plugin, { // the kit's sources and what is built of them have classes of their own
-      type: "hello", settings: { pause_when_away: false, away_after_minutes: 2 } }, {
+      type: "hello", settings: { only_while_fighting: false } }, {
       where: "program", tables, log: (line) => player.log.push(line), files: (wanted) => player.#asks(wanted),
       clock: { seconds: () => player.time, date: () => player.date },
     });

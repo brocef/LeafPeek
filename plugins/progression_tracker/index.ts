@@ -8,8 +8,8 @@ import { Card } from "./card.js";
 import { Panel } from "./panel.js";
 import { Tracker } from "./tracker.js";
 
-/** Those of the manifest. Some are only a sign that the player is there. */
-const EVENTS: readonly EventKind[] = ["stint_started", "exp_progress", "exp_received", "item_not_in_table", "died", "death_updated", "mesos_gained", "item_gained", "capture_paused", "capture_resumed", "game_window_lost", "game_window_found"];
+/** Those of the manifest. */
+const EVENTS: readonly EventKind[] = ["stint_started", "exp_progress", "died", "death_updated", "mesos_gained", "item_gained", "capture_paused", "capture_resumed", "game_window_lost", "game_window_found"];
 
 const plugin: Plugin = async (leafpeek) => {
   const tracker = new Tracker(leafpeek), panel = new Panel(tracker, leafpeek.where === "page"), card = new Card(tracker, panel, leafpeek);

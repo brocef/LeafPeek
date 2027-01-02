@@ -6,7 +6,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -20,12 +20,13 @@ use types::Json;
 
 const OLD: &str = include_str!("../../books/old-folders/0.3.0.json");
 /// The files that a LeafPeek changes when it is played with. The logs grow.
-const CHANGES: [&str; 5] = [
+const CHANGES: [&str; 6] = [
     "overlay.json",
     "plugin-data/market_analyzer/scans.sqlite3",
     "plugin-data/progression_tracker/current.json",
     "plugin-data/progression_tracker/sessions.jsonl",
     "settings/core.yaml",
+    "settings/plugins/progression_tracker.yaml",
 ];
 
 /// The files of the old folder, by their paths with `/`.
@@ -147,7 +148,7 @@ fn a_folder_of_0_4_has_its_session_and_its_settings() {
         assert_eq!(asked(port, "POST /send", &message).0, "HTTP/1.0 204 No Content");
     };
     clicks("Resume"); // it is paused, as it was last saved
-    assert_eq!(tracker().get("settings").and_then(|own| own.get("away_after_minutes")), Some(&3.into()));
+    assert_eq!(tracker().get("settings").and_then(|own| own.get("only_while_fighting")), Some(&true.into()));
     clicks("End");
     when("the session is not put away", || (!folder.0.join(&current).exists()).then_some(()));
     let text = std::fs::read_to_string(folder.0.join(&list)).unwrap();
@@ -218,7 +219,7 @@ fn a_folder_of_0_3_is_played_on_and_nothing_in_it_is_lost() {
     assert_eq!(now.get("settings").and_then(|core| core.get("screenshots_kept")), Some(&Json::from(902)));
     let setting = |of: &str, name: &str| plugin(&now, of).get("settings").and_then(|own| own.get(name)).cloned();
     assert_eq!(setting("market_analyzer", "lookback_days"), Some(7.into()));
-    assert_eq!(setting("progression_tracker", "away_after_minutes"), Some(4.into()));
+    assert_eq!(setting("progression_tracker", "only_while_fighting"), Some(true.into())); // what the file has of a setting that is no more is passed over
     assert_eq!(setting("leaf_counter", "greeting"), Some(r#"run 2: ü # "x""#.into()));
     // The market
     shows("market_analyzer", "web_panel", "28 shop visits, 172 listings");
@@ -246,6 +247,12 @@ fn a_folder_of_0_3_is_played_on_and_nothing_in_it_is_lost() {
     let settings = String::from_utf8(old["settings/core.yaml"].clone()).unwrap().replace("screenshots_kept: 902", "screenshots_kept: 950");
     assert!(settings.contains("\npictures_per_second: 4\n"));
     assert_eq!(without_the_pace_s_words(&text("settings/core.yaml")), without_the_pace_s_words(&settings));
+    // The Progression Tracker has a setting that the file lacks. It is added, and what the player chose stays there, also for the two settings that are no more
+    let values = |text: &str| text.lines().filter(|line| !line.is_empty() && !line.starts_with('#')).map(str::to_owned).collect::<BTreeSet<_>>();
+    let tracker = "settings/plugins/progression_tracker.yaml";
+    let chosen = values(std::str::from_utf8(&old[tracker]).unwrap());
+    assert!(chosen.contains("away_after_minutes: 4") && chosen.contains("pause_when_away: true"), "{chosen:?}");
+    assert_eq!(values(&text(tracker)), &chosen | &BTreeSet::from(["only_while_fighting: true".to_owned()]));
     let places = OverlaySettings::read(Arc::new(files::Disk), &folder.0.join("overlay.json"), "0").places;
     assert_eq!(places, {
         let before = written();

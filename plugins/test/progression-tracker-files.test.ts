@@ -69,9 +69,9 @@ describe("what rust/tracker/tests/files.rs says", () => {
     expect(disk.current?.exp).toBe(100);
   });
 
-  test("a crash while it waits for the player keeps the time until the last EXP", async () => {
+  test("a crash while it waits for a fight keeps the time until the last EXP", async () => {
     const disk = new Disk(), player = await starts(disk, 100);
-    await player.hand({ type: "settings", settings: { pause_when_away: true, away_after_minutes: 2 } });
+    await player.hand({ type: "settings", settings: { only_while_fighting: true } });
     await player.clicks("Start session");
     for (let times = 0; times < 6; times += 1) {
       await player.after(10);
@@ -80,7 +80,7 @@ describe("what rust/tracker/tests/files.rs says", () => {
     for (let times = 0; times < 300; times += 1) await player.after(1);
     await player.killed();
     const again = await starts(disk);
-    expect([again.notice, again.shown?.seconds, again.shown?.exp]).toEqual([KEPT, 60, 60]);
+    expect([again.notice, again.shown?.seconds, again.shown?.exp]).toEqual([KEPT, 50, 60]); // from the first gain on
   });
 
   test("a session that cannot be saved is not lost", async () => {

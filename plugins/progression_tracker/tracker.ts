@@ -27,6 +27,7 @@ interface Click {
   readonly now: number;
   readonly oldExp: Reading<number> | null;
   readonly pictures: boolean;
+  readonly isOnlyFighting: boolean;
   /** How much of `#later` had come before it. */
   readonly after: number;
 }
@@ -48,11 +49,11 @@ export class Tracker {
   readonly press: Press = {
     start: () => this.#leaves("start"),
     clear: () => this.#leaves("clear"),
-    pause: () => { this.#clicked(); this.#pause(); },
-    resume: () => { this.notice = ""; this.#goOn(); },
+    pause: () => this.#pause(),
+    resume: () => { this.notice = ""; this.#goOn(this.isOnlyFighting()); },
     end: () => this.#end(),
     finish: () => this.#finish(),
-    notNow: () => { this.#clicked(); [this.asksSince, this.#notNow] = [null, true]; },
+    notNow: () => { [this.asksSince, this.#notNow] = [null, true]; },
   };
 
   readonly #leafpeek: Used & Pick<LeafPeek, "clock" | "settings">;
@@ -61,6 +62,8 @@ export class Tracker {
   #oldExp: Reading<number> | null = null;
   /** Whether pictures of the game arrived at the last drawing. The events do not tell it to a plugin that started later than they came. */
   #pictures = true;
+  /** The time of the last state that was taken in. */
+  #takenAt = 0;
   #savedAt = 0;
   /** When an ended session is added to the list, or null. */
   #writeAt: number | null = null;
@@ -123,15 +126,11 @@ export class Tracker {
 
   // Clicks
 
-  #clicked(): void {
-    this.session?.clicked(this.now);
-  }
-
   /** "Start session" or "Clear": the ended session leaves the screen once it is put away. Until then it stays, so that it cannot be lost. */
   #leaves(does: Click["does"]): void {
     // The button was drawn before a click that waited has begun another session
     if (!this.ended) return;
-    const click: Click = { does, date: this.#leafpeek.clock.date(), now: this.now, oldExp: this.#oldExp, pictures: this.#pictures, after: this.#later.length };
+    const click: Click = { does, date: this.#leafpeek.clock.date(), now: this.now, oldExp: this.#oldExp, pictures: this.#pictures, isOnlyFighting: this.isOnlyFighting(), after: this.#later.length };
     this.#write();
     if (this.#putting) {
       this.#click = click;
@@ -141,21 +140,21 @@ export class Tracker {
     this.#does(click);
   }
 
-  #does({ does, date, now, oldExp, pictures }: Click): void {
+  #does({ does, date, now, oldExp, pictures, isOnlyFighting }: Click): void {
     if (does === "clear") {
       this.session = null; // it stays in the list
       return;
     }
     [this.now, this.#oldExp, this.#pictures, this.#notNow] = [now, oldExp, pictures, false];
     this.#beginWith(new Session(this.#leafpeek, date));
-    this.#goOn();
+    this.#goOn(isOnlyFighting);
     // Written over the copy at once: if LeafPeek stopped before, the next start would find the copy alone
     if (this.#saving.copyIsLeft) this.#keep();
   }
 
   /** The session runs from now on. */
-  #goOn(): void {
-    this.session?.resume(this.now, this.#oldExp, this.#pictures);
+  #goOn(isOnlyFighting: boolean): void {
+    this.session?.resume(this.now, this.#oldExp, this.#pictures, isOnlyFighting);
     this.#ask();
   }
 
@@ -175,7 +174,6 @@ export class Tracker {
   #end(): void {
     const { session } = this;
     if (!session || this.ended) return;
-    session.clicked(this.now);
     session.pause(this.now);
     // A tab that was not seen since comparing last began anew has nothing that a look at it could be compared with
     this.#waitsFor = session.things.bags.map((bag) => [bag.tab, ends(bag, -Infinity)] as const).filter(([, before]) => before.includes(true));
@@ -280,14 +278,13 @@ export class Tracker {
     session.add(event);
   }
 
-  /** The seconds without a sign after which the player counts as away, or null for never, as the settings are now. */
-  #awayAfter(): number | null {
-    const { settings } = this.#leafpeek;
-    return settings.pause_when_away ? Number(settings.away_after_minutes) * 60 : null;
+  /** Whether only the time counts in which the player fights, as the settings are now. */
+  isOnlyFighting(): boolean {
+    return this.#leafpeek.settings.only_while_fighting === true;
   }
 
-  /** What of a state changes the session, before anything is drawn of it. `awayAfter`: as the settings were when it came, which can be long ago for one that waited. */
-  takeIn(state: State, awayAfter = this.#awayAfter()): void {
+  /** What of a state changes the session, before anything is drawn of it. `isOnlyFighting`: as the settings were when it came, which can be long ago for one that waited. */
+  takeIn(state: State, isOnlyFighting = this.isOnlyFighting()): void {
     const { time, picture_time: picture, values } = state, { exp } = values;
     this.now = time;
     this.#pictures = picture !== null || Object.values(values).some(({ visible }) => visible); // an older LeafPeek sends no `picture_time`
@@ -295,9 +292,11 @@ export class Tracker {
     // older LeafPeek. No EXP at all is not an old one, since the first one accepted is no gain
     this.#oldExp = exp && !(picture === null ? exp.visible : exp.read_at >= picture) ? exp : null;
     if (this.#putting) {
-      this.#later.push(() => this.takeIn(state, awayAfter));
+      this.#later.push(() => this.takeIn(state, isOnlyFighting));
       return;
     }
+    const passed = Math.max(0, time - this.#takenAt);
+    this.#takenAt = time;
     if (this.ended && time >= this.#cleanAt) this.#clean();
     const { session } = this;
     if (!session) return;
@@ -305,8 +304,8 @@ export class Tracker {
     else session.noPicture(time);
     if (exp) session.expRead(exp);
     const isRunning = session.runningSince !== null;
-    if (session.watch(state, awayAfter)) this.#keep(); // so that a crash loses nothing of what was just taken off
-    if (session.waits() && this.asksSince !== null) this.asksSince = time; // the player shall have the whole time to see it once they are back
+    session.watch(state, isOnlyFighting);
+    if (session.waits(time) && this.asksSince !== null) this.asksSince = Math.min(time, this.asksSince + passed); // the time to show the inventory stands still as well
     session.things.see(state, isRunning || this.#looksOn);
     if (session.things.looks.shopOpen(time)) {
       this.#finish();
@@ -330,6 +329,6 @@ export class Tracker {
   status(): Status {
     if (this.ended) return "ended";
     if (this.session?.runningSince == null) return "paused";
-    return this.session.waits() ? "waits" : "running";
+    return this.session.waits(this.now) ? "waits" : "running";
   }
 }

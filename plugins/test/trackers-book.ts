@@ -28,9 +28,9 @@ function numberOf(value: unknown): number | undefined {
   return isFields(value) && typeof value.f64 === "string" ? Buffer.from(value.f64, "hex").readDoubleBE() : undefined;
 }
 
-/** The message with the tracker's own pause turned off. The book is of version 0.3, which took a player to be away after two minutes without a sign. Without that, all else is answered as it was. */
+/** The message with the setting of today by which all time counts. The book is of version 0.3, which took a player to be away after two minutes without a sign, and had two settings for that. But for it, all is answered as it was. */
 function withoutPauses(given: unknown): unknown {
-  return isFields(given) && isFields(given.settings) ? { ...given, settings: { pause_when_away: false } } : given;
+  return isFields(given) && isFields(given.settings) ? { ...given, settings: { only_while_fighting: false } } : given;
 }
 
 export interface Line {

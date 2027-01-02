@@ -252,6 +252,8 @@
 .lp-overview th, .lp-overview td { padding-right: var(--s2); }
 .lp-overview .lp-chip, .lp-overview .lp-unit { white-space: nowrap; }
 @media (max-width: 1199px) { .lp-grid > .lp-own-card { grid-column: span 12; } }
+/* There a figure's label can take two lines, such as "Mesos per fighting hour" with letters a little wider than usual. */
+@media (max-width: 799px) { .lp-own-card { min-height: calc(var(--type-label-size) * var(--type-body-line) + var(--s5) + var(--s8) * 10); } }
 .lp-card-text { margin: 0; color: var(--lichen); }
 .lp-card-off { display: flex; align-items: center; gap: var(--s6); }
 .lp-off { color: var(--lichen); }

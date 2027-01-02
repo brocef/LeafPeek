@@ -30,20 +30,21 @@ async function visits(t, files) {
   };
 }
 
-test("what version 0.4.0 kept is there: the session goes on and ends, and the settings and the list are as they were", { skip: skip || noVersion04() }, async (t) => {
+test("what version 0.4.0 kept is there: the session goes on and ends, the list is as it was, and the two settings that are no more are passed over", { skip: skip || noVersion04() }, async (t) => {
   const left = filesIn(join(TREE, "tests/from_0_4_0/folder")), folder = Object.fromEntries(Object.entries(left).map(([name, data]) => [`folder/${name}`, data]));
+  const SETTINGS = { started: true, only_while_fighting: true };
   const visit = await visits(t, { ...filesFor("from04"), ...version04(), ...folder });
   const { found, data, files, finished } = await visit("from04", { files: Object.keys(left) });
-  assert.deepEqual(found, { minutes: 3, overview: true, order: ["debugger", "market_analyzer", "party_quester", "progression_tracker"] });
+  assert.deepEqual(found, { settings: SETTINGS, overview: true, order: ["debugger", "market_analyzer", "party_quester", "progression_tracker"] });
   const before = String(left["plugin-data/progression_tracker/sessions.jsonl"]), current = JSON.parse(left["plugin-data/progression_tracker/current.json"]);
   const { seconds, status, ...had } = data, { seconds: lasted, ...was } = current;
-  assert.deepEqual([had, status, seconds >= lasted], [was, "running", true]);
+  assert.deepEqual([had, status, seconds >= lasted], [{ ...was, time: "mixed" }, "waits", true]); // the seconds from before were counted by another rule
   assert.deepEqual([Object.keys(files), finished], [["sessions.jsonl"], null]);
   assert.ok(files["sessions.jsonl"].startsWith(before));
   const [line, ...none] = files["sessions.jsonl"].slice(before.length).split("\n"), { ended, seconds: whole, ...rest } = JSON.parse(line);
-  assert.deepEqual([rest, none, whole >= lasted, typeof ended], [was, [""], true, "string"]);
+  assert.deepEqual([rest, none, whole >= lasted, typeof ended], [{ ...was, time: "mixed" }, [""], true, "string"]);
   const { data: shown, ...later } = await visit("later", { button: "Start session" });
-  assert.deepEqual([shown, later], [null, { minutes: 3, files, finished: null }]);
+  assert.deepEqual([shown, later], [null, { settings: SETTINGS, files, finished: null }]);
 });
 
 test("whatever was left of a session is there once", { skip: skip || noVersion04() }, async (t) => {

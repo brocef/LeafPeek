@@ -2,9 +2,9 @@
 import type { DrawnPart, State } from "@leafpeek/plugin-kit";
 import { type Seen, seen } from "./looks.js";
 import type { Session } from "./session.js";
-import { duration, grouped, groupedWhole, inMinutes } from "./texts.js";
+import { duration, grouped, groupedWhole } from "./texts.js";
 import type { Count } from "./things.js";
-import type { Tracker } from "./tracker.js";
+import type { Status, Tracker } from "./tracker.js";
 
 export type Row = Extract<DrawnPart, { type: "row" }>;
 export type Piece = Exclude<Row["pieces"][number], null | undefined | false | 0 | "">;
@@ -28,6 +28,14 @@ export const ASKS_AGAIN = "Show equip, use and etc again, so that new drops are 
 export const ASKS_SHORT = "Show your equip, use and etc tabs, each to its end ";
 /** @internal */
 export const ASKS_AGAIN_SHORT = "Show equip, use and etc again, to check new drops ";
+
+/** What the player reads while the session waits. It goes on by itself, which a paused one does not. @internal */
+export const WAITS_FOR_A_FIGHT = "waiting for a fight";
+/** What a session does, in words that stand alone. */
+export const inWords = (status: Status): string => (status === "waits" ? WAITS_FOR_A_FIGHT : status);
+
+/** The time is that of fighting alone while the switch is on, and the numbers' names say so. */
+export const perHourOf = (isOnlyFighting: boolean): string => (isOnlyFighting ? "per fighting hour" : "per hour");
 
 /** While a click on "Start session" or "Clear" waits for the files. @internal */
 export const SAVING = "saving the last session…";
@@ -103,12 +111,6 @@ export function buttons({ session, ended, press }: Tracker): Piece[] {
   return [session.runningSince === null ? { button: "Resume", action: press.resume } : { button: "Pause", action: press.pause }, { button: "End", action: press.end }];
 }
 
-/** What the player reads while the session waits for them; null while it does not. */
-export function waiting({ session, now }: Tracker): string | null {
-  const since = session?.waits() ? session.leftOut.since : null;
-  return since === null ? null : `You seem to be away. The last ${inMinutes(now - since)} do not count. It goes on by itself.`;
-}
-
 const SEEN_SO_FAR: Readonly<Record<Seen, (tab: string) => string | null>> = { all: (tab) => tab, "not its end": (tab) => `${tab} (not its end)`, "a part": (tab) => `${tab} (only a part)`, nothing: () => null };
 
 export class Panel {
@@ -133,20 +135,19 @@ export class Panel {
     if (!session) return [ofPieces(buttons(tracker)), its];
     const [exp, mesos] = session.perHour(now), unread = this.#levelUnread(state), { asks, request } = this.#asks(state.scale);
     this.found = { unread, request, exp, mesos, toLevel: toLevel(state, exp) };
-    const away = waiting(tracker), perHour = (rate: number | null): string => (rate ? groupedWhole(rate) : "-");
+    const status = tracker.status(), of = perHourOf(tracker.isOnlyFighting()), perHour = (what: string, rate: number | null): string => `${`${what} ${of}`.padEnd(24)}${rate ? groupedWhole(rate) : "-"}`;
     return [
       ofPieces(buttons(tracker)),
       ...asks,
       its,
       tracker.isSlow() && row(SAVING),
-      row(`session ${tracker.status().padEnd(8)}        ${duration(session.length(now))}`),
-      away === null ? null : { ...wrapped({ text: away }), tone: "warning" },
+      row(`${(status === "waits" ? WAITS_FOR_A_FIGHT : `session ${status}`).padEnd(24)}${duration(session.length(now))}`),
       row(`EXP gained              ${grouped(session.exp)}${session.lost === 0 ? "" : `   lost ${grouped(session.lost)}`}`),
       unread === null ? null : bad(unread),
-      row(`EXP per hour            ${perHour(exp)}`),
+      row(perHour("EXP", exp)),
       row(`time to level           ${this.found.toLevel === null ? "-" : duration(this.found.toLevel)}`),
       row(`mesos                   ${grouped(session.mesos)}`),
-      row(`mesos per hour          ${perHour(mesos)}`),
+      row(perHour("mesos", mesos)),
       ...items(session),
     ];
   }

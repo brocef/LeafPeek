@@ -32,6 +32,11 @@ export interface KeptSession {
   readonly exp_lost: number;
   readonly mesos: number;
   readonly items: readonly KeptItem[];
+  /** By which rule the seconds were counted: "fighting" where all are time in which the player fought, and "mixed" where some are. Without it none are, as in every session from before 2 January 2027. */
+  readonly time?: string;
+  /** What of the EXP and the mesos came while the time stood still. It is not in the numbers per hour. */
+  readonly exp_apart?: number;
+  readonly mesos_apart?: number;
   /** The date of a session that has ended. */
   readonly ended?: string;
 }
@@ -53,7 +58,7 @@ function isItem(item: unknown): boolean {
 
 /** Whether every value is of the right kind. */
 export function isKept(saved: unknown): saved is KeptSession {
-  if (!isFields(saved) || !isText(saved.started) || !mayBe(saved.ended, isText)) return false;
+  if (!isFields(saved) || !isText(saved.started) || ![saved.ended, saved.time].every((text) => mayBe(text, isText)) || ![saved.exp_apart, saved.mesos_apart].every((apart) => mayBe(apart, isWhole))) return false;
   const { seconds, exp, exp_lost: lost, mesos, items } = saved;
   return typeof seconds === "number" && Math.abs(seconds) < BEYOND && isWhole(exp) && isWhole(lost) && isWhole((exp as number) - (lost as number)) && isWhole(mesos) && Array.isArray(items) && items.every(isItem);
 }

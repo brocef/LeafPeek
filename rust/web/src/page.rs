@@ -807,7 +807,7 @@ mod tests {
             BUTTONS.into_iter().try_for_each(|id| evening.clicks(plugin, id))?;
             answers.extend([evening.turns(plugin, false)?, evening.turns(plugin, true)?, evening.sets(plugin, "started", false)?]);
         }
-        answers.push(evening.sets("progression_tracker", "away_after_minutes", 7)?);
+        answers.push(evening.sets("progression_tracker", "only_while_fighting", false)?);
         Ok(answers)
     }
 

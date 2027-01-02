@@ -135,7 +135,7 @@ for (const [letters, how] of [[0, "as it is"], [0.03, "letters 3% further apart"
         asked.add(tracker);
         assert.ok(Math.max(...last.lines.map(({ top }) => top)) < Math.min(...last.lines.map(({ bottom }) => bottom)), `${tracker}: ${JSON.stringify(last)}`);
       }
-      assert.equal(asked.size, 3);
+      assert.equal(asked.size, 4);
     });
   });
 }

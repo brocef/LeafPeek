@@ -57,10 +57,10 @@ const VISITS = {
     const seen = new Seen(undefined, KEPT), told = {};
     void seen.reader.read(share());
     const { settings, overview } = await seen.button("Resume");
-    told.found = { minutes: settings.away_after_minutes, overview: text(overview).includes('"id":"Resume"'), order: seen.view.plugins.map(({ name }) => name) };
+    told.found = { settings, overview: text(overview).includes('"id":"Resume"'), order: seen.view.plugins.map(({ name }) => name) };
     await seen.click("Resume");
     await seen.button("Pause");
-    told.data = (await seen.until((view) => plugin(view).data?.status === "running" && plugin(view))).data;
+    told.data = (await seen.until((view) => plugin(view).data?.status === "waits" && plugin(view))).data;
     await seen.click("End");
     told.files = await saved(seen, (files) => !("current.json" in files));
     told.finished = await seen.reader.finish();
@@ -72,7 +72,7 @@ const VISITS = {
     const seen = new Seen(undefined, KEPT);
     void seen.reader.read(share());
     const { data, settings } = await seen.button(asked.button), files = await kept();
-    await tell("/told", { data, minutes: settings.away_after_minutes, files, finished: await seen.reader.finish() });
+    await tell("/told", { data, settings, files, finished: await seen.reader.finish() });
   },
 
   /** Each of the cases in a reader of its own. */

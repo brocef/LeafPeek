@@ -49,7 +49,7 @@ The program itself is a comment on the work item "The overlay only draws what a 
 
 - **Market Analyzer:** 8 visits to 6 shops, one of them the player's own, with sold rows, checked pieces, and 2 sales in the player's own shop.
 - **Progression Tracker:** one ended session in `sessions.jsonl`. The other still ran at the end, and `current.json` holds it as it was last saved.
-- **Settings:** three were changed: `good_deal_percent`, `bad_deal_percent` and `away_after_minutes`. The Debugger was turned on.
+- **Settings:** three were changed: `good_deal_percent`, `bad_deal_percent` and `away_after_minutes`, which the Progression Tracker no longer has. The Debugger was turned on.
 - **Debugger and Party Quester** store nothing but their settings.
 
 ## What occurs in the views

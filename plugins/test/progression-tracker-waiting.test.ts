@@ -14,7 +14,7 @@ const EMPTY: Slot = { name: null, count: null, id: null, empty: true, place: nul
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-const away = (isOn: boolean, minutes: number): ToPlugin => ({ type: "settings", settings: { pause_when_away: isOn, away_after_minutes: minutes } });
+const onlyFighting = (isOn: boolean): ToPlugin => ({ type: "settings", settings: { only_while_fighting: isOn } });
 
 /** A plugin whose first session has just ended. Each use of a file waits for the test from now on. */
 async function ended(): Promise<Player> {
@@ -134,7 +134,7 @@ async function evening(seed: number, { waits }: { waits: boolean }): Promise<unk
     if (times === 1) screen.isCovered = chance.percent(50);
     await player.hand(screen.picture());
   }
-  await player.hand(away(true, 1));
+  await player.hand(onlyFighting(true));
   await player.clicks("Start session");
   const found: unknown[] = [], apart = chance.of([0.2, 0.2, 1, 3]), many = 30 + Math.floor(chance.next() * 400);
   for (let times = 0; times < many + 60; times += 1) {
@@ -142,8 +142,8 @@ async function evening(seed: number, { waits }: { waits: boolean }): Promise<unk
     if (times >= many && player.answers === null) player.answers = () => "done";
     player.time = screen.time += chance.percent(2) ? 8 : apart;
     for (const message of screen.happens()) await player.hand(message);
-    // The player turns the switch or changes the minutes, also while the click waits
-    if (chance.percent(2)) await player.hand(away(chance.percent(70), chance.of([1, 1, 2])));
+    // The player turns the switch, also while the click waits
+    if (chance.percent(2)) await player.hand(onlyFighting(chance.percent(70)));
     await player.hand(screen.picture());
     // Things of which as many came stand in the order in which a drawing first counted them, and while the click waited nothing was drawn of them
     if (times > many + 1) found.push({ ...player.shown, items: [...player.shown!.items as { name: string }[]].sort((one, other) => (one.name < other.name ? -1 : 1)) });
@@ -157,12 +157,12 @@ describe("while the folder gives no answer", () => {
   }, 120_000);
 
   /** A new session of which the first minutes are told: what it has after them, with a folder that answers only then, and with one that answers at once. `before`: what comes between End and the click on Start. */
-  async function both(tells: (player: Player, began: number) => Promise<void>, before = async (player: Player): Promise<void> => player.after(1)): Promise<unknown[]> {
+  async function both(tells: (player: Player, began: number) => Promise<void>, before = async (player: Player): Promise<void> => player.after(1), isOnlyFighting = true): Promise<unknown[]> {
     const found: unknown[] = [];
     for (const waits of [true, false]) {
       const player = await ended();
       if (!waits) player.answers = () => "done";
-      await player.hand(away(true, 1));
+      await player.hand(onlyFighting(isOnlyFighting));
       await before(player);
       await player.clicks("Start session");
       expect(player.waitsFor).toBe(waits ? "write current.json" : null);
@@ -177,46 +177,42 @@ describe("while the folder gives no answer", () => {
   }
   const until = async (player: Player, time: number): Promise<void> => { while (player.time < time) await player.after(1); };
 
-  test("a gain that is told late is from after the picture in which the player was found to be away, and so they were", async () => {
-    // Silent from the click on, away after 60 seconds: the picture of the 60th second shows it. Without that picture the next one would, and the gain would seem to be from before it
+  test("a gain that is told late starts the time at its own", async () => {
     const found = await both(async (player, began) => {
-      await player.after(4);
       await until(player, began + 61);
       await player.gains(5, began + 60.5);
+      await until(player, began + 64);
+      await player.gains(5, began + 63.5);
     });
     expect(found[0]).toEqual(found[1]);
-    expect(found[0]).toMatchObject({ status: "running", seconds: 2, exp: 5 });
+    expect(found[0]).toMatchObject({ status: "running", seconds: 3, exp: 10 });
   });
 
-  test.each([
-    ["the switch is turned off", away(false, 1)],
-    ["the minutes become more", away(true, 5)],
-  ])("the settings of then hold for what came before %s", async (_, after) => {
+  test("the setting of then holds for what came before it was turned off", async () => {
     const found = await both(async (player, began) => {
-      await until(player, began + 70); // away since the click
-      await player.hand(after);
+      await until(player, began + 70);
+      await player.hand(onlyFighting(false));
+      await until(player, began + 75); // it is turned off at the picture of the 71st second
     });
     expect(found[0]).toEqual(found[1]);
-    if (after.type === "settings" && after.settings.pause_when_away) expect(found[0]).toMatchObject({ status: "waits", seconds: 0, exp: 0 });
+    expect(found[0]).toMatchObject({ status: "running", seconds: 6, exp: 0 });
   });
 
-  test.each([
-    ["turned on", away(false, 1), away(true, 1)],
-    ["turned off and on", away(true, 1), away(false, 1)],
-    ["fewer", away(true, 5), away(true, 1)],
-  ])("and for the time in which they were others: %s", async (_, first, second) => {
+  // Each change holds from the next picture on. Turned on at 101, which counts as a sign, and the gain at 110 is the last one. Turned off 11 seconds after the gain at 90, so all counts from there until it is turned on again at 142.5
+  test.each([["turned on", false, 109], ["turned off", true, 52]])("and for the time in which it was another: %s", async (_, first, seconds) => {
     const found = await both(async (player, began) => {
-      await player.hand(first);
+      await player.hand(onlyFighting(first));
       await until(player, began + 90);
       await player.gains(5);
       await until(player, began + 100);
-      await player.hand(second);
-      await until(player, began + 130);
+      await player.hand(onlyFighting(!first));
+      await until(player, began + 110);
       await player.gains(7);
-      await until(player, began + 131);
-      await player.hand(away(true, 1));
+      await until(player, began + 141);
+      await player.hand(onlyFighting(true));
     });
     expect(found[0]).toEqual(found[1]);
+    expect(found[0]).toMatchObject({ seconds });
   });
 
   // Each kind by itself, so that one that is lost or counted twice is named
@@ -233,7 +229,7 @@ describe("while the folder gives no answer", () => {
       for (const message of events(began + 5)) await player.hand(message);
       player.time = began + 19.8;
       await player.after(0);
-    });
+    }, undefined, false);
     expect(found[0]).toEqual(found[1]);
     expect(found[0]).toMatchObject({ status: "running", exp: 0, exp_lost: 0, mesos: 0, ...expected });
   });
@@ -245,14 +241,14 @@ describe("while the folder gives no answer", () => {
   };
 
   /** Like `both`, with a click on Start after the Tracker has begun to save by itself, and a change on the screen since then. */
-  async function changed(change: (screen: Screen) => void, tells: (player: Player, screen: Screen) => Promise<void>): Promise<unknown[]> {
+  async function changed(change: (screen: Screen) => void, tells: (player: Player, screen: Screen) => Promise<void>, isOnlyFighting = true): Promise<unknown[]> {
     let screen: Screen;
     return both(async (player) => tells(player, screen), async (player) => {
       screen = new Screen(new Chance(1), player.time, "usual");
       await shows(player, screen, 3);
       change(screen);
       await shows(player, screen, 1);
-    });
+    }, isOnlyFighting);
   }
 
   test("a click while the Tracker saves by itself takes the EXP of that moment: what was gained since it was covered is not all of the new session", async () => {
@@ -266,12 +262,12 @@ describe("while the folder gives no answer", () => {
     expect(found[0]).toMatchObject({ status: "running", exp: 5 });
   });
 
-  test("and whether pictures came then: where none did, the player's absence is counted from the first one", async () => {
+  test("and whether pictures came then: where none did, no time counts before the first one", async () => {
     const found = await changed((screen) => { screen.arrives = false; }, async (player, screen) => {
-      for (let times = 0; times < 70; times += 1) await shows(player, screen, 1); // longer than the minute after which the player counts as away
+      for (let times = 0; times < 70; times += 1) await shows(player, screen, 1);
       screen.arrives = true;
       for (let times = 0; times < 10; times += 1) await shows(player, screen, 1);
-    });
+    }, false);
     expect(found[0]).toEqual(found[1]);
     expect(found[0]).toMatchObject({ status: "running", seconds: 10 });
   });

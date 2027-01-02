@@ -4,12 +4,11 @@ title: Progression Tracker
 short_title: Tracker
 version: 1.0.0
 kit: 1
-events: [stint_started, exp_progress, exp_received, item_not_in_table, died, death_updated, mesos_gained, item_gained, capture_paused, capture_resumed, game_window_lost, game_window_found]
+events: [stint_started, exp_progress, died, death_updated, mesos_gained, item_gained, capture_paused, capture_resumed, game_window_lost, game_window_found]
 reads: [gain_messages, inventory, shop, descriptions]  # the pictures of items get their names from NPC shops and descriptions
 tables: [items]
 settings:
-  pause_when_away: {type: boolean, default: true, description: "While you are away, a running session waits and the time does not count. It goes on by itself at the next sign of you, such as EXP, a gain message or MP that you use."}
-  away_after_minutes: {type: integer, default: 2, minimum: 1, maximum: 30, description: "Minutes without a sign of you after which you are taken to be away. The time is left out from the last sign on."}
+  only_while_fighting: {type: boolean, default: true, description: "Time counts only while you fight: EXP that you gain, MP or HP that falls. After 20 seconds without one the session waits. Turn it off to fight a boss without MP, or where no EXP is read."}
 */
 // LeafPeek's plugin progression_tracker (plugins/progression_tracker/). Built by `npm run build:plugins`: never change it by hand.
 // a323fd18ceeb66e5899b367b64f33b4b73f0ac64e150c665928a429ab20a805a plugins/progression_tracker/bag/compare.ts
@@ -19,20 +18,21 @@ settings:
 // 84d4fa53a306fb6d7e4bf44df0da62e47d8f6a35b1f36efba289ccdeab31525a plugins/progression_tracker/bag/places.ts
 // 4f53bed0842f19c8b573192c790f841c049a94f421763edc60a1311a149924b5 plugins/progression_tracker/bag/stretch.ts
 // c80739157926e5ced51c3d3cdbcdaf0122973a3bc7b5bf801605a2353637e18f plugins/progression_tracker/bag/told.ts
-// 5f1df019ce7318a84fb26527094ea9fcb33bacb7fdf6c4773b3ea2ad5abdb6a1 plugins/progression_tracker/card.ts
-// 132513d0c01e34818aa0d0d25429b2f97d01fb8182b617f19ffec69cfd210dec plugins/progression_tracker/index.ts
-// 78ae96c692f7cbfb79c20a6435a657b21d648373d845883f09f2fcba909ce17a plugins/progression_tracker/kept.ts
+// 8729cfdba7b813b3efae8ab7e739daa706606f1ae5cbc258a60b5aed35eb15d3 plugins/progression_tracker/card.ts
+// fb52f4cb436bbf86ff2fbd83ae73b5b8aa87fbdf2b6e69b76ddba7ecb68e371b plugins/progression_tracker/fighting.ts
+// 388869d24879f28373f3e58c40e0ea0010392a9711d17ab358d21849e085b240 plugins/progression_tracker/index.ts
+// e0b767a017ccd6375952093a97363b2e117c493c6e4420c259d2a947710cd701 plugins/progression_tracker/kept.ts
 // fa3ea296320fde5b996477857df0c1d5555ceef74dc5d7b8e35a2c1a65db5547 plugins/progression_tracker/looks.ts
-// e97a0a7e7f79e9d16f60f3d4d9a639f4468df3dd202e0b657ab2d4680f49c9f8 plugins/progression_tracker/panel.ts
+// 82afbb8eba908d7f13745433b6aa7517eb8eea9d8e3dbaed9c7f5405276cb1a9 plugins/progression_tracker/panel.ts
 // d9e07f677b8ee161cbc60b3284f254dc6428b27fdffd1a269b3dd92b8d2378dc plugins/progression_tracker/saving.ts
-// 03368544a7ae80d5e1ad7b1d63a6834a81758f89be89b8c5808df2ce0d2b4066 plugins/progression_tracker/session.ts
+// 2c4d36f9ca17498485234378ce34b1b19f755138e49f5d783a4074d35a4fd014 plugins/progression_tracker/session.ts
 // 87a4fb9162032d2878d4e1ff4125155636b7fefe2dce12de3e377dbf1cd28eae plugins/progression_tracker/texts.ts
 // 8cd79c5f7173ca30d330bdd81ec0320caf857053fe46763cf072838599dbad8f plugins/progression_tracker/things.ts
-// 6818968c500f8944ea112425df180ed439306e991eb46b5975303f939d6c8ad4 plugins/progression_tracker/tracker.ts
+// a2edab3f2e635848a460d249b176e4d24cd601ca205b79aa49ac683309c01f29 plugins/progression_tracker/tracker.ts
 // 252ac58da1ff136840d2e96c2336553ec497cdb3950c0ecec3f638197c769c57 plugins/scripts/build.mjs
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // 3cfb288a1205312c317bd56db87718e3855cd707b1c4712cb903fca496f66e55 plugins/tsconfig.json
-// 1746fd6c8ec8d066e17c3f3591bb2186d0aa270bd0dd132a4ae8295f56c53f29 the rest of this file
+// 120f162f0882d537b1cc1b882430da495f7765afffa39b04cf8117bc7c6adbf2 the rest of this file
 // progression_tracker/bag/places.ts
 /** Seconds: what goes at once, as with one shot, may be as much as in this time. */
 var A_SHOT = .5;
@@ -1121,6 +1121,12 @@ var ASKS_AGAIN = "Show equip, use and etc again, so that new drops are checked";
 var ASKS_SHORT = "Show your equip, use and etc tabs, each to its end ";
 /** @internal */
 var ASKS_AGAIN_SHORT = "Show equip, use and etc again, to check new drops ";
+/** What the player reads while the session waits. It goes on by itself, which a paused one does not. @internal */
+var WAITS_FOR_A_FIGHT = "waiting for a fight";
+/** What a session does, in words that stand alone. */
+var inWords = (status) => status === "waits" ? WAITS_FOR_A_FIGHT : status;
+/** The time is that of fighting alone while the switch is on, and the numbers' names say so. */
+var perHourOf = (isOnlyFighting) => isOnlyFighting ? "per fighting hour" : "per hour";
 /** While a click on "Start session" or "Clear" waits for the files. @internal */
 var SAVING = "saving the last session…";
 /** A row whose letters stand under each other, as all of this panel did before there were parts. */
@@ -1203,11 +1209,6 @@ function buttons({ session, ended, press }) {
 		action: press.end
 	}];
 }
-/** What the player reads while the session waits for them; null while it does not. */
-function waiting({ session, now }) {
-	const since = session?.waits() ? session.leftOut.since : null;
-	return since === null ? null : `You seem to be away. The last ${inMinutes(now - since)} do not count. It goes on by itself.`;
-}
 var SEEN_SO_FAR = {
 	all: (tab) => tab,
 	"not its end": (tab) => `${tab} (not its end)`,
@@ -1246,23 +1247,19 @@ var Panel = class {
 			mesos,
 			toLevel: toLevel(state, exp)
 		};
-		const away = waiting(tracker), perHour = (rate) => rate ? groupedWhole(rate) : "-";
+		const status = tracker.status(), of = perHourOf(tracker.isOnlyFighting()), perHour = (what, rate) => `${`${what} ${of}`.padEnd(24)}${rate ? groupedWhole(rate) : "-"}`;
 		return [
 			ofPieces(buttons(tracker)),
 			...asks,
 			its,
 			tracker.isSlow() && row("saving the last session…"),
-			row(`session ${tracker.status().padEnd(8)}        ${duration(session.length(now))}`),
-			away === null ? null : {
-				...wrapped({ text: away }),
-				tone: "warning"
-			},
+			row(`${(status === "waits" ? WAITS_FOR_A_FIGHT : `session ${status}`).padEnd(24)}${duration(session.length(now))}`),
 			row(`EXP gained              ${grouped(session.exp)}${session.lost === 0 ? "" : `   lost ${grouped(session.lost)}`}`),
 			unread === null ? null : bad(unread),
-			row(`EXP per hour            ${perHour(exp)}`),
+			row(perHour("EXP", exp)),
 			row(`time to level           ${this.found.toLevel === null ? "-" : duration(this.found.toLevel)}`),
 			row(`mesos                   ${grouped(session.mesos)}`),
-			row(`mesos per hour          ${perHour(mesos)}`),
+			row(perHour("mesos", mesos)),
 			...items(session)
 		];
 	}
@@ -1331,12 +1328,6 @@ var NEW_NUMBERS = 10;
 var FAR = 36e3;
 /** A figure on the card always has a line below it, so that nothing moves when one comes or goes. */
 var NOTHING_BELOW = "\xA0";
-var NAMES = [
-	"EXP gained",
-	"EXP per hour",
-	"Mesos gained",
-	"Mesos per hour"
-];
 var NONE = {
 	text: "–",
 	note: NOTHING_BELOW
@@ -1362,7 +1353,7 @@ var Card = class {
 			NONE,
 			NONE
 		], says(notice || "A session counts the EXP, mesos and items that you gain"));
-		const numbers = this.#made(), { unread, request } = this.#panel.found, away = waiting(tracker);
+		const numbers = this.#made(), { unread, request } = this.#panel.found;
 		const exp = {
 			number: session.exp,
 			note: unread ?? (session.lost === 0 ? NOTHING_BELOW : `lost ${grouped(session.lost)}`)
@@ -1383,10 +1374,11 @@ var Card = class {
 			const [atLeast, items] = allItems(session), { toLevel } = numbers;
 			return `${atLeast}${grouped(items)} item${items === 1 ? "" : "s"} gained${toLevel !== null && toLevel >= 0 && toLevel < FAR ? `, level in ${duration(toLevel)}` : ""}`;
 		};
-		const last = notice ? says(notice) : tracker.isSlow() ? says(SAVING) : away !== null ? says(away) : request.length > 0 ? request : says(gained());
-		return this.#card(`${tracker.status()}, ${inMinutes(Math.max(0, session.length(now)))}`, figures, last);
+		const last = notice ? says(notice) : tracker.isSlow() ? says(SAVING) : request.length > 0 ? request : says(gained());
+		return this.#card(`${inWords(tracker.status())}, ${inMinutes(Math.max(0, session.length(now)))}`, figures, last);
 	}
 	#card(status, figures, last) {
+		const of = perHourOf(this.#tracker.isOnlyFighting());
 		return [
 			{
 				type: "row",
@@ -1394,7 +1386,12 @@ var Card = class {
 				wrap: true,
 				tone: "neutral"
 			},
-			...NAMES.map((label, at) => ({
+			...[
+				"EXP gained",
+				`EXP ${of}`,
+				"Mesos gained",
+				`Mesos ${of}`
+			].map((label, at) => ({
 				type: "stat",
 				label,
 				value: figures[at]
@@ -1419,24 +1416,24 @@ var Card = class {
 			...exact.length > 0 && { hint: `Per hour: ${exact.join(", ")}` }
 		};
 	}
-	/** Those of the last drawing in which they were made, until `NEW_NUMBERS` seconds have passed or the session began, paused, went on or ended, or the game or the player went away or came back. */
+	/** Those of the last drawing in which they were made, until `NEW_NUMBERS` seconds have passed or the session began, paused, went on or ended, or the game went or came back. Not at each sign of fighting, which would be several times a second. */
 	#made() {
 		const { session, sessionNumber, ended, now } = this.#tracker, { found } = this.#panel;
 		const of = [
 			sessionNumber,
 			session.runningSince,
-			session.leftOut.since,
+			session.isHeldSince,
 			ended
 		].join(), kept = this.#numbers;
 		if (kept?.of === of && now >= kept.made && now - kept.made < NEW_NUMBERS) return kept;
-		const seconds = session.length(now), average = (gained) => seconds >= this.#leafpeek.helpers.RateTracker.shortest ? gained * 3600 / seconds : null;
+		const seconds = session.length(now), average = (gained) => seconds >= this.#leafpeek.helpers.RateTracker.shortest ? gained * 3600 / seconds : null, [exp, mesos] = session.inItsTime;
 		return this.#numbers = {
 			of,
 			made: now,
 			exp: found.exp,
 			mesos: found.mesos,
-			expAverage: average(session.exp),
-			mesosAverage: average(session.mesos),
+			expAverage: average(exp),
+			mesosAverage: average(mesos),
 			toLevel: found.toLevel
 		};
 	}
@@ -1457,7 +1454,7 @@ function isItem(item) {
 }
 /** Whether every value is of the right kind. */
 function isKept(saved) {
-	if (!isFields$1(saved) || !isText(saved.started) || !mayBe(saved.ended, isText)) return false;
+	if (!isFields$1(saved) || !isText(saved.started) || ![saved.ended, saved.time].every((text) => mayBe(text, isText)) || ![saved.exp_apart, saved.mesos_apart].every((apart) => mayBe(apart, isWhole))) return false;
 	const { seconds, exp, exp_lost: lost, mesos, items } = saved;
 	return typeof seconds === "number" && Math.abs(seconds) < BEYOND && isWhole(exp) && isWhole(lost) && isWhole(exp - lost) && isWhole(mesos) && Array.isArray(items) && items.every(isItem);
 }
@@ -1710,6 +1707,67 @@ function linesIn(bytes) {
 	}
 	return lines;
 }
+// progression_tracker/fighting.ts
+/** Seconds: readings of the EXP are usually no further apart. */
+var APART = 5;
+/** Seconds: for so much time without a reading of the EXP a gain stands at most. Pictures of a page that is hidden come up to about a minute apart. After more, one kill proves nothing of the time before it. */
+var REACH = 90;
+var atOnce = (at, words) => ({
+	at,
+	from: at,
+	readAt: at,
+	words
+});
+/** Give it every state and every event. What it remembers is of one character, and of a time in which it was given all of them: after any other, such as a pause, take a new one. */
+var Fighting = class {
+	/** The last reading of the EXP. */
+	#exp = null;
+	/** The last reading before a time without one, after which a state had another EXP, until the event of that change comes. */
+	#before = null;
+	#mp = null;
+	#hp = null;
+	hear({ kind, time, data }) {
+		if (kind === "stint_started") {
+			[this.#exp, this.#before, this.#mp, this.#hp] = [
+				null,
+				null,
+				null,
+				null
+			];
+			return null;
+		}
+		if (kind !== "exp_progress") return null;
+		const readAt = this.#before ?? this.#exp?.readAt ?? time;
+		this.#before = null;
+		if (this.#exp) this.#exp.readAt = Math.max(this.#exp.readAt, time);
+		if (data.amount === null || data.amount <= 0) return null;
+		const unread = time - readAt;
+		return unread <= APART ? atOnce(time, "EXP") : {
+			at: time,
+			from: unread <= REACH ? readAt : time,
+			readAt,
+			words: "EXP"
+		};
+	}
+	see({ values: { exp, mp, hp } }) {
+		const isToBeTold = exp !== void 0 && this.#exp !== null && exp.value !== this.#exp.value && exp.read_at - this.#exp.readAt > APART;
+		if (isToBeTold) this.#before = this.#exp.readAt;
+		if (exp) this.#exp = {
+			value: exp.value,
+			readAt: exp.read_at
+		};
+		const fell = [];
+		if (mp?.visible) {
+			if (this.#mp !== null && mp.value < this.#mp) fell.push(atOnce(mp.read_at, "MP"));
+			this.#mp = mp.value;
+		}
+		if (hp?.visible) {
+			if (this.#hp !== null && hp.value < this.#hp) fell.push(atOnce(hp.read_at, "HP"));
+			this.#hp = hp.value;
+		}
+		return isToBeTold ? null : fell[0] ?? null;
+	}
+};
 // progression_tracker/things.ts
 /** The order of the letters' codes, which is the same on every computer. */
 var byCode = (one, other) => one < other ? -1 : one > other ? 1 : 0;
@@ -1859,11 +1917,11 @@ var Things = class {
 		}
 	}
 };
-// progression_tracker/session.ts
-/** Seconds without a sign of the player from which on the log tells of it. */
-var WORTH_A_LINE = 30;
+/** Seconds without a sign from which on the log tells of it, so that evenings of play show whether `HOLDS` is right. */
+var WORTH_A_LINE = 10;
 var Session = class Session {
-	/** All that does not count since it was first resumed: pauses by hand ("pause"), the time without the game ("game") and the time without the player ("away"). The length and both rates rest on it. */
+	/** All that does not count since it was first resumed: pauses by hand ("pause"), the time without the game ("game") and the time without fighting ("idle"). The last is open from each
+	* sign of fighting until the next, so the length is always that up to the last sign and never goes back. The length and both rates rest on it. */
 	leftOut;
 	things;
 	/** EXP lost in deaths. */
@@ -1886,10 +1944,22 @@ var Session = class Session {
 	#mesoRate;
 	#resumedAt = null;
 	#pausedAt = null;
-	/** Since it was resumed without one. */
-	#waitsForAPicture = false;
-	/** Looks for signs of the player while the session runs, unless that is turned off. */
-	#presence = null;
+	/** Looks for signs of fighting, or null where all time counts. */
+	#fighting = null;
+	/** The last sign since it was resumed. */
+	#sign = null;
+	/** Since when the time runs without a wait. */
+	#runsSince = null;
+	/** Gained while the time stood still, so in the sums and not in the numbers per hour. */
+	#apart = {
+		exp: 0,
+		mesos: 0
+	};
+	/** Whether some of the time was counted by fighting, and whether some was not. */
+	#counted = {
+		fighting: false,
+		otherwise: false
+	};
 	/** When the accepted EXP, and which one, was read as the session was resumed, if it was not up to date, until it is known from when the next gain counts. */
 	#oldExp = null;
 	/** @param date the time now, as the file has it */
@@ -1902,21 +1972,30 @@ var Session = class Session {
 		this.things = new Things(() => leafpeek.items, lookedAt);
 	}
 	/** A session that was running or paused when the plugin stopped. It is paused, since nobody knows what happened in between. */
-	static ofKept(leafpeek, { started, seconds, exp, exp_lost: lost, mesos, items }) {
+	static ofKept(leafpeek, { started, seconds, exp, exp_lost: lost, mesos, items, time, exp_apart: expApart = 0, mesos_apart: mesosApart = 0 }) {
 		const session = new Session(leafpeek, started);
 		session.#seconds = Math.max(0, seconds);
 		session.#net = exp - lost;
 		[session.lost, session.mesos] = [lost, mesos];
 		session.things.keep(items);
+		Object.assign(session.#apart, {
+			exp: expApart,
+			mesos: mesosApart
+		});
+		Object.assign(session.#counted, {
+			fighting: time !== void 0,
+			otherwise: time !== "fighting"
+		});
 		return session;
 	}
 	/** All that was gained. */
 	get exp() {
 		return this.#net + this.lost;
 	}
-	/** `pictures`: whether the game is in sight. No time counts before it is. `oldExp`: the accepted EXP when it is not up to date. The next gain is counted from it, so it began before the click. */
-	resume(now, oldExp, pictures) {
+	/** `isOnlyFighting`: whether only the time counts in which the player fights. `pictures`: whether the game is in sight. No time counts before it is. `oldExp`: the accepted EXP when it is not up to date. The next gain is counted from it, so it began before the click. */
+	resume(now, oldExp, pictures, isOnlyFighting) {
 		if (!pictures) this.leftOut.begin("game", now);
+		this.leftOut.end("idle", now);
 		this.leftOut.end("pause", now);
 		this.#first ??= now;
 		for (const bag of this.things.bags) bag.start = now;
@@ -1926,10 +2005,19 @@ var Session = class Session {
 			null,
 			oldExp
 		];
-		[this.#presence, this.#waitsForAPicture] = [this.#watches(now), !pictures];
+		[this.#fighting, this.#sign, this.#runsSince] = [
+			null,
+			null,
+			null
+		];
+		if (isOnlyFighting) this.#standsStill(now);
+		else this.#counted.otherwise = true;
 	}
-	#watches(since) {
-		return new this.#leafpeek.helpers.Presence(since);
+	/** From here on no time counts until the next sign. */
+	#standsStill(now) {
+		this.#fighting = new Fighting();
+		this.#counted.fighting = true;
+		this.leftOut.begin("idle", now);
 	}
 	/**
 	* What happens to the inventory from now on, until it is seen again, is no gain and no loss. Not part of `pause`: End pauses too, and the inventory shown just after it still counts. `another`: it can be another
@@ -1941,57 +2029,74 @@ var Session = class Session {
 	pause(now) {
 		if (this.runningSince === null) return;
 		this.leftOut.begin("pause", now);
-		this.leftOut.end("away", now);
-		[this.runningSince, this.#pausedAt, this.#presence] = [
-			null,
-			now,
-			null
-		];
+		[this.runningSince, this.#pausedAt] = [null, now];
 	}
 	/** How long it ran: all the time since it began, but for what is left out. */
 	length(now) {
 		const first = this.#first;
 		return first !== null && now > first ? this.#seconds + now - first - this.leftOut.seconds(first, now) : this.#seconds;
 	}
-	/** Looks for signs of the player in what was just drawn. `after`: the seconds without one from which on they are away, or null for never. Gives whether they are away and it was not known yet. */
-	watch(state, after) {
-		if (this.runningSince === null) return false;
-		if (after === null) {
-			this.leftOut.end("away", state.time);
-			this.#presence = null;
-			return false;
+	/** Looks for signs of fighting in what was just drawn. `isOnlyFighting`: as in `resume`. The player can change it while the session runs. */
+	watch(state, isOnlyFighting) {
+		if (this.runningSince === null) return;
+		const { time } = state;
+		if (!isOnlyFighting && this.#fighting) {
+			if (this.waits(time)) this.leftOut.end("idle", time);
+			else this.leftOut.cancel("idle");
+			[this.#fighting, this.#sign, this.#runsSince, this.#counted.otherwise] = [
+				null,
+				null,
+				null,
+				true
+			];
+		} else if (isOnlyFighting && !this.#fighting) {
+			this.#standsStill(time);
+			[this.#sign, this.#runsSince] = [time, time];
 		}
-		const presence = this.#presence ??= this.#watches(state.time);
-		presence.awayAfter = after;
-		this.#heard(presence.see(state));
-		if (presence.awaySince === null || this.waits()) return false;
-		this.leftOut.begin("away", presence.awaySince);
-		return true;
+		const sign = this.#fighting?.see(state);
+		if (sign) this.#fights(sign);
 	}
-	/** A click on a button of the session: the player is there. */
-	clicked(now) {
-		this.#heard(this.#presence?.sign(now, "a click") ?? null);
+	/** The time between two signs counts where it is no longer than `HOLDS`, and no other time does. */
+	#fights({ at, from, words }) {
+		const last = this.#sign, resumed = this.#resumedAt;
+		if (resumed === null || at < resumed || last !== null && at <= last || this.runningSince === null && this.#pausedAt !== null && at > this.#pausedAt) return;
+		const begins = Math.max(from, resumed), silence = last === null ? null : begins - last;
+		if (silence !== null && silence <= 20) this.leftOut.cancel("idle");
+		else {
+			this.leftOut.end("idle", begins);
+			this.#runsSince = begins;
+			for (const rate of [this.#expRate, this.#mesoRate]) rate.add(begins, 0);
+		}
+		this.leftOut.begin("idle", at);
+		this.#sign = at;
+		if (silence !== null && silence > WORTH_A_LINE) this.#leafpeek.log(`no sign of fighting for ${rounded(silence)} s, then ${words}`);
 	}
-	#heard(silence) {
-		if (!silence) return;
-		const { start, end, sign, away } = silence;
-		if (away) {
-			this.leftOut.begin("away", start);
-			this.leftOut.end("away", end);
-		} else this.leftOut.cancel("away");
-		if (end - start > WORTH_A_LINE) this.#leafpeek.log(`no sign of the player for ${rounded(end - start)} s, then ${sign}`);
+	/** Whether the time ran then, as far as is known yet: since the last sign for as long as that holds. */
+	#runsAt(time) {
+		return this.#sign !== null && this.#runsSince !== null && time >= this.#runsSince && time - this.#sign <= 20;
 	}
-	/** Whether the session waits for the player to come back. */
-	waits() {
-		return this.leftOut.goesOn("away");
+	/** Whether the time ran throughout while the gain of this sign can have come. Else a rate would have the gain without its time. */
+	#ranFor({ at, readAt }) {
+		return this.#runsSince !== null && this.#runsSince <= readAt && this.#runsSince < at;
+	}
+	/** Whether the session waits for a fight. */
+	waits(now) {
+		return this.#fighting !== null && this.runningSince !== null && (this.#sign === null || now - this.#sign > 20);
+	}
+	/** Since when the time stands still for a pause or without the game, or null. */
+	get isHeldSince() {
+		const held = [this.leftOut.begun("pause"), this.leftOut.begun("game")].filter((time) => time !== null);
+		return held.length > 0 ? Math.min(...held) : null;
 	}
 	/** A picture taken then: the game is in sight. An event says so too, but a click can come between it and the picture's state. */
 	picture(time) {
 		const since = this.leftOut.begun("game");
-		if (since !== null && time > since) this.leftOut.end("game", time);
-		if (!this.#waitsForAPicture || this.#resumedAt === null || time <= this.#resumedAt) return;
-		this.#waitsForAPicture = false;
-		if (this.#presence) this.#presence = this.#watches(time);
+		if (since !== null && time > since) this.#gameIsBack(time);
+	}
+	/** What fell or rose while it was gone is no sign. */
+	#gameIsBack(time) {
+		this.leftOut.end("game", time);
+		if (this.#fighting) this.#fighting = new Fighting();
 	}
 	/** The same the other way round, for a session that began after the event, or that no event reached. */
 	noPicture(now) {
@@ -2010,9 +2115,13 @@ var Session = class Session {
 	add(event) {
 		const { kind, time, data } = event;
 		if (kind === "capture_paused" || kind === "game_window_lost") this.leftOut.begin("game", time);
-		if (kind === "capture_resumed" || kind === "game_window_found") this.leftOut.end("game", time);
-		this.#heard(this.#presence?.hear(event) ?? null);
+		if (kind === "capture_resumed" || kind === "game_window_found") this.#gameIsBack(time);
+		const sign = this.#fighting?.hear(event) ?? null;
 		const isOfTheOldExp = this.#isOfTheOldExp(event);
+		if (sign) this.#fights(isOfTheOldExp ? {
+			...sign,
+			from: sign.at
+		} : sign);
 		const isTooLate = this.runningSince === null && this.#pausedAt !== null && time > this.#pausedAt;
 		if (this.#resumedAt === null || time < this.#resumedAt || isTooLate) return;
 		const before = this.exp;
@@ -2036,24 +2145,34 @@ var Session = class Session {
 				break;
 			case "mesos_gained":
 				this.mesos += data.amount;
-				this.#mesoRate.add(time, data.amount);
+				if (this.#fighting && !this.#runsAt(time)) this.#apart.mesos += data.amount;
+				else this.#mesoRate.add(time, data.amount);
 				break;
 			case "item_gained": this.things.gained(time, data.item, data.count, data.category.toLowerCase(), data.id);
 		}
-		if (this.exp !== before) this.#expRate.add(time, this.exp - before);
+		if (sign && !this.#ranFor(sign)) this.#apart.exp += this.exp - before;
+		else if (this.exp !== before) this.#expRate.add(time, this.exp - before);
+	}
+	/** What of the sums was gained in time that counts. */
+	get inItsTime() {
+		return [this.exp - this.#apart.exp, this.mesos - this.#apart.mesos];
 	}
 	/** EXP and mesos per hour over the last minutes. They stand still while no time counts. */
 	perHour(now) {
 		return [this.#expRate.perHour(now), this.#mesoRate.perHour(now)];
 	}
 	asKept(now) {
+		const { exp, mesos } = this.#apart, { fighting, otherwise } = this.#counted;
 		return {
 			started: this.#started,
 			seconds: rounded(this.length(now)),
 			exp: this.exp,
 			exp_lost: this.lost,
 			mesos: this.mesos,
-			items: this.things.saved()
+			items: this.things.saved(),
+			...fighting && { time: otherwise ? "mixed" : "fighting" },
+			...exp !== 0 && { exp_apart: exp },
+			...mesos !== 0 && { mesos_apart: mesos }
 		};
 	}
 };
@@ -2082,18 +2201,14 @@ var Tracker = class {
 	press = {
 		start: () => this.#leaves("start"),
 		clear: () => this.#leaves("clear"),
-		pause: () => {
-			this.#clicked();
-			this.#pause();
-		},
+		pause: () => this.#pause(),
 		resume: () => {
 			this.notice = "";
-			this.#goOn();
+			this.#goOn(this.isOnlyFighting());
 		},
 		end: () => this.#end(),
 		finish: () => this.#finish(),
 		notNow: () => {
-			this.#clicked();
 			[this.asksSince, this.#notNow] = [null, true];
 		}
 	};
@@ -2103,6 +2218,8 @@ var Tracker = class {
 	#oldExp = null;
 	/** Whether pictures of the game arrived at the last drawing. The events do not tell it to a plugin that started later than they came. */
 	#pictures = true;
+	/** The time of the last state that was taken in. */
+	#takenAt = 0;
 	#savedAt = 0;
 	/** When an ended session is added to the list, or null. */
 	#writeAt = null;
@@ -2163,9 +2280,6 @@ var Tracker = class {
 		if (this.ended) this.#clean();
 		await this.#saving.done();
 	}
-	#clicked() {
-		this.session?.clicked(this.now);
-	}
 	/** "Start session" or "Clear": the ended session leaves the screen once it is put away. Until then it stays, so that it cannot be lost. */
 	#leaves(does) {
 		if (!this.ended) return;
@@ -2175,6 +2289,7 @@ var Tracker = class {
 			now: this.now,
 			oldExp: this.#oldExp,
 			pictures: this.#pictures,
+			isOnlyFighting: this.isOnlyFighting(),
 			after: this.#later.length
 		};
 		this.#write();
@@ -2185,7 +2300,7 @@ var Tracker = class {
 		this.#clean();
 		this.#does(click);
 	}
-	#does({ does, date, now, oldExp, pictures }) {
+	#does({ does, date, now, oldExp, pictures, isOnlyFighting }) {
 		if (does === "clear") {
 			this.session = null;
 			return;
@@ -2197,12 +2312,12 @@ var Tracker = class {
 			false
 		];
 		this.#beginWith(new Session(this.#leafpeek, date));
-		this.#goOn();
+		this.#goOn(isOnlyFighting);
 		if (this.#saving.copyIsLeft) this.#keep();
 	}
 	/** The session runs from now on. */
-	#goOn() {
-		this.session?.resume(this.now, this.#oldExp, this.#pictures);
+	#goOn(isOnlyFighting) {
+		this.session?.resume(this.now, this.#oldExp, this.#pictures, isOnlyFighting);
 		this.#ask();
 	}
 	#pause() {
@@ -2219,7 +2334,6 @@ var Tracker = class {
 	#end() {
 		const { session } = this;
 		if (!session || this.ended) return;
-		session.clicked(this.now);
 		session.pause(this.now);
 		this.#waitsFor = session.things.bags.map((bag) => [bag.tab, ends(bag, -1e400)]).filter(([, before]) => before.includes(true));
 		for (const bag of session.things.bags) bag.ending = true;
@@ -2318,21 +2432,22 @@ var Tracker = class {
 		}
 		session.add(event);
 	}
-	/** The seconds without a sign after which the player counts as away, or null for never, as the settings are now. */
-	#awayAfter() {
-		const { settings } = this.#leafpeek;
-		return settings.pause_when_away ? Number(settings.away_after_minutes) * 60 : null;
+	/** Whether only the time counts in which the player fights, as the settings are now. */
+	isOnlyFighting() {
+		return this.#leafpeek.settings.only_while_fighting === true;
 	}
-	/** What of a state changes the session, before anything is drawn of it. `awayAfter`: as the settings were when it came, which can be long ago for one that waited. */
-	takeIn(state, awayAfter = this.#awayAfter()) {
+	/** What of a state changes the session, before anything is drawn of it. `isOnlyFighting`: as the settings were when it came, which can be long ago for one that waited. */
+	takeIn(state, isOnlyFighting = this.isOnlyFighting()) {
 		const { time, picture_time: picture, values } = state, { exp } = values;
 		this.now = time;
 		this.#pictures = picture !== null || Object.values(values).some(({ visible }) => visible);
 		this.#oldExp = exp && !(picture === null ? exp.visible : exp.read_at >= picture) ? exp : null;
 		if (this.#putting) {
-			this.#later.push(() => this.takeIn(state, awayAfter));
+			this.#later.push(() => this.takeIn(state, isOnlyFighting));
 			return;
 		}
+		const passed = Math.max(0, time - this.#takenAt);
+		this.#takenAt = time;
 		if (this.ended && time >= this.#cleanAt) this.#clean();
 		const { session } = this;
 		if (!session) return;
@@ -2340,8 +2455,8 @@ var Tracker = class {
 		else session.noPicture(time);
 		if (exp) session.expRead(exp);
 		const isRunning = session.runningSince !== null;
-		if (session.watch(state, awayAfter)) this.#keep();
-		if (session.waits() && this.asksSince !== null) this.asksSince = time;
+		session.watch(state, isOnlyFighting);
+		if (session.waits(time) && this.asksSince !== null) this.asksSince = Math.min(time, this.asksSince + passed);
 		session.things.see(state, isRunning || this.#looksOn);
 		if (session.things.looks.shopOpen(time)) {
 			this.#finish();
@@ -2365,16 +2480,14 @@ var Tracker = class {
 	status() {
 		if (this.ended) return "ended";
 		if (this.session?.runningSince == null) return "paused";
-		return this.session.waits() ? "waits" : "running";
+		return this.session.waits(this.now) ? "waits" : "running";
 	}
 };
 // progression_tracker/index.ts
-/** Those of the manifest. Some are only a sign that the player is there. */
+/** Those of the manifest. */
 var EVENTS = [
 	"stint_started",
 	"exp_progress",
-	"exp_received",
-	"item_not_in_table",
 	"died",
 	"death_updated",
 	"mesos_gained",

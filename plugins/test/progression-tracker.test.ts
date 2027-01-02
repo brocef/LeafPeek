@@ -1,6 +1,6 @@
 // What the Progression Tracker's answer book does not say. The books of its counting rule and of the whole plugin are in progression-tracker-bag.test.ts and books.test.ts.
 import { readFileSync } from "node:fs";
-import type { Area, Description, Slot } from "@leafpeek/plugin-kit";
+import type { Area, Slot } from "@leafpeek/plugin-kit";
 import { type Draw, type ToPlugin, event, playInTurn, state, tableTexts } from "@leafpeek/plugin-kit/testing";
 import { describe, expect, test } from "vitest";
 import tracker from "../progression_tracker/index.js";
@@ -55,9 +55,6 @@ function inventory(tab: "use" | "etc", name: string, count: number) {
   const empty: Slot = { name: null, count: null, id: null, empty: true, place: null, covered: null, could_be: [] };
   return { inventory: { tab, slots: Array.from({ length: 30 }, (_, at) => (at === 3 ? { ...empty, name, count, empty: false } : empty)), mesos: 1000 }, inventory_part: "whole" as const };
 }
-/** States without a sign of the player, one in each second from the one time to the other. */
-const quiet = (from: number, to: number): ToPlugin[] => Array.from({ length: to - from + 1 }, (_, at) => state({}, { time: from + at }));
-
 /** The old EXP was read at 9.5. The event of that very reading arrives after the click, and the gain after it is the one left out. */
 test("an event that the state at the click already held does not use up the old EXP", async () => {
   const gains = ([[9.5, 400], [10.25, 70], [10.5, 5]] as const).map(([time, amount]) => event("exp_progress", { amount, across_gap: false }, time));
@@ -74,26 +71,10 @@ test("a fall of EXP long before a death is not that death's", async () => {
   expect([await lostAfter(11), await lostAfter(31)]).toEqual([3, 0]);
 });
 
-/** The picture with the gain is the one that made the silence long enough, and its event comes after the state. */
-test("a gain that is told late takes back that the player was away, and the whole time counts", async () => {
-  const found = [...quiet(100, 100), click("Start session"), ...quiet(101, 221)];
-  const { drawings, log } = await playInTurn(tracker, [...found, event("exp_progress", { amount: 5, across_gap: false }, 220), ...quiet(222, 223)], given);
-  const [away, back] = [drawings[found.length - 1], drawings.at(-1)];
-  expect([panelOf(away).includes("You seem to be away."), panelOf(back).includes("You seem to be away.")]).toEqual([true, false]);
-  expect([(away?.data as { seconds: number }).seconds, (back?.data as { seconds: number }).seconds]).toEqual([0, 122]); // the data tell of the state before
-  expect(log).toEqual(["no sign of the player for 120 s, then EXP"]);
-});
-
 test("who said \"Not now\" in one session is asked again in the next", async () => {
   const asks = (drawing: Draw | null | undefined): boolean => panelOf(drawing).includes(ASKS);
   const { drawings } = await playInTurn(tracker, [state({}, { time: 10 }), click("Start session"), click("Not now"), click("End"), click("Start session"), state({}, { time: 11 })], given);
   expect(drawings.map(asks)).toEqual([false, true, false, false, false, true]); // the second one begins once the first is put away
-});
-
-test("while the player is away the time does not run in which they are asked for the inventory", async () => {
-  const before = [...quiet(100, 100), click("Start session"), ...quiet(101, 600)];
-  const { drawings } = await playInTurn(tracker, [...before, event("mesos_gained", { amount: 5 }, 601), ...quiet(601, 602)], given);
-  expect([panelOf(drawings[before.length - 1]), panelOf(drawings.at(-1))].map((panel) => [panel.includes("You seem to be away."), panel.includes(ASKS)])).toEqual([[true, true], [false, true]]);
 });
 
 test("what another character's inventory shows after End counts for nothing", async () => {
@@ -113,8 +94,6 @@ describe("a player's shop", () => {
   class Evening {
     readonly messages: ToPlugin[] = [];
     time = 1000;
-    /** What the mouse is on. */
-    item: string | null = null;
 
     /** @param read whether another plugin needs what stands in the shop, so that it is read */
     constructor(readonly read: boolean) {
@@ -126,14 +105,13 @@ describe("a player's shop", () => {
     show(potions: number, scrolled: number | null, times: number): number {
       for (let time = 0; time < times; time += 1) {
         this.time += 0.5;
-        const described: Description[] = this.item === null ? [] : [{ name: this.item, improved: 0, gender: null, id: null, equipment: null, place: null, at_edge: false }];
         const shop = { title: "Made-up wares", seller: null, rows: [], covered: [], price_end_covered: [], text_in_view: [], first_row_visible: null, last_row_visible: null, scroll_position: scrolled, own_open: null, buy_item: false, seller_unread: null, seller_letters: [], seller_info: false };
         this.messages.push(state({
           ...inventory("use", "Red Potion", potions),
-          ...(described.length > 0 && { descriptions: described }), ...(scrolled !== null && this.read && { player_shop: shop }),
+          ...(scrolled !== null && this.read && { player_shop: shop }),
         }, {
           time: this.time,
-          areas: { inventory: area(""), inventory_part: area(""), ...(scrolled !== null && { player_shop: area(this.read ? "" : "not_needed") }), ...(described.length > 0 && { descriptions: area("") }) },
+          areas: { inventory: area(""), inventory_part: area(""), ...(scrolled !== null && { player_shop: area(this.read ? "" : "not_needed") }) },
         }));
       }
       return this.messages.length - 1;
@@ -142,11 +120,10 @@ describe("a player's shop", () => {
     /** The panel after each message. */
     async panels(): Promise<string[]> {
       const { drawings, log } = await playInTurn(tracker, this.messages, given);
-      expect(log.filter((line) => !line.startsWith("no sign of the player for "))).toEqual([]);
+      expect(log).toEqual([]);
       return drawings.map(panelOf);
     }
   }
-  const AWAY = "You seem to be away.";
 
   test.each([false, true])("what is bought in it counts for nothing, whoever reads the shop (read: %s)", async (isRead) => {
     for (const [scrolled, counted] of [[0, false], [null, true]] as const) {
@@ -156,42 +133,5 @@ describe("a player's shop", () => {
       const last = evening.show(63, null, 20);
       expect((await evening.panels())[last]!.includes("Red Potion"), `scrolled ${scrolled}`).toBe(counted);
     }
-  });
-
-  test("turning its pages is no sign of the player, and the Tracker says the same whoever reads the shop", async () => {
-    const [unread, others] = await Promise.all([false, true].map(async (isRead) => {
-      const evening = new Evening(isRead);
-      for (let page = 1; page <= 65; page += 1) evening.show(20, page * 10, 4);
-      const there = evening.messages.length - 1, closed = evening.show(20, null, 1), panels = await evening.panels(); // a window that closes is a sign
-      return [panels[there], panels[closed]];
-    }));
-    expect(unread).toEqual(others);
-    expect([unread![0]!.includes(AWAY), unread![1]!.includes(AWAY)]).toEqual([true, false]);
-  });
-
-  test.each([[["Blue Hat", "Red Hat"], false], [["Blue Hat", "Blue Hat"], true]] as const)("the mouse on another item of it is a sign of the player (%s: away %s)", async (items, away) => {
-    for (const isRead of [false, true]) {
-      const evening = new Evening(isRead);
-      for (const item of [...items, ...items, ...items]) {
-        evening.item = item;
-        evening.show(20, 0, 120); // a minute on each; two without a sign are too long
-      }
-      expect((await evening.panels()).at(-1)!.includes(AWAY), `read ${isRead}`).toBe(away);
-    }
-  });
-
-  test.each([false, true])("a session that waits while its pages are turned goes on by itself at the next sign, and counts (read: %s)", async (isRead) => {
-    const evening = new Evening(isRead);
-    evening.item = "Blue Hat";
-    for (let page = 1; page <= 65; page += 1) evening.show(20, page * 10, 4);
-    const waits = evening.messages.length - 1;
-    evening.item = "Red Hat";
-    const back = evening.show(20, 650, 1), later = evening.show(20, 650, 60);
-    evening.item = null;
-    evening.show(20, null, 20);
-    const last = evening.show(63, null, 8), panels = await evening.panels();
-    expect([waits, back, later, last].map((at) => panels[at]!.includes(AWAY))).toEqual([true, false, false, false]);
-    expect(panels[later], "the time runs").not.toBe(panels[back]);
-    expect(panels[last]).toContain("Red Potion");
   });
 });
