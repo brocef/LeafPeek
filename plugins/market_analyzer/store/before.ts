@@ -3,7 +3,7 @@
 //
 // Visits go by their numbers, the order in which they were written, and never by their dates: the computer's clock can have been set back. One dated later than now would otherwise be compared with every visit until that date, and a
 // sale since counted each time.
-import type { Database } from "@leafpeek/plugin-kit";
+import type { Database, DatabaseValue } from "@leafpeek/plugin-kit";
 import { Counts } from "../counts.js";
 import { bySlot } from "../later.js";
 import type { Row } from "../rows.js";
@@ -12,14 +12,65 @@ import { isWholeStack, pricedAs } from "../stacks.js";
 import { countedRows } from "../visit.js";
 import type { Shop, VisitRecord } from "../visits.js";
 import { countsFor } from "../worlds.js";
+import { problemOf } from "./problem.js";
 
 export type Asked = Pick<Database, "ask">;
+
+// What a column of a stored record has to hold
+const isText = (value: unknown): value is string => typeof value === "string";
+const isNumber = (value: unknown): value is number => Number.isFinite(value) && Math.abs(value as number) <= Number.MAX_SAFE_INTEGER; // a larger one could not be asked for again
+const isWhole = (value: unknown): value is number => Number.isSafeInteger(value);
+const orNull = <Value>(is: (value: unknown) => value is Value) => (value: unknown): value is Value | null => value === null || is(value);
+
+/** So many rows are looked through one by one at most. No record has as many. */
+const MOST_TO_LOOK_THROUGH = 1000;
+
+/**
+ * The rows that a question gives of stored records, and whether those are all. One that holds something else than it should is left out.
+ *
+ * A file can be sound and hold a value that nobody wrote: a number beyond 2 to the power of 53, a text that is no UTF-8, bytes. The kit refuses the whole answer for one of them, and without this one damaged record would stop every later
+ * visit to its shop. So whatever is read of stored records is asked for here, and who asks says what a row that is missing means. What belongs to a day's sums is in days.ts.
+ *
+ * @param shape what each column has to be
+ * @param sql without a `limit`
+ */
+export function readable<Row extends object>(db: Asked, shape: { readonly [Name in keyof Row]: (value: unknown) => value is Row[Name] }, sql: string, values: readonly DatabaseValue[] = []): { readonly rows: readonly Row[]; readonly isAll: boolean } {
+  const names = Object.keys(shape) as (keyof Row)[], isSound = (row: Row): boolean => names.every((name) => shape[name](row[name]));
+  let all: readonly Row[], isAll = true;
+  try {
+    all = db.ask<Row>(sql, values);
+  } catch (error) {
+    if (problemOf(error) !== "refused") throw error;
+    // Wrong SQL is refused here once more, and is an error of the plugin's
+    const [{ many } = { many: 0 }] = db.ask<{ many: number }>(`select count(*) as many from (${sql})`, values);
+    isAll = false;
+    all = Array.from({ length: Math.min(many, MOST_TO_LOOK_THROUGH) }, (_, at) => at).flatMap((at) => {
+      try {
+        return db.ask<Row>(`${sql} limit 1 offset ${at}`, values);
+      } catch (wrong) {
+        if (problemOf(wrong) !== "refused") throw wrong;
+        return [];
+      }
+    });
+  }
+  const rows = all.filter(isSound);
+  return { rows, isAll: isAll && rows.length === all.length };
+}
 
 /** A shop in the store: its seller's number, and what its visits can have as their world. */
 export interface StoredShop {
   readonly seller: number;
   /** null: it is not known. Worlds that the store does not know are left out. */
   readonly worlds: readonly (number | null)[];
+}
+
+/** Stands for a world whose name is damaged. No world of the game is called so: a seller who was seen there and in one more was seen in two. */
+const NO_NAME = "a world whose name is damaged";
+
+/** In which worlds the seller was seen, by name. */
+function worldsOf(db: Asked, seller: string): { readonly name: string; readonly id: number }[] {
+  const { rows, isAll } = readable<{ name: string; id: number }>(db, { name: isText, id: isWhole }, "select w.name, w.id from seller s join seller_world b on b.seller = s.id join world w on w.id = b.world where s.name = ? order by w.name", [seller]);
+  return [...rows, ...(isAll ? [] : [{ name: NO_NAME, id: 0 }])];
 }
 
 /**
@@ -30,7 +81,7 @@ export interface StoredShop {
 export function shopOf(db: Asked, { seller, server }: Shop): StoredShop | null {
   const [its] = db.ask<{ id: number }>("select id from seller where name = ?", [seller]);
   if (!its) return null;
-  const numbers = new Map(db.ask<{ name: string; id: number }>("select w.name, w.id from seller_world s join world w on w.id = s.world where s.seller = ?", [its.id]).map(({ name, id }) => [name, id]));
+  const numbers = new Map(worldsOf(db, seller).map(({ name, id }) => [name, id]));
   const known = [...new Set([...numbers.keys(), ...(server === null ? [] : [server])])], world = countsFor(server, known);
   if (world === null) return { seller: its.id, worlds: [null] };
   const number = numbers.get(world);
@@ -53,12 +104,6 @@ export function lastFinished(db: Asked, { seller, worlds }: StoredShop, below: n
   return Number.isFinite(found) && !isOneGoneSince(db, found) ? found : null;
 }
 
-/**
- * Whether a column has a number that the kit gives. With any other whole number it refuses the whole answer, and one damaged record would stop every later visit to that shop. In SQLite a text is larger than every number, and nothing
- * is between null and another.
- */
-export const isGiven = (column: string): string => `${column} between -9007199254740991 and 9007199254740991`;
-
 /** What a record of the own shop says of the time since its opening. */
 export interface Since {
   /** When the shop opened, by the computer's clock. */
@@ -67,20 +112,37 @@ export interface Since {
   readonly sold: Counts;
 }
 
-/** null where nobody saw the opening, and for a damaged record: the visit is then compared as that of any shop. In Rust it was an error, and no later visit to the own shop could be written. */
-export function sinceOpening(db: Asked, number: number): Since | null {
-  const [its] = db.ask<{ opened: number; sold: string }>(`select opened, sold from counted where visit = ? and ${isGiven("opened")}`, [number]);
-  const sold = its ? Counts.read(its.sold) : null;
-  return its && sold ? { opened: its.opened, sold } : null;
+/** The same as it is stored. null: damaged. That somebody saw the opening is known all the same. */
+export type StoredSince = { readonly [Name in keyof Since]: Since[Name] | null };
+
+/** null where nobody saw the opening. */
+export function sinceOpening(db: Asked, number: number): StoredSince | null {
+  if (db.ask("select 1 as one from counted where visit = ?", [number]).length === 0) return null;
+  const [opening] = readable<{ opened: number }>(db, { opened: isNumber }, "select opened from counted where visit = ?", [number]).rows;
+  return { opened: opening?.opened ?? null, sold: soldSinceOpening(db, number) };
+}
+
+/** What a record has as sold since the opening. null where it keeps nothing of it, or something damaged. */
+export function soldSinceOpening(db: Asked, number: number): Counts | null {
+  const [its] = readable<{ sold: string }>(db, { sold: isText }, "select sold from counted where visit = ?", [number]).rows;
+  return its ? Counts.read(its.sold) : null;
+}
+
+/** The sales that a visit has stored, and whether all of them can be read. */
+export function salesOf(db: Asked, number: number): { readonly sold: Counts; readonly isAll: boolean } {
+  const { rows, isAll } = readable<{ name: string; each: number; pieces: number }>(db, { name: isText, each: isNumber, pieces: isWhole }, "select i.name, t.each, t.pieces from sale t left join item i on i.id = t.item where t.visit = ?", [number]);
+  const sold = new Counts();
+  for (const { name, each, pieces } of rows) sold.add({ name, each }, pieces);
+  return { sold, isAll };
 }
 
 /** Seconds that two records of one opening can lie apart: in an old store two programs can have seen it. Nobody opens a shop, closes it, and stocks and opens another so fast. */
 export const SAME_OPENING = 5;
 
-/** Whether a record knows when its shop was opened, and the other one does not, or is of another opening. */
+/** Whether a record knows of its shop's opening, and the other one does not, or is of another one. Where the time of one is damaged nobody knows, and they count as two: no sale is made up by that. */
 function isOfAnotherOpening(db: Asked, one: number, other: number): boolean {
   const its = sinceOpening(db, one), theirs = sinceOpening(db, other);
-  return its !== null && !(theirs !== null && Math.abs(its.opened - theirs.opened) <= SAME_OPENING);
+  return its !== null && !(its.opened !== null && theirs !== null && theirs.opened !== null && Math.abs(its.opened - theirs.opened) <= SAME_OPENING);
 }
 
 /** A visit that is not written yet comes after all others. */
@@ -101,8 +163,6 @@ export function comparedWith(db: Asked, shop: StoredShop, number: number | null)
   }
   return found;
 }
-
-const isWhole = (value: unknown): value is number => Number.isSafeInteger(value);
 
 /** What the text in `place.shown` says: each place's number, and behind it what stood there. null for one that is damaged. */
 function placesOf(shown: string): Sight["places"] | null {
@@ -128,31 +188,33 @@ function placesOf(shown: string): Sight["places"] | null {
   return bySlot(found.filter(([number]) => canBeSlot(number)));
 }
 
-/** A whole number of a record, or null where it is damaged. */
-const whole = (column: string): string => `case when typeof(${column}) = 'integer' and ${isGiven(column)} then ${column} end as ${column}`;
+const NOTHING: Sight = { places: new Map(), pages: null };
 
 /**
- * What is stored of a visit for the comparison with a later one. A record of an older LeafPeek has what each slot showed last, though perhaps in one picture alone: the best there is. A row that no shop can show, in a damaged
- * record, is left out.
+ * What is stored of a visit for the comparison with a later one. A record of an older LeafPeek has what each slot showed last, though perhaps in one picture alone: the best there is. A row that no shop can show is left out.
+ *
+ * Where its places or slots are damaged it says nothing of any place, and no sale is found against it.
  */
 export function recordOf(db: Asked, number: number): VisitRecord {
-  const rows = countedRows();
-  const offers = db.ask<{ name: string; id: number | null; category: string | null; price: number | null; per_bundle: number | null; count: number | null; sold: number; rows: number | null }>(
-    `select i.name, i.number as id, i.category, ${whole("price")}, ${whole("per_bundle")}, ${whole("count")}, l.sold, ${whole("rows")} from offer l join item i on i.id = l.item where l.visit = ? order by l.n`, [number]);
-  for (const { name, id, category, price, per_bundle: perBundle, count, sold, rows: times } of offers) {
-    if (price !== null && perBundle !== null && count !== null && times !== null && canBeRows(times)) rows.set({ name, id, category: category ?? "", price, perBundle, count, sold: sold !== 0 }, times);
+  const rows = countedRows(), item = { name: isText, id: orNull(isWhole) }, row = { price: orNull(isWhole), per_bundle: orNull(isWhole), count: orNull(isWhole) };
+  interface Shown { id: number | null; price: number | null; per_bundle: number | null; count: number | null }
+  const offers = readable<Shown & { name: string; category: string | null; sold: number; rows: number | null }>(db, { ...item, ...row, category: orNull(isText), sold: isWhole, rows: orNull(isWhole) },
+    "select i.name, i.number as id, i.category, l.price, l.per_bundle, l.count, l.sold, l.rows from offer l join item i on i.id = l.item where l.visit = ? order by l.n", [number]);
+  for (const { name, id, category, price, per_bundle: perBundle, count, sold, rows: times } of offers.rows) {
+    if (price !== null && perBundle !== null && perBundle !== 0 && count !== null && times !== null && canBeRows(times)) rows.set({ name, id, category: category ?? "", price, perBundle, count, sold: sold !== 0 }, times);
   }
-  const [place] = db.ask<{ pages: number | null; shown: string }>(`select ${whole("pages")}, shown from place where visit = ?`, [number]);
-  if (place) {
-    const places = placesOf(place.shown);
-    return { rows, sight: places ? { places, pages: storedPages(place.pages) } : { places: new Map(), pages: null }, byPlaces: true };
+  const shown = readable<{ pages: number | null; shown: string }>(db, { pages: orNull(isWhole), shown: isText }, "select pages, shown from place where visit = ?", [number]), [place] = shown.rows;
+  if (place || !shown.isAll) {
+    const places = place ? placesOf(place.shown) : null;
+    return { rows, sight: place && places ? { places, pages: storedPages(place.pages) } : NOTHING, byPlaces: true };
   }
-  const slots = db.ask<{ slot: number; name: string | null; id: number | null; price: number | null; per_bundle: number | null; count: number | null; sold: number | null }>(
-    `select s.slot, i.name, i.number as id, ${whole("price")}, ${whole("per_bundle")}, ${whole("count")}, s.sold from slot s left join item i on i.id = s.item where s.visit = ? order by s.slot`, [number]);
-  const placeIn = ({ name, id, price, per_bundle: perBundle, count, sold }: (typeof slots)[number]): Place | null =>
+  const slots = readable<Shown & { slot: number; item: number | null; name: string | null; sold: number | null }>(db, { ...row, slot: isWhole, item: orNull(isWhole), name: orNull(isText), id: orNull(isWhole), sold: orNull(isWhole) },
+    "select s.slot, s.item, i.name, i.number as id, s.price, s.per_bundle, s.count, s.sold from slot s left join item i on i.id = s.item where s.visit = ? order by s.slot", [number]);
+  if (!slots.isAll) return { rows, sight: NOTHING, byPlaces: true };
+  const placeIn = ({ name, id, price, per_bundle: perBundle, count, sold }: (typeof slots.rows)[number]): Place | null =>
     name === null || price === null || perBundle === null ? null : { kind: { name, price, bundle: pricedAs(id, perBundle) }, count, sold: sold === 1, whole: isWholeStack(id) };
-  const [visit] = db.ask<{ pages: number | null }>(`select ${whole("pages")} from visit where id = ?`, [number]);
-  return { rows, sight: { places: bySlot(slots.filter(({ slot }) => canBeSlot(slot)).map((slot) => [slot.slot, placeIn(slot)])), pages: storedPages(visit?.pages ?? null) }, byPlaces: false };
+  const [visit] = readable<{ pages: number | null }>(db, { pages: orNull(isWhole) }, "select pages from visit where id = ?", [number]).rows;
+  return { rows, sight: { places: bySlot(slots.rows.filter(({ slot }) => canBeSlot(slot)).map((slot) => [slot.slot, placeIn(slot)])), pages: storedPages(visit?.pages ?? null) }, byPlaces: false };
 }
 
 /**
@@ -161,14 +223,14 @@ export function recordOf(db: Asked, number: number): VisitRecord {
  * @param before its number (`lastFinished`)
  */
 export function stackWas(db: Asked, before: number | null, name: string, now: Iterable<Row>): number | null {
-  const then = before === null ? [] : db.ask<{ price: number }>(`select l.price from offer l join item i on i.id = l.item where l.visit = ? and i.name = ? and ${isGiven("l.price")}`, [before, name]).map(({ price }) => price);
+  const then = before === null ? [] : readable<{ price: number }>(db, { price: isWhole }, "select l.price from offer l join item i on i.id = l.item where l.visit = ? and i.name = ?", [before, name]).rows.map(({ price }) => price);
   const has = new Set([...now].filter((row) => row.name === name).map(({ price }) => price));
   return then.length === 0 || then.some((price) => has.has(price)) ? null : Math.min(...then);
 }
 
 /** In which worlds the seller was seen. */
-export const knownWorlds = (db: Asked, seller: string): string[] =>
-  db.ask<{ name: string }>("select w.name from seller s join seller_world b on b.seller = s.id join world w on w.id = b.world where s.name = ? order by w.name", [seller]).map(({ name }) => name);
+export const knownWorlds = (db: Asked, seller: string): string[] => worldsOf(db, seller).map(({ name }) => name);
 
-/** The own shops that are being stocked. */
-export const stockedShops = (db: Asked): Shop[] => db.ask<{ seller: string; world: string | null }>("select seller, world from stocked order by rowid").map(({ seller, world }) => ({ seller, server: world }));
+/** The own shops that are being stocked. A note that is damaged is left out. */
+export const stockedShops = (db: Asked): Shop[] =>
+  readable<{ seller: string; world: string | null }>(db, { seller: isText, world: orNull(isText) }, "select seller, world from stocked order by rowid").rows.map(({ seller, world }) => ({ seller, server: world }));

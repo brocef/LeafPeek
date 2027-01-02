@@ -12,7 +12,7 @@ import { SpotPrices } from "../spot-price.js";
 import { isWholeStack } from "../stacks.js";
 import type { Visit } from "../visit.js";
 import { type Shop, compare, soldSince } from "../visits.js";
-import { type Since, type StoredShop, SAME_OPENING, belowOf, comparedWith, isGiven, lastFinished, recordOf, shopOf, sinceOpening, stackWas } from "./before.js";
+import { type Since, type StoredShop, type StoredSince, SAME_OPENING, belowOf, comparedWith, lastFinished, recordOf, salesOf, shopOf, sinceOpening, soldSinceOpening, stackWas } from "./before.js";
 
 /** A database that is open: what `Records` hands in. */
 export type Writing = Pick<Database, "ask" | "change" | "whole">;
@@ -77,21 +77,30 @@ const opensNow = (db: Writing, { seller, server }: Shop): void => { db.change("d
 interface Evening {
   /** All that any of them knows to be sold since. */
   readonly known: Counts;
-  /** What they have as sales. */
-  readonly stored: Counts;
+  /** What they have as sales. null: nobody knows, since one of them is damaged in both. */
+  readonly stored: Counts | null;
 }
 
-/** Records of the same opening, where both visits have the same world or one of them has none. Also one that began with it and keeps nothing of it, as an old store can have. */
+/**
+ * Records of the same opening, where both visits have the same world or one of them has none. Also one that began with it and keeps nothing of it, as an old store can have, and one that began later and has a damaged time of its opening.
+ *
+ * Whatever a record knows to be sold, one of the evening has stored. So where stored sales are damaged, at least those that are known count as stored.
+ */
 function eveningOf(db: Writing, { seller }: StoredShop, { number, server }: Visit, opened: number): Evening {
-  const its = db.ask<{ id: number; sold: string | null }>(
-    `select v.id, c.sold from visit v left join counted c on c.visit = v.id
-     where v.seller = ?1 and (?2 is null or v.world is null or v.world = (select id from world where name = ?2)) and v.id is not ?3 and (abs(c.opened - ?4) <= ${SAME_OPENING} or (v.own = 1 and abs(v.started - ?4) <= ${SAME_OPENING})) order by v.id`,
+  const its = db.ask<{ id: number }>(
+    `select v.id from visit v left join counted c on c.visit = v.id
+     where v.seller = ?1 and (?2 is null or v.world is null or v.world = (select id from world where name = ?2)) and v.id is not ?3
+       and (abs(c.opened - ?4) <= ${SAME_OPENING} or (v.own = 1 and abs(v.started - ?4) <= ${SAME_OPENING}) or (c.visit is not null and v.started >= ?4 - ${SAME_OPENING} and not (typeof(c.opened) = 'real' and abs(c.opened) <= 9007199254740991))) order by v.id`,
     [seller, server, number, opened]);
-  let known = new Counts();
-  for (const { sold } of its) if (sold !== null) known = known.most(Counts.read(sold) ?? new Counts());
-  const stored = new Counts();
-  for (const { id } of its) for (const { name, each, pieces } of db.ask<{ name: string; each: number; pieces: number }>(`select i.name, t.each, t.pieces from sale t join item i on i.id = t.item where t.visit = ? and ${isGiven("t.each")} and ${isGiven("t.pieces")}`, [id])) stored.add({ name, each }, pieces);
-  return { known, stored };
+  let known = new Counts(), stored = new Counts(), isAll = true, isSure = true;
+  for (const { id } of its) {
+    const sold = soldSinceOpening(db, id), sales = salesOf(db, id);
+    known = known.most(sold ?? sales.sold);
+    stored = stored.and(sales.sold);
+    isAll &&= sales.isAll;
+    isSure &&= sales.isAll || sold !== null;
+  }
+  return { known, stored: !isSure ? null : isAll ? stored : stored.most(known) };
 }
 
 interface Found {
@@ -105,15 +114,25 @@ interface Found {
  *
  * With one program that is just what sold since the part before. In an old store two can have recorded one evening, and each left out what the other one had.
  */
-function laterInEvening(db: Writing, shop: StoredShop, visit: Visit, last: Since, sales: readonly Sale[]): Found {
-  const sold = last.sold.and(Counts.sold(sales)), { known, stored } = eveningOf(db, shop, visit, last.opened);
-  const left = known.most(sold).less(stored).left().sorted();
-  return { since: { opened: last.opened, sold }, sales: left.flatMap(([{ name, each }, items]) => { const its = sales.find((sale) => sale.name === name && sale.each === each); return its ? [{ ...its, items }] : []; }) };
+function laterInEvening(db: Writing, shop: StoredShop, visit: Visit, { number, since: { opened, sold: before } }: { readonly number: number; readonly since: StoredSince }, sales: readonly Sale[]): Found {
+  // Which evening it was nobody knows, nor what is stored of it already. So this part counts nothing, and the next one is held against it alone
+  if (opened === null) return { sales: [], since: null };
+  const { known, stored } = eveningOf(db, shop, visit, opened);
+  // Where the part before is damaged, it knew at least what it has stored itself. That can be too few, and then a sale is left out, but none is stored twice
+  const sold = (before ?? salesOf(db, number).sold).and(Counts.sold(sales));
+  const left = stored ? known.most(sold).less(stored).left().sorted() : [];
+  return {
+    // From here on all that is stored counts as known again, so that only this one part can lack a sale
+    since: { opened, sold: before && stored ? sold : sold.most(known).most(stored ?? new Counts()) },
+    sales: left.flatMap(([{ name, each }, items]) => { const its = sales.find((sale) => sale.name === name && sale.each === each); return its ? [{ ...its, items }] : []; }),
+  };
 }
 
 /** Whether the visit's number is its own still. After the kit's "over" the store can lack a visit that was written before, and its number can be another one's. */
 const isStill = (db: Writing, table: "visit" | "unnamed", number: number | null, started: number, its: readonly [sql: string, value: string]): boolean =>
   number !== null && db.ask(`select 1 as one from ${table} where id = ? and started = ? and ${its[0]}`, [number, started, its[1]]).length > 0;
+
+const OF_SELLER = (seller: string): readonly [sql: string, value: string] => ["seller = (select id from seller where name = ?)", seller];
 
 /** Does it whole, and lets what is written have its number only then. */
 function numbered(db: Writing, its: { number: number | null }, does: () => number): void {
@@ -134,7 +153,7 @@ function numbered(db: Writing, its: { number: number | null }, does: () => numbe
  */
 export function writeVisit(db: Writing, items: Items, visit: Visit, ended: boolean): void {
   numbered(db, visit, () => {
-    if (!isStill(db, "visit", visit.number, visit.started, ["seller = (select id from seller where name = ?)", visit.seller])) visit.number = null;
+    if (!isStill(db, "visit", visit.number, visit.started, OF_SELLER(visit.seller))) visit.number = null;
     // First all questions, while its old rows are still there: they ask nothing of this visit
     const shop = shopOf(db, visit), found = shop && comparedWith(db, shop, visit.number), record = found === null ? null : recordOf(db, found);
     const { was } = compare(visit.compared && record ? record.rows : null, visit.rows, visit.unsure), before = shop && lastFinished(db, shop, belowOf(visit.number));
@@ -143,7 +162,7 @@ export function writeVisit(db: Writing, items: Items, visit: Visit, ended: boole
     const { sales, since } = soldIn(db, shop, visit, found, record);
 
     // Then what was written of it goes, so that its rows have that room again
-    if (visit.number !== null) for (const table of ["offer", "sale", "looked", "slot", "place"]) db.change(`delete from ${table} where visit = ?`, [visit.number]);
+    if (visit.number !== null) for (const table of ["offer", "sale", "looked", "slot", "place", "counted"]) db.change(`delete from ${table} where visit = ?`, [visit.number]);
     if (visit.opened || visit.missed) opensNow(db, visit);
 
     const { checks } = visit, slots = checks.slots(), sight = visit.sight(), seller = named(db, "seller", visit.seller), world = worldOf(db, visit.server);
@@ -163,7 +182,7 @@ export function writeVisit(db: Writing, items: Items, visit: Visit, ended: boole
     into(db, "looked", checks.all().map((check, at) => [its.like(check), id, at + 1, check.price, check.perBundle, statsOf(db, check), check.slots, check.improved, check.gender, check.typeShown, check.read, check.ended, check.sold, checks.slot(check)]));
     into(db, "slot", slots.map(({ number: at, certain, row, when, check }) => [id, at, row && its.like(row), certain, row && row.price, row && row.perBundle, row && row.count, row && row.sold, when, check && check.read]));
     into(db, "place", [[id, sight.pages, shownIn(sight)]]);
-    if (since) db.change("insert or replace into counted values (?, ?, ?)", [id, since.opened, since.sold.written()]);
+    if (since) db.change("insert into counted values (?, ?, ?)", [id, since.opened, since.sold.written()]);
     return id;
   });
 }
@@ -175,7 +194,7 @@ function soldIn(db: Writing, shop: StoredShop | null, visit: Visit, found: numbe
     return { sales, since: { opened: visit.started, sold: new Counts().and(Counts.sold(sales)) } };
   }
   const sales = soldSince(record, visit), last = found === null ? null : sinceOpening(db, found);
-  return shop && last ? laterInEvening(db, shop, visit, last, sales) : { sales, since: null };
+  return shop && found !== null && last ? laterInEvening(db, shop, visit, { number: found, since: last }, sales) : { sales, since: null };
 }
 
 /** Keeps that a shop is being stocked, until the first part since its opening is written. */
@@ -187,8 +206,8 @@ export function writeStocked(db: Writing, shop: Shop): void {
 }
 
 /** Writes the channel of a visit that was stored without one. */
-export function writeChannel(db: Writing, { number, started, channel }: Visit): void {
-  if (number !== null) db.change("update visit set channel = ? where id = ? and started = ? and channel is null", [channel, number, started]);
+export function writeChannel(db: Writing, { number, seller, started, channel }: Visit): void {
+  if (isStill(db, "visit", number, started, OF_SELLER(seller))) db.change("update visit set channel = ? where id = ? and channel is null", [channel, number]);
 }
 
 /** Writes a look with its rows, in the place of what was written of it before. */

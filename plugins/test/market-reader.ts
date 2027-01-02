@@ -12,6 +12,7 @@ import { type Row, lookOf } from "../market_analyzer/rows.js";
 import { Records } from "../market_analyzer/store.js";
 import { knownWorlds } from "../market_analyzer/store/before.js";
 import { FILE } from "../market_analyzer/store/opening.js";
+import { makeTables } from "../market_analyzer/store/tables.js";
 import { Visits } from "../market_analyzer/visits.js";
 import { opened } from "./market-database.js";
 import { LEAFPEEK } from "./market-leafpeek.js";
@@ -41,6 +42,8 @@ export class Folder {
   refuses: string | null = null;
   /** The names at which a folder lies in a file's place. */
   folders = new Set<string>();
+  /** Whether no file can be given another name. */
+  failsToMove = false;
   /** Called at each hand-over, with whether it is taken already. */
   onHandOver: ((isTaken: boolean) => void) | null = null;
   /** How many hand-overs there were. */
@@ -64,6 +67,19 @@ export class Folder {
   sold(): Promise<unknown[][]> { return this.asked("select i.name, t.pieces from sale t join item i on i.id = t.item order by t.visit, t.n"); }
   visits(): Promise<unknown[][]> { return this.asked("select s.name, v.finished from visit v join seller s on s.id = v.seller order by v.id"); }
 }
+
+/** A folder whose store these statements have changed. */
+export async function laid(...statements: string[]): Promise<Folder> {
+  const folder = new Folder(), { db, bytes } = await opened();
+  makeTables(db);
+  for (const one of statements) db.run(one);
+  folder.files.set(FILE, await bytes());
+  await db.close();
+  return folder;
+}
+
+/** Of one opening. `over`: a test has ended it, and the kit has to let go of it then. */
+interface State { over: Error | null; closes: Promise<void> | null }
 
 /** The program, from its start to its end. */
 export class Game {
@@ -92,7 +108,7 @@ export class Game {
   private constructor(readonly folder: Folder, public now: number) {
     const { log } = this, files = filesIn(inMemory(folder.files, folder.folders));
     this.records = new Records({
-      database: this.#databases(files), files: files.files, items: LEAFPEEK.items, log: (line) => { log.push(line); },
+      database: this.#databases(files), files: { ...files.files, move: async (from, to) => { if (folder.failsToMove) throw new Error("made up: it cannot be moved"); return files.files.move(from, to); } }, items: LEAFPEEK.items, log: (line) => { log.push(line); },
       opened: (stocked, unsaved) => { this.openings += 1; this.visits.toldLate(stocked, unsaved); },
     });
   }
@@ -105,39 +121,43 @@ export class Game {
     return game;
   }
 
-  /** Each opening has the kit's databases anew, so that one that is over by a fault leaves nothing behind. */
+  /** One kit for all openings, as a plugin has it: it opens nothing while a database is open still. */
   #databases(files: ReturnType<typeof filesIn>): PluginDatabases {
+    const { folder } = this;
+    let state: State = { over: null, closes: null };
+    const after = (does: () => void, milliseconds: number): void => { const its = state; this.#later.push({ at: this.now + milliseconds / 1000, does: () => { if (!its.over && !this.isGone) does(); } }); };
+    const place = databasesInMemory(folder.files, { program: storeInNode, after, room: folder.room, folders: folder.folders });
+    const kit = new DatabasesOfPlugin({
+      files, now: () => this.now * 1000, log: (line) => { this.kitLog.push(line); },
+      place: {
+        ...place,
+        stands: async (name, wants) => ({ ...(await place.stands(name, wants)), ...(folder.refuses === "no room" && { mayBecome: 1 }) }),
+        change: async (piece) => {
+          if (state.over || this.isGone) return { refused: "failed" };
+          folder.handed += 1;
+          if (folder.refuses) return { refused: folder.refuses };
+          folder.onHandOver?.(false);
+          if (this.isGone) return { refused: "failed" };
+          const came = await place.change(piece);
+          folder.onHandOver?.(true);
+          return came;
+        },
+      },
+    });
     return {
       open: async (name) => {
         if (this.isGone) throw new Error("the program is gone");
         this.tries += 1;
-        const { folder } = this, state: { over: Error | null } = { over: null };
-        const after = (does: () => void, milliseconds: number): void => { this.#later.push({ at: this.now + milliseconds / 1000, does: () => { if (!state.over && !this.isGone) does(); } }); };
-        const place = databasesInMemory(folder.files, { program: storeInNode, after, room: folder.room, folders: folder.folders });
-        const kit = new DatabasesOfPlugin({
-          files, now: () => this.now * 1000, log: (line) => { this.kitLog.push(line); },
-          place: {
-            ...place,
-            stands: async (name, wants) => ({ ...(await place.stands(name, wants)), ...(folder.refuses === "no room" && { mayBecome: 1 }) }),
-            change: async (piece) => {
-              if (state.over || this.isGone) return { refused: "failed" };
-              folder.handed += 1;
-              if (folder.refuses) return { refused: folder.refuses };
-              folder.onHandOver?.(false);
-              if (this.isGone) return { refused: "failed" };
-              const came = await place.change(piece);
-              folder.onHandOver?.(true);
-              return came;
-            },
-          },
-        });
-        return this.#faulty(await kit.databases.open(name), state);
+        await state.closes; // the kit has let go of a real one already when it says that it is over
+        const its: State = { over: null, closes: null }, db = await kit.databases.open(name);
+        state = its;
+        return this.#faulty(db, its);
       },
     };
   }
 
   /** The database, of which one call goes wrong. */
-  #faulty(db: Database, state: { over: Error | null }): Database {
+  #faulty(db: Database, state: State): Database {
     const call = <T>(does: () => T): T => {
       if (this.isGone) throw new Error("the program is gone");
       if (state.over) throw state.over;
@@ -148,7 +168,10 @@ export class Game {
       const fails = (): never => {
         if (fault.what === "end") { this.isGone = true; throw new Error("the program is gone"); }
         const error = databaseError(fault.what, `made up, at call ${fault.at}`);
-        if (fault.what === "over") state.over = error;
+        if (fault.what === "over") {
+          state.over = error;
+          state.closes = (async () => { await null; await db.close().catch(() => undefined); })(); // after a `whole` that it is within. Nothing of it is handed over any more: see `change`
+        }
         throw error;
       };
       if (fault.isDone) void Promise.resolve(does()).catch(() => undefined); // what comes of it nobody is told

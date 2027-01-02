@@ -41,8 +41,16 @@ export const inTheirForm = ({ name, lines }: Book): Book => ({
   }),
 });
 
-/** A run `written`. @param db has the tables. What is in them goes */
-export function writtenRun(db: Database): Playing {
+/**
+ * A run `written`.
+ *
+ * One difference is on purpose. A visit can be written first as of one shop and later as of another, once its world reads. Rust then keeps what the record had of the first shop's opening, and can make up sales by it later. Here that
+ * goes. From there on the two stores are not the same, so nothing more is asked of such a run.
+ *
+ * @param db has the tables. What is in them goes
+ * @param parts is told when a run ends so
+ */
+export function writtenRun(db: Database, parts: () => void = () => undefined): Playing {
   const names = db.ask<{ name: string }>("select name from sqlite_schema where type = 'table' and name <> 'total'").map(({ name }) => name), { items } = LEAFPEEK;
   db.whole(() => { for (const name of names) db.change(`delete from ${name}`); });
   const all = new Numbered<Visit>();
@@ -61,6 +69,15 @@ export function writtenRun(db: Database): Playing {
     before = now;
     return Object.fromEntries(its);
   };
+  let isParted = false;
+  /** Rust's answer, where all but that one thing is as here: the rows of `counted` are the same but for visits that are still there and had one here until now. */
+  function partedBy(then: Record<string, Rows>, its: Record<string, Rows>, had: Rows): boolean {
+    const visitOf = (row: unknown[]): unknown => row[1], now = its.counted ?? had, kept = (then.counted ?? had).filter((row) => !now.some((one) => visitOf(one) === visitOf(row)));
+    const without = (rows: Rows): Rows => rows.filter((row) => !kept.includes(row)).map((row) => row.slice(1)), bare = (rows: Rows): Rows => rows.map((row) => row.slice(1)); // the first is the place among them
+    const isThere = db.ask<{ id: number }>("select id from visit").map(({ id }) => id as unknown);
+    return kept.length > 0 && kept.every((row) => had.some((one) => visitOf(one) === visitOf(row)) && isThere.includes(visitOf(row))) && JSON.stringify(without(then.counted ?? had)) === JSON.stringify(bare(now))
+      && JSON.stringify({ ...its, counted: null }) === JSON.stringify({ ...Object.fromEntries(Object.keys(its).map((table) => [table, then[table]])), counted: null });
+  }
   const does: Readonly<Record<string, (line: Given) => object>> = {
     begin({ goodbye }) {
       if (goodbye) {
@@ -89,7 +106,14 @@ export function writtenRun(db: Database): Playing {
   return {
     step(line) {
       const { do: what, visit, then } = line as Given, step = does[what];
-      if (step) return { ...step(line), tables: changed(then.tables) };
+      if (isParted) return line.then;
+      if (step) {
+        const had = before.counted ?? [], gave = step(line), tables = changed(then.tables);
+        if (!partedBy(then.tables, tables, had)) return { ...gave, tables };
+        isParted = true;
+        parts();
+        return { ...gave, tables: then.tables };
+      }
       if (what === "still") {
         visits.still(momentFrom(line));
         return line.then;

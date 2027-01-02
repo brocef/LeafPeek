@@ -4,6 +4,7 @@
 // when the page is closed, and the player is told how many they are.
 //
 // - **No room, or a statement that took too long:** it waits, with all after it, since a visit's sales are worked out from the same shop's visit before it. It is tried again after a while.
+//   Where that lasts, and one behind it can be written, it is the visit's own fault: one that is too large in itself would hold up the rest for good.
 // - **The database is over,** since somebody else changed the file or SQLite broke: it is opened again as LeafPeek has it, which can be an older state. All that was not saved is written anew. Each write looks whether the store still has
 //   the visit, so none is there twice (store/writing.ts).
 // - **Any other error is the visit's own:** it is dropped, or it would hold up the rest for good.
@@ -11,14 +12,17 @@
 // Nothing here asks what time it is, and nothing throws.
 import type { Database, LeafPeek } from "@leafpeek/plugin-kit";
 import type { OneLook } from "./looks.js";
-import { stockedShops } from "./store/before.js";
-import { openStore, problemOf } from "./store/opening.js";
+import { openStore } from "./store/opening.js";
+import { problemOf } from "./store/problem.js";
 import { type Items, writeChannel, writeLook, writeStocked, writeVisit } from "./store/writing.js";
 import type { Visit } from "./visit.js";
 import type { Shop, ToWrite } from "./visits.js";
 
 /** Seconds after which it is tried again, by the computer's clock. */
 export const AGAIN = 10;
+
+/** So often one thing is tried that takes too long or too much memory, before it is looked whether one behind it can be written. */
+export const TRIES = 3;
 
 /** Why something is not saved yet: the kit's word, or "not opened" for a file that cannot be used as it is. */
 export type Trouble = NonNullable<ReturnType<typeof problemOf>> | "not opened";
@@ -64,6 +68,8 @@ export class Records {
   #unsaved: { readonly when: number; readonly why: Trouble } | null = null;
   /** When it was opened last, or was tried to be. */
   #tried = -Infinity;
+  /** What took too long or too much memory last, and how many times one after the other. */
+  #stuck: { readonly what: One["what"]; readonly times: number } | null = null;
   /** What was dropped and did not come again. */
   #lost: One["what"][] = [];
   #isClosed = false;
@@ -75,7 +81,7 @@ export class Records {
   /** The store, for questions. null while it is not open. */
   get db(): Database | null { return this.#db; }
 
-  /** How many visits and looks are not saved: they are lost if the page is closed now. A note and a channel are none. */
+  /** How many visits and looks LeafPeek has not said yet that it has. They can be lost if the page is closed now. A note and a channel are none. */
   get unsaved(): number { return new Set([...this.#written.map(({ one }) => one), ...this.#waits].filter(({ does }) => does === "visit" || does === "look").map(({ what }) => what)).size; }
 
   /** How many could not be written at all. */
@@ -145,9 +151,14 @@ export class Records {
     if (many > 0) this.#of.log(`${many} shop visit${many === 1 ? "" : "s"} could not be kept`);
   }
 
-  /** One that waits already comes to the end. */
+  /**
+   * One that waits already keeps its place, as in `#written`: a shop that was left and looked into again would else get a higher number than the one between, though it was seen before it. A shop that was noted and is open now comes to
+   * the end: its record begins only then.
+   */
   #wait(one: One): void {
-    this.#waits = [...this.#waits.filter((other) => !isSame(one, other)), one];
+    const at = this.#waits.findIndex((other) => isSame(one, other));
+    if (at >= 0 && this.#waits[at]!.does === one.does) this.#waits[at] = one;
+    else this.#waits = [...this.#waits.filter((_, place) => place !== at), one];
     this.#lost = this.#lost.filter((what) => what !== one.what); // it is tried again
   }
 
@@ -168,7 +179,9 @@ export class Records {
 
   /** Writes all that waits, up to the first that has to wait on. */
   #writes(db: Database): void {
-    for (const one of this.#waits) {
+    /** One that is passed over, to see whether one behind it can be written. It still waits. */
+    let passed: One | null = null;
+    for (const one of [...this.#waits]) {
       try {
         this.#write(db, one);
       } catch (error) {
@@ -176,13 +189,32 @@ export class Records {
         if (why === "over") return this.#ends();
         if (why === "full" || why === "too long" || why === "too much") {
           this.#refused = { when: this.#now, why };
-          return;
+          if (why === "full" || passed || !this.#isStuck(one)) return;
+          passed = one;
+          continue;
         }
-        if (one.does !== "channel") this.#lost.push(one.what);
-        this.#of.log(`a ${one.does === "look" ? "look at a shop" : "shop visit"} could not be written: ${String(error)}`);
+        this.#drops(one, String(error));
+        continue;
       }
       this.#waits = this.#waits.filter((other) => other !== one);
+      // A note or a channel is so small that it says nothing of the rest
+      if (passed && (one.does === "visit" || one.does === "look")) {
+        this.#drops(passed, `it alone is refused: "${this.#refused?.why ?? ""}"`);
+        [passed, this.#refused, this.#stuck] = [null, null, null];
+      }
     }
+  }
+
+  /** Whether this was tried often enough, one time after the other. */
+  #isStuck({ what }: One): boolean {
+    this.#stuck = { what, times: this.#stuck?.what === what ? this.#stuck.times + 1 : 1 };
+    return this.#stuck.times > TRIES;
+  }
+
+  #drops(one: One, why: string): void {
+    this.#waits = this.#waits.filter((other) => other !== one);
+    if (one.does !== "channel") this.#lost.push(one.what);
+    this.#of.log(`a ${one.does === "look" ? "look at a shop" : "shop visit"} could not be written: ${why}`);
   }
 
   #write(db: Database, one: One): void {
@@ -232,7 +264,7 @@ export class Records {
   async #opens(): Promise<void> {
     await null; // what the plugin is doing comes first, such as its drawing
     try {
-      const db = await openStore(this.#of, (line) => this.#of.log(line)), stocked = stockedShops(db);
+      const { db, stocked } = await openStore(this.#of, (line) => this.#of.log(line));
       [this.#db, this.#refused] = [db, null];
       this.#of.opened(stocked, this.#waits.flatMap((one) => (one.does === "visit" || one.does === "note" ? [one.what] : [])));
       this.#goOn();
