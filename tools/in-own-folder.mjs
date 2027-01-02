@@ -50,7 +50,8 @@ async function runs(script, words) {
   // The way in is a fourth one, since Node closes the usual one as soon as the first of them has ended
   const remover = spawn(process.execPath, [ITSELF, "--starts", folder], { windowsHide: true, stdio: ["ignore", "pipe", "inherit", "pipe"] }), open = remover.stdio?.[3];
   const removed = new Promise((settle) => { remover.once("close", settle); });
-  const isThere = await once(remover, "spawn").then(() => true, (error) => {
+  // The first has ended once the second runs, and the tests begin after that. Windows makes a program asleep and then wakes it: whoever is killed between the two leaves one that sleeps for ever
+  const isThere = await once(remover, "exit").then(([code]) => { if (code !== 0) throw new Error("see above"); return true; }).catch((error) => {
     console.error(`The temporary folder of this run stays, which fails no test, since the program that removes it could not be started: ${error.message}`);
     return false;
   });
