@@ -198,7 +198,7 @@ describe("on a disk", () => {
       const { files } = filesIn(onDisk({ ...disk, windows, fs: { ...fs, openSync, closeSync, fsyncSync, renameSync: (from: string, to: string) => { steps.push("name"); fs.renameSync(from, to); } } } as unknown as Disk, folder, never));
       await files.write("a.txt", "x");
       await files.move("a.txt", "b.txt");
-      expect([steps, opened.size, await files.read("b.txt")]).toEqual([windows || process.platform === "win32" ? ["name", "name"] : ["name", "folder", "name", "folder"], 0, "x"]);
+      expect([steps, opened.size, await files.read("b.txt")]).toEqual([windows ? ["name", "name"] : ["name", "folder", "name", "folder"], 0, "x"]);
     }
   });
 
