@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { manifestOf } from "@leafpeek/plugin-kit/running";
 import { event, play, playInTurn, state, tableTexts } from "@leafpeek/plugin-kit/testing";
@@ -161,6 +162,55 @@ test("the boss log has its kills the next time, sums up the old ones, and leaves
   // Without room the player is told, and the log stays empty
   const full = await playInTurn(file, [NOW, ...Array.from({ length: 400 }, (_, number) => killed(`Made-up boss ${number}`.padEnd(40, "x")))], { room: 40_000 });
   assert.equal(full.last.panel[1].text, "There is no room for more kills");
+});
+
+test("the boss log tells the player of a change that could not be saved, and goes on once it can be", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const settled = async () => { for (let turn = 0; turn < 5; turn += 1) await new Promise((goes) => { setImmediate(goes); }); };
+  /** What `saved` and `close` fail with, one after the other; nothing for one that goes well. */
+  const fails = [], opened = [], does = async (from) => { const kind = fails.shift(); assert.ok(kind === undefined || kind[0] === from, from); if (kind?.[1]) throw Object.assign(new Error("made up"), { kind: kind[1] }); };
+  /** From the second time on there is what LeafPeek had: one kill of somebody else's. */
+  const open = async () => {
+    const made = new DatabaseSync(":memory:"), of = (sql, values = []) => [made.prepare(sql), values];
+    if (opened.push(made) > 1) made.exec("create table kills (id integer primary key, boss text, at real); create table older (boss text primary key, kills integer); insert into kills values (1, 'King', 5)");
+    return {
+      ask: (sql, its) => { const [asks, values] = of(sql, its); return asks.all(...values).map((row) => ({ ...row })); },
+      change: (sql, its) => { const [changes, values] = of(sql, its); return { last: changes.run(...values).lastInsertRowid }; },
+      run: (sql) => made.exec(sql),
+      whole: (does) => does(),
+      saved: () => does("saved"),
+      close: () => does("close"),
+    };
+  };
+  let shows;
+  const { default: plugin } = await import(pathToFileURL(join(EXAMPLES, "boss-log.js")));
+  await plugin({ clock: { seconds: () => 1_000_000_000 }, database: { open }, settings: { days: 365 }, draw: (drawn) => { shows = drawn; } });
+  const shown = () => { const all = shows().filter(Boolean); return [all.find(({ type }) => type === "notice")?.text ?? null, all.find(({ type }) => type === "table")?.rows.map(({ cells }) => cells[0]) ?? [], all.some(({ pieces }) => pieces)]; }, killed = (boss) => shows()[0].action(boss);
+
+  // The kit saves it by itself after a while. The notice goes then, and not only with the next kill
+  fails.push(["saved", "not saved"], ["saved", "not saved"]);
+  await killed("Queen");
+  assert.deepEqual(shown(), ["The last change is not saved yet", ["Queen"], true]);
+  for (const notice of ["The last change is not saved yet", null]) {
+    t.mock.timers.tick(10_000);
+    await settled();
+    assert.deepEqual(shown(), [notice, ["Queen"], true]);
+  }
+
+  // Others took the room: back to what LeafPeek has, where kills can be added and taken back again. Two that fail at once do so once
+  fails.push(["saved", "full"], ["saved", "full"], ["close", "full"]);
+  await Promise.all([killed("Duke"), killed("Duchess")]);
+  assert.deepEqual([shown(), opened.length, fails], [["There is no room for more kills", ["King"], false], 2, []]);
+  await killed("Queen");
+  assert.deepEqual(shown()[0], null);
+  // And when there is room by the time of the close nothing is lost, so nothing is said
+  fails.push(["saved", "full"]);
+  await killed("Duke");
+  assert.deepEqual([shown()[0], opened.length], [null, 3]);
+  fails.push(["saved", "over"], ["close", "over"]);
+  await killed("Duke");
+  assert.deepEqual([shown()[0], opened.length, fails], ["The last change could not be saved", 4, []]);
+  for (const one of opened) one.close();
 });
 
 test("the guide's lines for a file that is refused tell the player why", async () => {

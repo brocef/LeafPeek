@@ -14,7 +14,7 @@ const DAY = 86_400;
 
 export default async ({ clock, database, draw, settings }) => {
   // The whole file is checked here. So open it while the plugin starts, when there is the most time for it
-  const db = await database.open("bosses.sqlite3");
+  let db = await database.open("bosses.sqlite3");
 
   // A later version of this plugin changes its tables here, and sets a higher number
   const { user_version: version } = db.ask("pragma user_version")[0];
@@ -46,17 +46,40 @@ export default async ({ clock, database, draw, settings }) => {
   let wrong = "";
   let newest = null;
 
-  /** Changes something, and tells the player when it could not be kept. */
+  /** Waits until LeafPeek has the changes, and tells the player when it could not take them. The plugin's log says why by itself. */
+  let left, later;
+  const save = async () => {
+    const its = db;
+    clearTimeout(later);
+    try {
+      await its.saved();
+      wrong = "";
+    } catch ({ kind }) {
+      if (its === left) return; // two changes can fail at once
+      if (kind === "not saved") { // the change is still in the open database, and the kit tries again by itself. So ask again, for the notice to go
+        wrong = "The last change is not saved yet";
+        later = setTimeout(save, 10_000);
+        return;
+      }
+      // There is no room even for what was changed already, or the file is another one. So go back to what LeafPeek has
+      left = its;
+      wrong = await its.close().then(() => "", () => (kind === "full" ? "There is no room for more kills" : "The last change could not be saved"));
+      db = await database.open("bosses.sqlite3");
+      newest = null;
+      look();
+    }
+  };
+  /** Changes something, all of it or nothing. */
   const keep = async (changes) => {
-    wrong = "";
     try {
       changes();
       look();
-      await db.saved();
     } catch (error) {
       wrong = error.kind === "full" ? "There is no room for more kills" : "The last change could not be saved";
       if (error.kind !== "full") throw error; // into the plugin's log
+      return;
     }
+    await save();
   };
   const add = (text) => {
     const boss = text.trim().slice(0, 40);

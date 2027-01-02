@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Once, OnceLock};
 use std::time::Duration;
 
-use host::plugins::{Manifest, room};
+use host::plugins::{Manifest, Package, room};
 use host::settings;
 use system::{CommandLine, Input, Output, Processes, Program, System};
 use telling::logs::shown;
@@ -98,21 +98,25 @@ impl WithNode {
     pub fn command(&self, manifest: &Manifest) -> Result<Option<Vec<OsString>>, String> {
         let Some(package) = &manifest.package else { return Ok(None) };
         let Found { node, kit, tables } = self.found().ok_or("Node has not said its version yet")?.as_ref().map_err(Clone::clone)?;
-        let list = |names: &mut dyn Iterator<Item = &str>| Json::from(names.map(Json::from).collect::<Vec<_>>());
-        let settings = settings::declarations(&manifest.settings.0, manifest.settings.1, &manifest.name, false).0;
-        let given = Object::new()
-            .with("file", manifest.folder.to_string_lossy().into_owned())
-            .with("events", list(&mut manifest.events.iter().map(String::as_str)))
-            .with("reads", list(&mut manifest.names.iter().flatten().map(String::as_str)))
-            .with("local_settings", list(&mut settings.iter().filter(|setting| setting.local).map(|setting| setting.name.as_str())))
-            .with("room_for_databases", manifest.own.then(|| room::Row::Databases.most().bytes as i64))
-            .with("database", package.database)
-            .with("tables", list(&mut package.tables.iter().map(String::as_str)))
-            .with("tables_folder", tables.to_string_lossy().into_owned())
-            .with("manifest", package.checksum.clone())
-            .with("leafpeek", f64::from(std::process::id())); // by it the program notices that LeafPeek is gone
-        Ok(Some(vec![node.into(), kit.into(), Json::from(given).written().into()]))
+        Ok(Some(vec![node.into(), kit.into(), Json::from(given(manifest, package, tables)).written().into()]))
     }
+}
+
+/// What the kit's program is told of this plugin.
+fn given(manifest: &Manifest, package: &Package, tables: &Path) -> Object {
+    let list = |names: &mut dyn Iterator<Item = &str>| Json::from(names.map(Json::from).collect::<Vec<_>>());
+    let settings = settings::declarations(&manifest.settings.0, manifest.settings.1, &manifest.name, false).0;
+    Object::new()
+        .with("file", manifest.folder.to_string_lossy().into_owned())
+        .with("events", list(&mut manifest.events.iter().map(String::as_str)))
+        .with("reads", list(&mut manifest.names.iter().flatten().map(String::as_str)))
+        .with("local_settings", list(&mut settings.iter().filter(|setting| setting.local).map(|setting| setting.name.as_str())))
+        .with("room_for_databases", manifest.own.then(|| room::Row::Databases.most().bytes as i64))
+        .with("database", package.database)
+        .with("tables", list(&mut package.tables.iter().map(String::as_str)))
+        .with("tables_folder", tables.to_string_lossy().into_owned())
+        .with("manifest", package.checksum.clone())
+        .with("leafpeek", f64::from(std::process::id())) // by it the program notices that LeafPeek is gone
 }
 
 impl Places {
@@ -153,6 +157,10 @@ impl Places {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::expect_used)]
+
+    use host::plugins::of_file;
+
     use super::*;
 
     #[test]
@@ -161,6 +169,15 @@ mod tests {
         assert_eq!(folders(&environment, System::Windows), "C:\\Program Files\\nodejs");
         assert_eq!(folders(&environment, System::Mac), "");
         assert_eq!(folders(&[("PATH".into(), "/a b".into())], System::Mac), "/a b");
+    }
+
+    #[test]
+    fn only_leafpeek_s_own_plugins_have_a_room_for_databases_beside_their_small_files() {
+        let file = b"/* leafpeek-plugin\nname: keeps\ntitle: Keeps\nversion: 1.0.0\nkit: 1\nreads: []\ndatabase: true\n*/";
+        let other = of_file(file, Path::new("/plugins/keeps.js")).expect("a manifest");
+        let own = Manifest { own: true, ..other.clone() };
+        let room = |manifest: &Manifest| given(manifest, manifest.package.as_ref().expect("a file"), Path::new("/tables")).get("room_for_databases").cloned();
+        assert_eq!([room(&own), room(&other)], [Some(Json::from(180_000_000_i64)), Some(Json::Null)]);
     }
 
     #[test]

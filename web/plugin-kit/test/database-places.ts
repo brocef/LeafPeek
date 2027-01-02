@@ -1,5 +1,6 @@
 // Where the tests of a plugin's database put the other end: in memory, as in a developer's tests, in a folder of the disk, as with Node, and in LeafPeek's own reader (`leafpeek-dev kit-reader`), which is asked as a page asks it.
 import { spawn, spawnSync } from "node:child_process";
+import { hash } from "node:crypto";
 import * as fs from "node:fs";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -50,14 +51,17 @@ export function inTheMemory(room?: number): End {
   return end;
 }
 
+/** How the kit tells this run's unfinished files from those of another one. Besides this run only the program with the number 2 goes on. */
+export const RUN = { number: 1, name: "ours", isThere: (number: number): boolean => number <= 2 };
+
 /** A folder of the disk, as with Node.
  * @param its what stands in the place of Node's own functions for files, whether it is Windows, a clock for the pace, and the room that a plugin of LeafPeek's own has for its databases */
 export function onTheDisk(its: { fs?: object; windows?: boolean; now?: () => number; room?: number } = {}): End & { at: string; stop(): void } {
   const around = mkdtempSync(join(tmpdir(), "leafpeek-kit-databases-")), at = join(around, "its own");
-  const disk = { fs: { ...fs, ...its.fs }, path, windows: its.windows ?? process.platform === "win32" } as unknown as Disk, room = its.room ?? null;
+  const disk = { fs: { ...fs, ...its.fs }, path, windows: its.windows ?? process.platform === "win32", run: RUN } as unknown as Disk, room = its.room ?? null;
   // A file that somebody holds is waited for, and here that is over at once
   const after = (does: () => void): void => does();
-  const made = () => ({ folder: onDisk(disk, at, after, room !== null), place: databasesOnDisk({ disk, folder: at, after, now: its.now ?? (() => 0), program: never, room }) });
+  const made = () => ({ folder: onDisk(disk, at, after, room !== null), place: databasesOnDisk({ disk, folder: at, after, now: its.now ?? (() => 0), sum: (bytes) => hash("sha256", bytes, "buffer"), program: never, room }) });
   const end = {
     at, ...made(),
     write: async (name: string, bytes: Uint8Array) => { fs.mkdirSync(at, { recursive: true }); fs.writeFileSync(join(at, name), bytes); },

@@ -208,6 +208,52 @@ test("its database lies in its folder, is there the next time, and has what the 
   assert.deepEqual([readdirSync(data_folder), rowsAt(join(data_folder, "made.sqlite3"))], [["made.sqlite3"], [1, 2, 1, 2]]);
 });
 
+/** It changes its database at each kill and waits for nothing. Its first row lies there before it draws. `end`: what it does at its end. */
+const changesAtEach = (end) => `export default async ({ database, draw, end, on }) => {
+  const db = await database.open("made.sqlite3");
+  db.run("create table made (b integer)");
+  await db.saved();
+  on("died", () => { db.change("insert into made values (1)"); });
+  draw(() => [{ type: "notice", text: String(db.ask("select count(*) as n from made")[0].n) }]);
+  end(() => { ${end} });
+};`;
+
+test("when LeafPeek is gone without a word the last changes are saved, also when the plugin prints or draws something that nobody reads", { skip: noStore }, async (t) => {
+  for (const [end, closes, messages] of [
+    ["", ["stdout", "stderr"], []],
+    [`console.log("over"); console.log("and out");`, ["stdout", "stderr"], []],
+    ["", ["stdout"], [event("died"), state()]], // and its input stays open, so that it learns of it by its drawing alone
+  ]) {
+    const data_folder = join(folder(t), "its own"), run = started(t, plugin(t, changesAtEach(end), "database: true\n"), { database: true, events: ["died"] });
+    run.say({ ...HELLO, data_folder }, event("died"), state());
+    assert.equal((await run.drawing()).panel[0].text, "1");
+    for (const name of closes) {
+      const closed = once(run.child[name], "close");
+      run.child[name].destroy();
+      await closed;
+    }
+    run.say(...messages);
+    if (messages.length === 0) run.child.stdin.end();
+    assert.equal(await run.ended, 0);
+    assert.deepEqual([rowsAt(join(data_folder, "made.sqlite3")), readdirSync(data_folder)], [messages.length === 0 ? [1] : [1, 1], ["made.sqlite3"]]);
+  }
+});
+
+test("a plugin of LeafPeek's own still saves its small files beside a database that has more than their room", { skip: noStore }, async (t) => {
+  const file = plugin(t, `export default async ({ database, draw, files }) => {
+  const db = await database.open("made.sqlite3");
+  db.run("create table made (b text)");
+  for (let time = 0; time < 7; time += 1) db.change("insert into made values (hex(zeroblob(450000)))");
+  await db.saved();
+  const said = await files.write("small.txt", "x").then(() => "kept", ({ reason }) => reason);
+  draw(() => [{ type: "notice", text: said + " " + (db.size > 5000000) }]);
+};`, "database: true\n");
+  const run = started(t, file, { database: true, room_for_databases: 180_000_000 });
+  run.say({ ...HELLO, data_folder: join(folder(t), "its own") }, state(), GOODBYE);
+  assert.equal((await run.drawing()).panel[0].text, "kept true");
+  assert.deepEqual([await run.ended, run.log], [0, []]);
+});
+
 test("the store of version 0.4.0 opens, and one with a journal beside it does not", { skip: noStore }, async (t) => {
   const old = readFileSync(join(TREE, "tests", "from_0_4_0", "folder", "plugin-data", "market_analyzer", "scans.sqlite3")), data_folder = join(folder(t), "its own"), at = join(data_folder, "scans.sqlite3");
   const file = plugin(t, `export default async ({ database, draw }) => {
@@ -256,7 +302,7 @@ test("a plugin that is ended by force in the middle of its changes has a whole d
   run.say({ ...HELLO, data_folder }, state(), GOODBYE);
   await run.drawing();
   await run.ended;
-  assert.deepEqual(readdirSync(data_folder), ["made.sqlite3"]); // and nothing of a write that was broken off
+  assert.deepEqual(readdirSync(data_folder), ["made.sqlite3"]); // and nothing of a write that was broken off, whose program is gone
 });
 
 test("it waits for the plugin's end, and for nothing else of it", async (t) => {

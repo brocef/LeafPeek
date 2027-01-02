@@ -656,16 +656,16 @@ describe.runIf(store)("a database on a disk", () => {
   const broken = (code: string): never => { throw Object.assign(new Error(`${code}: /a/whole/path`), { code }); };
   const isOld = async (end: End, old: Uint8Array): Promise<boolean> => Buffer.from((await end.look(DB))!).equals(old);
 
-  test.each([["ENOSPC", "full"], ["EIO", "not saved"]] as const)("a write that fails (%s) leaves the old file and nothing else, and the changes go with the next one", async (code, kind) => {
+  test.each(["ENOSPC", "EIO"])("a write that fails (%s) leaves the old file and nothing else, more is changed meanwhile, and all of it goes with the next one", async (code) => {
     for (const name of ["copyFileSync", "openSync", "writeSync", "fsyncSync", "renameSync"] as const) {
       let breaks = false;
       const { end, kit, db, old, names } = await withRow({ fs: { [name]: (...given: unknown[]) => (breaks ? broken(code) : (fs[name] as (...given: unknown[]) => unknown)(...given)) } });
       breaks = true;
       db.change("insert into a values (2)");
-      expect(await kindOf(() => db.saved()), name).toBe(kind);
+      expect(await failing(() => db.saved()), name).toEqual(["not saved", expect.stringContaining("They stay in the open database, and go with the next ones")]);
       expect([await isOld(end, old), names(), kit.log.join().includes("/a/whole/path")], name).toEqual([true, [DB], false]);
+      db.change("insert into a values (3)"); // also on a full disk, which is no limit of the plugin's own
       breaks = false;
-      db.change("insert into a values (3)");
       await db.saved();
       expect([await numbersAt(end), names()], name).toEqual([[1, 2, 3], [DB]]);
     }
@@ -676,6 +676,34 @@ describe.runIf(store)("a database on a disk", () => {
     db.change("insert into a values (?)", ["x".repeat(20_000)]);
     await db.close();
     expect(await numbersAt(end)).toEqual([1, "x".repeat(20_000)]);
+  });
+
+  test("a disk that takes no more bytes and says nothing of it is an error, and no loop without an end", async () => {
+    let takes = true;
+    const { end, db, old, names } = await withRow({ fs: { writeSync: (file: number, bytes: Uint8Array, from: number, length: number, at: number) => (takes ? fs.writeSync(file, bytes, from, length, at) : 0) } });
+    takes = false;
+    db.change("insert into a values (2)");
+    expect([await kindOf(() => db.saved()), await isOld(end, old), names()]).toEqual(["not saved", true, [DB]]);
+    takes = true;
+    await db.close();
+    expect(await numbersAt(end)).toEqual([1, 2]);
+  });
+
+  test("the file is written down before it gets its name, and the folder after it, where the system can", async () => {
+    for (const windows of [false, true]) {
+      const steps: string[] = [], opened = new Map<number, string>(), disk: { at?: string } = {};
+      const { end, db } = await withRow({ windows, fs: {
+        openSync: (at: string, how: number) => { const its = fs.openSync(at, how); opened.set(its, at); return its; },
+        closeSync: (its: number) => { opened.delete(its); fs.closeSync(its); },
+        fsyncSync: (its: number) => { fs.fsyncSync(its); steps.push(opened.get(its) === disk.at ? "folder" : "file"); },
+        renameSync: (from: string, to: string) => { fs.renameSync(from, to); steps.push("name"); },
+      } });
+      disk.at = end.at;
+      steps.length = 0;
+      db.change("insert into a values (2)");
+      await db.saved();
+      expect([steps, opened.size]).toEqual([windows || process.platform === "win32" ? ["file", "name"] : ["file", "name", "folder"], 0]);
+    }
   });
 
   test("an error after the new file has got its name loses nothing, and the kit knows its own file again", async () => {
@@ -737,12 +765,184 @@ describe.runIf(store)("a database on a disk", () => {
     }
   });
 
-  test("somebody else's change shows also where the file has the same size as before", async () => {
-    const { end, db, old } = await withRow();
-    fs.utimesSync(join(end.at, DB), new Date(0), new Date(0));
+  /** How often a whole file was read since it was last asked. */
+  function readings(): { fs: object; since(): number } {
+    let many = 0;
+    return { fs: { readFileSync: (file: number) => { many += 1; return fs.readFileSync(file); } }, since: () => { const its = many; many = 0; return its; } };
+  }
+
+  test("somebody else's change shows also where the file has the same size as before, and also where it has the same time", async () => {
+    for (const same of ["size", "time"]) {
+      const { end, db, old } = await withRow(), at = join(end.at, DB), theirs = Buffer.concat([old, Buffer.alloc(same === "size" ? 0 : 4096)]);
+      fs.utimesSync(at, 1000, 1000); // a time that can be given again just as it was
+      await end.place.stands(DB);
+      if (same === "size") theirs[theirs.length - 1]! ^= 1;
+      writeFileSync(at, theirs);
+      fs.utimesSync(at, 1000, same === "size" ? 2000 : 1000);
+      db.change("insert into a values (2)");
+      expect(await kindOf(() => db.saved()), same).toBe("over");
+      expect(await isOld(end, theirs), same).toBe(true);
+    }
+  });
+
+  test("a file whose time alone is another one goes on, and its bytes are read once for that and otherwise never", async () => {
+    const reads = readings(), { end, kit, db, names } = await withRow({ fs: reads.fs }), at = join(end.at, DB);
+    /** As a backup or a virus scanner can do. */
+    const touches = (time: number): void => fs.utimesSync(at, new Date(time), new Date(time));
+    reads.since();
+    touches(1000);
     db.change("insert into a values (2)");
-    expect(await kindOf(() => db.saved())).toBe("over");
-    expect(await isOld(end, old)).toBe(true);
+    await db.saved();
+    expect(reads.since()).toBe(1);
+    // Parts that came, changed and went since the file was opened are known too
+    db.change("with recursive m(x) as (select 1 union all select x + 1 from m limit 50) insert into a select hex(zeroblob(3000)) from m");
+    await db.saved();
+    db.change("delete from a where typeof(b) = 'text'");
+    db.change("insert into a values (3)");
+    await db.saved();
+    expect(reads.since()).toBe(0);
+    touches(2000);
+    db.change("insert into a values (4)");
+    await db.close();
+    expect([reads.since(), await numbersAt(end), names(), kit.log]).toEqual([1, [1, 2, 3, 4], [DB], []]);
+    const next = await kit.databases.databases.open(DB);
+    touches(3000);
+    next.change("insert into a values (5)");
+    await next.close();
+    expect(await numbersAt(end)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  test("the time of the new file is taken once it is closed, since Windows may set it only then", async () => {
+    const written = new Set<number>();
+    let time = 0;
+    const { end, db } = await withRow({ fs: { ftruncateSync: (file: number, size: number) => { fs.ftruncateSync(file, size); written.add(file); }, closeSync: (file: number) => { if (written.delete(file)) fs.futimesSync(file, (time += 1), time); fs.closeSync(file); } } });
+    // The kit knows the file as its own, and so its bytes too when only its time changes
+    fs.utimesSync(join(end.at, DB), 1000, 1000);
+    db.change("insert into a values (2)");
+    await db.close();
+    expect(await numbersAt(end)).toEqual([1, 2]);
+  });
+
+  test("a file that another program changed and took back while it was copied is copied anew", async () => {
+    let meanwhile = false;
+    const { end, kit, db } = await withRow({ fs: { copyFileSync: (from: string, to: string, how: number) => {
+      if (!meanwhile) return fs.copyFileSync(from, to, how);
+      meanwhile = false;
+      const old = readFileSync(from);
+      writeFileSync(from, Buffer.from(old).fill(0x5a, old.length - 4096)); // what is not finished yet, in a part that the plugin does not change
+      fs.copyFileSync(from, to, how);
+      writeFileSync(from, old);
+      fs.utimesSync(from, new Date(1000), new Date(1000));
+    } } });
+    db.run("create table c (d); insert into c values (hex(zeroblob(20000)))");
+    await db.saved();
+    meanwhile = true;
+    db.change("insert into a values (2)");
+    await db.saved();
+    const db2 = await kitAt(end).databases.databases.open(DB);
+    expect([numbersIn(db2), db2.ask("select d = hex(zeroblob(20000)) as same from c"), kit.log]).toEqual([[1, 2], [{ same: 1 }], []]);
+  });
+
+  test("while another SQLite is in the middle of a change nothing is written over, and then its change or ours goes on", async () => {
+    for (const how of ["commit", "rollback"]) {
+      const { end, kit, db, old, names } = await withRow(), theirs = new DatabaseSync(join(end.at, DB));
+      try {
+        theirs.exec("begin immediate; insert into a values (7)");
+        expect(names()).toEqual([DB, `${DB}-journal`]);
+        db.change("insert into a values (2)");
+        expect(await failing(() => db.saved())).toEqual(["not saved", expect.stringContaining("They stay in the open database")]);
+        expect([await isOld(end, old), names(), kit.waits().includes(10_000)]).toEqual([true, [DB, `${DB}-journal`], true]);
+        theirs.exec(how);
+      } finally {
+        theirs.close();
+      }
+      if (how === "commit") expect(await kindOf(() => db.saved())).toBe("over");
+      else await db.close();
+      expect([await numbersAt(end), names()], how).toEqual([how === "commit" ? [1, 7] : [1, 2], [DB]]);
+    }
+  });
+
+  test("another SQLite that begins while the new file is made is seen right before it gets its name, also where it has written in the file already", async () => {
+    for (const spills of [false, true]) {
+      let begins = false;
+      const disk: { at?: string } = {}, { end, db, old } = await withRow({ fs: { fsyncSync: (file: number) => { fs.fsyncSync(file); if (!begins) return; begins = false; writeFileSync(join(disk.at!, `${DB}-journal`), "x"); if (spills) writeFileSync(join(disk.at!, DB), OLD); } } });
+      disk.at = end.at;
+      begins = true;
+      db.change("insert into a values (2)");
+      expect(await kindOf(() => db.saved())).toBe("not saved");
+      expect(await isOld(end, spills ? OLD : old)).toBe(true);
+      if (spills) writeFileSync(join(end.at, DB), old); // it takes its change back
+      rmSync(join(end.at, `${DB}-journal`));
+      await db.close();
+      expect(await numbersAt(end)).toEqual([1, 2]);
+    }
+  });
+
+  /** On Windows only some accounts may make a link to a file. */
+  const links = (() => { const folder = mkdtempSync(join(tmpdir(), "leafpeek-kit-database-")); try { fs.symlinkSync(join(folder, "x"), join(folder, "y")); return true; } catch { return false; } finally { rmSync(folder, { recursive: true, force: true }); } })();
+  test.skipIf(!links)("nothing is written through a link that lies where the new file is made, neither the first time nor later", async () => {
+    const end = aDisk(), kit = kitAt(end), outside = join(end.at, "..", "outside.txt"), db = await kit.databases.databases.open(DB);
+    fs.mkdirSync(end.at);
+    writeFileSync(outside, "somebody's");
+    db.run("create table a (b); insert into a values (1)");
+    for (const number of [1, 3]) {
+      fs.symlinkSync(outside, join(end.at, `${DB}~new-1-ours-${number}`));
+      expect(await kindOf(() => db.saved())).toBe("not saved");
+      await db.saved();
+      db.change("insert into a values (?)", [number]);
+    }
+    await db.close();
+    expect([await numbersAt(end), readFileSync(outside, "utf8"), readdirSync(end.at)]).toEqual([[1, 1, 3], "somebody's", [DB]]);
+  });
+
+  test.skipIf(!links)("a link in the file's place is refused, and what it leads to stays as it is", async () => {
+    const end = aDisk(), outside = join(end.at, "..", "outside.sqlite3"), at = join(end.at, DB);
+    fs.mkdirSync(end.at);
+    writeFileSync(outside, OLD);
+    fs.symlinkSync(outside, at);
+    expect(await kindOf(() => kitAt(end).databases.databases.open(DB))).toBe("refused");
+    // One that comes while the database is open
+    rmSync(at);
+    const db = await kitAt(end).databases.databases.open(DB);
+    db.run("create table a (b)");
+    await db.saved();
+    rmSync(at);
+    fs.symlinkSync(outside, at);
+    db.change("insert into a values (1)");
+    expect(await kindOf(() => db.saved())).toBe("not saved");
+    expect([fs.lstatSync(at).isSymbolicLink(), readFileSync(outside).equals(OLD)]).toEqual([true, true]);
+  });
+
+  /** On Windows nothing can be opened without following a link. */
+  test.skipIf(!links || process.platform === "win32")("nothing is read through a link that comes after the look", async () => {
+    let comes = false;
+    const disk: { at?: string } = {}, { end, kit, db } = await withRow({ fs: { openSync: (at: string, how: number) => { if (comes && at === join(disk.at!, DB)) { comes = false; rmSync(at); fs.symlinkSync(join(disk.at!, "..", "outside.sqlite3"), at); } return fs.openSync(at, how); } } });
+    disk.at = end.at;
+    writeFileSync(join(end.at, "..", "outside.sqlite3"), OLD);
+    await db.close();
+    comes = true;
+    expect([await kindOf(() => kit.databases.databases.open(DB)), comes]).toEqual(["refused", false]);
+  });
+
+  test("beside 200 files there is no room for another one, and a database that is there still grows", async () => {
+    const end = aDisk(), kit = kitAt(end);
+    for (let number = 1; number <= 199; number += 1) await end.write(`${number}.txt`, utf8("x"));
+    const db = await kit.databases.databases.open(DB);
+    db.run("create table a (b); insert into a values (1)");
+    await db.saved();
+    db.change("insert into a values (2)");
+    await db.close();
+    const other = await kit.databases.databases.open("other.sqlite3");
+    expect([other.most, await kindOf(() => other.run("create table a (b)")), await numbersAt(end), readdirSync(end.at).length]).toEqual([0, "full", [1, 2], 200]);
+  });
+
+  test("two runs on one folder never put an unfinished file of the other's in place, and neither takes the other's away", async () => {
+    const one = await withRow(), theirs = join(one.end.at, `${DB}~new-2-theirs-1`);
+    writeFileSync(theirs, one.old.subarray(0, 5000));
+    one.db.change("insert into a values (2)");
+    await one.db.close();
+    await one.end.nextRun();
+    expect([await numbersAt(one.end), one.names(), readFileSync(theirs).length]).toEqual([[1, 2], [DB, `${DB}~new-2-theirs-1`], 5000]);
   });
 
   test("a file that is being written while it is read is not opened", async () => {
@@ -756,7 +956,7 @@ describe.runIf(store)("a database on a disk", () => {
 
   test("what a program left that was ended in the middle of a write is gone at the next start, and the old file is there", async () => {
     const { end, old, names } = await withRow();
-    writeFileSync(join(end.at, `${DB}~new`), old.subarray(0, 5000));
+    writeFileSync(join(end.at, `${DB}~new-7-gone-1`), old.subarray(0, 5000));
     await end.nextRun();
     expect([names(), await numbersAt(end)]).toEqual([[DB], [1]]);
   });
@@ -771,7 +971,7 @@ describe.runIf(store)("a database on a disk", () => {
 
   test("the file goes by itself a second after a change, then not before 5 seconds, nor before ten times as long as the last write took; `saved` does not wait", async () => {
     let now = 1000, takes = 20;
-    const end = aDisk({ now: () => now, fs: { fsyncSync: (file: number) => { fs.fsyncSync(file); now += takes; } } }), kit = kitAt(end, { every: () => end.place.every!() }), db = await kit.databases.databases.open(DB);
+    const end = aDisk({ now: () => now, fs: { ftruncateSync: (file: number, size: number) => { fs.ftruncateSync(file, size); now += takes; } } }), kit = kitAt(end, { every: () => end.place.every!() }), db = await kit.databases.databases.open(DB);
     db.run("create table a (b)");
     expect(kit.waits()).toEqual([1000]);
     kit.timeIsOver();

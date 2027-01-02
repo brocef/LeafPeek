@@ -9,17 +9,17 @@
 // 6b8ea9c1ccf779dd3cf54ac1e03ee472bc35e6a48e6821c04ee96303977b49d8 web/plugin-kit/src/computers-clock.ts
 // 8c83d143ab6099ff5500e2a9445a505946c2fc1dc65e8deccf18e537810e4aba web/plugin-kit/src/console.ts
 // e5322a6387c010d1137b99ba075297015c5f3a30c1ffb4300351b9e9e6070d75 web/plugin-kit/src/database-error.ts
-// 48849066b9eb55ede85987681e5df5935683bde0afb1a43fc0b17bdb70fa4002 web/plugin-kit/src/database-opening.ts
+// 8199f4d6a3eda47e7884b43200bb3ae0fe502ba241ab7e3a1af6da6387e2621a web/plugin-kit/src/database-opening.ts
 // c9faaf627a2aebebb02b40c400f3faafed6bd313b460fb17b219889e469eec9a web/plugin-kit/src/database-program.ts
 // 857c15ecc9256544c4018f66129308d151501eeb9c503b3be4b34d62103c485d web/plugin-kit/src/database-saving.ts
 // f2a6884a375c3fad92da3ff7aa3d44e32958742011fb9b6a9cfa69078362ea6b web/plugin-kit/src/database.ts
-// bd944118adfe208ce1a06eaad9763323ac3e0ae87397b7eba1e800553b307c0e web/plugin-kit/src/databases-on-disk.ts
+// 58d4d0e393f2ae974cf613545d7495f91c3c4a920bd341dd32f06c51d2fd4566 web/plugin-kit/src/databases-on-disk.ts
 // 9de99af92fb9a0b2c137794633e29b51ea8564877dbfcb69a40fc111d474dca8 web/plugin-kit/src/described.ts
 // 4427d354d7f85b087f08caa9c558e1377fbab9c8f19e5d65b71a78effa29d3ac web/plugin-kit/src/equipment.ts
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
-// d7d8ed56f08aac98a7e10ac0aacbcd5e8ebc985faf00895c323d4ed6ac5b3a4a web/plugin-kit/src/files-on-disk.ts
+// c75bc63d1b3f20e1319f192a84ae26675a3eeb7176c080ffc0a273484bbfa290 web/plugin-kit/src/files-on-disk.ts
 // 733701559a40aee2debfcc5d023fbada2530aee2810ec135a7dac29bb9ca1c70 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
@@ -45,7 +45,7 @@
 // 93b762fbffc6238189f7f944f77a658f1a83079a1fde53cf6cd330eacc0779fc web/plugin-kit/src/maps.ts
 // feb825cb5f2190803243f9941aa66621562839495d25ce5d406038282a61e1e0 web/plugin-kit/src/missing.ts
 // a310d3783c9a073ed8aa2409f8f9dbeb04761c444eb26e284e758d815fa182cb web/plugin-kit/src/no-databases.ts
-// 8a40aa67a0aec7f971d5f406e49b7bf9225a55148b70a7d11219a54f927b1f8c web/plugin-kit/src/node.ts
+// 441beff5b9ea6c05b4fa795d094ebfc8b74aaa4362799e7731945974352ab46b web/plugin-kit/src/node.ts
 // 52f0158d5fade7bd3c4863441152b14d6d889401703a2c5a96df95c032b04009 web/plugin-kit/src/panels.ts
 // e2cc42af4ad97a3ddfafc143f0ab843f0bdf2db288ac4c58f2d813dd84fa8680 web/plugin-kit/src/place.ts
 // ac1150ebc1fbf561eae28e7fcfec94d1f33e31471f7d0af3a900d0808f5993cb web/plugin-kit/src/room.ts
@@ -54,7 +54,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// b00b553f0b76cd7710d49ed8ab46fc34630f12c213be61c1622bf4d9d84462d2 the rest of this file
+// 076a3120cd01df867a3230775442e59500d6ff8e0e3b83ddbfb29d00e606fd1c the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -1642,8 +1642,10 @@ function rowsOf({ columns, values }) {
 // src/files-on-disk.ts
 /** What stands behind a file's name while it is written. No file of a plugin's can be called so. A "~" alone would be the copy that some editors leave beside a file. */
 var NEW = "~new";
+/** The name of an unfinished file: the file's own, and the run that writes it. Before 2 January 2027 nothing stood behind "~new". */
+var UNFINISHED = /^(.+)~new(?:-(\d+)-([0-9a-z]+)-\d+)?$/;
 /** A virus scanner or an editor can hold a file for a moment, on Windows above all. Nobody tells when it lets go, so it is tried again, in milliseconds. */
-var [TRIES, PAUSE] = [40, 50];
+var [TRIES$1, PAUSE] = [40, 50];
 var codeOf = (error) => String(error?.code ?? "");
 var HELD = ["EBUSY"];
 /** With these Windows says the same. Elsewhere they say that the computer's user may not do it, and no waiting helps there. */
@@ -1658,7 +1660,7 @@ var FULL = ["ENOSPC", "EDQUOT"];
 var inTheWay = (about) => about.isDirectory() ? Object.assign(/* @__PURE__ */ new Error("a folder has this name"), { code: "EISDIR" }) : fileError("leafpeek.files: a link or something else that is no file has this name. Nothing has changed", "failed");
 /** What the plugin's small files and its databases (databases-on-disk.ts) do alike in the plugin's folder.
 * @param after calls it so many milliseconds later */
-function folderOnDisk({ fs, path, windows }, folder, after) {
+function folderOnDisk({ fs, path, windows, run }, folder, after) {
 	const at = (name) => path.join(folder, name);
 	const held = windows ? HELD_ON_WINDOWS : HELD;
 	/** What lies there, and nothing that a link leads to. Null for nothing. */
@@ -1700,16 +1702,72 @@ function folderOnDisk({ fs, path, windows }, folder, after) {
 			try {
 				return does();
 			} catch (error) {
-				if (tried === TRIES || !held.includes(codeOf(error))) throw error;
+				if (tried === TRIES$1 || !held.includes(codeOf(error))) throw error;
 			}
 			await new Promise((over) => after(over, PAUSE));
 		}
+	}
+	let many = 0;
+	/** Unfinished files of this run that could not be removed, since somebody holds them. */
+	const left = /* @__PURE__ */ new Set();
+	function remove(unfinished) {
+		try {
+			fs.rmSync(unfinished, { force: true });
+			left.delete(unfinished);
+		} catch {
+			left.add(unfinished);
+		}
+	}
+	/**
+	* Makes a new file beside the others, and gives what `makes` gives, which also gives the file its own name. What is unfinished then goes.
+	*
+	* **Its name is its own,** and no other write has it. Otherwise a second LeafPeek on this folder could lay its half written file where this one is about to take its own from.
+	* @param makes gets the path, where nothing may lie yet: through a link the bytes would land in another folder
+	*/
+	async function beside(name, makes) {
+		fs.mkdirSync(folder, { recursive: true });
+		for (const one of [...left]) remove(one);
+		const unfinished = at(`${name}${NEW}-${run.number}-${run.name}-${many += 1}`);
+		try {
+			return await makes(unfinished);
+		} finally {
+			remove(unfinished);
+		}
+	}
+	/** What runs left that were ended in the middle of a write. What a run writes that goes on stays. */
+	function clear() {
+		let names = [];
+		try {
+			names = fs.readdirSync(folder);
+		} catch {
+			return;
+		}
+		for (const name of names) {
+			const [, its, number, by] = UNFINISHED.exec(name) ?? [];
+			if (its === void 0 || wrongName(its)) continue;
+			if (!(number !== void 0 && (by === run.name || Number(number) !== run.number && run.isThere(Number(number))))) remove(at(name));
+		}
+	}
+	/** Has the system write down which names the folder has, after a file got one. Without it a power cut can bring the old file back. Windows cannot be asked for it, nor can some disks, and the file has its name in any case. */
+	function flush() {
+		if (windows) return;
+		try {
+			const its = fs.openSync(folder, fs.constants.O_RDONLY);
+			try {
+				fs.fsyncSync(its);
+			} finally {
+				fs.closeSync(its);
+			}
+		} catch {}
 	}
 	return {
 		at,
 		aboutOf,
 		look,
-		patiently
+		patiently,
+		beside,
+		clear,
+		flush
 	};
 }
 /**
@@ -1717,11 +1775,12 @@ function folderOnDisk({ fs, path, windows }, folder, after) {
 * @param apart whether the plugin's databases have a room of their own, and take nothing from that of its small files
 */
 function onDisk(disk, folder, after, apart = false) {
-	const { fs } = disk, { at, aboutOf, look, patiently } = folderOnDisk(disk, folder, after);
+	const { fs } = disk, { at, aboutOf, look, patiently, beside, clear, flush } = folderOnDisk(disk, folder, after);
 	/** Windows says of a folder in the way what it says of a file that somebody holds, and no waiting helps there. */
 	const rename = (from, to) => patiently(() => {
 		try {
-			fs.renameSync(at(from), at(to));
+			fs.renameSync(from, at(to));
+			flush();
 		} catch (error) {
 			const about = aboutOf(at(to));
 			throw about?.isDirectory() ? inTheWay(about) : error;
@@ -1741,26 +1800,13 @@ function onDisk(disk, folder, after, apart = false) {
 			fs.closeSync(file);
 		}
 	});
-	/** What a program left that was ended in the middle of a write. */
-	function clear() {
-		try {
-			for (const name of fs.readdirSync(folder)) if (name.endsWith("~new") && !wrongName(name.slice(0, -4))) fs.rmSync(at(name), { force: true });
-		} catch {}
-	}
-	async function replace(name, bytes) {
-		fs.mkdirSync(folder, { recursive: true });
-		await patiently(() => fs.rmSync(at(name + NEW), { force: true }));
-		try {
-			fs.writeFileSync(at(name + NEW), bytes, {
-				flag: "wx",
-				flush: true
-			});
-			await rename(name + NEW, name);
-		} catch (error) {
-			fs.rmSync(at(name + NEW), { force: true });
-			throw error;
-		}
-	}
+	const replace = (name, bytes) => beside(name, async (unfinished) => {
+		fs.writeFileSync(unfinished, bytes, {
+			flag: "wx",
+			flush: true
+		});
+		await rename(unfinished, name);
+	});
 	clear();
 	return async (wanted) => {
 		try {
@@ -1789,7 +1835,7 @@ function onDisk(disk, folder, after, apart = false) {
 					break;
 				}
 				case "move":
-					await rename(wanted.name, wanted.to);
+					await rename(at(wanted.name), wanted.to);
 					break;
 				case "remove": if (isThere(wanted.name)) await patiently(() => fs.rmSync(at(wanted.name), { force: true }));
 			}
@@ -1807,8 +1853,19 @@ var MOST_FILES = 200;
 var [BETWEEN$1, TIMES_AS_LONG] = [5e3, 10];
 /** Milliseconds from a change to its write, when there was none for a while. */
 var SOON = 1e3;
-function databasesOnDisk({ disk, folder, after, now, program, room }) {
-	const { fs } = disk, { at, aboutOf, look, patiently } = folderOnDisk(disk, folder, after);
+/** How often a file is made anew because the old one got another time meanwhile. */
+var TRIES = 3;
+/** Why nothing was written, in the plugin's log. */
+var [IN_USE, FULL_DISK] = ["another program has begun to change this file", "the disk is full"];
+/** The parts of these pieces, each with its number in the file. */
+function* partsOf$1(pieces) {
+	for (const piece of pieces) {
+		const number = (place) => new DataView(piece.buffer, piece.byteOffset).getUint32(place * 4, true), many = number(0), first = 4 + many * 4;
+		for (let part = 0; part < many; part += 1) yield [number(part + 1), piece.subarray(first + part * PART, first + (part + 1) * PART)];
+	}
+}
+function databasesOnDisk({ disk, folder, after, now, sum, program, room }) {
+	const { fs } = disk, { at, aboutOf, look, patiently, beside, flush } = folderOnDisk(disk, folder, after);
 	const { O_RDONLY, O_RDWR, O_CREAT, O_EXCL, O_NOFOLLOW = 0, O_NONBLOCK = 0, COPYFILE_EXCL, COPYFILE_FICLONE } = fs.constants;
 	const seen = /* @__PURE__ */ new Map(), taken = /* @__PURE__ */ new Map();
 	/** The file of the last hand-over, from the moment before it gets its name. If that ends with an error, it is known by this whether it has it all the same. */
@@ -1816,6 +1873,51 @@ function databasesOnDisk({ disk, folder, after, now, program, room }) {
 	let last = 0, gathers = null;
 	let wrote = null;
 	const isSame = (about, one) => about.size === one.size && about.mtimeMs === one.changed;
+	/** The checksums of a file after these parts were put in. A file whose last part is a short one, as only an old SQLite elsewhere makes it, has none. */
+	function sumsOf(size, old, parts) {
+		if (!old || size % 4096 !== 0) return null;
+		const long = sum(/* @__PURE__ */ new Uint8Array()).length, sums = new Uint8Array(size / PART * long);
+		sums.set(old.subarray(0, sums.length));
+		for (const [part, bytes] of parts) sums.set(sum(bytes), part * long);
+		return sums;
+	}
+	function* allOf(file) {
+		for (let part = 0; part * PART < file.length; part += 1) yield [part, file.subarray(part * PART, (part + 1) * PART)];
+	}
+	const sumsOfAll = (file) => sumsOf(file.length, /* @__PURE__ */ new Uint8Array(), allOf(file));
+	/** All of a file, as it was at one moment. */
+	function whole(name) {
+		const file = fs.openSync(at(name), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+		try {
+			const about = fs.fstatSync(file);
+			if (!about.isFile()) throw inTheWay(about);
+			const bytes = fs.readFileSync(file);
+			if (!isSame(fs.fstatSync(file), {
+				size: bytes.length,
+				changed: about.mtimeMs
+			})) throw new Error("another program is writing this file");
+			return {
+				about,
+				bytes
+			};
+		} finally {
+			fs.closeSync(file);
+		}
+	}
+	/** Whether the file still has the bytes that it had, though its time is another one. */
+	function hasSameBytes(name, now, { size, sums }) {
+		if (!sums || now.size !== size) return false;
+		const { about, bytes } = whole(name);
+		if (!isSame(about, {
+			size,
+			changed: now.mtimeMs
+		})) throw new Error("another program is writing this file");
+		return sumsOfAll(bytes).every((one, place) => one === sums[place]);
+	}
+	/** An error, which `patiently` waits for, while another SQLite is in the middle of a change. What the file holds then may be taken back, and what is written over it would be lost or spoil it. */
+	function looksForJournals(name) {
+		if (JOURNALS.some((ending) => (aboutOf(at(name + ending))?.size ?? 0) > 0)) throw Object.assign(new Error(IN_USE), { code: "EBUSY" });
+	}
 	/** The version of what lies there, which is a new one where it is not the one that was seen last. */
 	function versionOf(name, about) {
 		if (!about) return null;
@@ -1829,10 +1931,16 @@ function databasesOnDisk({ disk, folder, after, now, program, room }) {
 			});
 			return made.version;
 		}
+		looksForJournals(name);
+		if (before && hasSameBytes(name, about, before)) {
+			before.changed = about.mtimeMs;
+			return before.version;
+		}
 		seen.set(name, {
 			size: about.size,
 			changed: about.mtimeMs,
-			version: last += 1
+			version: last += 1,
+			sums: null
 		});
 		return last;
 	}
@@ -1848,60 +1956,66 @@ function databasesOnDisk({ disk, folder, after, now, program, room }) {
 		};
 	}
 	async function stands(name) {
-		const { about, mayBecome } = await lies(name), version = versionOf(name, about), its = taken.get(name);
+		const { mayBecome } = await lies(name), version = await patiently(() => versionOf(name, aboutOf(at(name)))), its = taken.get(name);
 		return {
 			version,
 			mayBecome,
 			...its && { taken: its }
 		};
 	}
-	/** The parts of these pieces, each at its place in the file. */
+	/** Puts these parts into the file, each at its place. */
 	function putIn(file, { size }, pieces) {
 		fs.ftruncateSync(file, size);
-		for (const piece of pieces) {
-			const number = (place) => new DataView(piece.buffer, piece.byteOffset).getUint32(place * 4, true), many = number(0), first = 4 + many * 4;
-			for (let part = 0; part < many; part += 1) {
-				const from = first + part * PART, until = Math.min(from + PART, piece.length), to = number(part + 1) * PART;
-				for (let done = from; done < until;) done += fs.writeSync(file, piece, done, until - done, to + done - from);
-			}
+		for (const [part, bytes] of partsOf$1(pieces)) for (let done = 0; done < bytes.length;) {
+			const more = fs.writeSync(file, bytes, done, bytes.length - done, part * PART + done);
+			if (more <= 0) throw Object.assign(/* @__PURE__ */ new Error("the disk takes no more bytes, and does not say why"), { code: "EIO" });
+			done += more;
 		}
 	}
 	/** Writes the new file beside the old one, and gives it its name. */
 	async function writes(piece, pieces) {
-		const { name, number, version } = piece, fresh = at(name + NEW);
-		fs.mkdirSync(folder, { recursive: true });
-		await patiently(() => fs.rmSync(fresh, { force: true }));
-		try {
-			if (version !== null) await patiently(() => fs.copyFileSync(at(name), fresh, COPYFILE_EXCL | COPYFILE_FICLONE));
-			const file = fs.openSync(fresh, O_RDWR | O_NOFOLLOW | (version === null ? O_CREAT | O_EXCL : 0));
-			try {
-				putIn(file, piece, pieces);
-				fs.fsyncSync(file);
-			} finally {
-				fs.closeSync(file);
-			}
-			const about = aboutOf(fresh);
-			if (!about) return { refused: "failed" };
-			made = {
-				name,
-				number,
-				version: last += 1,
-				size: about.size,
-				changed: about.mtimeMs
-			};
-			if (!await patiently(() => {
-				if (versionOf(name, aboutOf(at(name))) !== version) return false;
-				fs.renameSync(fresh, at(name));
-				return true;
-			})) return { refused: "another version" };
+		const { name, number, version } = piece;
+		for (let tried = 1; tried <= TRIES; tried += 1) {
+			const became = await beside(name, async (unfinished) => {
+				await patiently(() => looksForJournals(name));
+				const before = seen.get(name), from = before?.changed;
+				if (version !== null) await patiently(() => fs.copyFileSync(at(name), unfinished, COPYFILE_EXCL | COPYFILE_FICLONE));
+				const file = fs.openSync(unfinished, O_RDWR | O_NOFOLLOW | (version === null ? O_CREAT | O_EXCL : 0));
+				try {
+					putIn(file, piece, pieces);
+					fs.fsyncSync(file);
+				} finally {
+					fs.closeSync(file);
+				}
+				const about = aboutOf(unfinished);
+				if (!about) return "gone";
+				made = {
+					name,
+					number,
+					version: last += 1,
+					size: about.size,
+					changed: about.mtimeMs,
+					sums: sumsOf(piece.size, version === null ? /* @__PURE__ */ new Uint8Array() : before?.sums ?? null, partsOf$1(pieces))
+				};
+				return patiently(() => {
+					looksForJournals(name);
+					if (versionOf(name, aboutOf(at(name))) !== version) return "another version";
+					if (version !== null && seen.get(name)?.changed !== from) return "moved";
+					fs.renameSync(unfinished, at(name));
+					flush();
+					return "done";
+				});
+			});
+			if (became === "another version") return { refused: became };
+			if (became === "gone") return { refused: "failed" };
+			if (became === "moved") continue;
 			const { version: is, mayBecome } = await stands(name);
 			return {
 				...is !== null && { version: is },
 				mayBecome
 			};
-		} finally {
-			fs.rmSync(fresh, { force: true });
 		}
+		return { refused: IN_USE };
 	}
 	return {
 		program,
@@ -1916,23 +2030,13 @@ function databasesOnDisk({ disk, folder, after, now, program, room }) {
 				mayBecome
 			};
 			return patiently(() => {
-				const file = fs.openSync(at(name), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
-				try {
-					const before = fs.fstatSync(file);
-					if (!before.isFile()) throw inTheWay(before);
-					const bytes = fs.readFileSync(file);
-					if (!isSame(fs.fstatSync(file), {
-						size: bytes.length,
-						changed: before.mtimeMs
-					})) throw new Error("another program is writing this file");
-					return {
-						bytes,
-						version: versionOf(name, before),
-						mayBecome: Math.max(mayBecome, bytes.length)
-					};
-				} finally {
-					fs.closeSync(file);
-				}
+				const { about, bytes } = whole(name), version = versionOf(name, about);
+				seen.get(name).sums ??= sumsOfAll(bytes);
+				return {
+					bytes,
+					version,
+					mayBecome: Math.max(mayBecome, bytes.length)
+				};
 			});
 		},
 		async change(piece) {
@@ -1959,8 +2063,9 @@ function databasesOnDisk({ disk, folder, after, now, program, room }) {
 			try {
 				return await writes(all.first, all.pieces);
 			} catch (error) {
+				if (error instanceof Error && error.message === IN_USE) return { refused: IN_USE };
 				const code = codeOf(error);
-				return { refused: FULL.includes(code) ? "no room" : code ? `the disk refuses it: ${code}` : "failed" };
+				return { refused: FULL.includes(code) ? FULL_DISK : code ? `the disk refuses it: ${code}` : "failed" };
 			} finally {
 				wrote = {
 					at: now(),
@@ -6170,13 +6275,23 @@ async function storeInNode() {
 var [OUTPUT, ERRORS] = [1, 2];
 /** How long the plugin has to end when LeafPeek is gone, in milliseconds. While LeafPeek runs, it is LeafPeek that ends the program. */
 var PATIENCE = 2e3;
-/** Writes at once and waits until it is taken. So nothing is lost when the program ends, and a plugin that draws more than LeafPeek reads is held up. */
+/** Writes at once and waits until it is taken. So nothing is lost when the program ends, and a plugin that draws more than LeafPeek reads is held up. Gives whether somebody reads it. */
 function write(to, line) {
 	const { writeSync } = process.getBuiltinModule("node:fs");
 	try {
 		for (let left = process.getBuiltinModule("node:buffer").Buffer.from(`${line}\n`); left.length > 0; left = left.subarray(writeSync(to, left)));
+		return true;
 	} catch {
-		process.exit(1);
+		return false;
+	}
+}
+/** Whether a program with this number runs. One of another user's may not be asked, and is there. */
+function isThere(program) {
+	try {
+		process.kill(program, 0);
+		return true;
+	} catch (error) {
+		return error.code === "EPERM";
 	}
 }
 /**
@@ -6197,7 +6312,8 @@ if (process.platform !== "win32") new (process.getBuiltinModule("node:worker_thr
 		patience: PATIENCE
 	}
 }).unref();
-var log = (line) => write(ERRORS, withoutMark(line));
+/** A line that nobody reads any more is lost, and nothing else: what the plugin changed last is still to be saved. */
+var log = (line) => void write(ERRORS, withoutMark(line));
 var errors = new Errors(log, COMPUTERS_CLOCK.seconds);
 for (const event of ["uncaughtException", "unhandledRejection"]) process.on(event, (error) => errors.met("a function that was called later", error));
 var running;
@@ -6209,12 +6325,21 @@ async function start(hello) {
 		const text = textOf(href);
 		if (process.getBuiltinModule("node:crypto").createHash("sha256").update(manifestOf(text) ?? "").digest("hex") !== given.manifest) log("the manifest has changed since LeafPeek started. Start LeafPeek again, so that it reads the new one");
 		const { events, reads, local_settings: localSettings, database, room_for_databases: room } = given;
-		const [fs, path] = [process.getBuiltinModule("node:fs"), process.getBuiltinModule("node:path")];
+		const [fs, path, crypto] = [
+			process.getBuiltinModule("node:fs"),
+			process.getBuiltinModule("node:path"),
+			process.getBuiltinModule("node:crypto")
+		];
 		const tables = tableTexts(given.tables, (file) => fs.readFileSync(path.join(given.tables_folder, file), "utf8"));
 		const disk = {
 			fs,
 			path,
-			windows: process.platform === "win32"
+			windows: process.platform === "win32",
+			run: {
+				number: process.pid,
+				name: crypto.randomUUID().slice(0, 8),
+				isThere
+			}
 		}, folder = hello.data_folder;
 		const files = folder ? onDisk(disk, folder, setTimeout, room !== null) : void 0;
 		const place = folder ? databasesOnDisk({
@@ -6222,6 +6347,7 @@ async function start(hello) {
 			folder,
 			after: setTimeout,
 			now: () => performance.now(),
+			sum: (bytes) => crypto.hash("sha256", bytes, "buffer"),
 			program: storeInNode,
 			room
 		}) : void 0;
@@ -6254,12 +6380,22 @@ async function start(hello) {
 		});
 	}
 }
-var send = (drawing) => write(OUTPUT, JSON.stringify(drawing));
+var send = (drawing) => {
+	if (!write(OUTPUT, JSON.stringify(drawing))) gone();
+};
 function end() {
 	(running?.receive({ type: "goodbye" }) ?? Promise.resolve(null)).then(() => {
 		errors.flush();
 		process.exit(0);
 	});
+}
+var isGone = false;
+/** LeafPeek is not there any more. The plugin still has its end, in which what it changed last is saved. */
+function gone() {
+	if (isGone) return;
+	isGone = true;
+	setTimeout(() => process.exit(1), PATIENCE);
+	end();
 }
 function receive(message) {
 	if (message.type === "hello") return start(message);
@@ -6287,7 +6423,4 @@ async function listen() {
 		}
 	}
 }
-listen().finally(() => {
-	setTimeout(() => process.exit(1), PATIENCE);
-	end();
-});
+listen().finally(gone);

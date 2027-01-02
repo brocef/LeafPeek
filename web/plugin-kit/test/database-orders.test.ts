@@ -4,7 +4,7 @@
 //
 //     LEAFPEEK_DATABASE_SECONDS=60 npx vitest run test/database-orders.test.ts        in web/plugin-kit, for other orders and longer
 //     LEAFPEEK_DATABASE_SEED=17 npx vitest run test/database-orders.test.ts           one order alone, which a failure names
-import { utimesSync } from "node:fs";
+import { readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { PART, Program, moduleOf } from "../src/database-program.js";
@@ -18,14 +18,20 @@ const ORDERS = 150, DB = "made-up.sqlite3", MOST = 5_000_000;
 const [BEGIN, PAGES, LOOK, MIRRORED] = [3, 4, 14, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]];
 const NOW = 1_800_000_000_000;
 
-/** `touch`: somebody else writes the same file once more. `anew` empties it. */
-type Ordered = End & { touch(name: string): Promise<void>; anew(): Promise<void>; stop(): void };
+/** `touch`: somebody else does something to the file. It gives whether that makes another file of it. `anew` empties it. */
+type Ordered = End & { touch(name: string): Promise<boolean>; anew(): Promise<void>; stop(): void };
 function aDisk(): Ordered {
   const made = () => onTheDisk({ fs: { fsyncSync: () => undefined } }); // no order has a power cut in it
   let disk = made(), touched = 0;
   const end = {
     ...disk,
-    touch: async (name: string) => utimesSync(join(disk.at, name), 0, (touched += 1)),
+    /** In turn another time alone, and another byte too: the last one of the number that a plugin gives its tables, by which the rows stay as they are. */
+    touch: async (name: string) => {
+      const at = join(disk.at, name), isAnother = (touched += 1) % 2 === 0;
+      if (isAnother) { const file = readFileSync(at); file[63]! ^= 1; writeFileSync(at, file); }
+      utimesSync(at, 0, touched);
+      return isAnother;
+    },
     anew: async () => { disk.stop(); disk = made(); Object.assign(end, disk, { stop: () => disk.stop() }); },
   };
   return end;
@@ -37,7 +43,8 @@ beforeAll(() => {
   ends.disk = aDisk();
   if (!hasCargo) return;
   buildReader();
-  ends.reader = inTheReader();
+  const reader = inTheReader();
+  ends.reader = { ...reader, touch: async (name) => { await reader.touch(name); return true; } };
 }, 900_000);
 afterAll(() => { for (const end of Object.values(ends)) end?.stop(); });
 
@@ -169,8 +176,7 @@ async function play(reader: Ordered, seed: number, seen: Seen): Promise<void> {
     if (isCalm) return;
     if (chance.is(0.06)) await fill(othersHave ? 0 : MOST - chance.one([200_000, 1_000_000, 2_000_000]));
     if (kept.file.length > 0 && chance.is(0.01)) {
-      isAnother = true;
-      await reader.touch(DB);
+      isAnother = await reader.touch(DB) || isAnother;
     }
   }
 

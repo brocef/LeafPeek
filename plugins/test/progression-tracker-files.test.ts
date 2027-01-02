@@ -194,7 +194,7 @@ describe("what rust/tracker/tests/files.rs says", () => {
       }
       if (may) skip("nothing was looked at: this user may open and move everything here");
       const disk = new Disk();
-      Object.assign(disk, { does: onDisk({ fs, path, windows: process.platform === "win32" }, folder, setTimeout) });
+      Object.assign(disk, { does: onDisk({ fs, path, windows: process.platform === "win32", run: { number: 1, name: "ours", isThere: () => false } }, folder, setTimeout) });
       return { folder, player: await settled(Player.starts(disk, { time: 100 })) };
     }
     /** The disk answers at its own time. */

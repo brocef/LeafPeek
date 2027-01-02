@@ -413,7 +413,7 @@ So a player without such a plugin loads about 2,600 bytes less than after step 5
 1 January 2027. The numbers are in the spec, section 8.
 
 - **Node's column is measured here too,** by the same file, and not in step 9. So one run gives all.
-- **The reader's time** is taken around each message about a file, until the browser can give the reader's worker something else. Beside it stands the longest pause of any kind, with the reading of pictures: 10 ms at most.
+- **The reader's time** is taken around each message about a file, until the browser can give the reader's worker something else. Beside it stands the longest pause of any kind, while no picture comes: 10 ms at most.
 - **Memory is counted after clearing up,** in the plugin, the page and the reader's worker. Without that the page seemed to have 200 MB more.
 - **The data are laid in by a browser of their own,** which ends before the measured one begins.
 - **For Windows:** `node tests/browser/measure/database.mjs`, after `npm ci`, `npm run build` and `npm run build:kit`. It was not run there. WebKit is left out there, and the load is not known. With Node each visit writes the whole file, so three runs write some 10 GB.
@@ -461,8 +461,21 @@ So a player without such a plugin loads about 2,600 bytes less than after step 5
 - `tests/node/plugin-in-node.test.mjs`: a plugin that is ended by force in the middle of its changes, five times.
 - `rust/leafpeek/tests/with_node.rs`: the same rows after a new start of LeafPeek itself.
 
+**Mended after two reviews and a trial on Windows** (2 January 2027)
+
+- **Unfinished files have names of their own:** `<name>~new-<number of the program>-<letters by chance>-<count>`. At its start a run removes those whose program is gone, and leaves those of one that runs.
+- **The folder is flushed too after a rename,** where the system can. Windows cannot be asked for it.
+- **A time that alone is another one, a journal of another SQLite, and a full disk:** see the spec, section 4.
+- **What another program changed and took back while the file was copied:** the file has its old bytes again, and the copy can be of the time between. So it is made anew, up to three times.
+- **A disk that takes no bytes and says nothing of it** is an error, and no longer a loop without an end.
+- **When LeafPeek was ended by force,** a line for the log or a drawing that nobody reads ended the plugin's program before its database was saved. Now the plugin has its end all the same.
+- **The example** goes back to what LeafPeek has after `"full"` from `saved()`, and its notice goes once the kit has saved the change by itself.
+- **The measurement** counts as "in use" what Node uses of its memory, without what it only holds ready. No picture comes while it measures, and it no longer says so.
+- **Rules that no test held** have one now: the 200 files, the guards against links, the size in the comparison, the time taken after closing, the small files beside a large database, the 180 MB for LeafPeek's own plugins, and the word `database` in the list of those that keep data.
+
 **For Windows**
 
+- **To run again after the mending:** the tests on a disk, and the real program that holds the file. New there: asking whether a program with a number runs, the bytes that are compared, and the end of a plugin whose output nobody reads.
 - **The rename while somebody has the file open:** Windows refuses it, unless whoever opened it allows that. It is tried for 2 seconds, and then the kit tries again after 10. No test there has a real program holding the file: the tests play the refusal.
 - **The time of a file's last change** is how the kit knows its own file. Look whether the time from `lstat` after closing is the one that `lstat` gives after the rename. If it were not, each `saved()` would end with `"over"`, and nearly all tests on the disk would fail.
 

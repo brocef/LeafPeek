@@ -382,7 +382,7 @@ const DAY = 86_400;
 
 export default async ({ clock, database, draw, settings }) => {
   // The whole file is checked here. So open it while the plugin starts, when there is the most time for it
-  const db = await database.open("bosses.sqlite3");
+  let db = await database.open("bosses.sqlite3");
 
   // A later version of this plugin changes its tables here, and sets a higher number
   const { user_version: version } = db.ask("pragma user_version")[0];
@@ -414,17 +414,40 @@ export default async ({ clock, database, draw, settings }) => {
   let wrong = "";
   let newest = null;
 
-  /** Changes something, and tells the player when it could not be kept. */
+  /** Waits until LeafPeek has the changes, and tells the player when it could not take them. The plugin's log says why by itself. */
+  let left, later;
+  const save = async () => {
+    const its = db;
+    clearTimeout(later);
+    try {
+      await its.saved();
+      wrong = "";
+    } catch ({ kind }) {
+      if (its === left) return; // two changes can fail at once
+      if (kind === "not saved") { // the change is still in the open database, and the kit tries again by itself. So ask again, for the notice to go
+        wrong = "The last change is not saved yet";
+        later = setTimeout(save, 10_000);
+        return;
+      }
+      // There is no room even for what was changed already, or the file is another one. So go back to what LeafPeek has
+      left = its;
+      wrong = await its.close().then(() => "", () => (kind === "full" ? "There is no room for more kills" : "The last change could not be saved"));
+      db = await database.open("bosses.sqlite3");
+      newest = null;
+      look();
+    }
+  };
+  /** Changes something, all of it or nothing. */
   const keep = async (changes) => {
-    wrong = "";
     try {
       changes();
       look();
-      await db.saved();
     } catch (error) {
       wrong = error.kind === "full" ? "There is no room for more kills" : "The last change could not be saved";
       if (error.kind !== "full") throw error; // into the plugin's log
+      return;
     }
+    await save();
   };
   const add = (text) => {
     const boss = text.trim().slice(0, 40);
@@ -479,7 +502,7 @@ export default async ({ clock, database, draw, settings }) => {
 
 **What goes in and comes out:** texts, numbers and `null`. `true` and `false` are kept as 1 and 0. Refused are bytes, a `Date`, `NaN` and whole numbers beyond `Number.MAX_SAFE_INTEGER`, also in an answer.
 
-**What fails** is an error with a `kind`. After each of them nothing of that statement is kept.
+**What fails** is an error with a `kind`. Nothing of the statement that failed is kept. When `saved()` or `close()` fails, that undoes no statement: what was changed before is not saved yet, or lost, as the table says.
 
 | `kind` | |
 |---|---|
@@ -487,12 +510,13 @@ export default async ({ clock, database, draw, settings }) => {
 | `"full"` | there is no room for the change, or there was none for those before it |
 | `"too long"` | the statement took over 5 seconds |
 | `"too much"` | it needed too much memory, or its answer has more than 16 MB |
-| `"not saved"` | only from `saved()` and `close()`: LeafPeek could not take the changes. They stay in the open database and go with the next ones |
-| `"over"` | the database was closed, somebody else changed the file, or SQLite broke. Open it again |
+| `"not saved"` | LeafPeek could not take the changes. From `saved()`: they stay in the open database, and are tried again by themselves. From `close()`: **they are lost**, since the database is closed |
+| `"over"` | the database was closed, somebody else changed the file, or SQLite broke. **What LeafPeek did not have yet is lost:** the changes of about the last second, and with `leafpeek run` of 5 seconds or more. Open it again |
 | `"damaged"`, `"journal"`, `"not usable"` | only from `open`: the file cannot be read, or another program may not be done with it, or only another SQLite can use it. It stays as it is. `leafpeek.files.move` can put it aside, under another name that ends in `.sqlite3` |
 
+- **Before you `close()`** wait for `saved()`. When that fails, the changes are still there and you can do something. After a `close()` that fails they are gone.
 - **After `"full"` from a change** remove rows, and try again.
-- **After `"full"` from `saved()`** other files have taken the room meanwhile. Reading goes on, no change is taken, and the kit asks again every 10 seconds. Your own way out is `close()` and `open()`: the database is then the one that LeafPeek has, without the last changes, and there you can remove rows.
+- **After `"full"` from `saved()`** other files have taken the room meanwhile. Reading goes on, no change is taken, and the kit asks again every 10 seconds. Your own way out is `close()` and `open()`, as in `save` of the example: the database is then the one that LeafPeek has, without the last changes, and there you can remove rows.
 - **After `"full"`, `"too long"` and `"too much"` within `whole`** all of it is taken back, also when your function catches the error.
 
 **What is easily overlooked**
@@ -733,6 +757,9 @@ Put the file into `~/LeafPeekData/plugins`, beside the folders of other plugins.
 - **What is wrong with a manifest** stands in LeafPeek's log, `logs/core.log`, such as `the manifest: it needs a "version" of three numbers`. The plugin is then left out.
 - **Its files** lie in `~/LeafPeekData/plugin-data/<name>`, as they are, and you can look into them. They have the same limits there. A file that you put there yourself is not written over: a name that differs from it only in capital letters is refused.
 - **Its database** lies there too. It needs SQLite's program, which `npm ci` and `npm run build:store` make once in the repository's folder. Here the whole file is written anew each time, so changes go over every 5 seconds at most, and on a slow disk less often. `saved()` and `close()` write at once. When another program has changed the file, nothing is written over, and the database is `"over"`. Missing room stands in the plugin's log alone, and not on its page. And the plugin is never started anew for its memory.
+  - **While another program holds the file,** or has begun to change it with SQLite, and while the disk is full, `saved()` fails with `"not saved"`. The changes stay, you can go on changing, and it is tried again every 10 seconds.
+  - **The plugin's end does not wait for that longer than some seconds.** If the file is still held then, or the disk still full, the last changes are lost, and the log says so. The file is whole.
+  - **Use the folder with one LeafPeek at a time.** LeafPeek itself sees to that, but on a disk that knows no locks, such as some network drives, it cannot, and two would lose changes of each other's.
 - **An error while the plugin starts** stands in its panel and in its log.
 - **`console.log`** writes into the plugin's log, `logs/plugins/<name>.log`, and never between the messages.
 - **An error in a timer** or in a promise is told in the log, and the plugin goes on.
