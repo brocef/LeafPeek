@@ -73,3 +73,15 @@ The owner: "I want you to brainstorm with a variety of agents the proper design 
 - **The rule:** reading the screen is stateless, the core has the state, and a snapshot is applied to it. An exception stands only where it is shown that there is no other way, and is named with its reason.
 - **The way:** a map of the facts first; then several designs made apart from each other, by different models; then one design from them, which others try to break; then the owner decides. Nothing is built before that.
 - **The measure:** that it is right, and that somebody who builds a reader or a plugin finds it obvious.
+
+## Added 2027-01-02: plugins and the core can be worked on at the same time
+
+The owner: "if we have one agent working on plugins and, let's say, user-facing capabilities, and you're working on the underlying core architecture, we should be able to do both at once if we have good API and abstraction layers. If we find that we cannot work on features and plugins while you change the core architecture and state representation, then we didn't do a good job creating an interface."
+
+So this is a measure of the design too:
+
+- **What plugins see is an interface of its own,** apart from how the core reads, keeps and represents what it knows. The core's inside can change without a change in any plugin.
+- **Each design shows it:** which of today's plugins would have to change, and why; and how a plugin written against the interface goes on working while the core's state is rebuilt behind it.
+- **It is tried in practice.** Plugins are worked on while the core is rebuilt. Each time that one has to wait for the other is written down here, as a sign of a gap in the interface.
+
+**Known so far:** the plugins' part of the full item table waits. Its rules for an item that is not certain exist in the Progression Tracker and Party Quester alone, since the core does not keep what it knew.

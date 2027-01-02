@@ -1,0 +1,6 @@
+tcw-version: 4.5.0
+title: Each of LeafPeek's own plugins is a project of its own with its own README,
+  and LeafPeek's README is for plugin developers
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-30-players-run-leafpeek-in-the-browser-plugins-stand-apart-from-the-core-and-the-overlay-only-draws
