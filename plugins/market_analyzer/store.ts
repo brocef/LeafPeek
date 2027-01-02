@@ -7,14 +7,15 @@
 //   Where that lasts, and one behind it can be written, it is the visit's own fault: one that is too large in itself would hold up the rest for good.
 // - **The database is over,** since somebody else changed the file or SQLite broke: it is opened again as LeafPeek has it, which can be an older state. All that was not saved is written anew. Each write looks whether the store still has
 //   the visit, so none is there twice (store/writing.ts).
-// - **Any other error is the visit's own:** it is dropped, or it would hold up the rest for good.
+// - **Any other error is the visit's own:** it is dropped, or it would hold up the rest for good. It can come back with what is seen later, as long as no later visit of its own shop has a record.
 //
 // Nothing here asks what time it is, and nothing throws.
 import type { Database, LeafPeek } from "@leafpeek/plugin-kit";
 import type { OneLook } from "./looks.js";
+import { isOfShop, shopOf } from "./store/before.js";
 import { openStore } from "./store/opening.js";
 import { problemOf } from "./store/problem.js";
-import { type Items, leaveVisit, writeChannel, writeLook, writeStocked, writeVisit } from "./store/writing.js";
+import { type Items, isStored, leaveVisit, writeChannel, writeLook, writeStocked, writeVisit } from "./store/writing.js";
 import type { Visit } from "./visit.js";
 import { type Shop, type ToWrite, isShop } from "./visits.js";
 
@@ -30,11 +31,15 @@ export type Trouble = NonNullable<ReturnType<typeof problemOf>> | "not opened";
 /** One thing that is written. A visit that is being stocked is only noted, and has a record from its opening on. */
 type One =
   | { readonly does: "visit"; readonly what: Visit; readonly ended: boolean }
-  | { readonly does: "note" | "channel"; readonly what: Visit }
+  /** "leave": it was given up or dropped, and the store is readied for what comes after it (`leaveVisit`). */
+  | { readonly does: "note" | "channel" | "leave"; readonly what: Visit }
   | { readonly does: "look"; readonly what: OneLook };
 
 /** Whether the newer one makes the older one needless. A channel alone does not say what its visit does. */
 const isSame = (one: One, other: One): boolean => one.what === other.what && (one.does === "channel") === (other.does === "channel");
+
+/** Whether the newer one goes in the older one's place. A visit that was left has its place still. A shop that was stocked and is open now comes to the end: its record begins only then. */
+const keepsPlace = (older: One, newer: One): boolean => { const [one, other] = [older, newer].map(({ does }) => (does === "leave" ? "visit" : does)); return one === other; };
 
 /** One that was written. */
 interface Written { readonly one: One; /** How many writes there were with this one. */ readonly made: number }
@@ -74,6 +79,8 @@ export class Records {
   #lost: One["what"][] = [];
   /** What was passed over and given up. It is not written any more, or it would get a number after later ones. */
   readonly #gone = new WeakSet<One["what"]>();
+  /** Of each dropped visit, the same seller's visits that were written since. */
+  readonly #since = new Map<Visit, Visit[]>();
   /** The openings of the own shop that have no record, since they could not be written. */
   #openings: Visit[] = [];
   #isClosed = false;
@@ -86,7 +93,7 @@ export class Records {
   get db(): Database | null { return this.#db; }
 
   /** How many visits and looks LeafPeek has not said yet that it has. They can be lost if the page is closed now. A note and a channel are none. */
-  get unsaved(): number { return new Set([...this.#written.map(({ one }) => one), ...this.#waits].filter(({ does }) => does === "visit" || does === "look").map(({ what }) => what)).size; }
+  get unsaved(): number { return new Set([...this.#written.map(({ one }) => one), ...this.#waits].filter(({ does, what }) => (does === "visit" || does === "look") && !this.#lost.includes(what)).map(({ what }) => what)).size; }
 
   /** How many could not be written at all. */
   get lost(): number { return this.#lost.length; }
@@ -157,14 +164,14 @@ export class Records {
 
   /**
    * One that waits already keeps its place, as in `#written`: a shop that was left and looked into again would else get a higher number than the one between, though it was seen before it. A shop that was noted and is open now comes to
-   * the end: its record begins only then.
+   * the end: its record begins only then (`keepsPlace`).
    */
   #wait(one: One): void {
     if (this.#gone.has(one.what)) return;
     const at = this.#waits.findIndex((other) => isSame(one, other));
-    if (at >= 0 && this.#waits[at]!.does === one.does) this.#waits[at] = one;
+    if (at >= 0 && keepsPlace(this.#waits[at]!, one)) this.#waits[at] = one;
     else this.#waits = [...this.#waits.filter((_, place) => place !== at), one];
-    this.#lost = this.#lost.filter((what) => what !== one.what); // it is tried again
+    if (one.does !== "channel") this.#lost = this.#lost.filter((what) => what !== one.what); // it is tried again
   }
 
   #isOver(since: number): boolean { return Math.abs(this.#now - since) >= AGAIN; } // the clock can be set back
@@ -188,6 +195,17 @@ export class Records {
     const passed: One[] = [];
     for (const one of [...this.#waits]) {
       try {
+        if (one.does === "leave") {
+          if (!this.#leaves(db, one.what)) return;
+          this.#waits = this.#waits.filter((other) => other !== one);
+          continue;
+        }
+        if (one.does === "visit" && this.#isTooLate(db, one.what)) {
+          this.#gone.add(one.what);
+          this.#since.delete(one.what);
+          this.#drops(one, "a later visit to the shop is there already");
+          continue;
+        }
         this.#write(db, one);
       } catch (error) {
         const why = problemOf(error);
@@ -216,17 +234,41 @@ export class Records {
     }
   }
 
-  /** Readies the store for what comes after a visit that cannot be written. False: nothing can be written now. */
+  /**
+   * Whether a dropped visit would get a number after a later visit of its own shop: that one was compared with the one before both, and its sales would be stored twice. Its own shop is the one that it is compared with.
+   */
+  #isTooLate(db: Database, visit: Visit): boolean {
+    const later = this.#since.get(visit);
+    if (!later?.length || isStored(db, visit)) return false;
+    const shop = shopOf(db, visit);
+    return shop !== null && later.some((one) => isStored(db, one) && isOfShop(db, shop, one.number!));
+  }
+
+  /**
+   * Readies the store for what comes after a visit that cannot be written. False: nothing can be written now.
+   *
+   * It is kept in the visit's place among what is not saved, since a note can be lost with the database too. That a record is ended need not be: whoever opens the store ends all (store/opening.ts).
+   */
   #leaves(db: Database, visit: Visit): boolean {
+    const leave: One = { does: "leave", what: visit };
+    let isNoted = false;
     try {
-      if (leaveVisit(db, visit) && !this.#openings.includes(visit)) this.#openings.push(visit);
+      if (leaveVisit(db, visit) && !this.#openings.includes(visit)) {
+        isNoted = true;
+        this.#openings.push(visit);
+      }
     } catch (error) {
       const why = problemOf(error);
-      if (why === "over") this.#ends();
-      else if (why === "full" || why === "too long" || why === "too much") this.#refused = { when: this.#now, why };
-      else return true;
-      return false;
+      if (why === "over") {
+        this.#ends();
+        return false;
+      }
+      if (why === "full" || why === "too long" || why === "too much") {
+        this.#refused = { when: this.#now, why };
+        return false;
+      }
     }
+    if (isNoted || this.#written.some(({ one }) => one.does !== "leave" && isSame(one, leave))) this.#keeps(leave);
     return true;
   }
 
@@ -240,6 +282,7 @@ export class Records {
   #drops(one: One, why: string): void {
     this.#waits = this.#waits.filter((other) => other !== one);
     if (one.does !== "channel") this.#lost.push(one.what);
+    if (one.does === "visit" && !this.#gone.has(one.what) && !this.#since.has(one.what)) this.#since.set(one.what, []);
     this.#of.log(`a ${one.does === "look" ? "look at a shop" : "shop visit"} could not be written: ${why}`);
   }
 
@@ -251,9 +294,13 @@ export class Records {
       case "look": writeLook(db, items, one.what); break;
       case "channel": writeChannel(db, one.what);
     }
+    this.#keeps(one);
+  }
+
+  /** Until it is saved. */
+  #keeps(one: One): void {
     const its: Written = { one, made: (this.#made += 1) }, at = this.#written.findIndex(({ one: other }) => isSame(other, one));
-    // It keeps its place, but for a shop that was stocked and is open now: its record comes after all that was written since the note
-    if (at >= 0 && this.#written[at]!.one.does === one.does) this.#written[at] = its;
+    if (at >= 0 && keepsPlace(this.#written[at]!.one, one)) this.#written[at] = its;
     else this.#written = [...this.#written.filter((_, place) => place !== at), its];
   }
 
@@ -268,6 +315,8 @@ export class Records {
       throw error;
     }
     this.#openings = this.#openings.filter((one) => !isShop(one, visit));
+    this.#since.delete(visit);
+    for (const [dropped, later] of this.#since) if (dropped.seller === visit.seller && !later.includes(visit)) later.push(visit);
   }
 
   /** Asks LeafPeek to have all that was written so far. */
@@ -285,10 +334,16 @@ export class Records {
     });
   }
 
-  /** Nothing can be done with the database any more. What is not saved is written anew once it is open again, before all that waited, and with the newest that is known of each. */
+  /**
+   * Nothing can be done with the database any more. What is not saved is written anew once it is open again, before all that waited, and with the newest that is known of each.
+   *
+   * Of a visit that was given up or dropped only that it was left. Whether it has a record then, the file says that is opened. A look or a channel of one is left out.
+   */
   #ends(): void {
     this.#db = null;
-    const newest = (one: One): One => this.#waits.find((other) => isSame(other, one)) ?? one, again = this.#written.map(({ one }) => newest(one));
+    const isLeftOut = ({ does, what }: One): boolean => (does === "look" || does === "channel") && (this.#gone.has(what) || this.#lost.includes(what)), left = this.#written.filter(({ one }) => one.does === "leave").map(({ one }) => one.what);
+    this.#openings = this.#openings.filter((visit) => !left.includes(visit)); // their notes can be gone, and are made anew
+    const newest = (one: One): One => this.#waits.find((other) => isSame(other, one)) ?? one, again = this.#written.filter(({ one }) => !isLeftOut(one)).map(({ one }) => newest(one));
     this.#waits = [...again, ...this.#waits.filter((one) => !again.includes(one))];
     [this.#written, this.#unsaved] = [[], null];
     this.#refused = { when: this.#now, why: "over" };

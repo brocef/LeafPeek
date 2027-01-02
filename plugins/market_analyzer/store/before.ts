@@ -94,6 +94,10 @@ export function shopOf(db: Asked, { seller, server }: Shop): StoredShop | null {
   return { seller: its.id, worlds: [...(number === undefined ? [] : [number]), ...(known.length === 1 ? [null] : [])] };
 }
 
+/** Whether the visit with this number is one of the shop's, so that the shop's other visits are compared with it. */
+export const isOfShop = (db: Asked, { seller, worlds }: StoredShop, number: number): boolean =>
+  worlds.some((world) => db.ask("select 1 as one from visit where id = ? and seller = ? and world is ?", [number, seller, world]).length > 0);
+
 /**
  * Whether a visit with a higher number than this one is gone. Only summing up takes visits away, and no number is given twice (tables.ts). So a visit that was written later than this one is summed up already.
  */

@@ -1237,6 +1237,195 @@ describe("a visit is given up, or dropped for an error of its own", () => {
     expect([await folder.sold(), await folder.asked("select * from stocked"), game.records.lost]).toEqual([[["Opal", 1], ["Opal", 1]], [], 0]);
   });
 
+  /** Seller A's 10 are saved and so are the 6 after it. Of the visit after that an earlier version is written and not saved, and then it is given up, since Seller C's behind it can be written. */
+  async function givenUp(): Promise<{ game: Game; folder: Folder }> {
+    const folder = new Folder(), game = await Game.start(folder);
+    await game.look(other(10), 4);
+    await game.close(ANOTHER);
+    folder.refuses = "failed";
+    await game.look(other(6), 30);
+    refused(game, "too much");
+    await game.look(Large(other(6)), 30);
+    await game.look(shop("Seller C", [["Garnet", 5]]), 2);
+    await game.close(1);
+    for (let n = 0; n < 4; n += 1) { game.now += AGAIN; game.records.take([], null, game.now); }
+    expect([game.records.lost, game.records.trouble]).toEqual([1, "not saved"]);
+    return { game, folder };
+  }
+  /** Somebody else has written the file: the store is over, and opened again. */
+  const isOver = async (game: Game, folder: Folder, times = 1): Promise<void> => {
+    folder.refuses = null;
+    folder.touch();
+    const openings = game.openings + times - 1;
+    if (times > 1) folder.onHandOver = (isTaken) => { if (!isTaken && game.openings < openings + 1) folder.touch(); };
+    for (let n = 0; n < 20 && (game.openings === openings || n < 4); n += 1) await game.show(null, AGAIN); // the kit hands over less and less often
+    for (let n = 0; n < 2; n += 1) await game.show(null, AGAIN);
+    expect(game.openings).toBe(openings + 1);
+  };
+
+  test("then the database is over, and it still takes too much: nothing behind it waits, and it is lost once", async () => {
+    const { game, folder } = await givenUp();
+    await isOver(game, folder);
+    expect([(await folder.visits()).map(([seller]) => seller), game.records.lost, game.records.unsaved, game.records.trouble]).toEqual([[OTHER, "Seller C"], 1, 0, null]);
+    await game.look(other(6), 4);
+    await game.goodbye();
+    expect([await folder.sold(), game.log.filter((line) => line.includes("could not be kept"))]).toEqual([[["Opal", 4]], ["1 shop visit could not be kept"]]);
+  });
+
+  test("then the database is over, and it could be written now: it stays lost, and what sold is stored once", async () => {
+    const { game, folder } = await givenUp();
+    refused(game, null);
+    await isOver(game, folder);
+    await game.look(other(6), 4);
+    await game.goodbye();
+    expect([await folder.sold(), await folder.visits(), game.records.lost]).toEqual([[["Opal", 4]], [[OTHER, 1], ["Seller C", 1], [OTHER, 1]], 1]);
+  });
+
+  /** With a file that somebody else can write. */
+  async function begun(): Promise<{ game: Game; folder: Folder }> {
+    const folder = new Folder(), game = await Game.start(folder);
+    await game.look(shop("Seller D", [["Garnet", 5]]), 4);
+    await game.close(ANOTHER);
+    return { game, folder };
+  }
+
+  test("a look that was dropped is not written again after over, and is lost once", async () => {
+    const { folder, game } = await begun();
+    folder.refuses = "failed";
+    await game.look(shop(null, [["Opal", 10]]), 8);
+    expect(game.records.unsaved).toBe(1);
+    game.refusesAt = { sql: "unnamed", what: "refused" };
+    await game.look(shop(null, [["Opal", 9]]), 30);
+    await game.close(ANOTHER);
+    expect([game.records.lost, game.records.unsaved]).toEqual([1, 0]);
+    game.refusesAt = null;
+    await isOver(game, folder);
+    expect([await folder.asked("select id from unnamed"), game.records.lost, game.records.unsaved]).toEqual([[], 1, 0]);
+  });
+
+  /** Yesterday 100, saved. Today nothing is saved: the note fails, and the opening with 60 is refused. */
+  async function openingUnsaved(): Promise<{ game: Game; folder: Folder }> {
+    const folder = new Folder(), game = await Game.start(folder);
+    await game.look(own(100), 4);
+    await game.close(80_000);
+    folder.refuses = "failed";
+    game.refuses = "full";
+    await game.look(own(60, "stocking"), 4);
+    [game.refuses, game.refusesTitle] = [null, { title: game.now, what: "refused" }];
+    await game.look(own(60), 30);
+    return { game, folder };
+  }
+
+  test("the own shop's opening was never written, and the database is over before its note is saved: no sale is made up, also not by a new start", async () => {
+    const { game, folder } = await openingUnsaved();
+    await game.close(1);
+    await isOver(game, folder, 2); // the second time before the note is saved that was made anew
+    expect(await folder.asked("select seller from stocked")).toEqual([[ME]]);
+    const again = await Game.start(folder, game.kill() + ANOTHER);
+    for (const count of [59, 58]) await again.look(own(count), 60);
+    await again.goodbye();
+    expect(await folder.sold()).toEqual([["Opal", 1]]);
+  });
+
+  test("the same, and sold from before it is over", async () => {
+    const { game, folder } = await openingUnsaved();
+    for (const count of [59, 58]) await game.look(own(count), 60);
+    folder.refuses = null;
+    folder.touch();
+    await game.look(own(58), 60);
+    await game.close(ANOTHER);
+    await game.goodbye();
+    expect([game.openings, await folder.sold(), await folder.asked("select * from stocked"), game.records.lost]).toEqual([2, [["Opal", 1]], [], 1]);
+  });
+
+  test("dropped, and written after all before the database is over: it keeps its place before the one between", async () => {
+    const { folder, game } = await begun();
+    folder.refuses = "failed";
+    await game.look(other(10), 4);
+    refused(game, "refused");
+    await game.look(Large(other(10)), 30);
+    await game.look(shop("Seller C", [["Garnet", 5]]), 4);
+    refused(game, null);
+    await game.look(Large(other(9)), 30);
+    expect([game.records.db!.ask("select seller from visit order by id").length, game.records.lost]).toEqual([3, 0]);
+    await game.close(1);
+    await isOver(game, folder);
+    expect([(await folder.visits()).map(([seller]) => seller), game.records.lost]).toEqual([["Seller D", OTHER, "Seller C"], 0]);
+  });
+
+  test("dropped, and seen again while the store is being opened anew: it keeps its place too", async () => {
+    const { folder, game } = await begun();
+    folder.refuses = "failed";
+    await game.look(other(10), 4);
+    refused(game, "refused");
+    await game.look(Large(other(10)), 30);
+    const visit = game.visits.open!;
+    await game.look(shop("Seller C", [["Garnet", 5]]), 4);
+    await game.close(1);
+    [folder.refuses, game.failsToOpen] = [null, true];
+    folder.touch();
+    for (let n = 0; n < 20 && game.records.db; n += 1) await game.show(null, AGAIN);
+    expect(game.records.db).toBe(null);
+    refused(game, null);
+    game.records.take([[visit, true]], null, game.now);
+    game.failsToOpen = false;
+    await isOverNow(game);
+    expect([(await folder.visits()).map(([seller]) => seller), game.records.lost]).toEqual([["Seller D", OTHER, "Seller C"], 0]);
+  });
+  const isOverNow = async (game: Game): Promise<void> => { for (let n = 0; n < 3; n += 1) await game.show(null, AGAIN); };
+
+  test("dropped without a record: it comes back with all that is seen later, also after another shop", async () => {
+    const folder = new Folder(), game = await Game.start(folder);
+    refused(game, "refused");
+    await game.look(Large(other(10)), 4);
+    await game.look(shop("Seller C", [["Garnet", 5]]), 4);
+    expect(game.records.lost).toBe(1);
+    refused(game, null);
+    await game.look(Large(other(9)), 30);
+    await game.goodbye();
+    expect([(await folder.visits()).map(([seller]) => seller), await folder.asked("select count from offer where price = 800 order by visit"), game.records.lost]).toEqual([["Seller C", OTHER], [[5], [10], [9]], 0]);
+  });
+
+  /** A dropped visit without a record is handed in again after a later one of the same seller, with these worlds. */
+  async function comesLate(first: string | null, later: string | null, ...others: string[]): Promise<unknown> {
+    const folder = new Folder(), game = await Game.start(folder);
+    await game.look({ ...other(10), world: later }, 4);
+    for (const world of others) { await game.close(ANOTHER); await game.look({ ...other(10), world }, 4); }
+    await game.close(ANOTHER);
+    refused(game, "refused");
+    await game.look({ ...Large(other(6)), world: first }, 4);
+    const visit = game.visits.open!;
+    await game.close(ANOTHER);
+    await game.look({ ...other(6), world: later }, 4);
+    await game.close(ANOTHER);
+    refused(game, null);
+    const before = (await folder.visits()).length;
+    for (let n = 0; n < 2; n += 1) { game.records.take([[visit, true]], null, game.now); await game.passes(AGAIN); }
+    return [(await folder.visits()).length - before, (await folder.sold()).length, game.records.lost, game.records.unsaved];
+  }
+
+  test("dropped without a record, and a later visit of its own shop has one: it stays lost, and nothing is stored twice", async () => {
+    expect(await comesLate("Scania", "Scania")).toEqual([0, 1, 1, 0]);
+  });
+
+  test("its own shop is the one that a visit is compared with, also where a world reads only later", async () => {
+    expect(await comesLate(null, "Scania")).toEqual([0, 1, 1, 0]); // the seller was seen in Scania alone
+    expect(await comesLate("Scania", null)).toEqual([0, 1, 1, 0]);
+    expect(await comesLate(null, "Scania", "Bera")).toEqual([1, 1, 0, 0]); // in two: nobody knows of which it is, and it goes with those of none
+    expect(await comesLate("Bera", "Scania", "Bera")).toEqual([1, 2, 0, 0]); // another shop
+  });
+
+  test("a channel that is learned later does not take a dropped visit off the lost ones", async () => {
+    const folder = new Folder(), game = await Game.start(folder);
+    refused(game, "refused");
+    await game.look(Large(other(10)), 4);
+    const visit = game.visits.open!;
+    await game.close(ANOTHER);
+    game.records.place([visit], game.now);
+    await game.passes(AGAIN);
+    expect([await folder.visits(), game.records.lost]).toEqual([[], 1]);
+  });
+
   test("what was given up is not written any more, and the next visit to the shop is", async () => {
     const folder = new Folder(), game = await Game.start(folder);
     refused(game, "too much");

@@ -134,6 +134,9 @@ const isStill = (db: Writing, table: "visit" | "unnamed", number: number | null,
 
 const OF_SELLER = (seller: string): readonly [sql: string, value: string] => ["seller = (select id from seller where name = ?)", seller];
 
+/** Whether the visit has a record. */
+export const isStored = (db: Writing, { number, started, seller }: Visit): boolean => isStill(db, "visit", number, started, OF_SELLER(seller));
+
 /** Does it whole, and lets what is written have its number only then. */
 function numbered(db: Writing, its: { number: number | null }, does: () => number): void {
   const before = its.number;
@@ -158,10 +161,10 @@ function clear(db: Writing, tables: readonly string[], column: "visit" | "unname
  * @returns whether it is the own shop's opening and has no record. The next part must not be compared with the shop before then. The shop is noted as being stocked again, so that this holds after a new start too
  */
 export function leaveVisit(db: Writing, visit: Visit): boolean {
-  const isStored = isStill(db, "visit", visit.number, visit.started, OF_SELLER(visit.seller)), isOpening = visit.opened || visit.missed;
-  if (isStored) db.change("update visit set finished = 1 where id = ?", [visit.number]);
+  const hasRecord = isStored(db, visit), isOpening = visit.opened || visit.missed;
+  if (hasRecord) db.change("update visit set finished = 1 where id = ?", [visit.number]);
   else if (isOpening) writeStocked(db, visit);
-  return !isStored && isOpening;
+  return !hasRecord && isOpening;
 }
 
 /**
@@ -172,7 +175,7 @@ export function leaveVisit(db: Writing, visit: Visit): boolean {
  */
 export function writeVisit(db: Writing, items: Items, visit: Visit, ended: boolean): void {
   numbered(db, visit, () => {
-    if (!isStill(db, "visit", visit.number, visit.started, OF_SELLER(visit.seller))) visit.number = null;
+    if (!isStored(db, visit)) visit.number = null;
     // First all questions, while its old rows are still there: they ask nothing of this visit
     const shop = shopOf(db, visit), found = shop && comparedWith(db, shop, visit.number), record = found === null ? null : recordOf(db, found);
     const { was } = compare(visit.compared && record ? record.rows : null, visit.rows, visit.unsure), before = shop && lastFinished(db, shop, belowOf(visit.number));
@@ -228,8 +231,8 @@ export function writeStocked(db: Writing, shop: Shop): void {
 }
 
 /** Writes the channel of a visit that was stored without one. */
-export function writeChannel(db: Writing, { number, seller, started, channel }: Visit): void {
-  if (isStill(db, "visit", number, started, OF_SELLER(seller))) db.change("update visit set channel = ? where id = ? and channel is null", [channel, number]);
+export function writeChannel(db: Writing, visit: Visit): void {
+  if (isStored(db, visit)) db.change("update visit set channel = ? where id = ? and channel is null", [visit.channel, visit.number]);
 }
 
 /** Writes a look with its rows, in the place of what was written of it before. */
