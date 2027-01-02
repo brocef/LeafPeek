@@ -60,6 +60,17 @@ export class Asks {
     for (const sessionId of frames) await this.ask("Target.detachFromTarget", { sessionId });
   }
 
+  /** The same for the page and the workers in it, LeafPeek's reader among them. */
+  async clearsPage(session) {
+    const workers = [], hear = (method, params) => { if (method === "Target.attachedToTarget" && params.targetInfo.type === "worker") workers.push(params.sessionId); };
+    this.#hears.add(hear);
+    await this.ask("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, session);
+    this.#hears.delete(hear);
+    if (workers.length === 0) throw new Error("the browser showed no worker of the page: what was not cleared up would be counted");
+    for (const one of [session, ...workers]) await this.ask("HeapProfiler.collectGarbage", {}, one);
+    await this.ask("Target.setAutoAttach", { autoAttach: false, waitForDebuggerOnStart: false, flatten: true }, session);
+  }
+
   /** The memory of the page's process and of that in which the plugins run, as the browser's own Task Manager counts it: what each has for itself alone. */
   async memory(session) {
     const events = [];

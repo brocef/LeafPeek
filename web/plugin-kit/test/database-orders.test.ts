@@ -1,29 +1,52 @@
-// Plays a plugin's database in orders by chance, with LeafPeek's own reader at the other end: what the plugin does between any two messages, answers that are lost, refusals, room that goes and comes, somebody else who changes the
+// Plays a plugin's database in orders by chance, with LeafPeek's own reader at the other end, and with a folder of the disk as in Node: what the plugin does between any two messages, answers that are lost, refusals, room that goes and comes, somebody else who changes the
 // file, a program that breaks, and `close` at any moment. After each hand-over that was taken LeafPeek's file has to be the one that SQLite had at the moment of the copy, in every byte. And no change is ever lost without the plugin
 // being told.
 //
 //     LEAFPEEK_DATABASE_SECONDS=60 npx vitest run test/database-orders.test.ts        in web/plugin-kit, for other orders and longer
 //     LEAFPEEK_DATABASE_SEED=17 npx vitest run test/database-orders.test.ts           one order alone, which a failure names
+import { readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { PART, Program, moduleOf } from "../src/database-program.js";
 import type { Database, DatabaseError } from "../src/index.js";
-import { NO_CARGO, NO_STORE, buildReader, hasCargo, inTheReader, kitAt, store } from "./database-places.js";
+import { type End, NO_CARGO, NO_STORE, buildReader, hasCargo, inTheReader, kitAt, onTheDisk, store } from "./database-places.js";
 
 /** Given by who runs Node. */
 const { LEAFPEEK_DATABASE_SECONDS: SECONDS, LEAFPEEK_DATABASE_SEED: SEED } = process.env;
 const ORDERS = 150, DB = "made-up.sqlite3", MOST = 5_000_000;
-const why = !store ? NO_STORE : !hasCargo ? NO_CARGO : null;
 /** The calls of the program (rust/kit-store/src/program.rs): a file comes in, a look, and all that the second copy is asked too. */
 const [BEGIN, PAGES, LOOK, MIRRORED] = [3, 4, 14, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]];
 const NOW = 1_800_000_000_000;
 
-let reader: ReturnType<typeof inTheReader>;
+/** `touch`: somebody else does something to the file. It gives whether that makes another file of it. `anew` empties it. */
+type Ordered = End & { touch(name: string): Promise<boolean>; anew(): Promise<void>; stop(): void };
+function aDisk(): Ordered {
+  const made = () => onTheDisk({ fs: { fsyncSync: () => undefined } }); // no order has a power cut in it
+  let disk = made(), touched = 0;
+  const end = {
+    ...disk,
+    /** In turn another time alone, and another byte too: the last one of the number that a plugin gives its tables, by which the rows stay as they are. */
+    touch: async (name: string) => {
+      const at = join(disk.at, name), isAnother = (touched += 1) % 2 === 0;
+      if (isAnother) { const file = readFileSync(at); file[63]! ^= 1; writeFileSync(at, file); }
+      utimesSync(at, 0, touched);
+      return isAnother;
+    },
+    anew: async () => { disk.stop(); disk = made(); Object.assign(end, disk, { stop: () => disk.stop() }); },
+  };
+  return end;
+}
+
+const ends: Record<string, Ordered | undefined> = {};
 beforeAll(() => {
-  if (why) return;
+  if (!store) return;
+  ends.disk = aDisk();
+  if (!hasCargo) return;
   buildReader();
-  reader = inTheReader();
+  const reader = inTheReader();
+  ends.reader = { ...reader, touch: async (name) => { await reader.touch(name); return true; } };
 }, 900_000);
-afterAll(() => reader?.stop());
+afterAll(() => { for (const end of Object.values(ends)) end?.stop(); });
 
 /** Numbers by chance that are the same for the same seed (mulberry32). */
 function chanceOf(seed: number): { below(most: number): number; is(of: number): boolean; one<T>(of: readonly T[]): T } {
@@ -67,7 +90,7 @@ interface Seen { taken: number; lost: number; refused: number; full: number; ove
 interface Moment { file: Uint8Array; rows: ReadonlySet<number>; made: number }
 
 /** One order. Everything in it follows from the seed. */
-async function play(seed: number, seen: Seen): Promise<void> {
+async function play(reader: Ordered, seed: number, seen: Seen): Promise<void> {
   const chance = chanceOf(seed), module = moduleOf(store!);
   await reader.anew();
   let db: Database | null = null, breaks = false, isCalm = false, othersHave = false, isAnother = false;
@@ -153,8 +176,7 @@ async function play(seed: number, seen: Seen): Promise<void> {
     if (isCalm) return;
     if (chance.is(0.06)) await fill(othersHave ? 0 : MOST - chance.one([200_000, 1_000_000, 2_000_000]));
     if (kept.file.length > 0 && chance.is(0.01)) {
-      isAnother = true;
-      await reader.touch(DB);
+      isAnother = await reader.touch(DB) || isAnother;
     }
   }
 
@@ -246,13 +268,13 @@ async function play(seed: number, seen: Seen): Promise<void> {
   }
 }
 
-test.skipIf(why !== null)(`in any order LeafPeek has every byte of what it took, and the plugin knows of every change that it did not take${why ? `: ${why}` : ""}`, async () => {
+for (const [where, what, why] of [["reader", "LeafPeek's reader", !store ? NO_STORE : hasCargo ? null : NO_CARGO], ["disk", "the disk", NO_STORE]] as const) test.skipIf(why !== null)(`in any order ${what} has every byte of what it took, and the plugin knows of every change that it did not take${why ? `: ${why}` : ""}`, async () => {
   const seen: Seen = { taken: 0, lost: 0, refused: 0, full: 0, over: 0, broke: 0, pieces: 0, closed: 0, changes: 0 };
   const until = SECONDS ? performance.now() + Number(SECONDS) * 1000 : null, first = SEED ? Number(SEED) : SECONDS ? Date.now() % 1_000_000_000 : 1;
   let played = 0;
   for (; SEED ? played < 1 : until ? performance.now() < until : played < ORDERS; played += 1) {
     try {
-      await play(first + played, seen);
+      await play(ends[where]!, first + played, seen);
     } catch (error) {
       throw new Error(`with LEAFPEEK_DATABASE_SEED=${first + played}: ${error instanceof Error ? error.stack : String(error)}`, { cause: error });
     }

@@ -9,7 +9,7 @@ const FIRST_LINE = "SQLite format 3\0";
 /** Bytes at the beginning of each database that say what it is. */
 const HEADER = 100;
 /** What SQLite lays beside a database in which it writes. */
-const JOURNALS = ["-journal", "-wal"];
+export const JOURNALS = ["-journal", "-wal"];
 
 const STAYS = 'It was not opened, and stays as it is. leafpeek.files.move can put it aside, under another name that ends in ".sqlite3"';
 const damaged = (why: string, cause?: unknown): DatabaseError => databaseError("damaged", `the file is no database that can be read: ${why}. ${STAYS}`, cause);

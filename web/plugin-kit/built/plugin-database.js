@@ -2,19 +2,19 @@
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // 289786be405616f93a7983b4c47258cd0e8333fe8204dc08c955a8d1952a87be web/plugin-kit/scripts/shut-in.mjs
 // e5322a6387c010d1137b99ba075297015c5f3a30c1ffb4300351b9e9e6070d75 web/plugin-kit/src/database-error.ts
-// 48849066b9eb55ede85987681e5df5935683bde0afb1a43fc0b17bdb70fa4002 web/plugin-kit/src/database-opening.ts
+// 8199f4d6a3eda47e7884b43200bb3ae0fe502ba241ab7e3a1af6da6387e2621a web/plugin-kit/src/database-opening.ts
 // c9faaf627a2aebebb02b40c400f3faafed6bd313b460fb17b219889e469eec9a web/plugin-kit/src/database-program.ts
-// 794a803444a905d0f2451cbfd243760eff9196f55941689acbace65b8e479291 web/plugin-kit/src/database-saving.ts
-// 80654d3e66b2bd015e8345fee955e1dc272b76238384f6070b8ff212dd4a4ddc web/plugin-kit/src/database.ts
+// 857c15ecc9256544c4018f66129308d151501eeb9c503b3be4b34d62103c485d web/plugin-kit/src/database-saving.ts
+// f2a6884a375c3fad92da3ff7aa3d44e32958742011fb9b6a9cfa69078362ea6b web/plugin-kit/src/database.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
-// e4f449008146acdb50eba4a482aa6e86ebc7433854e4da46a7f8c92fd669fa87 web/plugin-kit/src/files.ts
+// 733701559a40aee2debfcc5d023fbada2530aee2810ec135a7dac29bb9ca1c70 web/plugin-kit/src/files.ts
 // 3ff54204ae5de721084221ea538e0c78003c548b45399dd08d0a6f1a4b3c9380 web/plugin-kit/src/manifest.ts
 // feb825cb5f2190803243f9941aa66621562839495d25ce5d406038282a61e1e0 web/plugin-kit/src/missing.ts
 // 52f0158d5fade7bd3c4863441152b14d6d889401703a2c5a96df95c032b04009 web/plugin-kit/src/panels.ts
 // 60cb1861a58208ba498bb3b971864e13923d3e04ea641d42da3f2dbfe49126ec web/plugin-kit/src/shut-in/database-script.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// 31fe510c6a9934abcfe7723410cdf7ded768c4aa72d2ae38576d68c0f2641e06 the rest of this file
+// 7b993563b30f24896b95fbe9f58b19f7bf96cada44a267b8ed2c1be68a698fc4 the rest of this file
 (function() {
 	// src/database-error.ts
 	/** An error for the plugin: the sentence for its author, and the kind for the plugin itself. */
@@ -318,7 +318,7 @@
 		return program;
 	}
 	// src/database-saving.ts
-	/** Milliseconds from a change, or from the last hand-over, to the next one. */
+	/** Milliseconds from a change, or from the last hand-over, to the next one, where the place says nothing else. */
 	var EVERY = 1e3;
 	/** Milliseconds until it is tried again after one that was refused. A change that is made meanwhile, and `saved()`, do not wait for it. */
 	var AGAIN = 1e4;
@@ -374,7 +374,7 @@
 		/** Something was changed, and is committed. */
 		changed() {
 			this.#made += 1;
-			if (!this.#goes && !this.#timer?.soon) this.#plan(EVERY);
+			if (!this.#goes && !this.#timer?.soon) this.#plan(this.#every(), true);
 		}
 		/** Is kept once LeafPeek has all that was changed so far. */
 		saved() {
@@ -419,8 +419,12 @@
 			this.#over = true;
 			for (const { fails } of this.#waits.splice(0)) fails(error);
 		}
-		#plan(milliseconds) {
-			const mine = this.#timer = { soon: milliseconds <= EVERY };
+		#every() {
+			return this.#of.place.every?.() ?? EVERY;
+		}
+		/** @param soon whether this is the usual time. A change does not wait for any other */
+		#plan(milliseconds, soon) {
+			const mine = this.#timer = { soon };
 			this.#of.place.after(() => {
 				if (this.#timer === mine) this.#go();
 			}, milliseconds);
@@ -432,7 +436,7 @@
 			let well = await this.#once();
 			while (!this.#over && this.#waits.length > 0) well = await this.#once();
 			this.#goes = false;
-			if (!this.#over && this.hasUnsaved) this.#plan(well ? EVERY : AGAIN);
+			if (!this.#over && this.hasUnsaved) this.#plan(well ? this.#every() : AGAIN, well);
 		}
 		/** One hand-over, or the question what became of the last. False when LeafPeek did not take it. Whoever waited when it began is told of that. */
 		async #once() {
@@ -1105,7 +1109,7 @@
 		async #open(name) {
 			const { place } = this.#of;
 			const refuses = (why) => databaseError("refused", `leafpeek.database.open: ${why}`);
-			if (!place) throw refuses("there are no databases here yet. In a test a plugin can have one, with playInTurn");
+			if (!place) throw refuses("the plugin has no place for files here, and so none for a database");
 			const wrong = wrongName(name);
 			if (wrong) throw refuses(sentenceOn(wrong));
 			if (!name.endsWith(".sqlite3")) throw refuses("the name of a database ends in \".sqlite3\", as in \"scans.sqlite3\"");
@@ -1158,6 +1162,7 @@
 				allKept: () => looksAtMemory(),
 				place: {
 					after: (call, milliseconds) => place.after(call, milliseconds),
+					every: place.every?.bind(place),
 					change: (piece) => inTurn(() => place.change(piece)),
 					stands: (its, wants) => inTurn(() => place.stands(its, wants))
 				}

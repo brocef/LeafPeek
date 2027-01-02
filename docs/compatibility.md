@@ -128,6 +128,16 @@ What such a reader keeps for the player lies there twice where the browser has s
 | Safari | Mac | Supported | The same in Playwright's WebKit 27.2, on the library's page over http alone. All plugins share one storage there, as said above. Not tried in Safari itself. | [on a page][t-ways-out], [on the site][t-site-ways-out] |
 | Chrome, Edge, Firefox | Windows | Untested | The test on the official web app was not run there. | |
 
+**A plugin's database** ([guide](plugins.md#a-database)) gives the same answers in each of these, and keeps every change over a new load of the page or a new start. None of LeafPeek's own plugins has one yet.
+
+| Where | Host system | Mark | Note | Evidence |
+|---|---|---|---|---|
+| Chrome, Edge | Mac, Windows | Supported | Tried in Chromium 159 without a window. On Windows the tests ran in Edge on 2027-01-01. Not tried in Chrome itself. | [in a page][t-database] |
+| Firefox | Mac | Supported | The same in Playwright's Firefox 159. | [in a page][t-database] |
+| Safari | Mac | Supported | The same in Playwright's WebKit 27.2, for LeafPeek's own plugins alone, since plugins from files are not loaded there. Not tried in Safari itself. | [in a page][t-database] |
+| `leafpeek run`, with Node 24 | Mac | Supported | | [with Node][t-database-node] |
+| `leafpeek run`, with Node 24 | Windows | Supported | The plugin's program was tried by itself on 2027-01-01, also with its file held by other programs, and not yet under `leafpeek run` with the game. | [with Node][t-database-node] |
+
 ### Learning items, the overlay and plugins
 
 | Feature | 1× interface | 2× interface | Note | Evidence |
@@ -406,6 +416,8 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [share-kit]: ../web/library/src/share/share.ts
 [shut-in]: browser-reader.md#how-a-plugin-is-shut-in
 [t-ways-out]: ../tests/browser/plugin-ways-out.test.mjs
+[t-database]: ../tests/browser/plugin-database.test.mjs
+[t-database-node]: ../tests/node/plugin-in-node.test.mjs
 [t-site-ways-out]: ../official-web-app/test/browser/plugin-ways-out.test.ts
 [t-browser-names]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_browser_names.py
 [t-before-play]: https://github.com/brocef/LeafPeek/blob/last-python/tests/test_before_play.py

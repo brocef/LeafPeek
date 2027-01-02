@@ -17,7 +17,7 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 | 9 | With Node, on the disk | 5, 8 | no |
 
 - **Steps 1 to 4 can begin at once.** All others need the program of step 1. The number from the Windows PC is there since 1 January 2027, and its way stays (S8). So step 5 may begin.
-- **The Market Analyzer's change-over** waits for the owner's answer on 400 MB (the spec's question 4). Nothing here does.
+- **The Market Analyzer's change-over** waited for the owner's answer on 400 MB (the spec's question 4). It came on 1 January 2027: the file stays in memory as it is built, and old records are summed up, to 10 to 14 MB for a year.
 - **Step 6 also needs the choice between the two ways of S2.** It is written here for way A, any plugin that asks. S2 has a table of what way B, LeafPeek's own alone, changes in it, in step 8, in the criteria and in the documents. Of step 3, which is built, B leaves the player's word `database` without use.
 - **Each step is merged by itself.** The numbers of 4 and 7 are comments on the item.
 - **Side by side:** what 2 and 3 change by hand lies in different places of the code. Both touch the built files (`web/plugin-kit/built/`, `web/library/reader/worker.js`, `leafpeek/host/web/app/`). Whoever is merged second runs the build commands again and commits what they write. Step 4 changes no file of the product.
@@ -404,15 +404,35 @@ So a player without such a plugin loads about 2,600 bytes less than after step 5
 
 ### 7. Measured in the browsers
 
-- **New:** `tests/browser/measure/database.mjs`, run by hand, and its line in `docs/browser-reader.md`. The large stores are made by `tests/made-database.mjs`, which gets sizes of 120 and 180 MB.
+- **New:** `tests/browser/measure/database.mjs`, run by hand, and its line in `docs/browser-reader.md`. The stores are made by `tests/made-database.mjs`: 14 MB as the usual size, since old market records are summed up (decided on 1 January 2027), and 120 and 179 MB as the large ones. Not 180, since the visits need some room too.
 - **What:** the table in S8, without its column for Node, which step 9 measures. And the memory after a change to every row, before and after the plugin was started anew (S6): that the browser gives it back is only assumed so far. Three runs each, load below 4 before each, the smallest and the largest written down.
 - **Done when** the numbers are a comment on this item and on the Market Analyzer's, with each limit held or named as missed (C16).
+
+#### As it was built
+
+1 January 2027. The numbers are in the spec, section 8.
+
+- **Node's column is measured here too,** by the same file, and not in step 9. So one run gives all.
+- **The reader's time** is taken around each message about a file, until the browser can give the reader's worker something else. Beside it stands the longest pause of any kind, while no picture comes: 10 ms at most.
+- **Memory is counted after clearing up,** in the plugin, the page and the reader's worker. Without that the page seemed to have 200 MB more.
+- **The data are laid in by a browser of their own,** which ends before the measured one begins.
+- **For Windows:** `node tests/browser/measure/database.mjs`, after `npm ci`, `npm run build` and `npm run build:kit`. It was not run there. WebKit is left out there, and the load is not known. With Node each visit writes the whole file, so three runs write some 10 GB.
 
 ### 8. Example, documents, records
 
 - **New:** `examples/plugins/boss-log.js`, a plugin with a database, and its test beside those of the other examples (C15).
 - **Changed:** the documents below; the records that `capabilities.yaml` names, by `tcw capabilities` and `tcw taxonomy`.
 - **Also:** the sentence in the parent's spec, section 6, that up to 15 seconds can be lost becomes what S4 says.
+
+#### As it was built
+
+1 January 2027. `boss-log.js` asks the player for the name of each boss that was killed. It shows a number for its tables, records that are summed up, `last`, and what the player reads without room.
+
+- **The guide shows the example whole,** as it does the others, so the same test runs both (C15).
+- **The guide says besides what the plan lists** that the whole database lies in memory, twice, and that a plugin sums up or removes what it no longer needs.
+- **`AGENTS.md` is not changed.** A line on `npm run build:store` would stand there, and the owner has to allow a change of that file themselves. `CONTRIBUTING.md` has it.
+- **`docs/displays.md` needed nothing:** steps 3 and 6 had written the words of the view already.
+- **`host/isolation` still said that only Party Quester is shut in.** That is put right with it.
 
 ### 9. With Node, on the disk
 
@@ -421,6 +441,43 @@ So a player without such a plugin loads about 2,600 bytes less than after step 5
 - **Measured:** Node's column of S8.
 - **C13** is looked at here, at the end: a comparison with `main` of the three files that it names.
 - **On Windows:** the same. The rename over an open file is the place to look at.
+
+#### As it was built
+
+1 January 2027. `web/plugin-kit/src/databases-on-disk.ts` is new. It shares what it does in the folder with `files-on-disk.ts` (`folderOnDisk` there).
+
+**What is otherwise than planned**
+
+- **The new file begins as a copy of the old one,** and gets the changed parts. The kit hands over parts alone, so the rest has to come from the file itself. Where the disk can copy without writing (APFS on a Mac, ReFS on Windows), only the parts are written.
+- **`saved()` and `close()` do not wait for the pace** of 5 seconds (the spec's section 4 says why). For it `DatabasePlace` has `every`, which a place may leave out.
+- **The file is looked at once more right before each try to give the new one its name.** A look at the beginning alone would write over what somebody changes while the new one is made, or while it is waited for.
+- **`leafpeek run` tells the kit the room for databases** (`room_for_databases`, `rust/leafpeek/src/with_node.rs`), which only LeafPeek's own plugins have. So their small files are no longer refused beside a large store.
+- **The player's page says nothing of missing room under `leafpeek run`.** In Node LeafPeek hears nothing of a plugin's files. The plugin's log says it.
+- **A plugin that gets no folder** has no database either, and the error says so.
+
+**Tests**
+
+- All tests of a database at LeafPeek's reader run on a disk too, those by chance as well (`database.test.ts`, `database-orders.test.ts`). By hand 1,302 other orders ran in 40 seconds, with 10,192 hand-overs taken. All were right.
+- `tests/node/plugin-in-node.test.mjs`: a plugin that is ended by force in the middle of its changes, five times.
+- `rust/leafpeek/tests/with_node.rs`: the same rows after a new start of LeafPeek itself.
+
+**Mended after two reviews and a trial on Windows** (2 January 2027)
+
+- **Unfinished files have names of their own:** `<name>~new-<number of the program>-<letters by chance>-<count>`. At its start a run removes those whose program is gone, and leaves those of one that runs.
+- **The folder is flushed too after a rename,** where the system can. Windows cannot be asked for it.
+- **A time that alone is another one, a journal of another SQLite, and a full disk:** see the spec, section 4.
+- **What another program changed and took back while the file was copied:** the file has its old bytes again, and the copy can be of the time between. So it is made anew, up to three times.
+- **A disk that takes no bytes and says nothing of it** is an error, and no longer a loop without an end.
+- **When LeafPeek was ended by force,** a line for the log or a drawing that nobody reads ended the plugin's program before its database was saved. Now the plugin has its end all the same.
+- **The example** goes back to what LeafPeek has after `"full"` from `saved()`, and its notice goes once the kit has saved the change by itself.
+- **The measurement** counts as "in use" what Node uses of its memory, without what it only holds ready. No picture comes while it measures, and it no longer says so.
+- **Rules that no test held** have one now: the 200 files, the guards against links, the size in the comparison, the time taken after closing, the small files beside a large database, the 180 MB for LeafPeek's own plugins, and the word `database` in the list of those that keep data.
+
+**For Windows**
+
+- **To run again after the mending:** the tests on a disk, and the real program that holds the file. New there: asking whether a program with a number runs, the bytes that are compared, and the end of a plugin whose output nobody reads.
+- **The rename while somebody has the file open:** Windows refuses it, unless whoever opened it allows that. It is tried for 2 seconds, and then the kit tries again after 10. No test there has a real program holding the file: the tests play the refusal.
+- **The time of a file's last change** is how the kit knows its own file. Look whether the time from `lstat` after closing is the one that `lstat` gives after the rename. If it were not, each `saved()` would end with `"over"`, and nearly all tests on the disk would fail.
 
 ## Files that others touch too
 

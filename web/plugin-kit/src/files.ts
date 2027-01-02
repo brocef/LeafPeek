@@ -57,7 +57,7 @@ export function wrongName(name: unknown): Refused | null {
 /** By this ending LeafPeek knows which room a file counts in. */
 const isDatabase = (name: string): boolean => name.endsWith(".sqlite3");
 /** Also the names of what SQLite lays beside a database. They count in the same room, so no small file may have one. */
-const isKeptForDatabases = (name: string): boolean => /\.sqlite3(-journal|-wal|-shm)?$/.test(name);
+export const isKeptForDatabases = (name: string): boolean => /\.sqlite3(-journal|-wal|-shm)?$/.test(name);
 
 /** Why nothing may come of this beside the files that are there, or null. What only becomes smaller always has room. `room`: bytes that all of them may have together. */
 export function refusal(wanted: Wanted, there: readonly FileRecord[], room = ROOM): Refused | null {

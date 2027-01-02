@@ -1,4 +1,4 @@
-// Where a plugin's databases lie, for the kit itself. In a test that is the memory (databases-in-memory.ts). In a web page LeafPeek's reader has them, and its words are those of rust/web/src/shut_in/own_files/database.rs.
+// Where a plugin's databases lie, for the kit itself. In a test that is the memory (databases-in-memory.ts). In Node it is the plugin's folder (databases-on-disk.ts). In a web page LeafPeek's reader has them, and its words are those of rust/web/src/shut_in/own_files/database.rs.
 
 /** A file as it lies there. */
 export interface Lies {
@@ -55,6 +55,8 @@ export interface DatabasePlace {
   gaveUp(name: string): Promise<void>;
   /** SQLite has taken much memory, and everything that was changed is kept. Gives whether LeafPeek ends the plugin for that and starts it anew. Where it does not, it never will in this run. */
   startAnew(name: string): Promise<boolean>;
+  /** Milliseconds from now to the next hand-over that goes by itself, where that is another number than 1000. `saved()` and `close()` do not wait for it. */
+  every?(): number;
   /** Calls it so many milliseconds later. */
   after(does: () => void, milliseconds: number): void;
 }

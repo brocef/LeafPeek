@@ -13,6 +13,7 @@ import { type Disk, onDisk } from "../src/files-on-disk.js";
 import type { FileError, PluginFiles } from "../src/own-files.js";
 import { FilesOfLeafPeek } from "../src/shut-in/files.js";
 import { event, play, playInTurn, state } from "../src/testing.js";
+import { RUN } from "./database-places.js";
 
 type Came = true | string | number | null | { name: string; size: number }[];
 interface Step { does: "list" | "read" | "write" | "append" | "move" | "remove"; name?: string; to?: string; size?: number; came: Came }
@@ -29,7 +30,7 @@ function onADisk(there: Record<string, Uint8Array> = {}): string {
   for (const [name, bytes] of Object.entries(there)) fs.writeFileSync(join(its, name), bytes);
   return its;
 }
-const disk = { fs, path, windows: process.platform === "win32" } as unknown as Disk;
+const disk = { fs, path, windows: process.platform === "win32", run: RUN } as unknown as Disk;
 const never = (): never => { throw new Error("it waits"); };
 
 /** Plays LeafPeek at the other end, which has the files, with what the guard and the reader let through. */
@@ -169,39 +170,58 @@ describe("on a disk", () => {
     }
   });
 
-  test("what a program left that was ended in the middle is no file of the plugin's, and is written over", async () => {
+  test("what another run has not finished is no file of the plugin's, and no write of this one touches it", async () => {
     const folder = onADisk(), { files } = filesIn(onDisk(disk, folder, never));
     await files.write("a.txt", "old");
-    fs.writeFileSync(join(folder, "a.txt~new"), "ha");
+    fs.writeFileSync(join(folder, "a.txt~new-2-theirs-1"), "ha");
     expect([await files.list(), await files.read("a.txt")]).toEqual([[{ name: "a.txt", size: 3 }], "old"]);
     await files.write("a.txt", "new");
-    expect([all(folder), await files.read("a.txt")]).toEqual([["a.txt"], "new"]);
+    expect([all(folder), await files.read("a.txt"), fs.readFileSync(join(folder, "a.txt~new-2-theirs-1"), "utf8")]).toEqual([["a.txt", "a.txt~new-2-theirs-1"], "new", "ha"]);
   });
 
-  test("what was left is gone at the next start, and nothing else", async () => {
+  test("an unfinished file that somebody holds stays until the next write, and the write before it is done all the same", async () => {
+    const folder = onADisk(), held = vi.fn((): void => { throw Object.assign(new Error("held"), { code: "EPERM" }); });
+    let holds = true;
+    const { files } = filesIn(onDisk({ ...disk, fs: { ...fs, rmSync: (at: string, how: object) => (holds ? held() : fs.rmSync(at, how)), renameSync: (from: string, to: string) => (holds ? held() : fs.renameSync(from, to)) } } as unknown as Disk, folder, (does) => does()));
+    await expect(files.write("a.txt", "one")).rejects.toThrow("(EPERM)");
+    expect(all(folder)).toEqual(["a.txt~new-1-ours-1"]);
+    holds = false;
+    await files.write("b.txt", "two");
+    expect(all(folder)).toEqual(["b.txt"]);
+  });
+
+  test("the folder is written down after each new name, where the system can, and a disk that cannot refuses nothing", async () => {
+    for (const windows of [false, true]) {
+      const folder = onADisk(), steps: string[] = [], opened = new Map<number, string>();
+      const openSync = (at: string, how: number) => { const its = fs.openSync(at, how); opened.set(its, at); return its; }, closeSync = (its: number) => { opened.delete(its); fs.closeSync(its); };
+      const fsyncSync = (its: number) => { steps.push(opened.get(its) === folder ? "folder" : "file"); throw Object.assign(new Error("not here"), { code: "EINVAL" }); };
+      const { files } = filesIn(onDisk({ ...disk, windows, fs: { ...fs, openSync, closeSync, fsyncSync, renameSync: (from: string, to: string) => { steps.push("name"); fs.renameSync(from, to); } } } as unknown as Disk, folder, never));
+      await files.write("a.txt", "x");
+      await files.move("a.txt", "b.txt");
+      expect([steps, opened.size, await files.read("b.txt")]).toEqual([windows ? ["name", "name"] : ["name", "folder", "name", "folder"], 0, "x"]);
+    }
+  });
+
+  test("what runs left that have ended is gone at the next start, and nothing else", async () => {
     const folder = onADisk();
     fs.mkdirSync(folder);
-    for (const name of ["a.txt", "a.txt~new", "b.txt~new", "a.txt~", "Notes~new"]) fs.writeFileSync(join(folder, name), "x");
+    for (const name of ["a.txt", "a.txt~new", "b.txt~new-7-gone-3", "b.txt~new-1-before-3", "b.txt~new-2-theirs-3", "b.txt~new-1-ours-9", "b.txt~new-7", "a.txt~", "Notes~new", "Notes~new-7-gone-3"]) fs.writeFileSync(join(folder, name), "x");
     onDisk(disk, folder, never);
-    expect(all(folder)).toEqual(["Notes~new", "a.txt", "a.txt~"]);
+    expect(all(folder)).toEqual(["Notes~new", "Notes~new-7-gone-3", "a.txt", "a.txt~", "b.txt~new-1-ours-9", "b.txt~new-2-theirs-3", "b.txt~new-7"]);
     onDisk(disk, join(folder, "none"), never); // no folder yet, and none is made
-    expect(all(folder)).toHaveLength(3);
+    expect(all(folder)).toHaveLength(7);
   });
 
   /** On Windows only some accounts may make a link to a file. */
   const links = (() => { const folder = onADisk(); fs.mkdirSync(folder); try { fs.symlinkSync(join(folder, "x"), join(folder, "y")); return true; } catch { return false; } })();
-  test.skipIf(!links)("nothing is written through a link that lies where the new file is made, not even through one that comes at the last moment", async () => {
-    const folder = onADisk(), outside = join(folder, "..", "outside.txt"), lays = () => fs.symlinkSync(outside, join(folder, "a.txt~new"));
-    const { files } = filesIn(onDisk(disk, folder, never));
+  test.skipIf(!links)("nothing is written through a link that lies where the new file is made", async () => {
+    const folder = onADisk(), outside = join(folder, "..", "outside.txt"), { files } = filesIn(onDisk(disk, folder, never));
     await files.write("a.txt", "old");
     fs.writeFileSync(outside, "somebody's");
-    lays();
+    fs.symlinkSync(outside, join(folder, "a.txt~new-1-ours-2"));
+    await expect(files.append("a.txt", "er")).rejects.toThrow("(EEXIST)");
     await files.append("a.txt", "er");
     expect([all(folder), await files.read("a.txt"), fs.readFileSync(outside, "utf8")]).toEqual([["a.txt"], "older", "somebody's"]);
-    const rmSync = (at: string, how: object) => { fs.rmSync(at, how); if (!fs.existsSync(join(folder, "late"))) { fs.writeFileSync(join(folder, "late"), ""); lays(); } };
-    const { files: late } = filesIn(onDisk({ ...disk, fs: { ...fs, rmSync } } as unknown as Disk, folder, never));
-    await expect(late.write("a.txt", "new")).rejects.toThrow("(EEXIST)");
-    expect([await files.read("a.txt"), fs.readFileSync(outside, "utf8")]).toEqual(["older", "somebody's"]);
   });
 
   test.skipIf(!links)("a link in a file's place is refused like a folder, and never taken for a file that is missing", async () => {

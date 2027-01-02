@@ -9,7 +9,7 @@ import { databaseError, isDatabaseError } from "./database-error.js";
 import { PART, type Look, type Program } from "./database-program.js";
 import type { DatabaseError } from "./own-database.js";
 
-/** Milliseconds from a change, or from the last hand-over, to the next one. */
+/** Milliseconds from a change, or from the last hand-over, to the next one, where the place says nothing else. */
 const EVERY = 1000;
 /** Milliseconds until it is tried again after one that was refused. A change that is made meanwhile, and `saved()`, do not wait for it. */
 const AGAIN = 10_000;
@@ -23,7 +23,7 @@ export interface Saves {
   name: string;
   program: Program;
   /** The place, one thing at a time and in turn with the plugin's files. */
-  place: Pick<DatabasePlace, "change" | "stands" | "after">;
+  place: Pick<DatabasePlace, "change" | "stands" | "after" | "every">;
   /** The version of the file that was opened, and null where there is none yet. */
   version: number | null;
   mayBecome: number;
@@ -80,7 +80,7 @@ export class Saving {
   /** Something was changed, and is committed. */
   changed(): void {
     this.#made += 1;
-    if (!this.#goes && !this.#timer?.soon) this.#plan(EVERY);
+    if (!this.#goes && !this.#timer?.soon) this.#plan(this.#every(), true);
   }
 
   /** Is kept once LeafPeek has all that was changed so far. */
@@ -122,8 +122,13 @@ export class Saving {
     for (const { fails } of this.#waits.splice(0)) fails(error);
   }
 
-  #plan(milliseconds: number): void {
-    const mine = this.#timer = { soon: milliseconds <= EVERY };
+  #every(): number {
+    return this.#of.place.every?.() ?? EVERY;
+  }
+
+  /** @param soon whether this is the usual time. A change does not wait for any other */
+  #plan(milliseconds: number, soon: boolean): void {
+    const mine = this.#timer = { soon };
     this.#of.place.after(() => { if (this.#timer === mine) void this.#go(); }, milliseconds);
   }
 
@@ -134,7 +139,7 @@ export class Saving {
     let well = await this.#once();
     while (!this.#over && this.#waits.length > 0) well = await this.#once();
     this.#goes = false;
-    if (!this.#over && this.hasUnsaved) this.#plan(well ? EVERY : AGAIN);
+    if (!this.#over && this.hasUnsaved) this.#plan(well ? this.#every() : AGAIN, well);
   }
 
   /** One hand-over, or the question what became of the last. False when LeafPeek did not take it. Whoever waited when it began is told of that. */

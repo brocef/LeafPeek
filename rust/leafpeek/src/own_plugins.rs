@@ -177,18 +177,20 @@ mod tests {
         assert!(told.len() == 2 && told.iter().all(|line| line.ends_with("its title is the name of LeafPeek or of a plugin that comes with it")), "{told:?}");
     }
 
-    /// A plugin in Rust learns its folder from the kit's `data_folder` alone, whatever it calls the kit, and one in TypeScript gets at its files only by the word `files`, as in `leafpeek.files` or
-    /// `({ files })`. One that begins to use it and is not in the list would run beside another LeafPeek. A comment with that word counts too: then use another one there.
+    /// A plugin in Rust learns its folder from the kit's `data_folder` alone, whatever it calls the kit, and one in TypeScript gets at them only by the words `files` and `database`, as in `leafpeek.files` or
+    /// `({ database })`. One that begins to use it and is not in the list would run beside another LeafPeek. A comment with such a word counts too: then use another one there.
     #[test]
     fn the_plugins_that_use_their_folder_are_those_that_keep_data() {
         fn uses(place: &Path) -> bool {
             if place.is_dir() {
                 return std::fs::read_dir(place).expect("a folder").any(|one| uses(&one.expect("an entry").path()));
             }
-            let word = if place.extension().is_some_and(|ending| ending == "rs") { "data_folder" } else { "files" };
-            std::fs::read_to_string(place).expect("a source file").split(|letter: char| !letter.is_alphanumeric() && letter != '_').any(|one| one == word)
+            let words: &[&str] = if place.extension().is_some_and(|ending| ending == "rs") { &["data_folder"] } else { &["files", "database"] };
+            std::fs::read_to_string(place).expect("a source file").split(|letter: char| !letter.is_alphanumeric() && letter != '_').any(|one| words.contains(&one))
         }
-        assert!(uses(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins/shopping-list.js")), "the example keeps a file");
+        for example in ["shopping-list.js", "boss-log.js"] {
+            assert!(uses(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins").join(example)), "{example} keeps something");
+        }
         let sources = [
             ("debugger", "../../plugins/debugger"),
             ("market_analyzer", "../market/src"),

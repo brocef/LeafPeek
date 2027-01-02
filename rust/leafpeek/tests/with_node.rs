@@ -140,6 +140,37 @@ fn the_debugger_that_was_on_in_0_4_0_draws() {
     assert_eq!(std::fs::read(settings.join("debugger.yaml")).unwrap(), was);
 }
 
+/// SQLite for the kit is built by `npm run build:store` and is in no copy of the repository by itself.
+#[test]
+fn a_plugin_s_database_is_there_after_a_new_start() {
+    let Some(node) = node() else { return };
+    if !Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/plugin-kit/built/plugin-store.wasm").is_file() {
+        eprintln!("LEFT OUT: SQLite for the plugin kit is not built here: npm run build:store");
+        return;
+    }
+    let folder = Folder::new();
+    let code = r#"/* leafpeek-plugin
+name: keeps
+title: Keeps
+version: 1.0.0
+kit: 1
+reads: []
+database: true
+*/
+export default async ({ database, draw }) => {
+  const db = await database.open("starts.sqlite3");
+  db.run("create table if not exists starts (at text); insert into starts values (datetime('now'))");
+  draw(() => [{ type: "notice", text: `start ${db.ask("select count(*) as n from starts")[0].n} of ${db.most}` }]);
+};"#;
+    write(&folder, "keeps.js", code);
+    for start in 1..=2 {
+        let (run, port) = started(&folder.0, &node);
+        panel(port, "keeps", &format!("start {start} of 5000000"));
+        ended(run);
+    }
+    assert!(folder.0.join("plugin-data/keeps/starts.sqlite3").is_file());
+}
+
 #[test]
 fn without_node_leafpeek_s_own_plugin_that_is_a_file_is_off_and_the_others_run() {
     let folder = Folder::new();
