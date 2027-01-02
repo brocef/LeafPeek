@@ -219,7 +219,7 @@ Step 13, when the new version has been on the site for 7 days, nobody had to go 
 9. **"To sell".** When the window closes or moves, its lines are gone within 5 ms at 95 of 100, and within 50 where a visit is written in the same moment.
 10. **An end at any moment.** After it in an open shop, at most 15 seconds are missing, but for shops opened while an old store is changed. After it in each case of section 5, the next start is as the table says.
 11. **Limits** of section 4, with the numbers in the item.
-12. **Back and forward.** The new version, then the Rust version, then the new one again, on one folder: the Rust version has every visit from before, and the new one then has every visit, every shop without a name and every shop being stocked of all three times once. One run records only a shop without a name while back. Then the old file goes after 14 days.
+12. **Back and forward.** The new version, then the Rust version, then the new one again, on one folder: the Rust version has every visit from before, and the new one then has every visit, every shop without a name and every shop being stocked of all three times once. One run records only a shop without a name while back, and one only stocks a shop. Then the old file goes after 14 days.
 13. **Settings.** A settings file of today, with changed values, holds after the change, and after going back.
 14. **Without a game.** The two panels are not there, prices can be looked up, and both come with the first picture.
 15. **The owner's own records,** on their computer: both versions give the same values. Only counts leave the computer.
