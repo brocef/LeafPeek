@@ -28,3 +28,13 @@ The owner, on 2 January 2027: "We also should formally support people who want t
 
 - leafpeek.work/2027-01-02-leafpeek-keeps-what-it-knows-of-the-game-and-the-debugger-shows-that-in-place-of-what-the-newest-picture: the interface is designed there, for plugins and applications alike
 - `docs/for-developers.md`
+
+## Added 2027-01-02: programs outside the browser too
+
+The owner: "Yes, desktop applications or apps written in other languages should be able to use the core. The requirement for it to run in the browser was just for the official web app, not for all apps in general."
+
+- **Programs in any language are a full use of the core,** beside web pages: on a player's computer, and on a server that gets pictures.
+- **One way for all languages:** a program of LeafPeek's that takes pictures and answers with what is known and what happened, without plugins and pages. The spec compares it with a library that is linked in, and says whether `leafpeek host-process` becomes this or is replaced.
+- **Who takes the pictures** is settled there as well: the application, or LeafPeek for it.
+- **It is given out ready to use,** since nobody wants to build Rust for it: for which systems, how it is signed, and how large it is.
+- **An example in Python and one in C#,** both tested as far as the build allows.

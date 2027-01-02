@@ -583,7 +583,7 @@ message `B`, with the share page's own text and the same rule (decided 2026-12-2
 The Development plugin uses it to show only the collection tasks for that computer (12.5; decided 2026-12-12).
 Beside it, an input whose pictures come through a browser says what the browser shares, in the browser's own word (`surface`), with each picture, and the view tells displays that of the picture that was read last as `share` (12.8).
 
-**What the decision of 2026-12-29 ends** (12.5): a server that reads for its players, and so the frame stream and the capture agent, are not to be built. What follows on them stays until the work items on them are closed. `browser-share`, `browser-app` and `host-process` are for developers and will be taken out.
+**What the decision of 2026-12-29 ends** (12.5): a server that reads for its players, and so the frame stream and the capture agent, are not to be built. What follows on them stays until the work items on them are closed. `browser-share` and `browser-app` are for developers and will be taken out. **Changed on 2 January 2027:** the browser alone is for the official web app. Applications of other people, in any language, can use the core, so `host-process` stays until a smaller way without plugins takes its place.
 
 **The frame stream** (**planned, not built**, milestone 4) uses exactly the entries of a recording (section 14.2): frames, capture failures, and window
 found or lost, each with its time from the capturing computer's clock. So anything that can be recorded can be
@@ -2426,7 +2426,7 @@ against when it is known, and any credit required. The framework fetches nothing
 ## 12. Developer interface
 
 **What holds from version 0.4 on** (27 December 2026). LeafPeek is written in Rust and is no Python package any more. So of the three ways below the **plugin** stays, in any language and without the Python kit; an **embedding application** starts
-`leafpeek host-process` (`docs/displays.md`), in any language too, until that is taken out (12.5); and **extensions** end, since the readers are part of the program. Nobody is known to have a plugin with the kit, so no new one is made. The Python in
+`leafpeek host-process` (`docs/displays.md`), in any language too, until a smaller way without plugins takes its place (5.5); and **extensions** end, since the readers are part of the program. Nobody is known to have a plugin with the kit, so no new one is made. The Python in
 sections 12.2 to 12.8 is the interface of version 0.3, kept for the reasons behind what follows it. Its code is at the tag `last-python`. The plugin protocol, the host's rules and the overlay's are the same in both.
 
 ### 12.1 Three ways to build on LeafPeek
@@ -3973,7 +3973,7 @@ Settings opens the **settings window**, a `Dialog` shape: a rectangle with its o
 - `leafpeek host-process`: one player's host, driven through standard input and output, with `--checking` for reading before any plugin
   runs, and told by a message which system the player's browser runs on (`docs/displays.md`).
 - `leafpeek browser-share`, `browser-app` and `browser-check`: share the game from a browser on this computer, run LeafPeek and
-  its plugins on that, and check what is read from it. `browser-check` stays; the other two and `host-process` will be taken out.
+  its plugins on that, and check what is read from it. `browser-check` stays; the other two will be taken out.
 - `leafpeek doctor`: checks the permission, finds the window, prints its drawing size and the font set, takes one frame and says
   whether its size matches, and times 20 captures. It saves nothing unless asked to.
 - `leafpeek read [recording]`: prints what the built-in readers read from the running game or a recording, whenever it

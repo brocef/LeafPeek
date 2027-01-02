@@ -6,7 +6,7 @@ The core and the plugins can run in these places:
 
 - **In the player's browser:** a web page runs both. This is the way for players. LeafPeek's reader sends no picture anywhere; the page around it is its maker's, and could ([LeafPeek's reader in a page of your own](#leafpeeks-reader-in-a-page-of-your-own)). An overlay on the same computer can draw what such a page reads, if the page's maker has built that in ([below](#the-overlay-for-a-page-in-your-browser)).
 - **On a developer's computer:** `leafpeek run` shows the plugins on a web page there, and with `--overlay` on the game too.
-- **On a server,** from pictures that the player's browser shares, with `leafpeek host-process`. This way will be taken out (decided on 29 December 2026).
+- **On a server,** from pictures that the player's browser shares, with `leafpeek host-process`.
 
 [The README](../README.md#where-each-part-runs) shows where each part is, and [for-developers.md](for-developers.md) has an example for each way.
 
@@ -606,7 +606,7 @@ pages. Its source is `web/local-app/reader/`. It keeps its files in the browser 
 
 ## A host in a process of its own
 
-**`leafpeek host-process` is for developers, and will be taken out,** since LeafPeek runs in the browser for players.
+**`leafpeek host-process` is for developers.** It stays until programs of their own have a smaller way to use LeafPeek's core, without plugins (decided on 2 January 2027).
 
 A program in any language, such as a web server in Node, can run each player's host as a process of its own:
 

@@ -29,13 +29,13 @@ all the others lay under the mouse pointer or a description. Wrong readings rema
 |---|---|---|---|
 | A web page with nothing to install, whose server gets no pictures | [the reader for web pages](#in-a-web-page-of-your-own) | JavaScript or TypeScript | the player's browser |
 | A panel in LeafPeek, on the game and on its web page | [a plugin](#as-a-plugin) | any | your own computer, with the program `leafpeek` |
-| Values in a program of your own (will be taken out) | [a host that your program starts](#in-a-program-of-your-own) | any | wherever your program has pictures |
-| A server that reads for its players (will be taken out) | [a host for each player](#on-a-server-of-your-own) | any | your server |
+| Values in a program of your own | [a host that your program starts](#in-a-program-of-your-own) | any | wherever your program has pictures |
+| A server that reads for its players | [a host for each player](#on-a-server-of-your-own) | any | your server |
 | Another look for what the plugins show | [a display of your own](#a-display-of-your-own) | any | anywhere that your program can send the view to |
 | Something read that LeafPeek does not read | [a change to LeafPeek](#read-something-more) | Rust | wherever LeafPeek runs |
 
-**For players LeafPeek runs in the browser alone,** with [the overlay](#the-overlay-for-a-site-of-your-own) as the one program on their computer (decided on 29 December 2026). So `leafpeek host-process`, on which two of these ways stand, works today and will be taken out.
-Begin nothing new on it.
+**LeafPeek's official web app runs in the browser alone,** with [the overlay](#the-overlay-for-a-site-of-your-own) as the one program on a player's computer. That holds for the official web app, not for what you build: programs of your own, in any language, can use LeafPeek's core
+(decided on 2 January 2027). Today they do so by `leafpeek host-process`. A smaller way without plugins is planned. `host-process` stays until that is there, and its messages can change then.
 
 ## Getting it
 
@@ -143,7 +143,7 @@ show names alone.
 | `leafpeek recording ...` | `info`, `list`, `moments`, `cut`, `describe`, `task-folders` ([recordings.md](recordings.md)). |
 | `leafpeek items --find TEXT` | Looks up items and maps by name, with a link to each one's page on OSMS Data Explorer. |
 | `leafpeek price NAME --stats ...` | The average cost of making a scrolled piece of equipment from a clean one ([plugins.md](plugins.md)). |
-| `leafpeek host-process`, `browser-share`, `browser-app` | Run parts of LeafPeek elsewhere ([displays.md](displays.md)). These three will be taken out. |
+| `leafpeek host-process`, `browser-share`, `browser-app` | Run parts of LeafPeek elsewhere ([displays.md](displays.md)). The last two will be taken out. |
 
 What brings the tables up to date after a patch, or teaches LeafPeek new letters, is in `cargo dev` ([CONTRIBUTING.md](../CONTRIBUTING.md)).
 
@@ -164,7 +164,7 @@ Your page has to take part, with `@leafpeek/web/overlay` ([displays.md](displays
 
 ## In a program of your own
 
-**This way will be taken out** ([above](#which-way-fits)).
+**A smaller way without plugins will take this one's place** ([above](#which-way-fits)).
 
 Your program starts `leafpeek host-process FOLDER`, hands it pictures of the game's window, and gets what was read. ["On a server of your own"](#on-a-server-of-your-own) has the example, and it works on the player's computer in the same way.
 
@@ -252,7 +252,7 @@ document.getElementById("share").onclick = async () => {
 
 ## On a server of your own
 
-**This way will be taken out** ([above](#which-way-fits)).
+**A smaller way without plugins will take this one's place** ([above](#which-way-fits)).
 
 The player's browser can also send its pictures to a server, which reads them:
 
