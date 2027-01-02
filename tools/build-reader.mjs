@@ -14,11 +14,14 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { HANDS_OUT, KIND, heldBy } from "./development-words.mjs";
 import { pluginFiles } from "./plugin-files.mjs";
-import { Stop, TREE, askedWith, check, crates, partsOf, telling, userName, withoutFolders, written } from "./program-parts.mjs";
+import { Stop, TREE, askedWith, check, crates, inOrder, partsOf, telling, userName, withoutFolders, written } from "./program-parts.mjs";
 
 const WORKER = "web/library/reader/worker.js", DEVELOPS = "web/library/reader-development/worker.js"; // built and committed (`npm run build:reader`)
 const PROGRAM = "leafpeek-web", TARGET = "wasm32-unknown-unknown", FEATURE = "page";
 export const FILE = "leafpeek.wasm";
+/** SQLite for the plugins that keep a database. No other plugin loads it. */
+export const STORE_FILE = "plugin-store.wasm";
+const STORE_PROGRAM = "leafpeek-kit-store";
 const VERSION = "[0-9A-Za-z][0-9A-Za-z._-]*-[0-9a-f]{12}";
 /** Whether a version is one for development. Only the word right before the checksum says so. */
 const develops = (version) => new RegExp(`-${KIND}-[0-9a-f]{12}$`).test(version);
@@ -77,6 +80,9 @@ export function wasmOf(tree, program, name, ...words) {
  * @param more features beside the page's. Such a program is built in a folder of its own, since cargo gives both the same name, and another run may be reading the page's */
 const built = (tree, more) => wasmOf(tree, PROGRAM, FILE, "--features", [FEATURE, ...more].join(), ...(more.length ? ["--target-dir", join("target", more.join("-"))] : []));
 
+/** SQLite's program for the plugins' databases. */
+export const builtStore = (tree) => wasmOf(tree, STORE_PROGRAM, STORE_FILE);
+
 /** JSON in letters of ASCII alone, one space deep. */
 const json = (what) => Buffer.from(`${JSON.stringify(what, null, 1).replace(/[\u0080-\uffff]/g, (one) => `\\u${one.charCodeAt(0).toString(16).padStart(4, "0")}`)}\n`);
 
@@ -99,26 +105,29 @@ export function forPlayers(files) {
 
 /** The version, and every file of it by name, for players. Nothing is written but what cargo writes.
  * @param more features that only a test asks for (`tried` in rust/web/Cargo.toml). They are never in what is given out
- * @param build what gives the program. Only a test hands in another */
-export function make(tree = TREE, more = [], build = built) {
-  const files = filesOf(tree, more, build, WORKER);
+ * @param build what gives the program, and `store` SQLite's for the plugins. Only a test hands in others */
+export function make(tree = TREE, more = [], build = built, store = builtStore) {
+  const files = filesOf(tree, more, build, store, WORKER);
   return { version: versionOf(tree, forPlayers(files)), files };
 }
 
 /** The same with the Development plugin and the worker that sends its requests to the local site. */
-export function makeForDevelopment(tree = TREE, build = built) {
-  const files = filesOf(tree, [KIND], build, DEVELOPS);
+export function makeForDevelopment(tree = TREE, build = built, store = builtStore) {
+  const files = filesOf(tree, [KIND], build, store, DEVELOPS);
   if (!files[FILE].includes(HANDS_OUT)) throw new Stop(`${FILE} was built without LeafPeek for development: it has no ${HANDS_OUT}.`);
   return { version: versionOf(tree, files, KIND), files };
 }
 
-function filesOf(tree, more, build, worker) {
+function filesOf(tree, more, build, store, worker) {
   const forPlugins = pluginFiles(tree), tables = Object.keys(forPlugins).filter((name) => name.startsWith("table-"));
-  const files = { [FILE]: build(tree, more), "worker.js": Buffer.from(at(tree, worker).replaceAll("\r\n", "\n")), ...forPlugins };
-  const parts = partsOf(tree, crates(tree, [PROGRAM, "--features", FEATURE], TARGET));
-  /** The packages of cargo's are in the program alone. */
+  const files = { [FILE]: build(tree, more), "worker.js": Buffer.from(at(tree, worker).replaceAll("\r\n", "\n")), [STORE_FILE]: store(tree), ...forPlugins };
+  const its = crates(tree, [PROGRAM, "--features", FEATURE], TARGET), stores = crates(tree, [STORE_PROGRAM], TARGET), said = ({ name, version }) => `${name} ${version}`;
+  const parts = partsOf(tree, [...its, ...stores.filter((crate) => !its.some((one) => said(one) === said(crate)))].sort((one, other) => inOrder(one.name, other.name) || inOrder(one.version, other.version)));
+  const inProgram = new Set(partsOf(tree, its).map(([part]) => said(part))), inStore = new Set(partsOf(tree, stores, ["LeafPeek", "Rust's standard library"]).map(([part]) => said(part)));
+  const programs = (part) => [...(inProgram.has(said(part)) ? [FILE] : []), ...(inStore.has(said(part)) ? [STORE_FILE] : [])];
+  /** The packages of cargo's are in the programs alone. */
   const others = (name) => (name === "LeafPeek" ? ["worker.js", ...Object.keys(forPlugins)] : / data of |^Names and pictures from the game$/.test(name) ? tables : []);
-  files["packages.json"] = json(parts.map(([part]) => ({ ...part, in: [FILE, ...others(part.name)] })));
+  files["packages.json"] = json(parts.map(([part]) => ({ ...part, in: [...programs(part), ...others(part.name)] })));
   files["licences.txt"] = written(HEAD, parts);
   return files;
 }

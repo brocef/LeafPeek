@@ -50,10 +50,10 @@
 		}
 		handle @file {
 			# The frame in which a plugin runs has a policy of its own in the place of the other files': a browser holds to both when it gets two.
-			# The file itself holds the checksum of its one script, which Caddy cannot work out.
+			# The file itself holds the checksum of its one script, which Caddy cannot work out. A plugin's database needs WebAssembly.
 			@frame path_regexp ^/reader/[^/]+/plugin-frame\.html$
 			@loads not path_regexp ^/reader/[^/]+/plugin-frame\.html$
-			header @frame Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts"
+			header @frame Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts"
 			# What the reader's worker may do. The host stands there because 'self' cannot be narrowed to a folder.
 			header @loads Content-Security-Policy "default-src 'none'; script-src {hostport}/reader/{re.version.1}/ 'wasm-unsafe-eval'; connect-src {hostport}/reader/{re.version.1}/"
 			header X-Content-Type-Options nosniff

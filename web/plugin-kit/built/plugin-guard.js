@@ -1,12 +1,12 @@
 // The guard of a plugin. Built by `npm run build:shut-in`: never change it by hand.
 // 8c0e25596993dc735b103ea85387e8e561a6549874e20f6de73a895400ef772d tools/made-of.mjs
 // 08aa659ec1c5f4a08600621a0495a1250bd051375301095de731fdf3cda01813 web/library/src/reader/plugins/allowed.ts
-// 5d82438f1b9358393e50a3dd9a44f5a124535ec5ed9a323b0e28f75f1e7b6f4a web/library/src/reader/plugins/handed.ts
-// 21d38fd64348a98da383d8bc8c539ff8ca7b97ecd1a369d25534e3f32356e32c web/plugin-kit/scripts/shut-in.mjs
+// c0882f290e97e7ae167bf36cbf0be70b513facc4e346bf3ac30992f5071b7544 web/library/src/reader/plugins/handed.ts
+// 289786be405616f93a7983b4c47258cd0e8333fe8204dc08c955a8d1952a87be web/plugin-kit/scripts/shut-in.mjs
 // c5f39da70570d15dce369c0554ba79b38467f0fbba89c6b7495cfc891d3ab400 web/plugin-kit/src/shut-in/browser.ts
 // 79368729de3e37b609eafdb84ccf65c7208c7ce627a7e16cb12d924caa7d943f web/plugin-kit/src/shut-in/guard-script.ts
-// 5d1c2bd08a237c2e95bfdcc4eb0d82b931d93dc6bb7424e0d038e947c2414324 web/plugin-kit/src/shut-in/guard.ts
-// 546bad37b7a57d8756a2676a888da1a07a3c061bad87f380332cee056807d17f the rest of this file
+// 53a8aa662df6228e459b13b7550eb25f2be3fa799591f6e7fa68dfaca36da261 web/plugin-kit/src/shut-in/guard.ts
+// 74c12387d697ede7b4d46133e0cd0a41b457b75625b3cd1bba7d81bc8a7bfb1c the rest of this file
 (function() {
 	/** Letters of such a text. The kit's longest has some 250. */
 	var LONGEST_FILE_TEXT = 1e3;
@@ -96,7 +96,7 @@
 		}
 	}
 	// ../library/src/reader/plugins/handed.ts
-	var tablesOf = ({ tables }) => Object.values(tables);
+	var largeIn = ({ tables, store }) => [...Object.values(tables), ...store ? [store] : []];
 	// src/shut-in/browser.ts
 	/** A script that is there as text or its bytes, as a worker. An ordinary one: Chromium starts no worker of the kind "module" from such text inside the frame. */
 	var workerFrom = ({ Worker, Blob, URL }, script, name) => new Worker(URL.createObjectURL(new Blob([script], { type: "text/javascript" })), { name });
@@ -164,7 +164,7 @@
 			scope.onmessage = null;
 			const plugin = data, worker = plugin && workerFrom(scope, plugin.kit, "LeafPeek plugin");
 			guard(ports[0], worker, () => scope.performance.now(), plugin?.given.room, plugin?.given.most);
-			worker?.postMessage(plugin.given, tablesOf(plugin.given));
+			worker?.postMessage(plugin.given, largeIn(plugin.given));
 		};
 	}
 	// src/shut-in/guard-script.ts

@@ -4,6 +4,7 @@
 mod databases;
 mod loaded;
 mod slow_start;
+mod started_anew;
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -267,7 +268,7 @@ fn without_such_a_plugin_a_step_tells_what_it_always_did() {
 #[test]
 fn what_the_page_gets_to_start_one_is_what_its_manifest_says() {
     let more = "events: [died]\ntables: [items]\nsettings:\n  a: {type: boolean, default: true, description: x}\n  b: {type: text, default: \"\", description: x, local: true}\n";
-    let played = Played::of(&["no plugin at all".to_owned(), file("one", more), file("two", "").replace("reads: []", "reads: all")]);
+    let played = Played::of(&["no plugin at all".to_owned(), file("one", more), file("two", "database: true\n").replace("reads: []", "reads: all")]);
     let told = played.step();
     let asks: Vec<&Json> = told.plugins.iter().filter(|one| one.get("start").is_some()).collect();
     assert_eq!(
@@ -278,7 +279,20 @@ fn what_the_page_gets_to_start_one_is_what_its_manifest_says() {
         (asks[1].get("file"), asks[1].get("manifest").unwrap().get("reads").and_then(Json::list).map(<[Json]>::len)),
         (Some(&Json::Whole(2)), Some(host::plugins::PANELS.len()))
     );
+    // By this word alone the page gives a plugin SQLite's program
+    assert_eq!(asks[1].get("manifest").unwrap().get("database"), Some(&Json::Bool(true)));
     assert!(locked(&played.console).iter().any(|line| line.contains("cannot be used: the plugin's file does not begin with a manifest")));
+}
+
+/// Three times as much as this may come from a plugin within 10 seconds. So only LeafPeek's own gets the room of a large database there.
+#[test]
+fn only_one_of_leafpeek_s_own_with_a_database_may_hand_over_as_much_as_a_large_database() {
+    for (ours, more, room) in [(1, "database: true\n", 185_000_000), (1, "", 5_000_000), (0, "database: true\n", 5_000_000), (0, "", 5_000_000)] {
+        let played = Played::among(Arc::new(Memory::new(|| 0.0)), NAMES_OF_OTHERS, &[file("one", more)], ours, false);
+        let told = played.step();
+        let asks = told.plugins.iter().find(|one| one.get("start").is_some()).unwrap();
+        assert_eq!(asks.get("room"), Some(&Json::Whole(room)), "{ours} {more}");
+    }
 }
 
 #[test]
@@ -399,7 +413,7 @@ fn alone_with(clock: Clock, writes: Option<Arc<dyn PluginLog>>) -> (ShutIn, Arc<
     let files = Arc::new(Memory::new(|| 0.0));
     let room = Arc::new(AllRoom::new(files.clone(), Path::new("/")));
     let loaded = Arc::new(Loaded::new(files.clone(), Path::new("/"), room.clone(), NAMES_OF_OTHERS, Vec::new()));
-    let shut_in = ShutIn::new([(("one".to_owned(), false), 0)].into(), loaded, files, room, clock.clone());
+    let shut_in = ShutIn::new([(("one".to_owned(), false), 0)].into(), loaded, files, room, clock.clone(), Arc::new(|moment| moment.to_string()));
     let start = Start {
         manifest: &manifest,
         data_folder: Path::new("/data"),
@@ -411,6 +425,7 @@ fn alone_with(clock: Clock, writes: Option<Arc<dyn PluginLog>>) -> (ShutIn, Arc<
         pictures_from: None,
         development: false,
         hide: None,
+        was_anew: false,
         core_log: log,
         clock,
     };

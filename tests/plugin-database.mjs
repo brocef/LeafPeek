@@ -3,7 +3,7 @@
 /** Gives one line for each step that did not go as the case says.
  * @param database `leafpeek.database`
  * @param steps those of one case
- * @param outside what only the test can do: `write(name, text)` and `read(name)` as somebody else, and `breaks(times)`, by which the next hand-overs do not reach LeafPeek */
+ * @param outside what only the test can do: `write(name, text)` and `read(name)` as somebody else, and `breaks(times)`, by which the next hand-overs do not reach LeafPeek. In a browser also `turn()`, which lets the plugin draw between two steps: one that owes a drawing for 10 seconds is ended */
 export async function playCase(database, steps, outside) {
   const wrong = [], special = { NaN: NaN, infinity: Infinity, bytes: new Uint8Array([1]), date: new Date(0), object: {}, bigint: 5n, undefined };
   const given = (value) => (value !== null && typeof value === "object" ? special[value.is] : value);
@@ -39,6 +39,7 @@ export async function playCase(database, steps, outside) {
       error = thrown;
     }
     told(at + 1, step, error, got);
+    await outside.turn?.();
   }
   return wrong;
 }

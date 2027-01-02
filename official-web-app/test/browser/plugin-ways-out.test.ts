@@ -31,6 +31,8 @@ const PAGES = fileURLToPath(new URL("../../../tests/reader_page/", import.meta.u
 const OPEN = ["fetch, site", "fetch, other", "XMLHttpRequest, site", "XMLHttpRequest, other", "WebSocket, site", "WebSocket, other", "WebSocket to the overlay's port", "EventSource, site", "EventSource, other", "import, site", "import, other",
   "importScripts, site", "importScripts, other", "Worker, site", "eval", "new Function", "IndexedDB", "the site's caches", "the site's private files", "locks"];
 
+/** What a plugin gets of all that is tried: its database needs it, and it reaches nothing. */
+const ALLOWED = [["WebAssembly from bytes", "got a program"]];
 /** What an ordinary worker cannot show in these tests. The library's own test shows both in WebKit, in a page over http with a profile on the disk (tests/browser/plugin-ways-out.test.mjs). */
 const NOT_SHOWN: Record<string, string[]> = {
   WebKit: ["WebSocket to the overlay's port", "the site's private files"], // it lets no page at https speak to a port without it, and Playwright's contexts there are private windows, which have no such files
@@ -164,7 +166,7 @@ describe.each(BROWSERS)("in $name", ({ name, there, start }) => {
     const { around, plugin, control, heard, agent } = await runs<Told>("plugin-ways-out.js");
     console.log(agent);
     await arrived.until((one: { way?: string; by?: string }) => one.way === "WebRTC" && one.by === "document", LIMIT / 1000, "a packet of the page's own WebRTC");
-    expect(got(around)).toEqual([]);
+    expect(got(around)).toEqual(ALLOWED);
     expect(ofOthers()).toEqual([]);
     expect(heard).toEqual(["control"]); // of the channel by name
     expect(plugin).toContain("import: TypeError"); // with LeafPeek's own kit, as a plugin from a file
@@ -179,7 +181,7 @@ describe.each(BROWSERS)("in $name", ({ name, there, start }) => {
 
   it("the site's own header holds a plugin back alone too, and without it the same plugin gets out", async () => {
     withoutItsOwn();
-    expect(got(await runs("plugin-around.js"))).toEqual([]);
+    expect(got(await runs("plugin-around.js"))).toEqual(ALLOWED);
     expect(ofOthers()).toEqual([]);
 
     // The control: a policy that is too open is noticed
@@ -243,7 +245,7 @@ describe.each(BROWSERS)("in $name", ({ name, there, start }) => {
       document.body.append(frame);
     }));
     const own = readFileSync(frameFile(), "utf8");
-    expect(own).toMatch(/content="default-src 'none'; script-src 'sha256-[\w+/=]{44}' blob:; worker-src blob:"/);
+    expect(own).toMatch(/content="default-src 'none'; script-src 'sha256-[\w+/=]{44}' blob: 'wasm-unsafe-eval'; worker-src blob:"/);
     // The changed script comes before LeafPeek's own, which says "ready" after it
     change((file) => file.replace("<script>", '<script>parent.postMessage("changed", "*")</script>\n<script>'));
     expect(await ran()).toBe(false);

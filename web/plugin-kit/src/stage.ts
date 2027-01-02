@@ -1,5 +1,6 @@
 // Where a test plays a plugin.
 import { inMemory, laid } from "./files-in-memory.js";
+import { DatabasesOfPlugin } from "./database.js";
 import { databasesInMemory } from "./databases-in-memory.js";
 import { Running } from "./kit.js";
 import type { LeafPeek, Plugin } from "./leafpeek.js";
@@ -81,7 +82,7 @@ export class Stage {
       if (this.manifest) lookAtSettings(hello.settings ?? {}, this.#declared);
       this.#settings = { ...Object.fromEntries([...this.#declared].map(([name, its]) => [name, its.default])), ...hello.settings };
       const texts = this.manifest ? textsFor(this.manifest.tables, tables) : tables;
-      this.running = namedRightly(() => new Running(this.#plugin(), { ...hello, settings: this.#settings }, { where, clock, manifest: this.manifest, tables: texts, files: inMemory(this.files, this.folders, this.#given.room), databases: databasesInMemory(this.files, { program: storeInNode, after: this.#after, room: this.#given.room }), log: this.#write }));
+      this.running = namedRightly(() => new Running(this.#plugin(), { ...hello, settings: this.#settings }, { where, clock, manifest: this.manifest, tables: texts, files: inMemory(this.files, this.folders, this.#given.room), databases: (needs) => new DatabasesOfPlugin({ ...needs, place: databasesInMemory(this.files, { program: storeInNode, after: this.#after, room: this.#given.room }) }), log: this.#write }));
       if (message.type === "hello") return null;
     }
     if (message.type === "settings") {

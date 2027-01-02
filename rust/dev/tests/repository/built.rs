@@ -221,8 +221,12 @@ fn is_the_worker(built: &str, own: &str) {
 
 /// The scripts by which a plugin runs shut in a web page.
 #[test]
-fn a_plugin_s_frame_its_guard_and_the_kit_are_built_from_their_sources_and_load_nothing() {
-    for (name, of) in [("frame", "frame.ts"), ("guard", "guard.ts"), ("kit", "worker.ts")] {
+fn a_plugin_s_frame_its_guard_the_kit_and_its_database_are_built_from_their_sources_and_load_nothing() {
+    let scripts = [("database", "database-script.ts"), ("frame", "frame.ts"), ("guard", "guard.ts"), ("kit", "worker.ts")];
+    let names = tracked(&top(), &["web/plugin-kit/built"]);
+    let there: Vec<&str> = names.iter().filter_map(|path| path.strip_prefix("web/plugin-kit/built/plugin-")?.strip_suffix(".js")).collect();
+    assert_eq!(there, scripts.map(|(name, _)| name), "a script that is not looked at here could be out of date unnoticed");
+    for (name, of) in scripts {
         let built = source(&format!("web/plugin-kit/built/plugin-{name}.js"));
         assert_eq!(changed(&built, source), Vec::<String>::new(), "run npm run build:app, which builds plugin-{name}.js too");
         for its in [&format!("web/plugin-kit/src/shut-in/{of}"), "web/plugin-kit/scripts/shut-in.mjs", "tools/made-of.mjs"] {

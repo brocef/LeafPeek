@@ -13,6 +13,7 @@ How a page starts them, by the file `worker.js` among them, is in [displays.md](
 | `leafpeek.wasm` | LeafPeek itself, compiled from `rust/` to WebAssembly: the readers, the Market Analyzer, the tables and the small pictures of letters | every player's browser |
 | `worker.js` | the script of the worker that a page starts | every player's browser |
 | `plugin-frame.html`, `plugin-guard.js`, `plugin-kit.js` | what [shuts a plugin in](#how-a-plugin-is-shut-in) | every player's browser |
+| `plugin-database.js`, `plugin-store.wasm` | what a plugin with a database has besides: the kit's part for it, and SQLite as a program in WebAssembly | the browser of a player who runs such a plugin. None of LeafPeek's own is one yet |
 | `own-party_quester.js`, `own-debugger.js`, `own-progression_tracker.js` | Party Quester, the Debugger and the Progression Tracker, which are written with the plugin kit and [shut in](#how-a-plugin-is-shut-in) as a stranger's plugin will be | every player's browser |
 | `table-….json`, five files | the game's tables for plugins that ask for them | every player's browser loads those of the items, for these three |
 | `packages.json` | every part of the files above, with its version, licence and source | nobody by itself |
@@ -130,11 +131,11 @@ the page ── hidden frame, sandbox="allow-scripts"
 **The policy:**
 
 ```
-default-src 'none'; script-src 'sha256-…' blob:; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts
+default-src 'none'; script-src 'sha256-…' blob: 'wasm-unsafe-eval'; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts
 ```
 
 - **The checksum** is that of the one script in the file. It changes with the version. `framePolicy` in `tools/plugin-files.mjs` gives the whole policy for a file.
-- **It allows no WebAssembly.** An endless loop in WebAssembly went on in WebKit for more than 40 seconds after its worker was ended. Those in JavaScript that were tried there had ended after 4 seconds.
+- **It allows WebAssembly,** since 2027-01-01, which [a plugin's database](#a-plugins-files) needs. `'wasm-unsafe-eval'` allows no text to be run as a script, and WebAssembly reaches nothing that the plugin's JavaScript does not. An endless loop in it can go on for a while after the plugin has ended. In Chromium and Firefox one in JavaScript goes on as long. In WebKit it is longer, and there no plugin of a stranger runs.
 - **The first three parts stand in the file itself too,** so a plugin cannot reach the internet where a server forgets the header. The last two count only in the header.
 - **A server that cannot work out a checksum** may write `'unsafe-inline'` in the header in its place. The browser holds to the file's own policy as well, and that one names the checksum, so no other script runs. Leave out nothing else.
 
@@ -213,6 +214,14 @@ A plugin has up to 5 MB of its own ([docs/plugins.md](plugins.md#files)). They l
 
 - **How much there is room for** also depends on what everybody else has (below). The guard knows with how many bytes a write can have room. It asks the reader before it hands over more, with the text alone, so what is refused never reaches the reader's process.
 
+**A database** (a plugin whose manifest says `database: true`, since 2027-01-01). SQLite runs in the plugin's own worker and has the whole file in its memory. LeafPeek has the file too, and both keep to this:
+
+- **What changed goes over,** in parts of 4,096 bytes and in pieces of at most 1,000,000. All of one hand-over is of one moment. LeafPeek gathers the pieces beside the file and puts them in with the last one, in one step. So a plugin that ends in the middle leaves the old file.
+- **Each hand-over names the version of the file on which it rests.** LeafPeek refuses one that rests on another. After an answer that did not come or was no clear yes, the kit asks how the file stands before it does anything else.
+- **The last changes go over at the goodbye.** For them the kit keeps back as much as the plugin may have in all, out of the three times of the table above. For one of LeafPeek's own with a database that room is 185 MB, and for one from a file 5 MB as before.
+- **What had no room is told to the player.** While the plugin runs its changes can be taken yet, and its page says that new records are not being kept. When it closes its database or ends and LeafPeek never took them, the log says so, and the page says since when nothing was kept, until the player presses "OK" there. It is noted in `<folder>.not-kept.json` beside the plugin's folder, from the first refusal on: so it is also told after the tab was closed, the browser was ended or LeafPeek broke. When a later hand-over is taken, the note goes again. This note is LeafPeek's own: also for a plugin from a file it counts in row 4 [below](#who-gives-up-room-first) and is saved by itself, since it is needed just when the plugin's own room is full. It has less than 300 bytes, is written once however often the same changes are refused, and no plugin can name it.
+- **After a very large change or question the plugin is started anew, once.** SQLite's memory never becomes smaller. So when it has more than 100 MB beyond the file, everything was taken and the plugin has changed nothing for 5 seconds, LeafPeek ends the plugin as if it were turned off, and starts it again. Nobody counts that as a fault, and events that come meanwhile wait.
+
 ### Plugins from files
 
 The reader's worker looks at such a file, loads it, goes back from it and removes it (`web/library/src/reader/plugins/loading.ts`). What becomes of it is decided in LeafPeek's program (`rust/host/src/plugins/loaded.rs`). LeafPeek goes on meanwhile, and so do its other plugins.
@@ -258,7 +267,7 @@ All that LeafPeek keeps for one player in a browser has a limit. Four rows say w
 
 | | What | May grow while LeafPeek's own files are within |
 |---|---|---|
-| 1 | What plugins from files have, everything below `loaded/` | 50 MB and 200 files for all of them together, the plugins themselves and their settings among them; and only while **everything**, LeafPeek's own files included, is within 180 MB and 1,800 files |
+| 1 | What plugins from files have, everything below `loaded/` but LeafPeek's notes `data.not-kept.json` | 50 MB and 200 files for all of them together, the plugins themselves and their settings among them; and only while **everything**, LeafPeek's own files included, is within 180 MB and 1,800 files |
 | 2 | Databases of LeafPeek's own plugins, by their names (`*.sqlite3`, and what SQLite lays beside them) | 180 MB |
 | 3 | New small pictures of items | 200 MB and 2,000 files |
 | 4 | Settings, sessions and all other files of LeafPeek and its own plugins, whatever their size | 220 MB and 2,200 files. Beyond that nothing at all is saved |

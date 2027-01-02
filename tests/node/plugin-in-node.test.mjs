@@ -24,7 +24,7 @@ const code = (body, manifest = "") => `/* leafpeek-plugin\nname: made_up\ntitle:
 /** Starts a plugin's file. `given`: what LeafPeek read in the manifest, where it is more than nothing. */
 function started(t, file, given = {}) {
   const manifest = createHash("sha256").update(manifestOf(readFileSync(file, "utf8")) ?? "").digest("hex");
-  const words = { file, events: [], reads: [], local_settings: [], tables: [], tables_folder: TABLES, manifest, ...given };
+  const words = { file, events: [], reads: [], local_settings: [], database: false, tables: [], tables_folder: TABLES, manifest, ...given };
   const child = spawn(process.execPath, [KIT, JSON.stringify(words)], { stdio: "pipe", timeout: LIMIT, killSignal: "SIGKILL" });
   t.after(() => child.kill("SIGKILL"));
   const log = [];
@@ -85,6 +85,15 @@ test("a plugin has what it has in a test, and nothing else of Node's", async (t)
   const [found, ofKinds] = JSON.parse((await run.drawing()).panel[0].text);
   assert.deepEqual([found, ofKinds], JSON.parse(last.panel[0].text));
   assert.deepEqual(ofKinds, [...Array(16).fill("undefined"), "function", "function"]);
+});
+
+test("whoever asks for a database learns whether it is the manifest's line that is missing", async (t) => {
+  const opens = `export default (leafpeek) => { let why; leafpeek.database.open("a.sqlite3").catch((error) => { why = error.message; }); leafpeek.draw(() => [{ type: "notice", text: why }]); }`;
+  for (const [database, why] of [[false, /Add the line "database: true" to it$/], [true, /^leafpeek\.database\.open: there are no databases here yet/]]) {
+    const run = started(t, plugin(t, opens), { database });
+    run.say(HELLO, state());
+    assert.match((await run.drawing()).panel[0].text, why);
+  }
 });
 
 test("it gets its tables, its settings and where it runs, and a local setting that is missing is explained", async (t) => {
@@ -203,7 +212,7 @@ test("the data are asked for with the state that is drawn, and one that takes no
 test("it ends when LeafPeek is gone, also while the plugin never gives way", { skip: process.platform === "win32" && "Windows itself ends a plugin with LeafPeek" }, async (t) => {
   for (const body of [`console.log("loops"); for (;;) ;`, `export default ({ draw }) => draw(() => { console.log("loops"); for (;;) ; });`, `export default ({ end }) => end(() => { console.log("loops"); for (;;) ; });`]) {
     const file = plugin(t, body);
-    const words = { file, events: [], reads: [], local_settings: [], tables: [], tables_folder: TABLES, manifest: "" };
+    const words = { file, events: [], reads: [], local_settings: [], database: false, tables: [], tables_folder: TABLES, manifest: "" };
     // In LeafPeek's place: it starts the kit's program, tells its number and what the plugin prints, and is then ended without a word
     const code = `const { spawn } = require("node:child_process");
 const child = spawn(process.execPath, ${JSON.stringify([KIT, JSON.stringify(words)])}, { stdio: ["pipe", "ignore", "inherit"] });

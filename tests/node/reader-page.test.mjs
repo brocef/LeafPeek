@@ -60,7 +60,7 @@ test("the worker may load only what lies beside it", async (t) => {
 test("the frame of a plugin has one policy, its own, and the page may show that frame and no other address", async (t) => {
   const { port, ask } = await served(t), frame = await ask("/reader/1-0/plugin-frame.html");
   const sum = createHash("sha256").update("made up").digest("base64");
-  assert.equal(frame.headers["content-security-policy"], `default-src 'none'; script-src 'sha256-${sum}' blob:; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts`);
+  assert.equal(frame.headers["content-security-policy"], `default-src 'none'; script-src 'sha256-${sum}' blob: 'wasm-unsafe-eval'; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts`);
   assert.deepEqual([frame.headers["content-type"], frame.headers["cache-control"]], ["text/html; charset=utf-8", "no-store"]);
   const page = (await ask("/")).headers["content-security-policy"];
   assert.ok(page.endsWith(`; frame-src 127.0.0.1:${port}/reader/1-0/plugin-frame.html`), page);

@@ -26,6 +26,11 @@
     ["loaded/party_quester/data/list.json", "from files"],
     ["loaded/kill_counter/plugin.js", "from files"],
     ["loaded/kill_counter/data/a.sqlite3", "from files"],
+    ["loaded/kill_counter/data.not-kept.json", "small"],
+    ["loaded/kill_counter/data/data.not-kept.json", "from files"],
+    ["loaded/kill_counter/data.not-kept.json/a.txt", "from files"],
+    ["loaded/data.not-kept.json", "from files"],
+    ["plugin-data/progression_tracker.not-kept.json", "small"],
     ["loadeds/a.txt", "small"],
     ["logs/leafpeek.log", null]
   ],
@@ -154,6 +159,29 @@
         ["loaded/one/data/0.txt", 2000, true],
         ["plugin-data/party_quester/new.txt", 1, true]
       ]
+    },
+    {
+      "what": "LeafPeek's note of what a plugin from a file could not keep is its own, also where such plugins have all their 50 MB",
+      "files": {"loaded/one/data/a.sqlite3": [1, 50000000]},
+      "writes": [
+        ["loaded/one/data.not-kept.json", 100, true],
+        ["loaded/one/data/a.txt", 1, false]
+      ]
+    },
+    {
+      "what": "and where they have all their 200 files, and it takes none of these from them",
+      "files": {"loaded/one/data/#.txt": [199, 1000], "loaded/two/data.not-kept.json": [1, 100]},
+      "writes": [
+        ["loaded/one/data/new.txt", 1, true],
+        ["loaded/one/data.not-kept.json", 100, true],
+        ["loaded/two/data.not-kept.json", 100, true]
+      ]
+    },
+    {
+      "what": "and where the save holds back all that the plugin has",
+      "files": {"loaded/one/data/a.sqlite3": [1, 51000000]},
+      "held": {"loaded/one/data/a.sqlite3": 49000000},
+      "writes": [["loaded/one/data.not-kept.json", 100, true]]
     },
     {
       "what": "plugins from files have at most 50 MB together",

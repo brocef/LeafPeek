@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync } from "node:zlib";
-import { lacksClang, wasmOf } from "./build-reader.mjs";
+import { builtStore, lacksClang } from "./build-reader.mjs";
 import { Stop, TREE } from "./program-parts.mjs";
 
 export const STORE = "web/plugin-kit/built/plugin-store.wasm";
@@ -26,7 +26,7 @@ export function notForTests(tree = TREE) {
 }
 
 /** The program's bytes. Nothing is written but what cargo writes. */
-export const makeStore = (tree = TREE) => wasmOf(tree, "leafpeek-kit-store", "plugin-store.wasm");
+export const makeStore = (tree = TREE) => builtStore(tree);
 
 /** Why this computer cannot make the program, or null where it is the program itself that is at fault.
  * @param said by `makeStore` */

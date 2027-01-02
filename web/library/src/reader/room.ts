@@ -11,7 +11,7 @@ export interface Most {
 
 /** The rows of the order. The first gives up room first. Those of LeafPeek's own may grow only as long as all of LeafPeek's own files stay within their numbers, as if there were no plugin from a file. */
 export const ROWS = {
-  /** What plugins from files have, their code too. It may grow only as long as **all** files, LeafPeek's own among them, stay within these numbers, and theirs within `FROM_FILES`. */
+  /** What plugins from files have, their code too, but for LeafPeek's note of what one could not keep. It may grow only as long as **all** files, LeafPeek's own among them, stay within these numbers, and theirs within `FROM_FILES`. */
   "from files": { bytes: 180_000_000, files: 1800 },
   /** The databases of LeafPeek's own plugins, by their names. */
   databases: { bytes: 180_000_000, files: 2200 },
@@ -35,11 +35,14 @@ export const isKept = (path: string): boolean => !path.startsWith(LOGS);
 /** The sum of LeafPeek's own files, by which its rows are measured. */
 export const ownOf = (files: Sizes): Most => sumOf([...files].filter(([path]) => rowOf(path) !== "from files").map(([, size]) => size));
 
+/** What LeafPeek notes of a plugin from a file: since when nothing of its database was kept (rust/web/src/shut_in.rs). It is LeafPeek's own and stands by itself. Held back with all that the plugin has, it would be missing just where it
+ * is needed: when there is no room. */
+const NOT_KEPT = /^loaded\/[^/]+\/data\.not-kept\.json$/;
 const DATABASE = /\.sqlite3(-journal|-wal|-shm)?$/;
 const PICTURE = /^items\/.+\.png$/, LIST_OF_PICTURES = "items/seen.json";
 
 export function rowOf(path: string): Row {
-  if (path.startsWith("loaded/")) return "from files";
+  if (path.startsWith("loaded/") && !NOT_KEPT.test(path)) return "from files";
   if (DATABASE.test(path)) return "databases";
   return PICTURE.test(path) ? "pictures" : "small";
 }
