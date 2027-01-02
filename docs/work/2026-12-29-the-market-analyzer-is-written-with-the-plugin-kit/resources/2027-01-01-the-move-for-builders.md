@@ -31,7 +31,7 @@ Together 16,218.
 - `checks` and `later` need each other, and so do `rows`, `slot_sales`, `stacks` and `stocking`.
 - The store needs `spot_price` and `looks`, so these come before it. `npc` needs `under_mouse`, and so does `page/cells`.
 - `prices` asks the store. `scrolling` needs only item tables and prices that are handed in.
-- `analyzer` needs the page's types, not its code: `Told`, `Shop`, `ShopRow`, `NoShop`, `Why`, `Advice` and `Action`. They are written before 9, 10a and 10b begin.
+- `analyzer` needs the page's types (`Told`, `Shop`, `ShopRow`, `NoShop`, `Why`, `Advice`, `Action`), and the page itself for three things: it makes one in `open`, keeps the world and whether it is assumed in it (`know_world`), and takes its log. The types, and world and assumption as a thing of their own, are written before 9, 10a and 10b begin. 10a and 10b get a page that does nothing. The real one comes in 11.
 
 **Old files** of a LeafPeek before 0.4.0 can lack tables and columns (`store/opening.rs`, `ADDED`, `REQUIRED`, `UNNAMED`). The Rust version adds them. The new one may not write to the old file, so it reads what is there and takes the rest as not known.
 
@@ -123,22 +123,22 @@ In a scratch folder, not in the repository. `stocking.rs`, with what it needs of
 | 3 | the faults change nothing | faults that somebody could see: the 119 open ones of `faults-market.md`, order, rounding, `null` beside `undefined`, clocks |
 | 4 | no visit is refused, no state left out, no day due | 36 evenings in which the refused shop is opened; 200 with states left out; 60 days of visits at the start |
 | 5 | nothing was written | the 242 evenings with visits |
-| 6 | no day is due, as in the books | the made-up year and the second store, and the two planted faults |
+| 6 | no day is due, as in the books; or it is asked at midnight, where a whole day and a part of one are the same | the two stores at noon. The first planted fault changes prices of 7, 14 and 30 days, the second the newest listings. Prices never look into the sums, so those are compared row by row by the first part's criteria 5 to 7 |
 | 7 | the files are like those of today | the 13, which lack tables or columns, and a damaged one |
 | 8 | no label is drawn, or all rows have one price | rows with different prices; without `follows` the test shows a label at the wrong row |
 | 9 | no line stood there before | a year's records, and a look before in which the lines stood |
-| 10 | the shop was written just before the end | a shop open for a minute, with a new row every 5 seconds, ended at many moments |
+| 10 | the shop was written just before the end, or the browser stores nothing and nobody says so | a shop open for a minute, with a new row every 5 seconds, ended at many moments |
 | 11 | the shop's prices are known already | 100 full shops not seen before |
 | 12 | nothing was recorded after the change | visits before and after it; the old file compared byte for byte; the clock 13 and 15 days on |
 | 13 | the settings are the defaults | a file in which each differs |
 | 14 | there are no records | a store with records, before and after the first picture |
 | 15 | – | real names and shops. They are too young to be summed up, so this proves nothing of criterion 6 |
 | 16 | – | a search for the plugin's names in `rust/` |
-| 17 | the refusal comes when nothing is written | a refusal at the very change or hand-over, with a visit on which a price rests |
+| 17 | the refusal comes when nothing is written, or only the words are looked at | a refusal at the very change or hand-over, with a visit on which a price rests; "over" before and after LeafPeek took the hand-over; the button pressed while the store is full |
 
 ## 6. The clocks, and what the books lack
 
-- **The two clocks.** `rust/dev/src/played/playing.rs:127` sets the computer's clock to each state's `time`. In the new books each run's own times (`time`, `read_at`, `picture_time`, `since`) begin near 0, and the computer's clock lies after 2001. Where a run begins with a database, its dates move with the computer's clock, by whole days. The kit's helpers refuse a time above 10^9 as one of LeafPeek's. The new books of single parts have both apart as well: of 6,892 steps of `market-visits` with both, 6,875 have them equal.
+- **The two clocks.** `rust/dev/src/played/playing.rs:127` sets the computer's clock to each state's `time`. In the new books one number for each run is taken from all of LeafPeek's own times (`time`, `read_at`, `picture_time`, `since`), so that they begin near 0. A second number, of whole days, is added to the computer's clock and to the dates of a database that the run begins with, so that they lie after 2001. Rust then answers anew. The kit's helpers refuse a time above 10^9 as one of LeafPeek's. The new books of single parts have both apart as well: of 6,892 steps of `market-visits` with both, 6,875 have them equal.
 - **Days that are due** were counted by the first part's section 5 from the dates of visits in the books' rows: none in `market-played`, where one run has a visit older than 40 days, and five runs of `market-store`, where 42 have one.
 - **`market-held`:** 34 evenings refuse one seller by a trigger, and six of them open that seller's shop (1, 1002 to 1005, 1010). In TypeScript the test lays such a trigger on the new table. Rust counts it as the visit's own fault, drops the visit and goes on; in the kit it is "refused".
 - **Numbers.** One line of `market-store` holds `Infinity`, written as a word in the new book. The seven lines with whole numbers above 2^53 are named in the test.
@@ -146,3 +146,6 @@ In a scratch folder, not in the repository. `stocking.rs`, with what it needs of
 - **Evenings by chance** are made by `write-played market --tries`. Step 1 adds the clocks, the 60 days at the start, states left out, and a new start while a shop is open.
 - **Refusals in a test.** The kit's tests can make "full" at a change, by `room`. For the others a stand-in in `plugins/test/` takes the place of what the kit hands over to (`web/plugin-kit/src/databases-in-memory.ts` is the model).
 - **After "full" at the hand-over** the kit's own example closes the database and opens it again, to delete rows there. This plugin does not: it would lose the visits that its prices rest on. "Delete market records" closes it, and the failure of that `close()` is no error.
+- **After "over"** LeafPeek can have a hand-over that was never confirmed (`#findOut` and `#taken` in `database-saving.ts`). So a waiting visit is looked for by number and start. One that is there is brought up to date, and not added. Each visit with its offers and sales is one `whole`.
+- **`saved()`** says that LeafPeek has a change, and not that the browser has stored it. Of that the page tells the player, as today.
+- **What the limits measure.** The heaviest question is that for the checked pieces of the most listed equipment, as in the trial. A save for the plugin is the finding and copying of what changed, one for the reader the taking in of it. After step 7 the values of a shop are asked by a small page of its own, since labels and plugin are not there yet. Five runs each means the mean of each run, and then the mean of the five.

@@ -20,7 +20,7 @@
 
 - The Market Analyzer is the last of LeafPeek's own plugins inside the core's program (`rust/web/src/plugins.rs:17`).
 - It has 16,218 lines without tests, the Tracker had 3,005. One step would be too much to check.
-- A mistake shows no error. It shows a wrong price.
+- A mistake shows no error, but a wrong price.
 
 ## Goals
 
@@ -57,7 +57,7 @@
 | 12 | The change-over (with records' step 5) | – | 11 |
 | 13 | The Rust version goes | – | 12 |
 
-**Side by side,** three agents at most, reviewers included: 1 with 3, which is merged after 1; 2 with 4a; 4b with 5; 7 with 8; 9 with 10a and then 10b. Steps 6, 11, 12 and 13 stand alone.
+**Side by side:** 1 with 3, which is merged after 1; 2 with 4a; 4b with 5; 7 with 8; 9 with 10a and then 10b. Steps 6, 11, 12 and 13 stand alone.
 
 **As with the Tracker:** files follow the Rust files one to one. The manifest is called `plugin.waiting.yaml` until step 12, so nobody sees the plugin before. Every Rust test that goes has a named successor.
 
@@ -91,7 +91,7 @@
 
 - **Reading:** the store of each run is changed into the new form first.
 - **Writing:** one query for each old table gives back what TypeScript wrote, in the book's order. What these cannot show is looked at after each run.
-- **Summing up:** in none of the 272 evenings, and in at most five of the 113 stores, would a day be due, so the books show nothing of it. The made-up year and the first part's second store, summed up with 40 days, are asked by Rust, through views, and by TypeScript: all items, three worlds, six days. Only the seven named exceptions may differ.
+- **Summing up:** in none of the 272 evenings, and in at most five of the 113 stores, would a day be due, so the books show nothing of it. So the made-up year and the first part's second store are asked in both languages: Rust before they are summed up, TypeScript afterwards. All items and the newest listings, three worlds, noon of six days. Only the seven named exceptions may differ.
 
 ### 3. What the kit lacks
 
@@ -104,7 +104,7 @@ All else is there, or becomes a small function of the plugin, such as rounding a
 
 ### 4. Time and memory
 
-**First at the end of step 7,** in Chrome on the Mac and on the Windows PC, with the made-up year summed up: all values of a full shop not seen before, in **35 ms at 95 of 100.** Above that, 9, 10a and 10b do not begin. Statements or tables are changed first; if that is not enough, the numbers go to the owner. On the old tables the trial took 52.5 ms for the labels, and 30 with better indexes, on a fast Mac.
+**First at the end of step 7,** in Chrome on the Mac and on the Windows PC, with the made-up year as step 2 has summed it up: all values of a full shop not seen before, in **35 ms at 95 of 100.** Above that, 9, 10a and 10b do not begin. Statements or tables are changed first; if that is not enough, the numbers go to the owner. On the old tables the trial took 52.5 ms for the labels, and 30 with better indexes, on a fast Mac.
 
 **Then in step 11,** on both, with the four real plugins and a year's records:
 
@@ -120,13 +120,12 @@ All else is there, or becomes a small function of the plugin, such as rounding a
 | Memory of four plugins and their guards alone, without records: the middle of a run, after the browser cleared up | 120 MB |
 | Memory of page, reader and Market Analyzer, at its most, counted as in the first part's section 9 | 300 MB with a year's records; 600 and 1,200 during the change of an old store |
 
-All four with a year's records are measured too, without a limit. If a limit fails, the numbers go to the owner before step 12.
+All four with a year's records are measured too, without a limit. If a limit fails, step 12 waits for the owner's decision.
 
 **What may come late.** The view waits 50 ms for a plugin. After that the older drawing stays for a moment.
 
 - **Labels beside rows, and the verdict,** name the row or description and the look they were made from. LeafPeek moves them, and hides them in doubt (`rust/host/src/following.rs`).
 - **Lines beside "To sell" are moved by nothing.** They are drawn only once the window stood still in two pictures. When it closes or moves, they stay until the next look, as today, so the drawing for that look has to be in time (criterion 9).
-- **The panel, the card and the page** may be a moment old.
 
 ### 5. Records and other files
 
@@ -136,7 +135,7 @@ All four with a year's records are measured too, without a limit. If a limit fai
 |---|---|---|
 | A damaged database is set aside | it gets another name, then a new one begins | the next start begins one |
 | The old store is changed | as in the first part, a hundred visits at a time | goes on where it was |
-| "Delete market records" | **the old file first,** then the new one | no deleted visit comes back. The button works again |
+| "Delete market records" | **the old file first,** then the new one | no deleted visit comes back. The button works again. Visits that wait go too |
 
 **An open shop** is written every 10 seconds and handed over about one later, so at most 15 seconds are lost. The exception is the change of an old store: shops opened meanwhile wait in memory, and the panel says so.
 
@@ -145,9 +144,9 @@ All four with a year's records are measured too, without a limit. If a limit fai
 | The kit says | The plugin | The player reads | Lost |
 |---|---|---|---|
 | "full", at a change | keeps that visit and all after it waiting, in order, and tries every 10 seconds | how many are not saved, and which button makes room | what waits, if the page is closed |
-| "full", at the hand-over | leaves the database open, which still has the visits, so prices stay right. New ones wait as above; the kit tries again | the same | what waits or was not handed over, if the page is closed |
+| "full", at the hand-over | leaves the database open: it can be read, so prices stay right, but nothing can be changed or deleted in it. New visits wait as above; the kit tries again | the same | what waits or was not handed over, if the page is closed |
 | "not saved" | goes on; the kit tries again | how many are not saved | the same |
-| "over": the file was changed by others, or SQLite broke | shows no market values, opens it again after the drawing, and writes once more what was not kept | that the records cannot be read now | nothing, while the page stays open |
+| "over": the file was changed by others, or SQLite broke | shows no market values, opens it again after the drawing, looks by number and start which of the waiting visits are there already, and writes the others | that the records cannot be read now | nothing, while the page stays open |
 | "too long", "too much" | leaves the value out and asks again after 10 seconds; a visit waits as above | that the records cannot be read now, or how many are not saved | as above, for a visit |
 | "refused", for one visit | drops it and writes the others | that it could not be saved | that visit |
 
@@ -155,8 +154,8 @@ All four with a year's records are measured too, without a limit. If a limit fai
 
 ### 6. "To sell" and "Character Info"
 
-- **"To sell" is for players by now,** since a browser reads the window. It is tested in a browser like the shop.
-- **"Character Info" stays in development.** No browser reads it yet. It moves all the same, tested by its book and by `leafpeek run`.
+- **"To sell" is for players by now,** since a browser reads the window. It is tested there like the shop.
+- **"Character Info" stays in development.** No browser reads it yet. It moves all the same.
 
 ### 7. `leafpeek price`, and what else uses the Rust version
 
@@ -178,7 +177,6 @@ All four with a year's records are measured too, without a limit. If a limit fai
 
 - **The old file stays for 14 days,** untouched, and the new version does not look into it again. It costs some 8 MB, and sellers' names stay that much longer.
 - **The Rust version goes on with the old file as it was on the day of the change, and what it records is not taken over later.**
-- **After 14 days** it would begin with no records.
 
 ### 9. Deleting the Rust version
 
@@ -203,19 +201,18 @@ On which data each one fails if the code is wrong, stands in the lists for build
 7. **Old files.** The 13 in `market-store` and the folder of 0.4.0 give the same answers as in Rust. One that cannot be read is set aside and kept.
 8. **Late drawings.** With an answer held back by 300 ms, the list scrolled, the shop changed or closed, no label stands beside a row that it was not made for. The same with the verdict. Without `follows` the test fails.
 9. **"To sell".** In the first look that shows the window closed or elsewhere, the plugin's drawing has none of its lines, and comes within 50 ms at 95 of 100. Measured apart: closed by OK with a new row, closed without, moved, and while a visit is written.
-10. **An end at any moment** in an open shop costs at most 15 seconds, but for shops opened while an old store is changed. After each case of section 5 the next start is as its table says.
+10. **An end at any moment** in an open shop costs at most 15 seconds, where nothing is refused and no old store is being changed. After each case of section 5 the next start is as its table says.
 11. **Limits** of section 4, those after step 7 too, with the numbers in the item.
-12. **Going back.** After the change the Rust version opens the folder and has every visit from before. The new version leaves the old file as it is, and deletes it at the first start after 14 days.
+12. **Going back.** After the change the Rust version opens the folder and has every visit from before. The new version leaves the old file as it is, and deletes it after 14 days, as the first part's section 7 says.
 13. **Settings,** each changed from its default, hold after the change, and after going back.
-14. **Without a game** the two panels are not there, and prices can be looked up. Both come with the first picture.
+14. **Without a game** the two panels are not there, and prices can be looked up. Both come with the first picture. This is tested with its own change, right after step 12.
 15. **The owner's own records,** on their computer: both versions give the same values. Only counts leave the computer.
 16. **After step 13** nothing in `rust/` uses the plugin's code. All tests pass, the site's full ones too.
-17. **Refusals.** Each row of section 5's second table, and a new start while a shop is open, has a test.
+17. **Refusals.** Each row of section 5's second table, and a new start while a shop is open, has a test. It compares records and prices afterwards, and once more after another start: each visit and sale is there once.
 
 ## Risks
 
-- **A wrong price that no test sees.** The largest one. Against it: each step by itself, books, chance, the owner's recordings, and 7 days with Rust at hand.
-- **New tables and a new language at once.** So the tables are proven with Rust first (step 2).
+- **A wrong price that no test sees.** Against it: each step by itself, books, chance, the owner's recordings, and 7 days with Rust at hand.
 
 ## For the owner
 
