@@ -1,6 +1,6 @@
 # Spec: how the Market Analyzer keeps its records
 
-1 January 2027, shortened and corrected that day after a review. **Only the part about the records:** their new form, and how old ones are summed up. The move to TypeScript gets its own sections later.
+1 January 2027, shortened and corrected that day after a review. **Only the part about the records:** their new form, and how old ones are summed up. The move to TypeScript is the second part, [the-move.md](the-move.md).
 
 "The made-up year" is the trial's store: 100 shops a day, 36,683 visits, 412,632 offers, 121.9 MB. All numbers were measured on it, on the Mac; how, stands in `resources/2027-01-01-what-was-tried.md`.
 
@@ -32,7 +32,7 @@ The store only grows. From 180 MB on nothing new is recorded, and the only way o
 
 ## Non-goals
 
-Showing the sums; sharing records; a way back to an older LeafPeek. `leafpeek price`, a command for developers, reads `scans.sqlite3` with today's Rust code until that code goes; what then becomes of it is for the sections on the move.
+Showing the sums; sharing records; a way back to an older LeafPeek. `leafpeek price`, a command for developers, reads `scans.sqlite3` with today's Rust code until that code goes; what then becomes of it stands in the second part, section 7.
 
 ## Design
 
@@ -150,7 +150,7 @@ The old file is `scans.sqlite3`, the new one `market.sqlite3`. The first records
 2. **Visits that are summed up next come without their places,** whatever the setting says by then. Else the new file would have 75 MB beside 122, and not 37.
 3. **The panel says** "Changing your records: 1,200 of 2,400 shop visits". No market values are shown meanwhile. Shops opened then wait in memory and are written afterwards; the panel says how many wait, since they are lost if the page is closed.
 4. **Then old visits are summed up** as in section 5.
-5. **At a later start the old file goes,** once the new one has opened well and is known to have as many visits, offers and sales as the old one. They are counted right after the last hundred, before anything is summed up or a waiting shop is written, and `came.done` notes that they agree. Otherwise the old file stays, and the log says so. It is not opened again after the change.
+5. **At the first start 14 days after the change the old file goes** (why so late: second part, section 8), once the new one has opened well and is known to have as many visits, offers and sales as the old one. They are counted right after the last hundred, before anything is summed up or a waiting shop is written, and `came.done` notes that they agree. Otherwise the old file stays, and the log says so. It is opened once more right before it goes, and stays if a LeafPeek from before wrote into it meanwhile.
 
 **The player reads** the setting's text, and in the release note: "The Market Analyzer now keeps each shop visit for 40 days; older ones are summed up by item and day, without their sellers, which cannot be undone, and market values stay as they are."
 
@@ -194,7 +194,7 @@ Channel and map go with the names. An old store keeps its names until its file g
 11. **No names.** A seller's name and a shop's title that only visits now summed up had are in no byte of the file.
 12. **Setting.** 39 and 366 are refused. With 90, visits of 89 days are whole. Set lower, nothing goes before the next start.
 13. **Worlds.** A visit without a world counts in its seller's only one, and in neither after a second was seen, also when the first visits were summed up. The page names worlds, and the last world is known, also when no whole visit has one.
-14. **Old store.** The folder of 0.4.0 in `tests/from_0_4_0` and the made-up year give the same values before and after. Ended within and after any hundred, it ends the same. A shop opened meanwhile is recorded once when the page stays open, and once or not at all when it is closed. The old file does not change, goes at a later start, and stays when one visit, offer or sale did not come over, also when new visits make up the number.
+14. **Old store.** The folder of 0.4.0 in `tests/from_0_4_0` and the made-up year give the same values before and after. Ended within and after any hundred, it ends the same. A shop opened meanwhile is recorded once when the page stays open, and once or not at all when it is closed. The old file does not change, goes at the first start after 14 days and not before, and stays when one visit, offer or sale did not come over, also when new visits make up the number.
 15. **Full.** With room for a part of the change, the old file is untouched, settings are still saved, and the next start with more room completes it. The button deletes the market records and nothing else.
 16. **Size, as the file lies,** played day by day: at most 20 MB after the made-up year, and 65 after five.
 17. **Time,** in Chrome on the Windows PC: a day is summed up within 100 ms at 95 of 100, and the made-up year comes over within a minute.
@@ -212,7 +212,7 @@ Each can be merged by itself. Until step 5 no player has any of it.
 
 ## Risks
 
-- **It cannot be undone.** Hence the least of 40 days, and the old file until a later start.
+- **It cannot be undone.** Hence the least of 40 days, and the old file for 14 days.
 - **Made-up records are not real ones.** Before players get it, the comparison runs once over the owner's own store, on their computer.
 - **A rule for prices may one day want to look back further.** Only the sums are there then, by the rules of their day.
 
