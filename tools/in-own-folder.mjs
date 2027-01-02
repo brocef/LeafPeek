@@ -10,7 +10,7 @@ import { once } from "node:events";
 import { lstatSync, mkdtempSync, readdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { constants, tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ITSELF = fileURLToPath(import.meta.url), NAME = "leafpeek-web-";
@@ -26,7 +26,7 @@ function leftIn(folder) {
 }
 
 /** Whether this is a folder as `runs` makes it: with such a name, right in the temporary folder, and no link to another place. */
-const isOfARun = (folder) => dirname(folder) === tmpdir() && /^[A-Za-z0-9]{6}$/.test(basename(folder).slice(NAME.length)) && basename(folder).startsWith(NAME) && lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() === true;
+const isOfARun = (folder) => dirname(folder) === resolve(tmpdir()) && /^[A-Za-z0-9]{6}$/.test(basename(folder).slice(NAME.length)) && basename(folder).startsWith(NAME) && lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() === true;
 
 async function removes(folder) {
   process.stdin.resume();
@@ -45,20 +45,30 @@ async function removes(folder) {
 async function runs(script, words) {
   const npm = process.env.npm_execpath;
   if (!script || !npm) throw new Error("npm starts this, by a script of a package.json: node tools/in-own-folder.mjs <another script>");
-  const folder = mkdtempSync(join(tmpdir(), NAME));
+  const folder = mkdtempSync(join(resolve(tmpdir()), NAME));
   // Started by one that ends at once: whoever stops this program on Windows together with all that it started finds no way to the remover then. That one has the same ways in and out, and "close" waits for both.
   // The way in is a fourth one, since Node closes the usual one as soon as the first of them has ended
-  const remover = spawn(process.execPath, [ITSELF, "--starts", folder], { windowsHide: true, stdio: ["ignore", "pipe", "inherit", "pipe"] }), open = remover.stdio[3];
-  remover.stdout.resume();
-  const removed = once(remover, "close");
+  const remover = spawn(process.execPath, [ITSELF, "--starts", folder], { windowsHide: true, stdio: ["ignore", "pipe", "inherit", "pipe"] }), open = remover.stdio?.[3];
+  const removed = new Promise((settle) => { remover.once("close", settle); });
+  const isThere = await once(remover, "spawn").then(() => true, (error) => {
+    console.error(`The temporary folder of this run stays, which fails no test, since the program that removes it could not be started: ${error.message}`);
+    return false;
+  });
+  if (isThere) {
+    remover.stdout.resume();
+    open.on("error", () => {}); // that program ended early, and has said why
+  }
   // Elsewhere than on Windows the tests go on when this program alone is killed. So they hold the other end of that input too, and the folder stays until they have ended
-  const holds = process.platform === "win32" ? [] : [open];
+  const holds = isThere && process.platform !== "win32" ? [open] : [];
   const child = spawn(process.execPath, [npm, "run", script, ...(words.length ? ["--", ...words] : [])], { stdio: ["inherit", "inherit", "inherit", ...holds], env: { ...process.env, TMPDIR: folder, TMP: folder, TEMP: folder } });
-  // Whoever stops this program waits until the tests have ended
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
+  // Whoever stops this program waits until the tests have ended. Ctrl+C reaches them by itself, and a second one would keep them from tidying up. On Windows `kill` would end them at once
+  process.on("SIGINT", () => {});
+  for (const signal of ["SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
   const [code, signal] = await once(child, "exit");
-  open.end();
-  await removed;
+  if (isThere) {
+    open.end();
+    await removed;
+  }
   process.exitCode = code ?? 128 + constants.signals[signal];
 }
 
