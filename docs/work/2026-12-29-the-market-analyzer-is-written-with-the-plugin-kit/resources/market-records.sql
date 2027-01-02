@@ -20,6 +20,7 @@ create table own_price(item integer, world text not null, spot integer, n intege
 create table day_offer(item integer, world integer, day integer, shops integer, rows integer, pieces integer, lowest real, quarter real, middle real, upper real, primary key(item, world, day)) without rowid;
 create table day_sale(item integer, world integer, day integer, shops integer, rows integer, pieces integer, lowest real, middle real, highest real, primary key(item, world, day)) without rowid;
 create table day_piece(item integer, world integer, stats integer, left integer, day integer, sold integer, shops integer, rows integer, lowest real, middle real, highest real, primary key(item, world, stats, left, day, sold)) without rowid;
+create table day_done(day integer primary key);
 create table total(what text primary key, many integer);
 insert into total values ('visits', 0), ('rows', 0);
 create index offer_by_visit on offer(visit); create index sale_by_visit on sale(visit); create index looked_by_visit on looked(visit);

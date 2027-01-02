@@ -8,14 +8,17 @@ with o as (select l.item, v.seller, s.world, l.rows, l.rows*l.count*l.per_bundle
  r as (select *, row_number() over w as at, count(*) over (partition by item, world) as n from p window w as (partition by item, world order by each))
 select item, coalesce(world,0), ?1, n, sum(rows), sum(pieces), min(each), max(case when at=(n-1)/4+1 then each end), avg(case when at in ((n+1)/2, n/2+1) then each end), max(case when at=(3*(n-1)+2)/4+1 then each end) from r group by item, world;
 -- 2 what sold. Of each shop, item and price: the most sold rows that one visit of the day showed, less the most that one of its visits in the 7 days after shows.
---   So a row that stands there for days counts once, on the last of them: 2 rows and then 1 are 1 and 1, and 1 and then 2 are 0 and 2. `pieces` are of noticed sales alone
+--   So a row that stands there for days counts once, on the last of them: 2 rows and then 1 are 1 and 1, and 1 and then 2 are 0 and 2. `pieces` are of noticed sales alone.
+--   A noticed sale counts only as far as no sold row of that shop and price shows it, on that day or in the 7 days after: that row counts on its own last day
 insert into day_sale
-with each_visit as (select l.item, v.seller, l.price, l.per_bundle, v.id, v.seen, sum(l.rows) as rows from visit v join offer l on l.visit=v.id where v.seen>=?1*86400.0 and v.seen<(?1+9)*86400.0 and l.sold=1 and l.rows>0 group by 1,2,3,4,5),
+with each_visit as (select l.item, v.seller, l.price, l.per_bundle, case when i.number between 2070000 and 2079999 then l.price*1.0 else l.price*1.0/l.per_bundle end as each, v.id, v.seen, sum(l.rows) as rows
+   from visit v join offer l on l.visit=v.id join item i on i.id=l.item where v.seen>=?1*86400.0 and v.seen<(?1+9)*86400.0 and l.sold=1 and l.rows>0 group by 1,2,3,4,5,6),
  seen as (select item, seller, price, per_bundle, max(rows) as rows, max(seen) as last from each_visit where seen<(?1+1)*86400.0 group by 1,2,3,4),
  left_over as (select a.*, a.rows-coalesce((select max(b.rows) from each_visit b where b.item=a.item and b.seller=a.seller and b.price=a.price and b.per_bundle=a.per_bundle and b.seen>=(?1+1)*86400.0 and b.seen<=a.last+7*86400.0),0) as more from seen a),
  e as (select a.item, a.seller, case when i.number between 2070000 and 2079999 then a.price*1.0 else a.price*1.0/a.per_bundle end as each, a.more as rows, 0 as sales, 0 as pieces from left_over a join item i on i.id=a.item where a.more>0
-   union all select t.item, v.seller, t.each, 0, 1, t.pieces from sale t join visit v on v.id=t.visit where v.seen>=?1*86400.0 and v.seen<(?1+1)*86400.0),
- d as (select e.item, s.world, e.seller, e.each, max(sum(e.rows), sum(e.sales)) as rows, sum(e.pieces) as pieces from e join seller s on s.id=e.seller group by 1,2,3,4),
+   union all select n.item, n.seller, n.each, 0, max(n.sales-coalesce((select max(b.rows) from each_visit b where b.item=n.item and b.seller=n.seller and b.each=n.each and b.seen<=n.last+7*86400.0),0),0), n.pieces
+     from (select t.item, v.seller, t.each, count(*) as sales, sum(t.pieces) as pieces, max(v.seen) as last from sale t join visit v on v.id=t.visit where v.seen>=?1*86400.0 and v.seen<(?1+1)*86400.0 group by 1,2,3) n),
+ d as (select e.item, s.world, e.seller, e.each, sum(e.rows)+sum(e.sales) as rows, sum(e.pieces) as pieces from e join seller s on s.id=e.seller group by 1,2,3,4),
  q as (select *, row_number() over (partition by item, world, seller order by each) as at, count(*) over (partition by item, world, seller) as n from d),
  p as (select item, world, seller, avg(case when at in ((n+1)/2, n/2+1) then each end) as each, sum(rows) as rows, sum(pieces) as pieces from q group by 1,2,3),
  r as (select *, row_number() over (partition by item, world order by each) as at, count(*) over (partition by item, world) as n from p)
