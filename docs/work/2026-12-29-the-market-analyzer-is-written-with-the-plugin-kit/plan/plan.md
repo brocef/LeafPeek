@@ -208,15 +208,16 @@ Reckoned from today's books, in MB, gzipped: `market-visits-now` 1.6, `market-pl
 | `plugins/test/market-old-rows.ts` | for each old table the question that gives its rows from the new ones, for `asks` of step 1a |
 | `plugins/test/market-days.test.ts`, `market-new-form.test.ts` | the tests below |
 | `rust/market/src/proof/year.rs` | makes the made-up year after `trial/made.rs`, and the second store after `trial/plus.py`, each from a fixed seed |
-| `rust/market/src/proof/same.rs`, `views.sql` | asks an old and a new store the same, after `trial/compare.rs` |
+| `rust/market/src/proof/same.rs`, `old-names.sql` | asks an old and a new store the same, after `trial/compare.rs`. Not with the trial's views: the new rows go into tables of the old form, which have the old indexes. That took a day from 203 seconds to 13 |
+| `plugins/test/market-days-model.ts`, `market-days-second.test.ts` | every sum a second time without SQL, and both compared on stores made by chance |
 | `tools/market-year.mjs` | the whole comparison as one command, after `trial/one.py` |
 | `tests/node/market-records.test.mjs` | the same with a small store |
 
-**Changed:** `rust/dev/src/main.rs` (`market-year <folder> [--small]`, `market-same <old> <new>`), CONTRIBUTING.md.
+**Changed:** `rust/dev/src/main.rs` (`market-year <folder> [--small]`, `market-same <old> <new> <names.txt> <now> <whole>`), CONTRIBUTING.md.
 
 **All that the trial used is in `resources/trial/`,** now also `made.rs`, `plus.py`, `one.py` and `spots.tsv`. It is only read: our own code is what the table names, and opens no file there. A missing file is an error, and never passed over.
 
-**Node does not find `days.ts` under `./days.js`,** as plugins name their files. So `tools/market-year.mjs` builds `market-new-form.ts`, with what it imports, into a scratch folder by Vite, as `plugins/scripts/build.mjs` does, and loads that. Plain Node cannot import `spot-price.ts` either, since its class declares a field in the constructor; `runnerImport` of Vite, which is installed, loads it as it is.
+**Node does not find `days.ts` under `./days.js`,** as plugins name their files. So `tools/market-year.mjs` loads `market-new-form.ts`, with what it imports, by `runnerImport` of Vite, which is installed. Plain Node cannot import `spot-price.ts` either, since its class declares a field in the constructor.
 
 ### Tests, in the order in which they are written
 
@@ -241,8 +242,8 @@ Visits with a whole number above 2^53, or a price without an end, are named in t
 
 - **Asked:** everything in `compare.rs`. All 1,050 items, three worlds, days 60, 120, 180, 240, 300 and 364, at the moments in `one.py` (14:11 UTC).
 - **The result:** how many of each kind were compared and how many differ. Each difference falls under one of the seven exceptions of the records' section 1, or the command fails.
-- **The trial's numbers to hold it against:** 23,407 prices in the year and 23,667 in the second store, none different. If prices are made in another way (`powf`, below), the numbers are written down anew: "none different" is what counts.
-- **Time:** some 3 minutes a day in the trial. Days can run side by side.
+- **The trial's numbers to hold it against:** 23,407 prices in the year and 23,667 in the second store, none different. Ours has 23,514 in the second store, which has more kinds of rows than the trial's (`resources/2027-01-02-step-2-the-comparison.md`). If prices are made in another way (`powf`, below), the numbers are written down anew: "none different" is what counts.
+- **Time:** some 3 minutes a day in the trial, and 64 seconds for all twelve now.
 
 **Planted, each has to show a difference:** visits kept for 25 days; `seller_world` left out; `own_price` left out; shops without a seller left out. In test 3: a look at only the next 7 days. Faults in the questions are step 7's: here the same Rust code asks both stores, and both answers would change alike.
 
