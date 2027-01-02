@@ -5,7 +5,6 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
-use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -18,7 +17,7 @@ use types::Json;
 use types::protocol::send;
 
 use super::flag::Flag;
-use super::{Intake, LONGEST, Manifest, PART, Run, Start, Starts, locked, threads};
+use super::{Intake, LONGEST, Manifest, PART, Run, Start, Starts, locked, threads, write_whole};
 use crate::given::{Clock, Level, Log, PluginLog, say};
 
 /// Seconds for which a plugin may read nothing.
@@ -204,7 +203,7 @@ impl Running {
     }
 
     /// `_write`: the messages in their order, then the newest state, then what is shown since. Its goodbye is still written once the run is ending, and then its input is closed.
-    fn write(&self, input: Option<File>) {
+    fn write(&self, input: Option<impl Write>) {
         let Some(mut input) = input else { return };
         loop {
             // The queue is looked at with the lock of `intake` held, under which every change is told, so none is missed
@@ -218,7 +217,7 @@ impl Running {
                 }
             };
             *locked(&self.writing_since) = Some((self.clock)());
-            if input.write_all(&message).is_err() {
+            if write_whole(&mut input, &message).is_err() {
                 return; // it has ended. `writing_since` stays, as in Python; whether it runs is asked too
             }
             *locked(&self.writing_since) = None;
@@ -347,8 +346,87 @@ impl Run for Running {
     }
 }
 
+#[cfg(test)]
+mod tests_of_writing {
+    use std::fs::File;
+
+    use super::super::writing::taking::Takes;
+    use super::*;
+    use crate::given::{CoreLog, Line};
+
+    struct Quiet;
+
+    impl CoreLog for Quiet {
+        fn take(&self, _: Line) {}
+    }
+
+    /// No program at all: only what is written for it is looked at.
+    struct Nobody;
+
+    impl Child for Nobody {
+        fn id(&self) -> u32 {
+            0
+        }
+        fn take_input(&self) -> Option<File> {
+            None
+        }
+        fn take_output(&self) -> Option<File> {
+            None
+        }
+        fn take_errors(&self) -> Option<File> {
+            None
+        }
+        fn returncode(&self) -> Option<i32> {
+            None
+        }
+        fn running(&self) -> bool {
+            true
+        }
+        fn wait(&self, _: Duration) -> std::io::Result<Option<i32>> {
+            Ok(None)
+        }
+        fn end_all(&self) -> std::io::Result<bool> {
+            Ok(true)
+        }
+        fn ask_to_stop(&self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_plugin_gets_its_messages_whole_through_a_pipe_that_takes_nothing_now_and_then() {
+        let (log, clock): (Log, Clock) = (Arc::new(Quiet), Arc::new(|| 0.0));
+        let manifest = Manifest::of(b"title: One\ncommand: [x]", Path::new("one"), Path::new("python"), &log);
+        assert!(manifest.is_ok());
+        let Ok(manifest) = manifest else { return };
+        let run = Running {
+            name: "one".to_owned(),
+            intake: Intake::new(&manifest, Arc::new(|_| ()), None, log.clone(), clock.clone()),
+            child: Box::new(Nobody),
+            to_write: Mutex::default(),
+            writing_since: Mutex::new(None),
+            log: Mutex::new(None),
+            output_ended: Flag::default(),
+            unended: Mutex::new(false),
+            core_log: log,
+            clock,
+        };
+        let (first, second) = (send::click("the first"), send::click("the second"));
+        run.send(&first);
+        run.send(&second);
+        run.intake.change(|shared| shared.ending = true); // what waits is still written, and then `write` comes back
+
+        let mut input = Takes { nothing: 2, ..Takes::default() };
+        run.write(Some(&mut input));
+
+        assert_eq!(String::from_utf8_lossy(&input.came), format!("{}\n{}\n", first.written(), second.written()));
+        assert!(locked(&run.writing_since).is_none(), "it does not count as one that reads nothing");
+    }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
+    use std::fs::File;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::mpsc::{Sender, channel};

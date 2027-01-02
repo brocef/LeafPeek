@@ -58,8 +58,7 @@ const settledTurns = async (): Promise<void> => { for (let turn = 0; turn < 5; t
 let reader: ReturnType<typeof inTheReader> | undefined;
 beforeAll(() => {
   if (!store || !hasCargo) return;
-  buildReader();
-  reader = inTheReader();
+  reader = inTheReader(buildReader());
 }, 900_000);
 afterAll(() => reader?.stop());
 

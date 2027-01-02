@@ -77,15 +77,19 @@ const own = join(homedir(), ".cargo", "bin", process.platform === "win32" ? "car
 const IN_RUST = { cwd: join(TREE, "rust"), env: { ...process.env, CARGO_NET_OFFLINE: "true" } }; // no test asks the internet
 export const hasCargo = spawnSync(CARGO, ["--version"], { ...IN_RUST, stdio: "ignore" }).status === 0;
 export const NO_CARGO = "there is no cargo on this computer, which builds LeafPeek's reader";
-/** Builds the program, which can take minutes the first time. */
-export function buildReader(): void {
-  const done = spawnSync(CARGO, ["build", "--profile", "books", "-p", "leafpeek-dev"], { ...IN_RUST, encoding: "utf8" });
+/** Builds the program, which can take minutes the first time, and tells where it lies. */
+export function buildReader(): string {
+  const done = spawnSync(CARGO, ["build", "--profile", "books", "-p", "leafpeek-dev", "--message-format", "json-render-diagnostics"], { ...IN_RUST, encoding: "utf8", maxBuffer: Infinity });
   if (done.status !== 0) throw new Error(done.stderr);
+  const program = done.stdout.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line)).find(({ target, executable }) => target?.name === "leafpeek-dev" && executable)?.executable;
+  if (!program) throw new Error("cargo does not say where it put leafpeek-dev");
+  return program;
 }
 
-/** LeafPeek's reader, as one program for many tests. `anew` empties it. */
-export function inTheReader(): End & { touch(name: string): Promise<void>; anew(): Promise<void>; stop(): void } {
-  const child = spawn(CARGO, ["run", "--quiet", "--profile", "books", "-p", "leafpeek-dev", "--", "kit-reader"], { ...IN_RUST, stdio: ["pipe", "pipe", "inherit"] });
+/** LeafPeek's reader, as one program for many tests. `anew` empties it.
+ * @param program what `buildReader` built. It is started itself and not by `cargo run`, which would wait for any build that goes on beside the tests */
+export function inTheReader(program: string): End & { touch(name: string): Promise<void>; anew(): Promise<void>; stop(): void } {
+  const child = spawn(program, ["kit-reader"], { ...IN_RUST, stdio: ["pipe", "pipe", "inherit"] });
   const waits: { comes: (answer: { told: any; bytes: Uint8Array }) => void; fails: (error: Error) => void }[] = [];
   let came: Buffer[] = [], size = 0, over: Error | null = null;
   child.stdout.on("data", (bytes: Buffer) => {

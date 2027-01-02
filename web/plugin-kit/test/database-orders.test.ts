@@ -42,8 +42,7 @@ beforeAll(() => {
   if (!store) return;
   ends.disk = aDisk();
   if (!hasCargo) return;
-  buildReader();
-  const reader = inTheReader();
+  const reader = inTheReader(buildReader());
   ends.reader = { ...reader, touch: async (name) => { await reader.touch(name); return true; } };
 }, 900_000);
 afterAll(() => { for (const end of Object.values(ends)) end?.stop(); });
