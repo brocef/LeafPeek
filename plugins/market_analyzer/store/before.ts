@@ -53,6 +53,12 @@ export function lastFinished(db: Asked, { seller, worlds }: StoredShop, below: n
   return Number.isFinite(found) && !isOneGoneSince(db, found) ? found : null;
 }
 
+/**
+ * Whether a column has a number that the kit gives. With any other whole number it refuses the whole answer, and one damaged record would stop every later visit to that shop. In SQLite a text is larger than every number, and nothing
+ * is between null and another.
+ */
+export const isGiven = (column: string): string => `${column} between -9007199254740991 and 9007199254740991`;
+
 /** What a record of the own shop says of the time since its opening. */
 export interface Since {
   /** When the shop opened, by the computer's clock. */
@@ -63,7 +69,7 @@ export interface Since {
 
 /** null where nobody saw the opening, and for a damaged record: the visit is then compared as that of any shop. In Rust it was an error, and no later visit to the own shop could be written. */
 export function sinceOpening(db: Asked, number: number): Since | null {
-  const [its] = db.ask<{ opened: number; sold: string }>("select opened, sold from counted where visit = ?", [number]);
+  const [its] = db.ask<{ opened: number; sold: string }>(`select opened, sold from counted where visit = ? and ${isGiven("opened")}`, [number]);
   const sold = its ? Counts.read(its.sold) : null;
   return its && sold ? { opened: its.opened, sold } : null;
 }
@@ -122,8 +128,8 @@ function placesOf(shown: string): Sight["places"] | null {
   return bySlot(found.filter(([number]) => canBeSlot(number)));
 }
 
-/** A number of a damaged record can be none that the kit gives, and it then refuses the whole answer. So it is asked for like this, and is null. */
-const whole = (column: string): string => `case when typeof(${column}) = 'integer' and ${column} between -9007199254740991 and 9007199254740991 then ${column} end as ${column}`;
+/** A whole number of a record, or null where it is damaged. */
+const whole = (column: string): string => `case when typeof(${column}) = 'integer' and ${isGiven(column)} then ${column} end as ${column}`;
 
 /**
  * What is stored of a visit for the comparison with a later one. A record of an older LeafPeek has what each slot showed last, though perhaps in one picture alone: the best there is. A row that no shop can show, in a damaged
@@ -155,7 +161,7 @@ export function recordOf(db: Asked, number: number): VisitRecord {
  * @param before its number (`lastFinished`)
  */
 export function stackWas(db: Asked, before: number | null, name: string, now: Iterable<Row>): number | null {
-  const then = before === null ? [] : db.ask<{ price: number }>("select l.price from offer l join item i on i.id = l.item where l.visit = ? and i.name = ? and l.price is not null", [before, name]).map(({ price }) => price);
+  const then = before === null ? [] : db.ask<{ price: number }>(`select l.price from offer l join item i on i.id = l.item where l.visit = ? and i.name = ? and ${isGiven("l.price")}`, [before, name]).map(({ price }) => price);
   const has = new Set([...now].filter((row) => row.name === name).map(({ price }) => price));
   return then.length === 0 || then.some((price) => has.has(price)) ? null : Math.min(...then);
 }

@@ -12,7 +12,7 @@ import { SpotPrices } from "../spot-price.js";
 import { isWholeStack } from "../stacks.js";
 import type { Visit } from "../visit.js";
 import { type Shop, compare, soldSince } from "../visits.js";
-import { type Since, type StoredShop, SAME_OPENING, belowOf, comparedWith, lastFinished, recordOf, shopOf, sinceOpening, stackWas } from "./before.js";
+import { type Since, type StoredShop, SAME_OPENING, belowOf, comparedWith, isGiven, lastFinished, recordOf, shopOf, sinceOpening, stackWas } from "./before.js";
 
 /** A database that is open: what `Records` hands in. */
 export type Writing = Pick<Database, "ask" | "change" | "whole">;
@@ -90,7 +90,7 @@ function eveningOf(db: Writing, { seller }: StoredShop, { number, server }: Visi
   let known = new Counts();
   for (const { sold } of its) if (sold !== null) known = known.most(Counts.read(sold) ?? new Counts());
   const stored = new Counts();
-  for (const { id } of its) for (const { name, each, pieces } of db.ask<{ name: string; each: number; pieces: number }>("select i.name, t.each, t.pieces from sale t join item i on i.id = t.item where t.visit = ?", [id])) stored.add({ name, each }, pieces);
+  for (const { id } of its) for (const { name, each, pieces } of db.ask<{ name: string; each: number; pieces: number }>(`select i.name, t.each, t.pieces from sale t join item i on i.id = t.item where t.visit = ? and ${isGiven("t.each")} and ${isGiven("t.pieces")}`, [id])) stored.add({ name, each }, pieces);
   return { known, stored };
 }
 

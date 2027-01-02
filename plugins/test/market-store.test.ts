@@ -738,6 +738,22 @@ describe("what single rows say", () => {
     expect([await wasOf(10_000), await wasOf(10_000, 9000)]).toEqual([[[10_000, 8000]], [[10_000, null], [9000, null]]]);
   });
 
+  test.each(["9223372036854775807", "'much'", "null"])("a price of throwing stars that is none, %s, is no old price, and stops no visit", async (price) => {
+    const folder = await after(["insert into item(name, number, category) values ('Subi Throwing-Stars', 2070000, 'Use')", `insert into offer values (2, 1, 1, 9000, 1, 700, 0, 1, null), (2, 1, 2, ${price}, 1, 500, 0, 1, null)`], shop(OTHER, [["Subi Throwing-Stars", 700, { id: 2_070_000, category: "Use", price: 9500 }]]));
+    expect(await folder.asked(WAS)).toEqual([[9500, 9000]]);
+  });
+
+  test("an evening's sale and opening that are damaged stop no visit", async () => {
+    const opening = START - 100, visit = (id: number, started: number): string => `insert into visit(id, seller, world, started, seen, finished, own, title) values (${id}, 1, 1, ${started}, ${started + 50}, 1, 1, 'Wares')`;
+    for (const broken of ["update sale set each = 9223372036854775807", "update sale set pieces = 9223372036854775807", "update counted set opened = 9223372036854775807"]) {
+      const folder = await laid(`insert into seller(name) values ('${ME}'); insert into world(name) values ('Scania'); insert into seller_world values (1, 1); insert into item(name, category) values ('Opal', 'Etc')`, visit(1, opening), visit(2, opening),
+        `insert into counted values (2, ${opening}, '[]')`, "insert into sale values (1, 5, 1, 1, 800, 2)", `insert into place values (1, 1, '[[1, "Opal", 800, 1, 7, 0, 0]]'), (2, 1, '[[1, "Opal", 800, 1, 7, 0, 0]]')`, broken), game = await Game.start(folder);
+      await game.look(own(4), 4);
+      await game.goodbye();
+      expect([broken, await folder.asked("select pieces from sale where visit = 3"), game.records.lost]).toEqual([broken, [[3]], 0]);
+    }
+  });
+
   const SLOT = "insert into slot values", OPAL = "(1, 1, 1, 1, 800, 1, 8, 0, 5, null)";
   test.each([["both rows are whole", "50, 1, 3, 0", []], ["a price that is none stands for a row that did not read", "'x', 1, 3, 0", [["Opal", 2]]], ["a bundle that is none too", "50, 'x', 3, 0", [["Opal", 2]]]] as const)("the slots of an older record: %s", async (_, garnet, sold) => {
     const folder = await after(["insert into item(name, category) values ('Garnet', 'Etc')", "insert into offer values (1, 1, 1, 800, 1, 8, 0, 1, null)", `${SLOT} ${OPAL}, (1, 2, 2, 1, ${garnet}, 5, null)`], shop(OTHER, [["Opal", 6], ["Topaz", 4]]));
@@ -788,15 +804,15 @@ describe("what single rows say", () => {
   });
 
   /** The first record's sale of 2 is left out where it is of the same evening. Else all that sold since the opening and that nobody has stored is found: 2 and 3. */
-  test.each([["the same world", 1, 0, [3]], ["a world that did not read", null, 0, [3]], ["another world", 2, 0, [5]], ["5 seconds before", 1, -5, [3]], ["5 seconds after", 1, 5, [3]], ["6 seconds before", 1, -6, [5]], ["6 seconds after", 1, 6, [5]]] as const)(
-    "a second record of an evening in an old store: %s", async (_, world, later, pieces) => {
+  test.each([["the same world", 1, 0, [3]], ["the same, and the world does not read now", 1, 0, [3]], ["a world that did not read", null, 0, [3]], ["another world", 2, 0, [5]], ["5 seconds before", 1, -5, [3]], ["5 seconds after", 1, 5, [3]], ["6 seconds before", 1, -6, [5]], ["6 seconds after", 1, 6, [5]]] as const)(
+    "a second record of an evening in an old store: %s", async (name, world, later, pieces) => {
       for (const keeps of [true, false]) {
         const opening = START - 100, visit = (id: number, where: number | null, started: number): string => `insert into visit(id, seller, world, started, seen, finished, own, title) values (${id}, 1, ${where}, ${started}, ${started + 50}, 1, 1, 'Wares')`;
         const folder = await laid(`insert into seller(name) values ('${ME}'); insert into world(name) values ('Scania'), ('Bera'); insert into seller_world values (1, 1); insert into item(name, category) values ('Opal', 'Etc')`,
           visit(1, world, opening + later), visit(2, 1, opening), ...(keeps ? [`insert into counted values (1, ${opening + later}, '[["Opal", 800.0, 2]]')`] : []), `insert into counted values (2, ${opening}, '[["Opal", 800.0, 2]]')`, "insert into sale values (1, 5, 1, 1, 800, 2)",
           `insert into place values (1, 1, '[[1, "Opal", 800, 1, 7, 0, 0]]'), (2, 1, '[[1, "Opal", 800, 1, 7, 0, 0]]')`, "insert into offer values (1, 1, 1, 800, 1, 9, 0, 1, null), (1, 2, 1, 800, 1, 9, 0, 1, null)");
         const game = await Game.start(folder);
-        await game.look(own(4), 4);
+        await game.look({ ...own(4), ...(name.includes("not read now") && { world: null }) }, 4);
         await game.goodbye();
         expect([keeps, await folder.asked("select pieces from sale where visit = 3")]).toEqual([keeps, pieces.map((one) => [one])]);
       }
