@@ -3,9 +3,9 @@
 Mended on 2027-01-02 after a review. The numbers in brackets are those of the spec's criteria. In each step the tests come first and are seen to fail. All tests pass at its end, **and the site and the overlay of that step join each other**. One commit or more for each step, on the branch `overlay-joins-sharing-tab`,
 one merge for steps 1 to 6. Step 7 is a commit of its own later.
 
-**Before step 1** the owner has answered the spec's four questions. The plan follows the recommended answers.
+**Before step 1** the owner has answered the spec's questions 1 to 3. The plan follows the recommended answers. Question 4 is assumed "yes", and the work does not wait for it.
 
-- **Question 1, 2 or 4 answered otherwise:** the item goes back to spec.
+- **Question 1 or 2 answered otherwise:** the item goes back to spec. So it does when the owner says no to question 4, at any time before the merge; only step 4 hangs on that.
 - **Question 3 answered otherwise:** step 5 is made smaller. The overlay then opens the browser only with `--join`, and keeps its code. The number is shown and taken beside a code that waits, as in steps 2 to 4.
 
 **A person reviews steps 1 and 5** (`rust/link/`), before the merge. Nothing under `web/library/src/share/` changes. If something there has to change after all, the owner reviews that too.
@@ -70,18 +70,21 @@ Other ways of joining stay as they are.
 - **Then:** `npm run build:app` at the root, `npm run library` in `official-web-app/`, and commit what the first writes, if it writes something.
 - **Proof:** `npm test`, `npm run check:next` and `npm run test:browser` at the root, with nothing skipped, and `npm test` in `official-web-app/`. Planted faults: `keep` called before O is checked; a second try without an end; a second try only where "granted" came first.
 
-### 4. The site: the field in the strip and on the page (2, 11, 13 to 16, 18, 20, 31, 33)
+### 4. The site: the field in the strip and on the page (2, 11, 13 to 16, 18, 20, 31, 33, 34)
 
 The state and the field are one step: sentences that ask for a number come with the field that takes it. Older overlays join by the address, as before.
 
 - **`overlay.ts`:** `connectWith(typed)` takes six digits or an older overlay's address. The number lies in the page's memory, and goes as soon as something was opened. `#byCode` becomes the way for both.
-- **`overlay-words.ts`:** the spec's sentences and the help. `stripSays(now, reading)` gives what stands in the strip: the field, a sentence, both, or nothing. For a page at `localhost` or `127.0.0.1` the sentence of Design 5. `startLine` stays as it is, with `--join`.
+- **`overlay-words.ts`:** the spec's sentences and the help. `stripSays(now, reading)` gives what stands in the strip: the field, a sentence, both, or nothing, and whether it can be put away. `now` says whether it is. For a page at `localhost` or `127.0.0.1` the sentence of Design 5. `startLine` stays as it is, with `--join`.
 - **New: `NumberField.tsx`,** used by the strip and by the page. The browser alone holds what stands in it, and React's state never does. `inputMode="numeric"`, `autoComplete="off"`, no name. It connects at the sixth digit and at Enter.
-- **`ShareStrip.tsx`, `Shell.tsx`, `OverlayPage.tsx`:** where it stands. "No digits?" is a link within the page, so the sharing goes on.
+- **New: `overlay-line.ts`,** beside `overlay-key.ts` and made like it: whether the line is put away, `putAway`, `showAgain`, and a listener for other tabs, which also hears when everything was deleted. `overlay.ts` alone calls `showAgain` for a typed number or address and after a joining, and looks at the mark only without a key.
+- **Deleting it:** `delete-part.ts` and `DataHere.tsx` take it away beside `forgetKey()`. `DataHere.tsx` counts it in `isNothing` and says it with a sentence of its own in `deleting-words.ts`. `DELETE_ALL_ASKS` names it.
+- **`app/privacy/shared.tsx` and `official.tsx`:** what is kept in the browser, and what the buttons delete, name it. `DAY` is set to the day on which the site goes online. The text stays number 0 (`shared/agreement.ts`), which may change freely.
+- **`ShareStrip.tsx`, `Shell.tsx`, `OverlayPage.tsx`:** where the line, its button and "Show it again" stand. "No digits?" is a link within the page, so the sharing goes on.
 - **`official-web-app/app/site.css`:** the strip's line, with colours and spacing from the look.
 - **`official-web-app/test/overlay-program.ts`:** the made-up overlay takes numbers, and can be one of today.
 - **Tests first:** `official-web-app/test/plain/overlay.test.ts`, with `numbers.json`, each row of the strip's table and each cause of Design 6. The table of 26 December's Design 3 stays as a test, with the new reasons in it. `official-web-app/test/browser/overlay.test.ts`: both orders of starting, Block and then Allow, where the number may
-  not stand, no tab opened, no second loading, and an older overlay that has a key, by the help's words.
+  not stand, no tab opened, no second loading, and an older overlay that has a key, by the help's words. For 34 both files, and `official-web-app/test/plain/kept.test.ts`, whose list of files that keep something gets `overlay-line.ts`, and `official-web-app/test/browser/delete.test.ts`. Planted faults: the mark hides the line of a refused key; `DataHere.tsx` says "nothing" beside a mark.
 - **Proof:** `npm test` and `npm run test:full` in `official-web-app/`, and `npm run test:browser` at the root. The strip is looked at in pictures of the browser without a window, at narrow and normal width.
 
 ### 5. The overlay opens no browser, and its long code goes (12, 17, 21). A person reviews it
@@ -105,8 +108,8 @@ Only now, since the site takes numbers.
 | `docs/displays.md` [Public-Display-API] | "Joining", "Who gets in" with the messages by a number, the options, the files, what it opens. The example for a page, with a field of its own for the number. That an older library cannot join a new overlay anew |
 | `docs/for-developers.md` [Building-On-LeafPeek] | Beside the line that starts the overlay for `http://localhost:3000`: "The key for a local address belongs to that address in that browser profile, whatever is served there; Forget the overlay, on the site's page about it, deletes it." |
 | `docs/design.md` [Design-Decision] | Section 2, "The overlay joined to a page in the browser": one address is opened, not two; the decision for the number, with its date and the owner's answers. Section 12.8 where it names the code |
-| `official-web-app/docs/design.md` | "The overlay on the game": the number, the field, the strip. The line "A short code was decided against" gets what has changed: the page opens first, and one guess is compared for each number |
-| `docs/privacy.md` [Privacy] | "The overlay on your computer": `overlay-join.html` goes. What is sent and kept stays as it is |
+| `official-web-app/docs/design.md` | "The overlay on the game": the number, the field, the strip, putting its line away, and where that is kept and what deletes it. The line "A short code was decided against" gets what has changed: the page opens first, and one guess is compared for each number |
+| `docs/privacy.md` [Privacy] | "The overlay on your computer": `overlay-join.html` goes. "What your browser keeps": that the line about the overlay is put away. What is sent stays as it is. The site's own Privacy Policy is in step 4 |
 | `docs/compatibility.md` [Compatibility] | "The overlay beside a page": the browsers' versions in which the joining was tried, and by what |
 | `docs/release-notes/upcoming/2027-01-02-an-overlay-started-while-the-game-is-already-shared-in-the-browser-is-connected-with-one-press-without-an.md` [User-Visible] | Under "Changed": how the overlay is connected |
 | `docs/capabilities/official-web-app/overlay/`, `docs/capabilities/tools/overlay-program/` | By the skill `capabilities-create` |
@@ -141,6 +144,7 @@ On the day of the release: the site goes online with steps 1 to 6, then the rele
 | 24 | before the merge |
 | 28, 29 | 1, 3 |
 | 33 | 4, until 7 |
+| 34 | 4 |
 
 ## Verification
 

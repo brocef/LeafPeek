@@ -7,7 +7,7 @@ keep. "The code" is today's long one-time code in an address. "The number" is ne
 
 | | Capability | What it will say |
 |---|---|---|
-| changed | `official-web-app/overlay` | While I share the game and the overlay is not joined, a field stands above the page. I type the six digits that the overlay shows, and the two are joined. No tab opens, and the sharing goes on |
+| changed | `official-web-app/overlay` | While I share the game and the overlay is not joined, a field stands above the page. I type the six digits that the overlay shows, and the two are joined. No tab opens, and the sharing goes on. Without an overlay I put that line away in this browser, and bring it back on the page "Overlay on the game" |
 | changed | `tools/overlay-program` | While it has nothing to draw, it shows a number with which a page is joined. It opens no browser for that |
 
 No new capability, and no term of the taxonomy.
@@ -48,7 +48,6 @@ On leafpeek.app the permission can stand in the way as well. Design 5 covers tha
 - **Joining without the player doing anything.** They must act.
 - **Finding out whether an overlay runs before the player acts.** The browser would ask for the permission out of nowhere, and the page would greet unknown programs.
 - **Safari and Firefox.** The page already says that it needs Chrome or Edge.
-- **A way to hide the field** for players who have no overlay. It is one line, and can come later if somebody asks.
 - **Safety from a program that runs with the player's own rights.** Nothing here can give it (Design 2).
 - **A change to what is sent once the two are joined,** or to how a key proves itself.
 
@@ -233,15 +232,25 @@ The building blocks are those of today: 32 random bytes from each side, and HMAC
 
 | State | What stands in the strip |
 |---|---|
-| This browser has no key, or the overlay has refused it | "Overlay on the game: type the six digits that it shows there and in its own window." Then the field, and the link **No digits?** to the page "Overlay on the game", in the same tab |
+| This browser has no key, or the overlay has refused it | "Overlay on the game: type the six digits that it shows there and in its own window." Then the field, and the link **No digits?** to the page "Overlay on the game", in the same tab. In a browser without a key also the small button **I do not use the overlay** ("Putting the line away", below) |
+| The player has put the line away | Nothing |
 | Connecting | "Connecting." and that the browser may ask |
-| It went wrong | The sentence for it, and the field again. With Block and with a closed question also the button "Connect the overlay" |
+| It went wrong | The sentence for it, and the field again. With Block and with a closed question also the button "Connect the overlay". Without a key also "I do not use the overlay" |
 | Joined just now | "Joined. The overlay is connected." until the player goes to another page |
 | Joined, and something else is wrong | One line with a link, as today |
 
 - **Nothing in the code speaks against the field in the strip.** The strip is drawn by `Shell.tsx` above each page, so the field keeps what stands in it when the player goes elsewhere in the site, and the sharing is not touched.
-- **It costs one line** above each page for players who have no overlay, while they share.
+- **It costs one line** above each page for players who have no overlay, while they share, until they put it away.
 - **It never takes the keyboard by itself.** After a joining, the keyboard's place is at the strip's sentence and not at the page's beginning.
+
+**Putting the line away**
+
+- **"I do not use the overlay" puts the line away in this browser,** on every page and in every tab, from then on. In its place stands "Put away. The page "Overlay on the game" still has the field.", with a link to it, until the player goes to another page. The keyboard's place is at that sentence.
+- **Only a browser without a key has the button.** One that has a key uses the overlay. So the line about a refused key, and the line that says what is wrong with a joined overlay, are never put away.
+- **The page "Overlay on the game" keeps its field.** While the line is put away it also says "You have put away the line about the overlay that stands above each page while you share.", with the button **Show it again**.
+- **It comes back by itself** as soon as the player types six digits or an older overlay's address on that page, whether the two are joined then or not, and whenever this browser is joined. After "Forget the overlay" the line is there, as in a browser that never had a key.
+- **It is kept as the overlay's key is:** in `localStorage`, under a name of its own (`leafpeek-overlay-put-away`), for the browser and not for an account. It says nothing but that. Other tabs hear of it by the event `storage`. When the browser refuses to keep it, the line is away until the page is loaded again.
+- **It goes with the key:** deleting the account, one's own data, or all data on `/privacy` takes it away too. `/privacy` names it among what lies in the browser, and offers its button also where nothing but this is kept. The site's server never gets it.
 
 **The field**
 
@@ -299,7 +308,7 @@ sentences for what stands in the table.
 | `rust/link/` | The number with its rules, the exchange by it, and which unproved connection goes when a fifth comes. **A person reviews it** |
 | `rust/overlay-program/` | The sentences, the number in the window, no browser opened |
 | `web/library/src/overlay/` | `OverlayLink` takes `by: "number"`. The three new reasons. One more try after Allow |
-| `official-web-app/` | The field in the strip and on the page, the sentences |
+| `official-web-app/` | The field in the strip and on the page, the sentences. Putting the line away, and what `/privacy` says and deletes |
 | `web/library/src/share/` | **Nothing.** The sharing is not touched |
 | `web/local-app/` (the page of `leafpeek run`) | Nothing. It uses no such overlay |
 
@@ -323,7 +332,7 @@ window with a made-up overlay. "Both" is `tests/browser/overlay.test.mjs`: the r
 | 11 | With the game shared in a page that has no key: typing the number into the strip joins the two, without a press. The sharing did not end, no tab was opened, and the page was not loaded again. Once with the overlay started after the sharing began, and once before | Browser |
 | 12 | The same with the real overlay, in both orders, in a folder that has another key for this address. The program was asked to open nothing | Both |
 | 13 | The browser has an old key and the overlay none: the strip says so and has the field, and the number joins | Plain, Browser |
-| 14 | The strip has the field while the page reads and this browser has no key or a refused one, and else not. It is not there beside the page "Overlay on the game", which has its own. It does not take the keyboard | Plain, Browser |
+| 14 | The strip has the field while the page reads and this browser has a refused key, or none and the line is not put away, and else not. It is not there beside the page "Overlay on the game", which has its own. It does not take the keyboard | Plain, Browser |
 | 15 | The field: 482913, 482 913 and a pasted one with a line break connect at once. Five digits and letters send nothing. An address of an older overlay joins as today | Plain, Browser |
 | 16 | The number is in no address, history, `localStorage`, `sessionStorage`, cookie, IndexedDB, console line or request to the site, after success and after failure | Browser |
 | 17 | The number and the key are in no line of `overlay.log`, and in no error | Link, Program |
@@ -343,6 +352,7 @@ window with a made-up overlay. "Both" is `tests/browser/overlay.test.mjs`: the r
 | 31 | At `http://localhost`, where no overlay for that address answers, the page says so with the sentence of Design 5 and speaks of no question of the browser's | Plain |
 | 32 | No sentence of `SAYS` names a field or `--join` | Library |
 | 33 | While the overlay with numbers is not out, the line that the site shows ends in `--join` in the same states as today, and the help names it. A made-up overlay of today that has a key for another browser is joined by following that help | Plain, Browser |
+| 34 | **Putting the line away.** "I do not use the overlay" takes the line from every page and from a second tab, and it is away after loading the page again too. The sharing goes on. A browser with a key has no such button, and with a mark that was left beside a key the lines about a refused key and about a joined overlay's trouble are there all the same. "Overlay on the game" has the field and "Show it again", which brings the line back. So do typing a wrong number there, and joining. Deleting one's own data, and all data on `/privacy`, takes the mark away; `/privacy` names it, and offers its button where only the mark is kept | Plain, Browser |
 
 **Only a person can try** the browser's real question on leafpeek.app, the number on the running game, and a Mac. The QA plan has the steps.
 
@@ -351,7 +361,8 @@ window with a made-up overlay. "Both" is `tests/browser/overlay.test.mjs`: the r
 | Risk | What is done |
 |---|---|
 | **The player expects one press, and gets six digits** | Design 1 says why. The owner decides first (Questions, 1) |
-| **The field stands in the strip of players who have no overlay** | It is one line, and never takes the keyboard (Questions, 4) |
+| **The field stands in the strip of players who have no overlay** | It is one line, never takes the keyboard, and one press puts it away for good (Questions, 4) |
+| **Somebody puts the line away and gets an overlay later** | "Overlay on the game" stays in the side bar, with the field and "Show it again" |
 | **The number on the game puzzles a player whose browser is joined** | It says "If the page asks for a number", and is gone as soon as anything is drawn |
 | **Viewers of a stream see the number** | They cannot use it: the overlay can be reached from this computer alone |
 | **A new overlay beside another maker's page with an older library** | It cannot be joined anew until that page is updated. One that is joined stays so. `docs/displays.md` and the release notes say it |
@@ -365,4 +376,4 @@ window with a made-up overlay. "Both" is `tests/browser/overlay.test.mjs`: the r
 1. **Is typing six digits fine, in the place of one press?** The field stands above the page while the game is shared, and nothing has to be pressed. Recommended: yes. Without typing it takes three presses, two of them to confirm that two numbers are the same.
 2. **Is it fine that a recording of the joining, which only an administrator of the computer can make, gives the key?** Recommended: yes. Otherwise the overlay needs a new package for exchanging keys.
 3. **May the new overlay drop the long address, and its opening of the browser, altogether?** Recommended: yes. Other makers' pages with an older library then need an update before they can be joined anew.
-4. **Is it fine that players without an overlay see that one line too, while they share?** Recommended: yes.
+4. **Is it fine that players without an overlay see that one line too while they share, until they press "I do not use the overlay"?** Assumed: yes. It stands in the owner's list as assumed, and the work does not wait for it.
