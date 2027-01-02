@@ -686,8 +686,8 @@ impl Run {
             Its::Visits(_) => self.visits.get(visit).map(|visit| told_visit(&visit.borrow())),
             Its::Checks(checks) if visit == 0 => Some(told_checks(checks)),
             Its::Checks(_) => self.part.as_ref().filter(|_| visit == 1).map(|part| told_checks(part)),
-            Its::Listed(listed) => Some(told_list(listed)),
-            Its::Hovers(_) | Its::Under(_) => None,
+            Its::Listed(listed) if visit == 0 => Some(told_list(listed)),
+            Its::Listed(_) | Its::Hovers(_) | Its::Under(_) => None,
         }
     }
 

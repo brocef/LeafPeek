@@ -21,6 +21,20 @@ test("the book: 70 runs of a visit's checks, and thirteen functions", () => {
   expect(book.lines.filter(({ line }) => line.of === "checks")).toHaveLength(70);
 }, 60_000);
 
+/**
+ * Each is the shortest question that noticed a fault which was planted in the plugin and which the book did not notice, with the answer of the version in Rust: most by chance, some by hand. The file is packed, as the
+ * answer books are. A new one: unpack it, write the question into it without an answer, and give the whole text to `cargo dev market-questions --answer`. Pack what that writes with `gzip -n`.
+ */
+test("questions that notice what the book does not", () => {
+  const least = {
+    "checks: add": 33, "checks: ask": 23, "checks: before": 12, "checks: earlier": 25, "checks: follow": 46, "checks: hold": 11, "checks: look": 261, "checks: next part": 24, "checks: opened": 1,
+    "checks: part from": 7, "checks: seen_then": 16, "checks: together": 2, "checks: top now": 10, "checks: tried": 6, group_of: 2, groups: 6, moves: 2, origins: 5, piece: 3, taken_over: 6, two_checks: 13,
+    two_visits: 11, variation: 1, ways: 1,
+  };
+  expect(played(written("market-checks-cases", new URL("market-checks-cases.jsonl.gz", import.meta.url)), { answers: ALL, least })).toEqual({ right: least, wrong: [] });
+  expect(Object.keys(ANSWERS).filter((name) => !(name in BY_THE_BOOK) && !(name in least))).toEqual([]);
+});
+
 const QUESTIONS = process.env.LEAFPEEK_MARKET_QUESTIONS;
 
 test.skipIf(QUESTIONS === undefined)("10,000 questions by chance, which `cargo dev market-questions checks <seed> 10000 <file>` writes: left out without LEAFPEEK_MARKET_QUESTIONS=<file>", () => {

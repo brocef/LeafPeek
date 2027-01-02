@@ -764,23 +764,29 @@ mod tests {
     /// What the version in TypeScript is held to in `npm test` has to be what this one answers.
     #[test]
     fn the_kept_questions_have_the_answers_of_today() -> Result<(), String> {
-        let (mut answering, mut asked) = (Answering::default(), 0);
-        for line in include_str!("../../../plugins/test/market-listed-cases.jsonl").lines() {
-            let line = Json::parse(line)?;
-            let again = Json::parse(&answering.answered(line.object().cloned().ok_or("no object")?)?)?;
-            assert!(crate::visits::alike(&line, &again), "{}\nis now\n{}", line.written(), again.written());
-            asked += 1;
+        let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/test");
+        for (name, least) in [("market-listed-cases.jsonl", 150), ("market-checks-cases.jsonl.gz", 400)] {
+            let text = crate::gzip::text(&kept.join(name))?;
+            let (mut answering, mut asked) = (Answering::default(), 0);
+            for line in text.lines() {
+                let line = Json::parse(line)?;
+                let again = Json::parse(&answering.answered(line.object().cloned().ok_or("no object")?)?)?;
+                assert!(crate::visits::alike(&line, &again), "{}\nis now\n{}", line.written(), again.written());
+                asked += 1;
+            }
+            assert!(asked > least, "{asked}");
         }
-        assert!(asked > 150, "{asked}");
         Ok(())
     }
 
     #[test]
     fn a_seed_makes_the_same_questions_again_and_as_many_as_are_asked_for() -> Result<(), String> {
-        let (one, other) = (listed(5, 1000)?, listed(6, 1000)?);
-        assert!(one == listed(5, 1000)? && one != other);
-        let answers = |text: &str| text.lines().filter(|line| line.contains("\"then\"") || line.contains("\"answer\"")).count();
-        assert_eq!((answers(&one), answers(&other)), (1000, 1000));
+        for ask in [listed, checks::questions] {
+            let (one, other) = (ask(5, 1000)?, ask(6, 1000)?);
+            assert!(one == ask(5, 1000)? && one != other);
+            let answers = |text: &str| text.lines().filter(|line| line.contains("\"then\"") || line.contains("\"answer\"")).count();
+            assert_eq!((answers(&one), answers(&other)), (1000, 1000));
+        }
         Ok(())
     }
 }

@@ -190,6 +190,8 @@ struct Shop {
     happens: usize,
     turns: usize,
     odd: usize,
+    /// And places of the bar that are read a pixel off.
+    off: usize,
     /// The list is gone through in order, and each page is seen twice.
     calm: bool,
     still: bool,
@@ -221,6 +223,7 @@ impl Shop {
             happens: if steady { 4 } else { of(chance, &[5, 10, 30, 60]) },
             turns: of(chance, &[15, 40, 40]),
             odd: of(chance, &[0, 0, 3, 15]),
+            off: of(chance, &[0, 0, 25]),
             calm: false,
             still: false,
         }
@@ -251,7 +254,7 @@ impl Shop {
         (self.calm, self.still) = (chance.percent(40), false);
         self.covered = chance.percent(50).then_some(self.next);
         self.next = chance.below(self.rows.len().max(1) as u64);
-        let own = chance.percent(30);
+        let own = chance.percent(40);
         if !earlier.is_empty() {
             steps.push(json!({"do": "earlier", "earlier": earlier, "asked": chance.percent(20)}));
         }
@@ -273,8 +276,16 @@ impl Shop {
                 let spot = spot.unwrap_or_else(|| self.spot(chance));
                 steps.push(json!({"do": "seen_then", "spot": spot, "fits": !chance.percent(10)}));
             }
-            if chance.percent(if self.calm { 40 } else { 15 }) {
-                steps.push(self.ask(chance, parts > 0));
+            for _ in 0..if self.calm { 2 } else { 1 } {
+                if chance.percent(if self.calm { 40 } else { 15 }) {
+                    steps.push(self.ask(chance, parts > 0));
+                }
+            }
+            if !earlier.is_empty() && chance.percent(5) {
+                // Asked for anew, and another visit is in the store now, or one less
+                let (from, to) = (chance.below(earlier.len() as u64), chance.below(earlier.len() as u64) + 1);
+                let some: Vec<Value> = earlier.iter().take(to).skip(from).cloned().collect();
+                steps.push(json!({"do": "earlier", "earlier": some, "asked": chance.percent(50)}));
             }
             if chance.percent(2) {
                 steps.push(json!({"do": "ask again"}));
@@ -355,7 +366,13 @@ impl Shop {
         } else if self.page + 1 == pages {
             json!("bottom")
         } else {
-            let off = if chance.percent(self.odd) { of(chance, &[1, -1, 2, -31]) } else { 0 };
+            let off = if chance.percent(self.odd) {
+                of(chance, &[1, -1, 2, -31])
+            } else if chance.percent(self.off) {
+                of(chance, &[1, -1])
+            } else {
+                0
+            };
             let place = (self.page * 186 / (pages - 1)) as i64 + off;
             self.between.insert(place);
             json!(place.to_string())
@@ -389,7 +406,7 @@ impl Shop {
         // The other way round: what is gone since was there then
         let mut then = self.rows.clone();
         for _ in 0..of(chance, &[0, 1, 1, 1, 1, 2]) {
-            if chance.percent(80) { then.insert(chance.below(then.len().min(9) as u64 + 1), Ware::by(chance, self.kinds)) } else { happens(chance, &mut then, self.kinds) }
+            if chance.percent(80) { then.insert(chance.below(then.len().min(15) as u64 + 1), Ware::by(chance, self.kinds)) } else { happens(chance, &mut then, self.kinds) }
         }
         let then: Vec<super::Ware> = then.iter().map(Ware::listed).collect();
         let mut sight = if chance.percent(75) { super::whole_sight(&then) } else { super::sight_of(chance, &then) };
@@ -409,9 +426,11 @@ impl Shop {
     /// What the visit of the own shop does with its checks: it is opened, and goes on in a new part when rows were put up (`visits.rs`).
     fn own_shop(&self, chance: &mut Chance, look: &Value, steps: &mut Vec<Value>, parts: &mut usize) {
         let rows = at_path(look, "/rows").clone();
+        // Most often the page in sight, which the visit holds; now and then rows for a page that these checks have not seen
+        let at_page = if self.bar.is_null() || chance.percent(50) { of(chance, &[json!("top"), json!("top"), json!("bottom")]) } else { self.bar.clone() };
         let held = |chance: &mut Chance| -> Vec<Value> {
             let read = rows.as_array().cloned().unwrap_or_default();
-            read.into_iter().enumerate().filter(|(_, row)| !row.is_null()).filter(|_| chance.percent(70)).map(|(at, row)| json!([["top", at], row])).collect()
+            read.into_iter().enumerate().filter(|(_, row)| !row.is_null()).filter(|_| chance.percent(70)).map(|(at, row)| json!([[at_page, at], row])).collect()
         };
         let part = *parts > 0 && chance.percent(40);
         match chance.below(6) {
@@ -461,7 +480,7 @@ fn saw(chance: &mut Chance, told: &Object) -> Value {
         list("slots").into_iter().map(|slot| json!([at_path(&slot, "/0"), key_of(at_path(&slot, "/2")), at_path(&slot, "/1"), at_path(&slot, "/4")])).collect();
     let (held, over): (Vec<Value>, Vec<Value>) = (list("held"), list("over").into_iter().map(|one| at_path(&one, "/1").clone()).collect());
     let mut listings = Vec::new();
-    match chance.below(12) {
+    match chance.below(15) {
         0 => slots.retain(|_| chance.percent(60)),
         1 => {
             // From before slots were stored
@@ -473,6 +492,8 @@ fn saw(chance: &mut Chance, told: &Object) -> Value {
             slots.clear();
         }
         2 => slots.iter_mut().filter(|_| chance.percent(40)).for_each(|slot| put(slot, "/1", Value::Null)),
+        3 => slots.iter_mut().for_each(|slot| put(slot, "/1", Value::Null)),
+        4 => slots.clear(), // as of a shop that was seen empty
         _ => {}
     }
     let in_slot = |check: &&Value| slots.iter().any(|slot| *at_path(slot, "/3") == **check);
@@ -577,7 +598,11 @@ fn seen(chance: &mut Chance, rows: &[Ware], checks: usize) -> (Vec<Value>, Value
 }
 
 fn total(chance: &mut Chance, rows: &[Ware]) -> Value {
-    if chance.percent(70) { json!(rows.len()) } else { of(chance, &[Value::Null, Value::Null, json!(0), json!(rows.len() + 1), json!(rows.len() + 6)]) }
+    if chance.percent(70) {
+        json!(rows.len())
+    } else {
+        of(chance, &[Value::Null, Value::Null, json!(0), json!(rows.len() + 1), json!(rows.len() + 6), json!(rows.len().saturating_sub(1)), json!(rows.len() / 2)])
+    }
 }
 
 fn visit(chance: &mut Chance, rows: &[Ware]) -> Value {
@@ -587,12 +612,12 @@ fn visit(chance: &mut Chance, rows: &[Ware]) -> Value {
         let chosen: Vec<&Ware> = rows.iter().filter(|_| chance.percent(times)).collect();
         chosen.into_iter().map(|row| row.check(chance, 1000.0 + row.left as f64, &Value::Null)).collect()
     };
-    let (loose, ended, sold) = (some(8), some(4), some(8));
+    let (loose, ended, sold) = (some(10), some(4), some(8));
     let pieces = |them: Vec<Value>| -> Vec<Value> { them.iter().map(piece_of).collect() };
     let mut sold = pieces(sold);
     sold.extend(slots.iter().filter(|slot| *at_path(slot, "/3/10") == json!(true)).map(|slot| piece_of(at_path(slot, "/3"))));
     let mut listings = Vec::new();
-    if chance.percent(8) {
+    if chance.percent(20) {
         slots.clear();
         listings = rows.iter().map(|row| json!([row.name, row.price, row.per_bundle, of(chance, &[1, 1, 2])])).collect();
     }
@@ -777,6 +802,12 @@ fn some_groups(chance: &mut Chance) -> Value {
     for _ in 0..3 {
         let mut next = of(chance, &groups);
         let many = at_path(&next, "/2").as_array().map_or(0, Vec::len);
+        if chance.percent(15) {
+            put(&mut next, "/1", json!(of(chance, &[103, 104, 108])));
+        }
+        if chance.percent(15) {
+            put(&mut next, "/2/0/0", json!(of(chance, &["Speed", "STR"])));
+        }
         if chance.percent(50) && many > 0 {
             let path = format!("/2/{}/1", chance.below(many as u64));
             put(&mut next, &path, json!(whole(chance, 0, 9)));
@@ -789,7 +820,7 @@ fn some_groups(chance: &mut Chance) -> Value {
 }
 
 fn standards(chance: &mut Chance) -> Value {
-    json!({"standards": [-1, 0, 1, 10, 11, 40, 41, 50, 51, whole(chance, 2, 120)]})
+    json!({"standards": [-20, -1, 0, 1, 10, 11, 40, 41, 50, 51, whole(chance, 2, 120)]})
 }
 
 fn some_names(chance: &mut Chance) -> Value {

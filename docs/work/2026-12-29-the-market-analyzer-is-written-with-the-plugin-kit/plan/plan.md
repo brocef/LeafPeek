@@ -379,7 +379,7 @@ A check is what LeafPeek read of one piece of equipment when the player pointed 
 
 `slotOf` and the equipment table are handed in: `new Checks(leafpeek)`, and the table as the last argument of a function. So a test can hand in a made-up table.
 
-**New elsewhere:** `plugins/test/market-checks.test.ts`, `market-checks-rules.test.ts`, `market-checks-asked.ts`, `market-checks-cases.jsonl`; `rust/market/src/proof/checked.rs`; `rust/dev/src/market_questions/checks.rs`.
+**New elsewhere:** `plugins/test/market-checks.test.ts`, `market-checks-rules.test.ts`, `market-checks-asked.ts`, `market-checks-cases.jsonl.gz` (packed, as the books are: 1 MB of answers are 36 KB); `rust/market/src/proof/checked.rs`; `rust/dev/src/market_questions/checks.rs`.
 
 **Changed:** `rust/dev/src/market_questions.rs` (`market-questions checks <seed> <how many> <file>`), `rust/market/src/proof.rs` (steps and functions that no book asks, and a second object of a run: the part of the own shop's visit before this one), `plugins/test/market-listed.test.ts` (the kinds of 4a are played in the new test; its list `later` names the test that has them), `CONTRIBUTING.md`.
 
@@ -387,7 +387,7 @@ A check is what LeafPeek read of one piece of equipment when the player pointed 
 
 1. **The Rust tests beside the code,** in `market-checks-rules.test.ts`: `checks` 1, `groups` 4. `later` has none.
 2. **The functions of the book,** each as soon as its file is there, and never fewer than: `misfit` 5, `group_of` 11, `average` 9, `named` 9, `short` 10, `full` 30, `changed` 7, `ways` 3, `origins` 13, `taken_over` 195, `same_page` 163, `moves` 72, `needing_a_hover` 1.
-3. **The 70 runs `checks`,** with at least 223 steps `look`, 128 `follow`, 89 `add`, 15 `tried`, 13 `seen_then` and 10 `earlier`. After each step all fields of the object are compared, also those that only the next step uses.
+3. **The 70 runs `checks`,** with at least 223 steps `look`, 128 `follow`, 89 `add`, 15 `tried`, and 13 `seen_then`. Its 10 steps `earlier` answer nothing. After each other step all fields of the object are compared, also those that only the next step uses.
 4. **Questions by chance,** below.
 5. **Planted faults,** below.
 
@@ -397,8 +397,8 @@ The checks inside the 298 runs `visits` are step 5's: what changes them there is
 
 **10,000 answers, of them:**
 
-- 6,000 steps of runs `checks`. A made-up shop of 1 to 24 rows is looked at in one to four visits, one after the other: pages are turned, rows sell, are taken out and are put up, one picture misreads, the bar does not read, pieces are hovered, rightly and in vain. What a visit saw becomes an earlier visit of the next one, as `store/earlier.rs` makes it. In between the steps of the own shop's parts: `opened`, `hold`, `together`, `next part`, `part from`, `top now`, `before`. Some runs get pages, numbers and places that fit nothing.
-- 4,000 of the functions: those of the book, and those that no book asks: whether two checks, two pieces or two earlier visits are the same; `type_name`, `variation`, `record`, `is_average` and `order`.
+- 6,000 steps of runs `checks`. A made-up shop of up to 30 rows is looked at in one to four visits, one after the other: pages are turned, rows sell, are taken out and are put up, one picture misreads, the bar does not read, pieces are hovered, rightly and in vain. What a visit saw becomes an earlier visit of the next one, as `store/earlier.rs` makes it. In between the steps of the own shop's parts: `opened`, `hold`, `together`, `next part`, `part from`, `top now`, `before`. Some runs get pages, numbers and places that fit nothing.
+- 4,000 of the functions: those of the book, and those that no book asks: whether two checks, two pieces or two earlier visits are the same; `variation`, `record`, `is_average` and `order`. `type_name` is the kit's `typeOfKind`, and its tests have it.
 
 **Nothing is tidied first.** Rows and places may be lists of unequal length, times may be equal or endless, and a stat may have a name that no table has.
 
@@ -415,7 +415,7 @@ The checks inside the 298 runs `visits` are step 5's: what changes them there is
 9. `origins`: two visits that counted other numbers of pages are compared by numbers.
 10. `groupOf`: of two lines with one stat the first counts. In Rust it is the last.
 
-**Open in `faults-market.md`** are changes near `checks.rs` line 59 and its neighbours (30, 53, 81, 93, 95, 431), and `later.rs` 66, 141, 142, 316, 318, 475, 481. They are faults that were planted in December and that no question noticed. None of them is known to be a fault of LeafPeek. Each is planted in the TypeScript too, and gets a question or a reason.
+**Open in `faults-market.md`** are changes near `checks.rs` line 59 and its neighbours (30, 53, 81, 93, 95, 431), and `later.rs` 66, 141, 142, 316, 318, 475, 481. They are faults that were planted in December and that no question noticed. None of them is known to be a fault of LeafPeek. Each is planted in the TypeScript too, and gets a question or a reason: `resources/2027-01-02-step-4a-planted-faults.md`.
 
 ### Traps
 

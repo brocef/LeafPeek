@@ -30,9 +30,11 @@ test("what it showed of another list keeps its old numbers", () => {
   see(62, 2, 4); // the list has another length
   see(93, 3, 3);
   const early = sight("bottom", null, false); // from before the number of pages was known
-  checks.sights.push(old, early, sight(93, 3, true)); // the last one is of the list in sight
+  // The third is of the list in sight; the last one too, but it has a place that is none of five pages
+  const misread: Sight = { at: new Keyed<Spot, Shown>(spotText, [[{ page: 62, row: 0 }, unread(true)]]), earlier: old.earlier };
+  checks.sights.push(old, sight(93, 3, true), early, misread);
   see(46, 4, 5);
-  expect(checks.sights.map(({ earlier }) => [[...earlier.slots.keys()], earlier.pages])).toEqual([[[7], 3], [[7], 3], [[7], null], [[13], 5]]);
+  expect(checks.sights.map(({ earlier }) => [[...earlier.slots.keys()], earlier.pages])).toEqual([[[7], 3], [[7], 3], [[13], 5], [[7], null], [[7], 3]]);
 });
 
 // --- groups.rs ---
