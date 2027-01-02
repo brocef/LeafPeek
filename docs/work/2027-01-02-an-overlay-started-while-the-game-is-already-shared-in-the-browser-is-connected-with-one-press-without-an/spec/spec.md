@@ -109,7 +109,7 @@ Each side proves to the other that it knows the number. For each number that the
 
 **The recording is the one thing that gets weaker.** The key is made of `a` and `b` alone, and both are sent openly. So a recording gives the key at once, and nobody need try any number. With the long code, somebody needed the code as well.
 Whoever can record there can also read both files with the key. To close this, both sides would need an exchange of public keys. The browser has it (ECDH and X25519, in WebCrypto). The overlay does not: it would take a new package with what it brings, or
-unsafe calls to the system on Windows and on the Mac. **Recommended: without it.** The owner decides (Questions, 2). The messages leave room: it would be one more value from each side.
+unsafe calls to the system on Windows and on the Mac. **It is built without it. The owner has accepted this risk** on 2 January 2027: "Yes, acceptable risk" (Questions, 2). The messages leave room: it would be one more value from each side.
 
 ### 3. The number
 
@@ -289,7 +289,7 @@ sentences for what stands in the table.
 |---|---|
 | **The new tab** | The overlay with numbers opens the browser no more, except for LeafPeek's issues page, when the player presses for that |
 | **`--join`** | The overlay with numbers still takes it and does nothing with it, so that an old line works. `--help` says that it is not needed any more |
-| **The long code in the overlay** | Goes, with `overlay-join.html`. Less that can be reached from outside, and less to review. The owner decides (Questions, 3) |
+| **The long code in the overlay** | Goes, with `overlay-join.html`. Less that can be reached from outside, and less to review. The owner agrees (Questions, 3) |
 | **The long code on the site and in the library** | Stays for overlays that players have already |
 
 **What goes when.** The program `leafpeek-overlay` is not out yet (README, "The overlay"). Players have version 0.4.0, whose overlay is joined by the long code and needs `--join` when it has a key.
@@ -360,7 +360,7 @@ window with a made-up overlay. "Both" is `tests/browser/overlay.test.mjs`: the r
 
 | Risk | What is done |
 |---|---|
-| **The player expects one press, and gets six digits** | Design 1 says why. The owner decides first (Questions, 1) |
+| **The player expects one press, and gets six digits** | Design 1 says why. The owner agrees (Questions, 1) |
 | **The field stands in the strip of players who have no overlay** | It is one line, never takes the keyboard, and one press puts it away for good (Questions, 4) |
 | **Somebody puts the line away and gets an overlay later** | "Overlay on the game" stays in the side bar, with the field and "Show it again" |
 | **The number on the game puzzles a player whose browser is joined** | It says "If the page asks for a number", and is gone as soon as anything is drawn |
@@ -373,7 +373,9 @@ window with a made-up overlay. "Both" is `tests/browser/overlay.test.mjs`: the r
 
 ## Questions for the owner
 
-1. **Is typing six digits fine, in the place of one press?** The field stands above the page while the game is shared, and nothing has to be pressed. Recommended: yes. Without typing it takes three presses, two of them to confirm that two numbers are the same.
-2. **Is it fine that a recording of the joining, which only an administrator of the computer can make, gives the key?** Recommended: yes. Otherwise the overlay needs a new package for exchanging keys.
-3. **May the new overlay drop the long address, and its opening of the browser, altogether?** Recommended: yes. Other makers' pages with an older library then need an update before they can be joined anew.
+The first three were answered on 2 January 2027, in the owner's words below.
+
+1. **Is typing six digits fine, in the place of one press?** The field stands above the page while the game is shared, and nothing has to be pressed. Recommended: yes. Without typing it takes three presses, two of them to confirm that two numbers are the same. **Answer:** "Sure thats fine".
+2. **Is it fine that a recording of the joining, which only an administrator of the computer can make, gives the key?** Recommended: yes. Otherwise the overlay needs a new package for exchanging keys. **Answer:** "Yes, acceptable risk".
+3. **May the new overlay drop the long address, and its opening of the browser, altogether?** Recommended: yes. Other makers' pages with an older library then need an update before they can be joined anew. **Answer:** "Yes".
 4. **Is it fine that players without an overlay see that one line too while they share, until they press "I do not use the overlay"?** Assumed: yes. It stands in the owner's list as assumed, and the work does not wait for it.

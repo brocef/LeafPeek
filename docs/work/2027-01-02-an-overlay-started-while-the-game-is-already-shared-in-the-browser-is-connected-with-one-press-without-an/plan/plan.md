@@ -3,7 +3,7 @@
 Mended on 2027-01-02 after a review. The numbers in brackets are those of the spec's criteria. In each step the tests come first and are seen to fail. All tests pass at its end, **and the site and the overlay of that step join each other**. One commit or more for each step, on the branch `overlay-joins-sharing-tab`,
 one merge for steps 1 to 6. Step 7 is a commit of its own later.
 
-**Before step 1** the owner has answered the spec's questions 1 to 3. The plan follows the recommended answers. Question 4 is assumed "yes", and the work does not wait for it.
+**The owner answered the spec's questions 1 to 3** on 2 January 2027, all as recommended, and the plan follows them. Question 4 is assumed "yes", and the work does not wait for it.
 
 - **Question 1 or 2 answered otherwise:** the item goes back to spec. So it does when the owner says no to question 4, at any time before the merge; only step 4 hangs on that.
 - **Question 3 answered otherwise:** step 5 is made smaller. The overlay then opens the browser only with `--join`, and keeps its code. The number is shown and taken beside a code that waits, as in steps 2 to 4.
