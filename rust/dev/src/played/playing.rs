@@ -82,16 +82,17 @@ pub struct Playing {
     folder: Folder,
     /// The rows of a database that was laid.
     known: Option<Json>,
-    clock: Rc<Cell<f64>>,
+    /// The computer's.
+    pub(super) clock: Rc<Cell<f64>>,
     /// Seconds that the computer's clock is ahead of LeafPeek's.
     ahead: i64,
     log: Arc<Mutex<Vec<String>>>,
 }
 
 impl Playing {
-    /// `ahead`: seconds that the computer's clock is ahead of LeafPeek's.
+    /// `ahead`: seconds that the computer's clock is ahead of LeafPeek's. LeafPeek's own begins at 0, so the computer's says just that until a state or a `clock` comes.
     pub fn new(ahead: i64) -> Result<Self, String> {
-        let (clock, log) = Default::default();
+        let (clock, log) = (Rc::new(Cell::new(ahead as f64)), Arc::default());
         Ok(Self { send: None, watched: None, folder: Folder::new("played")?, known: None, clock, ahead, log })
     }
 
