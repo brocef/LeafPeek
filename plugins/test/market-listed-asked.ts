@@ -25,8 +25,8 @@ type Given = any;
 
 // --- Out of the book ---
 
-type InBook = readonly [name: string, id: number | null, category: string, price: number, perBundle: number, count: number, sold: boolean];
-type KindInBook = readonly [name: string, price: number, bundle: number];
+export type InBook = readonly [name: string, id: number | null, category: string, price: number, perBundle: number, count: number, sold: boolean];
+export type KindInBook = readonly [name: string, price: number, bundle: number];
 type PlaceInBook = readonly [...KindInBook, count: number | null, sold: boolean, whole: boolean];
 type SoldInBook = readonly [name: string, each: number, items: number];
 type PieceInBook = readonly [price: number, bundle: number, stats: string, left: number, read: number];
@@ -34,9 +34,9 @@ type PieceInBook = readonly [price: number, bundle: number, stats: string, left:
 export const rowFrom = ([name, id, category, price, perBundle, count, sold]: InBook): Row => ({ name, id, category, price, perBundle, count, sold });
 export const pictureFrom = (rows: readonly (InBook | null)[]): Picture => rows.map((row) => row && rowFrom(row));
 const someFrom = (rows: readonly (InBook | null)[] | null): Picture | null => rows && pictureFrom(rows);
-const kindFrom = ([name, price, bundle]: KindInBook): Kind => ({ name, price, bundle });
+export const kindFrom = ([name, price, bundle]: KindInBook): Kind => ({ name, price, bundle });
 
-const sightFrom = ({ places, pages }: { places: readonly (readonly [number, PlaceInBook | null])[]; pages: number | null }): Sight => ({
+export const sightFrom = ({ places, pages }: { places: readonly (readonly [number, PlaceInBook | null])[]; pages: number | null }): Sight => ({
   places: new Map(places.map(([number, its]): [number, Place | null] => [number, its && { kind: kindFrom([its[0], its[1], its[2]]), count: its[3], sold: its[4], whole: its[5] }])),
   pages,
 });
@@ -76,16 +76,16 @@ const byNameFrom = (names: readonly NameInBook[]): ByName => new Map(names.map((
 
 // --- Into the book's form ---
 
-const toldRow = ({ name, id, category, price, perBundle, count, sold }: Row): Json => [name, id, category, price, perBundle, count, sold];
+export const toldRow = ({ name, id, category, price, perBundle, count, sold }: Row): Json => [name, id, category, price, perBundle, count, sold];
 const toldPicture = (picture: Picture | null): Json => picture && picture.map((row) => row && toldRow(row));
 const toldPage = (page: Page | null): Json => page && [page.first, page.last, page.position];
-const toldKind = ({ name, price, bundle }: Kind): readonly [string, number, number] => [name, price, bundle];
+export const toldKind = ({ name, price, bundle }: Kind): readonly [string, number, number] => [name, price, bundle];
 const toldByKind = (sold: ByKind | null): Json => sold && sold.map(([kind, times]) => [...toldKind(kind), times]);
 const toldWaiting = (waiting: Waiting | null): Json => waiting && { rows: toldPicture(waiting.rows), since: waiting.since };
 const toldTimes = (times: readonly Times[]): Json => times.map(([{ name, each }, items]) => [name, each, items]);
 const toldCounts = (counts: Counts | null): Json => counts && toldTimes(counts.entries());
 const toldCounted = (counted: Counted<string>): Json => counted.entries().map(([one, times]) => [one, times]);
-const sign = (order: number): number => Math.sign(order) + 0;
+export const sign = (order: number): number => Math.sign(order) + 0;
 
 /** All that the list of the own shop says. */
 export function toldList(listed: Listed): Record<string, Json> {

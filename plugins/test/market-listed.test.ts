@@ -1,8 +1,7 @@
 // The Market Analyzer on a shop's list answers what the version in Rust does: what the book `market-visits-now` asks of it, and questions by chance. Single rules are in market-listed-rules.test.ts.
-import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { Listed } from "../market_analyzer/stocking.js";
-import { type Answers, type Book, type Fields, type Playing, lineFrom, played, visitsNow } from "./market-book.js";
+import { type Answers, type Fields, type Playing, played, visitsNow, written } from "./market-book.js";
 import { answers, pictureFrom, toldList } from "./market-listed-asked.js";
 import { LEAFPEEK } from "./market-leafpeek.js";
 
@@ -32,15 +31,11 @@ const BY_THE_BOOK = { "listed: take": 987, change: 7, confirmed: 6, news: 76, ro
 
 /** What else the book asks, each with the step of the plan in which it comes. */
 const LATER: Record<string, string> = {
-  ...Object.fromEntries(["checks", "same_page", "moves", "taken_over", "ways", "origins", "changed", "full", "named", "short", "group_of", "average", "misfit", "needing_a_hover"].map((kind) => [kind, "4a"])),
+  ...Object.fromEntries(["checks", "same_page", "moves", "taken_over", "ways", "origins", "changed", "full", "named", "short", "group_of", "average", "misfit", "needing_a_hover"].map((kind) => [kind, "4a: market-checks.test.ts plays it"])),
   ...Object.fromEntries(["hovers", "under", "stats_text", "not_read", "every_code", "unread_box", "name_covered"].map((kind) => [kind, "4b"])),
   ...Object.fromEntries(["visits", "compare"].map((kind) => [kind, "5"])),
   ...Object.fromEntries(["deal_colours", "widths"].map((kind) => [kind, "10a"])),
 };
-
-/** What `cargo dev market-questions` wrote, in the form of the book. */
-const written = (name: string, file: URL | string): Book =>
-  ({ name, lines: readFileSync(file, "utf8").trimEnd().split("\n").map((text, at) => ({ number: at + 1, line: lineFrom(text) })).filter(({ line }) => !("book" in line)) });
 
 const sum = (counts: Record<string, number>): number => Object.values(counts).reduce((all, some) => all + some, 0);
 

@@ -2,7 +2,7 @@
 
 1 January 2027. What and why stand in [the-move.md](../spec/the-move.md) ("the move") and [spec.md](../spec/spec.md) ("the records"). [The lists for builders](../resources/2027-01-01-the-move-for-builders.md) ("the lists") have the details.
 
-Steps 1, 2 and 3 are written out. The others are outlines: each is written out here when the one before it is merged.
+Steps 1, 2, 3 and 4a are written out. The others are outlines: each is written out here when the one before it is merged.
 
 ## Order
 
@@ -359,15 +359,89 @@ The book and 10,000 questions are answered without a difference, the ten faults 
 
 **Windows:** the full run. The questions are made and played there too, with another seed.
 
-## Steps 4a to 13, in outline
+## Step 4a: checks, and price groups
+
+A check is what LeafPeek read of one piece of equipment when the player pointed at it. This step says to which row a check belongs after rows moved, which checks of earlier visits still count, and which pieces share a price.
+
+**Read first:** `checks.rs`, `later.rs`, `groups.rs`, whole; what plays them in `proof.rs`; who calls them (`analyzer/checking.rs`, `visit.rs`, `visits.rs`), and `store/earlier.rs`, which makes what `later.rs` is given; `rust/reader/src/tables/equipment.rs` beside the kit's `equipment.ts`; `rust/books/faults-market.md`, the lines on these files.
+
+### Files
+
+**New in `plugins/market_analyzer/`,** in this order:
+
+| File | What to know |
+|---|---|
+| `spot.ts`, grows | a row's place by the scroll bar, two places compared, and the order of pages: top, between, bottom. The place itself is the kit's `ShopSpot` |
+| `groups.ts` | needs a check's type and the kit's equipment table, nothing else |
+| `later.ts`, the part without `Checks` | `changed`, `ways`, `origins`, `takenOver` |
+| `checks.ts` | `samePage`, `moves`, then the class `Checks` |
+| `later.ts`, the rest | `seenThen`, `follow` |
+
+`slotOf` and the equipment table are handed in: `new Checks(leafpeek)`, and the table as the last argument of a function. So a test can hand in a made-up table.
+
+**New elsewhere:** `plugins/test/market-checks.test.ts`, `market-checks-rules.test.ts`, `market-checks-asked.ts`, `market-checks-cases.jsonl.gz` (packed, as the books are: 1 MB of answers are 36 KB); `rust/market/src/proof/checked.rs`; `rust/dev/src/market_questions/checks.rs`.
+
+**Changed:** `rust/dev/src/market_questions.rs` (`market-questions checks <seed> <how many> <file>`), `rust/market/src/proof.rs` (steps and functions that no book asks, and a second object of a run: the part of the own shop's visit before this one), `plugins/test/market-listed.test.ts` (the kinds of 4a are played in the new test; its list `later` names the test that has them), `CONTRIBUTING.md`.
+
+### Tests, in the order in which they are written
+
+1. **The Rust tests beside the code,** in `market-checks-rules.test.ts`: `checks` 1, `groups` 4. `later` has none.
+2. **The functions of the book,** each as soon as its file is there, and never fewer than: `misfit` 5, `group_of` 11, `average` 9, `named` 9, `short` 10, `full` 30, `changed` 7, `ways` 3, `origins` 13, `taken_over` 195, `same_page` 163, `moves` 72, `needing_a_hover` 1.
+3. **The 70 runs `checks`,** with at least 223 steps `look`, 128 `follow`, 89 `add`, 15 `tried`, and 13 `seen_then`. Its 10 steps `earlier` answer nothing. After each other step all fields of the object are compared, also those that only the next step uses.
+4. **Questions by chance,** below.
+5. **Planted faults,** below.
+
+The checks inside the 298 runs `visits` are step 5's: what changes them there is the visit.
+
+### Questions by chance
+
+**10,000 answers, of them:**
+
+- 6,000 steps of runs `checks`. A made-up shop of up to 30 rows is looked at in one to four visits, one after the other: pages are turned, rows sell, are taken out and are put up, one picture misreads, the bar does not read, pieces are hovered, rightly and in vain. What a visit saw becomes an earlier visit of the next one, as `store/earlier.rs` makes it. In between the steps of the own shop's parts: `opened`, `hold`, `together`, `next part`, `part from`, `top now`, `before`. Some runs get pages, numbers and places that fit nothing.
+- 4,000 of the functions: those of the book, and those that no book asks: whether two checks, two pieces or two earlier visits are the same; `variation`, `record`, `is_average` and `order`. `type_name` is the kit's `typeOfKind`, and its tests have it.
+
+**Nothing is tidied first.** Rows and places may be lists of unequal length, times may be equal or endless, and a stat may have a name that no table has.
+
+### The ten planted faults
+
+1. `canBe`, line 53 in Rust: the count is not asked.
+2. `samePage`, line 59: the row that is gone is never the first one.
+3. `moves`, line 83: two other rows, and nothing moved.
+4. `followMoves`, line 532: one that is the only one of its kind is not known to be itself.
+5. `only`, line 347: a loose check counts although two rows are alike.
+6. Whether a check is among those `gone` is asked by object, and not by what it says.
+7. What is `sure` is the same list as what is known `now`, and no copy.
+8. `takenOver`: a check that a visit had as sold goes to a row for sale.
+9. `origins`: two visits that counted other numbers of pages are compared by numbers.
+10. `groupOf`: of two lines with one stat the first counts. In Rust it is the last.
+
+**Open in `faults-market.md`** are changes near `checks.rs` line 59 and its neighbours (30, 53, 81, 93, 95, 431), and `later.rs` 66, 141, 142, 316, 318, 475, 481. They are faults that were planted in December and that no question noticed. None of them is known to be a fault of LeafPeek. Each is planted in the TypeScript too, and gets a question or a reason: `resources/2027-01-02-step-4a-planted-faults.md`.
+
+### Traps
+
+- **Clocks.** `see`, `add` and `follow` get the computer's clock: `now`, `read`, `ended`. Nothing here knows LeafPeek's. The step that calls them has both at hand, side by side.
+- **Two bundles.** `checks::kind` has the bundle as the row says it. `Row::kind` has 1 for a stack of throwing stars. Both are a `Kind` here.
+- **Same by what it says.** Rust compares two checks by their fields, JavaScript by object. That decides which ones are `gone`, which visits say the same, and whether the answer of before still holds.
+- **Copies.** `sure` is a copy of `now`, and so is what `together` keeps and `next part` begins with. Checks, rows and sights are never changed in place here: a new one takes its place. Then only the lists and maps are copied. The sets inside `maybe` are replaced too.
+- **Lists of unequal length:** rows and places (`zip`).
+- **Order.** Of two checks that are equally good the first counts, so the order of `held` and `over` is part of the answer. Slots go by number, pages from top to bottom.
+- **The kit's table refuses** a gender that is neither "F" nor "M", and a stat that no piece has. A damaged record has either, and a wrongly read description the second. Rust answers with nothing.
+- **Endless numbers.** A time in a damaged record can be one, and `JSON.stringify` makes `null` of it. So a key made of a time has it as `String(time)`.
+- **Gloves** have both attacks among their primary stats since 31 December, so two answers are others than in 0.3. The book `market-visits-now` has today's.
+
+### What it must not touch
+
+The kit, `docs/plugins.md`, `plugins/market_analyzer/store/` (step 2), and what the Rust plugin does. In `rust/market/src/proof.rs` this step goes first.
+
+### Done when
+
+The book and 10,000 questions are answered without a difference, the ten faults and the open ones are dealt with, what the questions by chance never make is written down and was looked at by reading, and the checks pass.
+
+**Windows:** the full run, and the questions with another seed.
+
+## Steps 4b to 13, in outline
 
 What each waits for stands in the table above, and the criteria that it covers in the one below.
-
-### 4a. Checks, and price groups
-
-- **Files:** `checks.ts` (956 lines in Rust), `later.ts`, `groups.ts`. The first two need each other.
-- **Book:** the 70 runs `checks`; the functions `same_page`, `moves`, `taken_over`, `ways`, `origins`, `changed`, `full`, `named`, `short`, `group_of`, `average`, `misfit`, `needing_a_hover`. Questions by chance: which check belongs to which row after rows moved.
-- **Traps:** `see`, `look` and `follow` get the computer's clock, and the picture comes beside it. Alike pieces are told apart by place alone. Two answers of `group_of` are others than in 0.3, since attack counts for gloves. An open fault: `checks.rs` line 59 and its neighbours.
 
 ### 4b. Hovers, and the item under the mouse
 

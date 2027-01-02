@@ -1,6 +1,8 @@
 //! `leafpeek-dev market-questions`: questions by chance on single parts of the Market Analyzer, with the answers of the version in Rust. The plugin that is written anew with the plugin kit is held to them where the answer
 //! books are thin. The lines have the form of the book `market-visits`. They are written to a file outside the repository and never committed: a question that noticed something becomes a test in `plugins/test/`.
 
+mod checks;
+
 use std::io::BufRead;
 use std::path::Path;
 
@@ -11,9 +13,10 @@ use types::{Json, Object};
 
 use crate::played::Chance;
 
-pub const HELP: &str = "leafpeek-dev market-questions listed <seed> <how many> <file.jsonl>
-    Asks the Market Analyzer so many questions by chance on a shop's list, and writes them with their answers: six of ten are steps of the own shop's list. In plugins/,
-    `LEAFPEEK_MARKET_QUESTIONS=<file> npx vitest run test/market-listed.test.ts` then asks the version in TypeScript the same. Write the file outside the repository.
+pub const HELP: &str = "leafpeek-dev market-questions <part> <seed> <how many> <file.jsonl>
+    Asks the Market Analyzer so many questions by chance, and writes them with their answers. The part `listed` is a shop's list, where six of ten are steps of the own shop's list; `checks` is checks of
+    equipment and price groups, where six of ten are steps of visits that check pieces. In plugins/, `LEAFPEEK_MARKET_QUESTIONS=<file> npx vitest run test/market-listed.test.ts`, or
+    `test/market-checks.test.ts`, then asks the version in TypeScript the same. Write the file outside the repository.
 leafpeek-dev market-questions --answer
     Answers questions of that form, one a line on the input, such as one that was made shorter by hand. An answer that stands there already is left out.";
 
@@ -30,10 +33,11 @@ pub fn run(words: &[String], input: impl BufRead) -> Result<bool, String> {
     }
     let [part, seed, many, file] = words else { return Err(HELP.to_owned()) };
     let (Ok(seed), Ok(many)) = (seed.parse::<u64>(), many.parse::<usize>()) else { return Err(HELP.to_owned()) };
-    if part != "listed" {
-        return Err(format!("there are no questions on {part}\n\n{HELP}"));
-    }
-    let text = listed(seed, many)?;
+    let text = match part.as_str() {
+        "listed" => listed(seed, many)?,
+        "checks" => checks::questions(seed, many)?,
+        _ => return Err(format!("there are no questions on {part}\n\n{HELP}")),
+    };
     std::fs::write(Path::new(file), text).map_err(|error| format!("{file}: {error}"))?;
     println!("{many} questions are in {file}");
     Ok(true)
@@ -43,15 +47,18 @@ pub fn run(words: &[String], input: impl BufRead) -> Result<bool, String> {
 #[derive(Default)]
 struct Answering {
     run: Option<Run>,
-    /// What the object of the run said after the last step.
-    before: Object,
+    /// What the objects of the run said after the last step: the one that it is of, and of the own shop's checks the part before this one.
+    before: [Option<Object>; 2],
 }
+
+/// Stands in a question for a number without an end, which JSON does not have.
+const ENDLESS: &str = "a number without an end";
 
 impl Answering {
     /// The line with its answer, in the form of the books: after a step only what is another thing than before.
     fn answered(&mut self, mut line: Object) -> Result<String, String> {
         if let Some(of) = line.get("of").and_then(Json::text) {
-            (self.run, self.before) = (Some(Run::new(of)?), Object::new());
+            (self.run, self.before) = (Some(Run::new(of)?), [None, None]);
         } else if let Some(function) = line.get("function").and_then(Json::text) {
             let found = answer(function, line.get("arguments").unwrap_or(&Json::Null))?;
             line.set("answer", found);
@@ -59,21 +66,33 @@ impl Answering {
             let run = self.run.as_mut().ok_or("a step without a run")?;
             line.remove("then");
             let step = Json::from(line);
-            run.play(&step)?;
-            let now = run.told(0).ok_or("the run says nothing of its object")?;
-            let changed: Object = now.iter().filter(|(name, value)| self.before.get(name) != Some(*value)).map(|(name, value)| (name, value.clone())).collect();
-            self.before = now;
+            let (gave, mut visits) = (run.play(&step)?, Object::new());
+            for ((number, name), before) in [(0, "0"), (1, "1")].into_iter().zip(&mut self.before) {
+                let Some(now) = run.told(number) else { continue };
+                let is_new = |name: &str, value: &Json| before.as_ref().and_then(|before| before.get(name)) != Some(value);
+                let changed: Object = now.iter().filter(|(name, value)| is_new(name, value)).map(|(name, value)| (name, value.clone())).collect();
+                visits.set(name, changed);
+                *before = Some(now);
+            }
+            if visits.get("0").is_none() {
+                return Err("the run says nothing of its object".to_owned());
+            }
             line = step.object().cloned().unwrap_or_default();
-            line.set("then", Object::new().with("visits", Object::new().with("0", changed)));
+            line.set("then", gave.with("visits", visits));
         }
         Ok(Json::from(line).written())
     }
 
     fn write(&mut self, question: &Value, into: &mut String) -> Result<(), String> {
-        let question = Json::parse(&question.to_string())?;
+        let question = Json::parse(&question.to_string().replace(&format!("\"{ENDLESS}\""), "Infinity"))?;
         *into += &self.answered(question.object().cloned().unwrap_or_default())?;
         into.push('\n');
         Ok(())
+    }
+
+    /// What the object of the run said after the last step.
+    fn told(&self) -> Option<Object> {
+        self.before.first()?.clone()
     }
 }
 
@@ -412,7 +431,20 @@ fn place(chance: &mut Chance, row: &Ware, unread: usize) -> Value {
     json!([row.name, row.price, if star { 1 } else { row.per_bundle }, count, row.sold, star])
 }
 
+/// What a visit knows that saw all of this list.
+fn whole_sight(rows: &[Ware]) -> Value {
+    let place = |row: &Ware| json!([row.name, row.price, if is_star(row.name) { 1 } else { row.per_bundle }, row.count, row.sold, is_star(row.name)]);
+    let places: Vec<Value> = (1..).zip(rows).map(|(number, row)| json!([number, place(row)])).collect();
+    json!({"places": places, "pages": rows.len().div_ceil(ROWS).max(1)})
+}
+
 /// What a visit knows of this list: some of its pages, whose number can be unknown.
+fn sight_of(chance: &mut Chance, rows: &[Ware]) -> Value {
+    let unread = of(chance, &[0, 0, 10, 40]);
+    sight(chance, rows, unread)
+}
+
+/// The same, with so many rows in 100 that do not read.
 fn sight(chance: &mut Chance, rows: &[Ware], unread: usize) -> Value {
     let pages = rows.len().div_ceil(ROWS).max(1);
     let known = pages == 1 || chance.percent(60);
@@ -732,23 +764,29 @@ mod tests {
     /// What the version in TypeScript is held to in `npm test` has to be what this one answers.
     #[test]
     fn the_kept_questions_have_the_answers_of_today() -> Result<(), String> {
-        let (mut answering, mut asked) = (Answering::default(), 0);
-        for line in include_str!("../../../plugins/test/market-listed-cases.jsonl").lines() {
-            let line = Json::parse(line)?;
-            let again = Json::parse(&answering.answered(line.object().cloned().ok_or("no object")?)?)?;
-            assert!(crate::visits::alike(&line, &again), "{}\nis now\n{}", line.written(), again.written());
-            asked += 1;
+        let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/test");
+        for (name, least) in [("market-listed-cases.jsonl", 150), ("market-checks-cases.jsonl.gz", 400)] {
+            let text = crate::gzip::text(&kept.join(name))?;
+            let (mut answering, mut asked) = (Answering::default(), 0);
+            for line in text.lines() {
+                let line = Json::parse(line)?;
+                let again = Json::parse(&answering.answered(line.object().cloned().ok_or("no object")?)?)?;
+                assert!(crate::visits::alike(&line, &again), "{}\nis now\n{}", line.written(), again.written());
+                asked += 1;
+            }
+            assert!(asked > least, "{asked}");
         }
-        assert!(asked > 150, "{asked}");
         Ok(())
     }
 
     #[test]
     fn a_seed_makes_the_same_questions_again_and_as_many_as_are_asked_for() -> Result<(), String> {
-        let (one, other) = (listed(5, 1000)?, listed(6, 1000)?);
-        assert!(one == listed(5, 1000)? && one != other);
-        let answers = |text: &str| text.lines().filter(|line| line.contains("\"then\"") || line.contains("\"answer\"")).count();
-        assert_eq!((answers(&one), answers(&other)), (1000, 1000));
+        for ask in [listed, checks::questions] {
+            let (one, other) = (ask(5, 1000)?, ask(6, 1000)?);
+            assert!(one == ask(5, 1000)? && one != other);
+            let answers = |text: &str| text.lines().filter(|line| line.contains("\"then\"") || line.contains("\"answer\"")).count();
+            assert_eq!((answers(&one), answers(&other)), (1000, 1000));
+        }
         Ok(())
     }
 }
