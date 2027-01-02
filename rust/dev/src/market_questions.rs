@@ -2,6 +2,7 @@
 //! books are thin. The lines have the form of the book `market-visits`. They are written to a file outside the repository and never committed: a question that noticed something becomes a test in `plugins/test/`.
 
 mod checks;
+mod visits;
 
 use std::io::BufRead;
 use std::path::Path;
@@ -15,8 +16,9 @@ use crate::played::Chance;
 
 pub const HELP: &str = "leafpeek-dev market-questions <part> <seed> <how many> <file.jsonl>
     Asks the Market Analyzer so many questions by chance, and writes them with their answers. The part `listed` is a shop's list, where six of ten are steps of the own shop's list; `checks` is checks of
-    equipment and price groups, where six of ten are steps of visits that check pieces. In plugins/, `LEAFPEEK_MARKET_QUESTIONS=<file> npx vitest run test/market-listed.test.ts`, or
-    `test/market-checks.test.ts`, then asks the version in TypeScript the same. Write the file outside the repository.
+    equipment and price groups, where six of ten are steps of visits that check pieces; `visits` is visits to shops and looks at shops without a name, where eight of ten are steps of whole sequences of
+    pictures. In plugins/, `LEAFPEEK_MARKET_QUESTIONS=<file> npx vitest run test/market-listed.test.ts`, or `test/market-checks.test.ts` or `test/market-visits.test.ts`, then asks the version in
+    TypeScript the same. Write the file outside the repository.
 leafpeek-dev market-questions --answer
     Answers questions of that form, one a line on the input, such as one that was made shorter by hand. An answer that stands there already is left out.";
 
@@ -36,6 +38,7 @@ pub fn run(words: &[String], input: impl BufRead) -> Result<bool, String> {
     let text = match part.as_str() {
         "listed" => listed(seed, many)?,
         "checks" => checks::questions(seed, many)?,
+        "visits" => visits::questions(seed, many)?,
         _ => return Err(format!("there are no questions on {part}\n\n{HELP}")),
     };
     std::fs::write(Path::new(file), text).map_err(|error| format!("{file}: {error}"))?;
@@ -47,8 +50,10 @@ pub fn run(words: &[String], input: impl BufRead) -> Result<bool, String> {
 #[derive(Default)]
 struct Answering {
     run: Option<Run>,
-    /// What the objects of the run said after the last step: the one that it is of, and of the own shop's checks the part before this one.
-    before: [Option<Object>; 2],
+    /// What the objects of the run said after the last step: the one that it is of, or each visit and each look that it has shown, and of the own shop's checks the part before this one.
+    before: Vec<Object>,
+    /// What the last step gave, beside these.
+    gave: Object,
 }
 
 /// Stands in a question for a number without an end, which JSON does not have.
@@ -58,7 +63,7 @@ impl Answering {
     /// The line with its answer, in the form of the books: after a step only what is another thing than before.
     fn answered(&mut self, mut line: Object) -> Result<String, String> {
         if let Some(of) = line.get("of").and_then(Json::text) {
-            (self.run, self.before) = (Some(Run::new(of)?), [None, None]);
+            (self.run, self.before, self.gave) = (Some(Run::new(of)?), Vec::new(), Object::new());
         } else if let Some(function) = line.get("function").and_then(Json::text) {
             let found = answer(function, line.get("arguments").unwrap_or(&Json::Null))?;
             line.set("answer", found);
@@ -67,16 +72,13 @@ impl Answering {
             line.remove("then");
             let step = Json::from(line);
             let (gave, mut visits) = (run.play(&step)?, Object::new());
-            for ((number, name), before) in [(0, "0"), (1, "1")].into_iter().zip(&mut self.before) {
-                let Some(now) = run.told(number) else { continue };
-                let is_new = |name: &str, value: &Json| before.as_ref().and_then(|before| before.get(name)) != Some(value);
+            let told: Vec<Object> = (0..).map_while(|number| run.told(number)).collect();
+            for (number, now) in told.iter().enumerate() {
+                let is_new = |name: &str, value: &Json| self.before.get(number).and_then(|before| before.get(name)) != Some(value);
                 let changed: Object = now.iter().filter(|(name, value)| is_new(name, value)).map(|(name, value)| (name, value.clone())).collect();
-                visits.set(name, changed);
-                *before = Some(now);
+                visits.set(number.to_string(), changed);
             }
-            if visits.get("0").is_none() {
-                return Err("the run says nothing of its object".to_owned());
-            }
+            (self.before, self.gave) = (told, gave.clone());
             line = step.object().cloned().unwrap_or_default();
             line.set("then", gave.with("visits", visits));
         }
@@ -92,7 +94,7 @@ impl Answering {
 
     /// What the object of the run said after the last step.
     fn told(&self) -> Option<Object> {
-        self.before.first()?.clone()
+        self.before.first().cloned()
     }
 }
 
@@ -765,7 +767,7 @@ mod tests {
     #[test]
     fn the_kept_questions_have_the_answers_of_today() -> Result<(), String> {
         let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/test");
-        for (name, least) in [("market-listed-cases.jsonl", 150), ("market-checks-cases.jsonl.gz", 400)] {
+        for (name, least) in [("market-listed-cases.jsonl", 150), ("market-checks-cases.jsonl.gz", 400), ("market-visits-cases.jsonl.gz", 1000)] {
             let text = crate::gzip::text(&kept.join(name))?;
             let (mut answering, mut asked) = (Answering::default(), 0);
             for line in text.lines() {
@@ -781,7 +783,7 @@ mod tests {
 
     #[test]
     fn a_seed_makes_the_same_questions_again_and_as_many_as_are_asked_for() -> Result<(), String> {
-        for ask in [listed, checks::questions] {
+        for ask in [listed, checks::questions, visits::questions] {
             let (one, other) = (ask(5, 1000)?, ask(6, 1000)?);
             assert!(one == ask(5, 1000)? && one != other);
             let answers = |text: &str| text.lines().filter(|line| line.contains("\"then\"") || line.contains("\"answer\"")).count();

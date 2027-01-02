@@ -490,7 +490,7 @@ Two LeafPeeks can no longer have one database: a browser's part and a data folde
 
 **10,000 answers, of them:**
 
-- 6,500 steps of runs `visits`, whole sequences of pictures. A made-up street of three to five shops, one of them the player's own, is looked at for some minutes. A shop opens, is scrolled and closes; another one comes at once, or the same one again after a moment, a minute or five. Sellers, titles, rows and the bar fail to read; a picture is sent again, comes late, or does not come. The own shop is stocked, opened and sold from, its button is covered, and its rows are taken out and put up. World, channel and the character's name are learned and lost. After a picture the open visit's checks get it too, as the whole plugin does it.
+- 6,500 steps of runs `visits`, whole sequences of pictures. A made-up street of three shops, one of them the player's own, is looked at for some minutes. A shop opens, is scrolled and closes; another one comes at once, or the same one again after a moment, a minute or five. Sellers, titles, rows and the bar fail to read; a picture is sent again, comes late, or does not come. The own shop is stocked, opened and sold from, its button is covered, and its rows are taken out and put up. World, channel and the character's name are learned and lost. After a picture the open visit's checks get it too, as the whole plugin does it.
 - 1,500 steps of runs `looks`, with the same pictures, in which fewer sellers read.
 - 2,000 questions to functions: `compare`, `own`, `stock_of`.
 - **Sales:** a step `sold since` asks a visit of a run against the record of another one of that run, whole or with parts left out.
