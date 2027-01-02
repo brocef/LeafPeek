@@ -160,7 +160,7 @@ fn each_item_is_itself_and_no_other(items: &[(String, Pixels)]) {
 #[test]
 fn from_a_browser_each_item_s_description_and_slot_agree_and_no_other_s() {
     let items = shipped();
-    assert_eq!(items.len(), 101);
+    assert_eq!(items.len(), 106);
     each_item_is_itself_and_no_other(&items);
 }
 

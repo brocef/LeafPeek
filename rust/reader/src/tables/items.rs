@@ -485,6 +485,16 @@ mod tests {
         assert_eq!(npc_price("Zelya's Golden Statue"), npc_price("Zelya\u{2019}s Golden Statue"));
     }
 
+    /// No fingerprint matches a browser's colours, so there an item without its picture has no name.
+    #[test]
+    fn every_known_item_has_its_picture_under_its_fingerprint() {
+        for kept in KEPT.iter() {
+            assert_eq!((kept.fingerprint(), has_picture(kept.fingerprint())), (Fingerprint::of_slot(kept.art().view()), true));
+        }
+        assert_eq!(fingerprints().filter(|one| !shipped(*one)).map(|one| (one, pictured(one))).collect::<Vec<_>>(), []);
+        assert_eq!(KEPT.len(), 106);
+    }
+
     #[test]
     fn each_kept_picture_is_nearest_to_itself_from_every_start() {
         for kept in KEPT.iter() {
