@@ -202,7 +202,7 @@ Reckoned from today's books, in MB, gzipped: `market-visits-now` 1.6, `market-pl
 | New | What |
 |---|---|
 | `plugins/market_analyzer/store/tables.ts` | the statements of `market-records.sql`, one text each, and `user_version` 2 |
-| `plugins/market_analyzer/store/days.ts` | the statements of `one-day.sql`; `due(…)`, which days are due; `sumUp(database, day)`, one day in one `whole`; the same without its sums, for a visit dated into a day already summed up |
+| `plugins/market_analyzer/store/days.ts` | the statements of `one-day.sql`; `due(…)`, which days are due; `sumUp(database, day, now)`, one day in one `whole`; the same without its sums, for a visit dated into a day already summed up, or before one |
 | `plugins/test/market-database.ts` | gives a test a real database of the kit, by a plugin of a few lines that hands over its `leafpeek.database` |
 | `plugins/test/market-new-form.ts` | changes an old store's rows into the new form, after `trial/change.py`. `item.spot` is worked out by `spot-price.ts`, with the kit's item tables; without them it ends with an error. Also makes bytes of a book's laid rows, for `made` of step 1a |
 | `plugins/test/market-old-rows.ts` | for each old table the question that gives its rows from the new ones, for `asks` of step 1a |

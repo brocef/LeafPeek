@@ -57,6 +57,11 @@ Showing the sums; sharing records; a way back to an older LeafPeek. `leafpeek pr
 6. **Your own shop, open for more than 40 days,** counts as one whose opening nobody saw.
 7. **Equipment that asks for no second hover:** a check from more than 40 days ago counts only if a later visit took it over, as visits usually do.
 
+**Known, and left as it is** (2027-01-02). It touches the sums of a day alone, which nothing shows yet, and no price:
+
+- **After a clock that was ahead for long,** the dates that it summed up itself keep its sums, and the real visits of those dates get none. In a played case, a year ahead for 60 days, those were 17 days.
+- **Some more days get none if LeafPeek is not started** while the calendar passes those dates, since they are then summed up only after the false ones stand in the way.
+
 ### 2. The tables
 
 `resources/market-records.sql` is the form itself, and everything here was tried with exactly that file.
@@ -129,6 +134,7 @@ On six days of the made-up year today's Rust code worked out every price twice, 
 - **An end in the middle** takes the day back whole, in the browser's storage too.
 - **A wrong clock must not sum up everything.** So age counts from the earlier of now and the third-newest date that has visits. With fewer than three dates nothing is summed up.
 - **A visit dated into a day already summed up** goes at a later start, by the same statements without the three that make sums (parts 4 and 5 of the file).
+- **The same goes for a visit dated before such a day** (decided 2027-01-02). Else sold rows that the later day has counted would count twice. A later day stands in the way only if it lies more than 40 days before today by the clock, with 40 fixed as the setting's minimum: a day that is done under a right clock always does, and one that a clock ahead of its time has done does not.
 
 **No name may stay in the file.** SQLite leaves deleted names in its pages. Two things together left none of 1,913 names and 9,707 titles: the day's work writes the table of sellers anew, and the kit has SQLite overwrite what it deletes (`pragma secure_delete`). That is one line in `rust/kit-store`, since a plugin may not set it. It cost no time that could be measured.
 
@@ -190,7 +196,7 @@ Channel and map go with the names. An old store keeps its names until its file g
 7. **All or nothing.** The program is ended after each statement of a day's work, and before and after each save. After the next start the store equals that of a run without an end.
 8. **In order.** Where day 10 fails or waits, day 11 is not summed up.
 9. **Never with an open shop:** when one opens, at most the day in hand is finished.
-10. **Clock.** A year ahead on two dates, nothing is summed up that was not due. A visit dated into a day already summed up changes no sum and is in `total` once.
+10. **Clock.** A year ahead on two dates, nothing is summed up that was not due. A visit dated into a day already summed up changes no sum and is in `total` once. Nor does one dated before such a day: 2 sold rows that come a second time stay 2. After a year ahead for two months, the 40 days before the false dates have their sums.
 11. **No names.** A seller's name and a shop's title that only visits now summed up had are in no byte of the file.
 12. **Setting.** 39 and 366 are refused. With 90, visits of 89 days are whole. Set lower, nothing goes before the next start.
 13. **Worlds.** A visit without a world counts in its seller's only one, and in neither after a second was seen, also when the first visits were summed up. The page names worlds, and the last world is known, also when no whole visit has one.

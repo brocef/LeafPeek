@@ -59,7 +59,7 @@ test(`${STORES} stores by chance: every sum, and everything that outlives the vi
     });
     expect(daysBefore(db, until)).toEqual(model.days(until));
     for (const day of daysBefore(db, FIRST + 100)) {
-      sumUp(db, day);
+      sumUp(db, day, (FIRST + 100) * DAY);
       const wanted = { offers: model.offers(day), sales: model.sales(day), pieces: model.pieces(day, totals), own: model.ownPrices(day), items: model.items(day), worlds: model.worlds(day) };
       const found = {
         offers: rows(`select * from day_offer where day = ${day}`), sales: rows(`select * from day_sale where day = ${day}`), pieces: rows(`select * from day_piece where day = ${day}`),

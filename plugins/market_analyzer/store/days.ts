@@ -7,6 +7,8 @@ import type { Database } from "@leafpeek/plugin-kit";
 const DAY = 86_400;
 /** So many dates with visits have to be there before anything is summed up, and the age of a visit counts from that one at the latest: a clock that is a year ahead on one date or two sums up nothing before its time. */
 const DATES = 3;
+/** For so many days visits are always kept whole: the least that the setting allows. */
+const LEAST = 40;
 
 /** In which day (UTC, counted from 1970) a moment lies. */
 export const dayOf = (seconds: number): number => Math.floor(seconds / DAY);
@@ -162,11 +164,18 @@ export function due(db: Pick<Database, "ask">, now: number, keep: number): numbe
   return dates.length < DATES ? [] : daysBefore(db, Math.min(dayOf(now), dates.at(-1)!.day) - keep);
 }
 
-/** Sums up a day, all of it or nothing. A visit that was dated into a day which is summed up already only goes: a sum does not know its shops any more, so nothing can be added to one. */
-export function sumUp(db: Pick<Database, "ask" | "change" | "whole">, day: number): void {
+/**
+ * Sums up a day, all of it or nothing.
+ *
+ * A wrong clock can date a visit into a day that is summed up already, or into one before such a day. Then the visits only go, and no sum is made: a sum does not know its shops any more, so nothing can be added to one, and sold rows that
+ * a later day has counted would count twice. A later day stands in the way only if it was old enough to be summed up by today's clock: one that a clock ahead of its time summed up says nothing of the days before it.
+ *
+ * @param now seconds since 1970, by the computer's clock
+ */
+export function sumUp(db: Pick<Database, "ask" | "change" | "whole">, day: number, now: number): void {
   db.whole(() => {
-    const isDone = db.ask("select day from day_done where day = ?", [day]).length > 0;
-    for (const one of [...(isDone ? [] : SUMS), ...OUTLIVES, ...GOES]) db.change(one, one.includes("?1") ? [day] : []);
-    if (!isDone) db.change("insert into day_done values (?)", [day]);
+    const hasSums = db.ask("select day from day_done where day = ?1 or (day > ?1 and day < ?2) limit 1", [day, dayOf(now) - LEAST]).length === 0;
+    for (const one of [...(hasSums ? SUMS : []), ...OUTLIVES, ...GOES]) db.change(one, one.includes("?1") ? [day] : []);
+    if (hasSums) db.change("insert into day_done values (?)", [day]);
   });
 }

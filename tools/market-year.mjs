@@ -98,7 +98,7 @@ export async function compareAt(folder, store, day, { days, into, keep = 40, fau
     const first = dayOf(now) - keep;
     comeOver(old, db, { items, placesSince: first * DAY });
     const summed = daysBefore(db, first);
-    for (const one of summed) sumUp(db, one);
+    for (const one of summed) sumUp(db, one, now);
     const counts = counted(old, db);
     old.close();
     for (const sql of fault?.split(";").filter((one) => one.trim()) ?? []) db.change(sql);
@@ -149,9 +149,10 @@ async function sizes(folder, years) {
       for (let day = 0; day <= YEAR.days; day += 1) {
         const at = first + year * YEAR.days + day;
         comeOver(old, db, { items, seen: [at * DAY, (at + 1) * DAY] });
-        for (const one of due(db, (at + 1) * DAY - 1, 40)) {
+        const now = (at + 1) * DAY - 1;
+        for (const one of due(db, now, 40)) {
           const began = performance.now();
-          sumUp(db, one);
+          sumUp(db, one, now);
           took.push(performance.now() - began);
         }
       }
