@@ -15,7 +15,7 @@ const totals = (stats: number): number => (stats === 3 ? 2 : stats);
 
 function shops(one: (below: number) => number): ModelVisit[] {
   const pick = <T>(all: readonly T[]): T => all[one(all.length)]!, some = <T>(below: number, make: () => T): T[] => Array.from({ length: one(below) }, make);
-  const items = [1 + one(6), 1 + one(6)], days = 2 + one(4), price = (): number => pick([80, 100, 100, 120, 200, 240]), bundle = (): number => pick([1, 1, 2]);
+  const items = [1 + one(6), 1 + one(6)], days = 2 + one(4), price = (): number => pick([80, 100, 100, 120, 200, 240]), bundle = (): number => pick([1, 1, 1, 2, 2, 0]);
   return Array.from({ length: 2 + one(10) }, (_, at) => {
     const isLook = one(3) === 0;
     return {
@@ -30,12 +30,13 @@ function shops(one: (below: number) => number): ModelVisit[] {
 }
 
 test(`${STORES} stores by chance: every sum, and everything that outlives the visits, is what a second reckoning says, after each day`, async () => {
-  const { db } = await opened(), one = chance(7), added = { offers: 0, sales: 0, pieces: 0, own: 0 };
+  const { db } = await opened(), one = chance(7), momentOf = (from: typeof one): number => [0, 3600, DAY - 1][from(3)]!, added = { offers: 0, sales: 0, pieces: 0, own: 0 };
   makeTables(db);
   const tables = db.ask<{ name: string }>("select name from sqlite_schema where type = 'table' and name <> 'total'").map(({ name }) => name);
   const rows = (question: string): unknown[][] => db.ask(question).map((row) => Object.values(row)), sorted = (all: readonly unknown[][]): string[] => all.map((row) => JSON.stringify(row)).sort();
+  let waited = 0;
   for (let store = 0; store < STORES; store += 1) {
-    const all = shops(one), model = new Model(ITEMS, all), until = FIRST + 1 + one(5);
+    const all = shops(one), model = new Model(ITEMS, all), until = FIRST + 1 + one(5), now = (until + one(5)) * DAY + momentOf(one);
     db.whole(() => {
       for (const name of tables) db.change(`delete from ${name}`);
       db.change("update total set many = 0");
@@ -57,8 +58,9 @@ test(`${STORES} stores by chance: every sum, and everything that outlives the vi
         visit.pieces.forEach((piece, n) => db.change("insert into looked values (?, ?, ?, ?, ?, ?, ?, 0, null, null, 0, ?, ?, null)", [piece.item, visit.id, n, piece.price, piece.bundle, piece.stats, piece.left, piece.ended, piece.sold]));
       }
     });
-    expect(daysBefore(db, until)).toEqual(model.days(until));
-    for (const day of daysBefore(db, FIRST + 100)) {
+    expect(daysBefore(db, until, now), `store ${store}, before day ${until}, at ${now}: ${JSON.stringify(all)}`).toEqual(model.days(until, now));
+    waited += Number(daysBefore(db, until, now).length < daysBefore(db, until, 0).length);
+    for (const day of daysBefore(db, FIRST + 100, (FIRST + 100) * DAY)) {
       sumUp(db, day, (FIRST + 100) * DAY);
       const wanted = { offers: model.offers(day), sales: model.sales(day), pieces: model.pieces(day, totals), own: model.ownPrices(day), items: model.items(day), worlds: model.worlds(day) };
       const found = {
@@ -71,6 +73,7 @@ test(`${STORES} stores by chance: every sum, and everything that outlives the vi
       for (const name of ["offers", "sales", "pieces", "own"] as const) added[name] += wanted[name].length;
     }
   }
+  expect(waited).toBeGreaterThan(STORES / 10);
   // A store that gives no sums would compare nothing
   for (const [name, many] of Object.entries(added)) expect(many, name).toBeGreaterThan(STORES);
 }, 120_000);

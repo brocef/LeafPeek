@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { Database } from "@leafpeek/plugin-kit";
 import { playBookInTurn } from "@leafpeek/plugin-kit/testing";
 import { describe, expect, test } from "vitest";
+import { daysBefore, sumUp } from "../market_analyzer/store/days.js";
 import { makeTables } from "../market_analyzer/store/tables.js";
 import { type Fields, bookFrom, storeNow } from "./market-book.js";
 import { opened } from "./market-database.js";
@@ -67,6 +68,9 @@ const SCHEMA = [
   "create table unnamed_rows (unnamed integer not null, name text not null, item_id integer, category text, price integer not null, per_bundle integer not null, count integer not null, sold integer not null, rows integer not null)",
 ];
 
+/** The same rows, with this old price of every stack of throwing stars that has one. */
+const withStars = (rows: Laid["rows"], was: number | null): Laid["rows"] => ({ ...rows, listings: rows.listings!.map((row) => (Number(row[3]) >= 2_070_000 && Number(row[3]) <= 2_079_999 && row.at(-1) !== null ? [...row.slice(0, -1), was] : row)) });
+
 /** An old store with one of everything: items with one name and two numbers or categories, sellers in both worlds and in none, rows of one visit in an order that no column tells. */
 function oldRows(): Laid {
   const ATTACK = '[["Weapon Attack", 3, 2], ["DEX", 1, 0]]', SAME = '[["DEX", 1, 1], ["Weapon Attack", 3, 0]]';
@@ -97,11 +101,35 @@ function oldRows(): Laid {
 
 test("an old store with one of everything comes back row by row, in the order within each visit", () => {
   const laid = oldRows();
-  expect(back(laid)).toEqual(wanted(laid.rows));
+  expect(back(laid)).toEqual(wanted(withStars(laid.rows, null)));
   expect(gives("select last, reads, certain from visit order by id")).toEqual([[1, 1, 1], [0, 0, 1], [4, 2, 0], [0, 0, 1]]);
   expect(gives("select s.name as seller, w.name as world from seller_world b join seller s on s.id = b.seller join world w on w.id = b.world order by s.name, w.name")).toEqual([["Hero A", "World A"], ["Hero A", "World B"], ["Mine", "World A"]]);
   // Two looks with the same numbers of which scrolls added others: two stats with one total
   expect(gives("select count(*) as stats, count(distinct totals) as totals from stats")).toEqual([[2, 1]]);
+});
+
+describe("the old price of a stack of throwing stars is worked out as the store comes over", () => {
+  type Before = [id: number, seller: string, world: string | null, finished: number, prices: number[]];
+  /** What the last of these visits has as its old price, where an older LeafPeek stored that of a single star. */
+  const was = (...visits: Before[]): unknown => {
+    const rows = {
+      visits: visits.map(([id, seller, world, finished]) => [id, id, seller, world, 1, "m", "t", id, id + 1, finished, 0, 1]),
+      listings: visits.flatMap(([id, , , , prices]) => prices.map((price, at) => [id * 10 + at, id, "Subi Throwing-Stars", 2070000, "Use", price, 700, 1, 0, 1, 5.5])),
+    };
+    back({ schema: SCHEMA, rows });
+    return gives(`select was from offer where visit = ${visits.at(-1)![0]} order by n limit 1`)[0]![0];
+  };
+  const now: Before = [9, "A", "World A", 1, [300]];
+  test.each<[string, Before[], number | null]>([
+    ["the lowest of the visit before", [[3, "A", "World A", 1, [100]], [4, "A", "World A", 1, [500, 400]], now], 400],
+    ["none where a price is there still", [[4, "A", "World A", 1, [300, 200]], now], null],
+    ["none where the visit before had no such stack", [[3, "A", "World A", 1, [100]], [4, "A", "World A", 1, []], now], null],
+    ["not of another seller, of another world, or of a visit that did not end well", [[3, "A", "World A", 1, [400]], [5, "B", "World A", 1, [1]], [6, "A", "World B", 1, [2]], [7, "A", "World A", 0, [3]], now], 400],
+    ["of a visit without a world too, where the seller was seen in no other", [[3, "A", "World A", 1, [100]], [4, "A", null, 1, [400]], now], 400],
+    ["and not where the seller was", [[3, "A", "World A", 1, [400]], [4, "A", null, 1, [1]], [5, "A", "World B", 1, [2]], now], 400],
+    ["without a world: that of the only one", [[3, "A", "World A", 1, [400]], [9, "A", null, 1, [300]]], 400],
+    ["without a world where there are two: of the last that has none either", [[2, "A", null, 1, [400]], [3, "A", "World A", 1, [1]], [4, "A", "World B", 1, [2]], [9, "A", null, 1, [300]]], 400],
+  ])("%s", (_, visits, wanted) => expect(was(...visits)).toBe(wanted));
 });
 
 test.each([
@@ -129,8 +157,13 @@ test("old visits can come without their places, and keep what these said of thei
   const old = oldStore(oldRows());
   db.whole(() => { for (const name of tables) db.change(`delete from ${name}`); });
   comeOver(old, db, { items, placesSince: 3001 });
-  old.close();
   expect([gives("select distinct visit from slot"), gives("select visit from place"), gives("select last from visit where id = 3")]).toEqual([[[9]], [[9]], [[1]]]);
+  // Visit 12 was dated too early by a clock that was behind: it waits, and with it all that is dated on that day
+  old.exec("update visits set seen = 86400 * 9 where id = 9; update visits set seen = 86400 * 5 + 7 where id in (3, 12); insert into places values (12, 1, '[]'), (4, 1, '[]')");
+  db.whole(() => { for (const name of tables) db.change(`delete from ${name}`); });
+  comeOver(old, db, { items, placesSince: 86_400 * 9 });
+  old.close();
+  expect(gives("select visit from place order by visit")).toEqual([[3], [9], [12]]);
 });
 
 test("a store that comes over in two parts is the same as in one, and what came before is not taken for new", () => {
@@ -209,6 +242,22 @@ function withoutOdd({ schema, rows }: Laid): { laid: Laid; odd: number[] } {
   return { laid: { schema, rows: Object.fromEntries(Object.entries(rows).map(([table, its]) => [table, its.filter(([, visit]) => !odd.has(visit as number))])) }, odd: [...odd].sort((one, other) => one - other) };
 }
 
+/**
+ * The stacks of throwing stars in two books whose stored old price is another than the one that Rust works out at each question (`stackWas`): how many in each run.
+ * Who plays this book with the new tables meets them again, as rows with the other value.
+ */
+const STARS: Record<string, Record<string, number>> = {
+  "market-store": {
+    "hovered by chance 4013": 2, "hovered by chance 4013, at its end": 2, "hovered by chance 4142": 19, "hovered by chance 4142, at its end": 19, "hovered by chance 4173": 2, "hovered by chance 4173, at its end": 2,
+    "test_market_star_stacks.py::test_what_was_recorded_by_the_star_counts_by_the_stack (1), at its end": 2,
+    "test_market_worlds.py::test_the_old_price_of_throwing_stars_is_that_of_the_shop_s_visit_before_whatever_its_world_was (1), at its end": 1,
+  },
+  "market-played": {
+    "before: hovered by chance 10007": 1, "before: hovered by chance 10007, at its end": 1, "before: hovered by chance 10010": 1, "before: hovered by chance 10010, at its end": 1,
+    "before: hovered by chance 21067": 18, "before: hovered by chance 21067, at its end": 18,
+  },
+};
+
 /** How many stores each book has, and how many rows they have of each table. */
 const MANY: Record<string, { stores: number; rows: Record<string, number> }> = {
   "market-store": { stores: 239, rows: { visits: 1644, listings: 17_114, sales: 573, checks: 4129, slots: 6718, stocked: 6, counted: 35, places: 1162, unnamed: 0, unnamed_rows: 0 } },
@@ -217,10 +266,16 @@ const MANY: Record<string, { stores: number; rows: Record<string, number> }> = {
 };
 
 test.each(Object.keys(MANY))("every database of the book %s comes back row by row, as it is laid and as it is when the run ends", (name) => {
-  const wrong: unknown[] = [], stores = storesOf(name), rows: Record<string, number> = {}, left: Record<string, number[]> = {};
+  const wrong: unknown[] = [], stores = storesOf(name), rows: Record<string, number> = {}, left: Record<string, number[]> = {}, stars: Record<string, number> = {};
   for (const { of, laid: all } of stores) {
     const { laid, odd } = withoutOdd(all), [found, its] = [back(laid), wanted(laid.rows)];
     if (odd.length > 0) left[of.replace(/, at its end$/, "")] = odd; // what is laid stays to the end
+    for (const [at, row] of its.listings!.entries()) {
+      const [stored, kept] = [row.at(-1) as number | null, found.listings![at]?.at(-1) as number | null], number = row[2] as number;
+      if (stored === kept || !(number >= 2_070_000 && number <= 2_079_999)) continue;
+      stars[of] = (stars[of] ?? 0) + 1;
+      row[row.length - 1] = kept;
+    }
     for (const table of Object.keys(OLD_ROWS)) {
       rows[table] = (rows[table] ?? 0) + its[table]!.length;
       const at = its[table]!.findIndex((row, place) => JSON.stringify(row) !== JSON.stringify(found[table]![place]));
@@ -229,10 +284,24 @@ test.each(Object.keys(MANY))("every database of the book %s comes back row by ro
   }
   expect(wrong).toEqual([]);
   expect(left).toEqual(name === "market-store" ? ODD : {});
+  expect(stars).toEqual(STARS[name] ?? {});
   expect({ stores: stores.length, rows }).toEqual(MANY[name]);
 }, 120_000);
 
+test.each(Object.keys(MANY))("every store of the book %s can be summed up, whatever stands in it", (name) => {
+  let days = 0;
+  for (const { of, laid: all } of storesOf(name)) {
+    back(withoutOdd(all).laid);
+    const now = 86_400 * 1e8, its = daysBefore(db, 1e8, now); // one visit is dated in the year 33,658
+    for (const day of its) expect(() => sumUp(db, day, now), `${of}, day ${day}`).not.toThrow();
+    days += its.length;
+    expect(gives("select (select count(*) from visit) + (select count(*) from offer) + (select count(*) from seller) + (select count(*) from unnamed_offer) as rows"), of).toEqual([[0]]);
+  }
+  expect(days).toBeGreaterThan(60);
+}, 120_000);
+
 describe("a book is played with the new tables", () => {
+  const laidOnce = (): Laid => { const laid = oldRows(); return { ...laid, rows: withStars(laid.rows, null) }; };
   const REFUSES = "create trigger refuses before insert on visits when new.seller = 'Hero B' begin select raise(abort, 'no visits of this seller'); end";
   const hello = { type: "hello", protocol: 1, leafpeek: "0.5.0", data_folder: "", settings: {} };
   /** The book of one run: it lays this store, and after a message these rows are new. */
@@ -250,12 +319,12 @@ describe("a book is played with the new tables", () => {
     });
     const row = (number: number, price: number): unknown[] => [number, 20, "Silver Ore", 4010003, "Etc", price, 10, 3, 0, 1, null];
     const added = { visits: [[20, 20, "Hero A", "World A", 5, "Market 1", "Ores", 5000, 5001, 1, 0, 2]], listings: [row(30, 900), row(31, 800)] };
-    expect(await playing(oldRows(), added, offers([900, 800]))).toMatchObject({ runs: 1, different: [] });
-    expect((await playing(oldRows(), added, offers([800, 900]))).different).toMatchObject([{ why: expect.stringContaining("database/listings/") }]);
+    expect(await playing(laidOnce(), added, offers([900, 800]))).toMatchObject({ runs: 1, different: [] });
+    expect((await playing(laidOnce(), added, offers([800, 900]))).different).toMatchObject([{ why: expect.stringContaining("database/listings/") }]);
   });
 
   test("the trigger of `market-refused` refuses the same seller's visits, and another trigger is an error", async () => {
-    const laid = { ...oldRows(), schema: [...SCHEMA, REFUSES] }, refused: string[] = [];
+    const laid = { ...laidOnce(), schema: [...SCHEMA, REFUSES] }, refused: string[] = [];
     const visitOf = (name: string) => (db: Database): void => { try { db.change("insert into visit select 20, id, null, null, null, null, 5000, 5001, 1, null, null, 0, 0, 1 from seller where name = ?", [name]); } catch (error) { refused.push((error as Error).message); } };
     expect((await playing(laid, {}, visitOf("Hero B"))).different).toEqual([]);
     expect(refused).toEqual([expect.stringContaining("no visits of this seller")]);

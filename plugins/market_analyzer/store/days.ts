@@ -9,6 +9,8 @@ const DAY = 86_400;
 const DATES = 3;
 /** For so many days visits are always kept whole: the least that the setting allows. */
 const LEAST = 40;
+/** So many seconds the opening of one shop can differ between two visits that tell of it. */
+const SAME_OPENING = 5;
 
 /** In which day (UTC, counted from 1970) a moment lies. */
 export const dayOf = (seconds: number): number => Math.floor(seconds / DAY);
@@ -20,13 +22,18 @@ const onDay = (table: string): string => `${table}.seen >= ?1 * 86400.0 and ${ta
 const later = (table: string): string => `${table}.seen >= (?1 + 1) * 86400.0`;
 /** The price for one: of throwing stars that of the stack (stacks.ts). */
 const each = (row: string): string => `case when i.number between 2070000 and 2079999 then ${row}.price * 1.0 else ${row}.price * 1.0 / ${row}.per_bundle end`;
+/** Whether two worlds can be the same. 0 is one that is not known, and fits every one. A visit whose world can be one of several (-1) has to be left out before: it counts for no world. */
+const fits = (one: string, other: string): string => `(${one} = ${other} or ${one} = 0 or ${other} = 0)`;
 /** The middle one of `n` prices that are numbered by `at`, or the mean of the two in the middle. */
 const MIDDLE = "avg(case when at in ((n + 1) / 2, n / 2 + 1) then each end)";
+
+/** A visit of the day that is of the shop without a seller `u`. */
+const ITS_SHOP = `${onDay("v")} and v.world >= 0 and ${fits("v.world", "coalesce(u.world, 0)")} and v.title = u.title and v.own is not 1`;
 
 /**
  * Visits without a world whose seller was seen in several count in no sum (`world` is -1), as they count for no price of a world.
  *
- * What was for sale: one price for each shop, its lowest. A shop without a seller is its title, and gives way to a seller who had the item under that title on that day. Only the player's own shop takes no such look away, here and in
+ * What was for sale: one price for each shop, its lowest. A shop without a seller is its title, and gives way to a seller who had the item under that title in that world on that day. A row without a price for one, in bundles of 0, counts for nothing. Only the player's own shop takes no such look away, here and in
  * the other sums: others' shops can have its title, and a look is never of the own shop, since its rows come only from pictures with "BUY ITEM", the button that only another player's shop has.
  */
 const OFFERS = `insert into day_offer
@@ -38,8 +45,9 @@ with o as (
     select l.item, coalesce(u.world, 0), 'title ' || u.title, l.rows, l.rows * l.count * l.per_bundle, ${each("l")}, i.spot
     from unnamed u cross join unnamed_offer l on l.unnamed = u.id join item i on i.id = l.item
     where ${onDay("u")} and l.sold = 0 and l.rows > 0 and not exists (
-      select 1 from visit v cross join offer b on b.item = l.item and b.visit = v.id where ${onDay("v")} and v.title = u.title and v.own is not 1 and b.rows > 0)),
-  p as (select item, world, shop, min(each) as each, sum(rows) as rows, sum(pieces) as pieces from o where spot is null or each < spot group by item, world, shop),
+      select 1 from counts v cross join offer b on b.item = l.item and b.visit = v.id
+      where ${ITS_SHOP} and b.rows > 0)),
+  p as (select item, world, shop, min(each) as each, sum(rows) as rows, sum(pieces) as pieces from o where each is not null and (spot is null or each < spot) group by item, world, shop),
   r as (select *, row_number() over (partition by item, world order by each) as at, count(*) over (partition by item, world) as n from p)
 select item, world, ?1, n, sum(rows), sum(pieces), min(each), max(case when at = (n - 1) / 4 + 1 then each end), ${MIDDLE}, max(case when at = (3 * (n - 1) + 2) / 4 + 1 then each end)
 from r group by item, world`;
@@ -51,7 +59,7 @@ const LATER_ROWS = (shop: string): string => `coalesce((select max(r) from (sele
  * What sold. Of each shop, item and price: the most sold rows that one visit of the day showed, less the most that any later visit of the shop shows. So a row counts on the last day that saw it, and the sum is never higher than the most
  * that stood there at once.
  *
- * "Of the shop" is the same seller in the same world, or the same title where one of the two visits has no seller. A noticed sale counts as far as no sold row of that shop and price shows it, on that day or later. `pieces` are those of
+ * "Of the shop" is the same seller in the same world, or the same title in the same world where one of the two visits has no seller. A noticed sale counts as far as no sold row of that shop and price shows it, on that day or later. `pieces` are those of
  * noticed sales alone.
  */
 const SALES = `insert into day_sale
@@ -62,22 +70,24 @@ with rows_of as (
   looks as (select item, title, world, price, per_bundle, max(rows) as rows from (
       select l.item, u.title, coalesce(u.world, 0) as world, l.price, l.per_bundle, sum(l.rows) as rows from unnamed u cross join unnamed_offer l on l.unnamed = u.id
       where ${onDay("u")} and l.sold = 1 and l.rows > 0
-        and not exists (select 1 from visit v cross join offer b on b.item = l.item and b.visit = v.id where ${onDay("v")} and v.title = u.title and v.own is not 1 and b.sold = 1 and b.rows > 0)
-        and not exists (select 1 from visit v cross join sale t on t.visit = v.id where ${onDay("v")} and v.title = u.title and v.own is not 1 and t.item = l.item)
+        and not exists (select 1 from counts v cross join offer b on b.item = l.item and b.visit = v.id where ${ITS_SHOP} and b.sold = 1 and b.rows > 0)
+        and not exists (select 1 from counts v cross join sale t on t.visit = v.id where ${ITS_SHOP} and t.item = l.item)
       group by u.id, l.item, l.price, l.per_bundle) group by item, title, world, price, per_bundle),
   later_looks as materialized (
-    select l.item, b.title, l.price, l.per_bundle, sum(l.rows) as rows from unnamed b cross join unnamed_offer l on l.unnamed = b.id
+    select l.item, b.title, coalesce(b.world, 0) as world, l.price, l.per_bundle, sum(l.rows) as rows from unnamed b cross join unnamed_offer l on l.unnamed = b.id
     where ${later("b")} and l.sold = 1 and l.rows > 0 group by b.id, l.item, l.price, l.per_bundle),
-  titles as materialized (select distinct v.seller, v.title from visit v where ${onDay("v")} and v.own is not 1 and v.title is not null),
-  without as materialized (select t.seller, k.item, k.price, k.per_bundle, max(k.rows) as rows from later_looks k join titles t on t.title = k.title group by t.seller, k.item, k.price, k.per_bundle),
+  titles as materialized (select distinct v.seller, v.world, v.title from counts v where ${onDay("v")} and v.world >= 0 and v.own is not 1 and v.title is not null),
+  without as materialized (
+    select t.seller, t.world, k.item, k.price, k.per_bundle, max(k.rows) as rows from later_looks k join titles t on t.title = k.title and ${fits("k.world", "t.world")}
+    group by t.seller, t.world, k.item, k.price, k.per_bundle),
   left_over as materialized (
       select a.item, a.seller as shop, a.world, a.price, a.per_bundle, a.rows - max(
         ${LATER_ROWS("counts b cross join offer l on l.item = a.item and l.visit = b.id where b.seller = a.seller and b.world = a.world")},
-        coalesce((select rows from without w where w.seller = a.seller and w.item = a.item and w.price = a.price and w.per_bundle = a.per_bundle), 0)) as more from seen a
+        coalesce((select rows from without w where w.seller = a.seller and w.world = a.world and w.item = a.item and w.price = a.price and w.per_bundle = a.per_bundle), 0)) as more from seen a
     union all
       select a.item, 'title ' || a.title, a.world, a.price, a.per_bundle, a.rows - max(
-        ${LATER_ROWS("visit b cross join offer l on l.item = a.item and l.visit = b.id where b.title = a.title and b.own is not 1")},
-        coalesce((select max(k.rows) from later_looks k where k.title = a.title and k.item = a.item and k.price = a.price and k.per_bundle = a.per_bundle), 0)) from looks a),
+        ${LATER_ROWS(`counts b cross join offer l on l.item = a.item and l.visit = b.id where b.title = a.title and b.world >= 0 and ${fits("b.world", "a.world")} and b.own is not 1`)},
+        coalesce((select max(k.rows) from later_looks k where k.title = a.title and ${fits("k.world", "a.world")} and k.item = a.item and k.price = a.price and k.per_bundle = a.per_bundle), 0)) from looks a),
   noticed as (
     select t.item, v.seller, v.world, t.each, count(*) as sales, sum(t.pieces) as pieces from counts v cross join sale t on t.visit = v.id
     where ${onDay("v")} and v.world >= 0 group by t.item, v.seller, v.world, t.each),
@@ -88,8 +98,8 @@ with rows_of as (
         coalesce((select max(r) from (
           select sum(l.rows) as r from counts b cross join offer l on l.item = n.item and l.visit = b.id join item i on i.id = l.item
           where b.seller = n.seller and b.seen >= ?1 * 86400.0 and b.world = n.world and l.sold = 1 and ${each("l")} = n.each group by b.id)), 0),
-        coalesce((select max(w.rows) from without w join item i on i.id = w.item where w.seller = n.seller and w.item = n.item and ${each("w")} = n.each), 0))), n.pieces from noticed n),
-  d as (select e.item, e.world, e.shop, e.each, sum(e.rows) as rows, sum(e.pieces) as pieces from e join item i on i.id = e.item where i.spot is null or e.each < i.spot group by e.item, e.world, e.shop, e.each),
+        coalesce((select max(w.rows) from without w join item i on i.id = w.item where w.seller = n.seller and w.world = n.world and w.item = n.item and ${each("w")} = n.each), 0))), n.pieces from noticed n),
+  d as (select e.item, e.world, e.shop, e.each, sum(e.rows) as rows, sum(e.pieces) as pieces from e join item i on i.id = e.item where e.each is not null and (i.spot is null or e.each < i.spot) group by e.item, e.world, e.shop, e.each),
   q as (select *, row_number() over (partition by item, world, shop order by each) as at, count(*) over (partition by item, world, shop) as n from d),
   p as (select item, world, shop, ${MIDDLE} as each, sum(rows) as rows, sum(pieces) as pieces from q group by item, world, shop),
   r as (select *, row_number() over (partition by item, world order by each) as at, count(*) over (partition by item, world) as n from p)
@@ -105,7 +115,7 @@ with rows_of as (
       select count(*) as r from counts b cross join looked k on k.item = a.item and k.visit = b.id join stats t on t.id = k.stats
       where b.seller = a.seller and ${later("b")} and b.world = a.world and k.sold = 1 and k.ended is null and t.totals = a.stats and k.left = a.left and k.price = a.price and k.per_bundle = a.per_bundle
       group by b.id)), 0) end as more from seen a),
-  p as (select item, world, stats, left, sold, seller, min(price * 1.0 / per_bundle) as each, sum(more) as rows from o where more > 0 group by item, world, stats, left, sold, seller),
+  p as (select item, world, stats, left, sold, seller, min(price * 1.0 / per_bundle) as each, sum(more) as rows from o where more > 0 and price * 1.0 / per_bundle is not null group by item, world, stats, left, sold, seller),
   r as (select *, row_number() over (partition by item, world, stats, left, sold order by each) as at, count(*) over (partition by item, world, stats, left, sold) as n from p)
 select item, world, stats, left, ?1, sold, n, sum(rows), min(each), ${MIDDLE}, max(each) from r group by item, world, stats, left, sold`;
 
@@ -120,7 +130,7 @@ const counts = (what: string, many: string): string => `update total set many = 
 const OUTLIVES: readonly string[] = [
   `insert or replace into own_price
     select item, world, spot, id, n, seen, price, per_bundle, sold from (select *, rank() over (partition by item, world, spot order by seen desc, id desc) as at from (
-      select l.item, v.world, v.id, v.seen, l.n, l.price, l.per_bundle, l.sold, i.spot is not null and l.price * 1.0 / l.per_bundle >= i.spot as spot
+      select l.item, v.world, v.id, v.seen, l.n, l.price, l.per_bundle, l.sold, coalesce(l.price * 1.0 / l.per_bundle >= i.spot, 0) as spot
       from counts v cross join offer l on l.visit = v.id join item i on i.id = l.item where ${onDay("v")} and v.own = 1)) where at = 1`,
   "delete from own_price where exists (select 1 from own_price b where b.item = own_price.item and b.world = own_price.world and b.spot = own_price.spot and (b.seen, b.visit) > (own_price.seen, own_price.visit))",
   `update item set first = min(ifnull(item.first, d.first), d.first), seen = case when d.seen is null then item.seen else max(ifnull(item.seen, d.seen), d.seen) end from (
@@ -134,11 +144,15 @@ const OUTLIVES: readonly string[] = [
   counts("sales", "count(*)"),
 ];
 
+/** The places of the day's visits, which no sum reads, go before all else: the sums need room, and a store that is full has no other. Half of the file are such places. */
+const ROOM: readonly string[] = ["slot", "place"].map((table) => `delete from ${table} where visit in ${ITS_VISITS}`);
+
 /** The visits go, with all that belongs to them. */
 const GOES: readonly string[] = [
-  // An opening of the own shop that lies so far back is forgotten too, whatever visit tells of it: else its sales would be stored a second time
-  "delete from counted where opened < (?1 + 1) * 86400.0",
-  ...["offer", "sale", "looked", "slot", "place"].map((table) => `delete from ${table} where visit in ${ITS_VISITS}`),
+  // An opening of the own shop that lies so far back is forgotten too, whatever visit tells of it: else its sales would be stored a second time. But not while a visit that waits tells of it: then all its visits are there still
+  `delete from counted where opened < (?1 + 1) * 86400.0
+    and not exists (select 1 from visit v join counted c on c.visit = v.id where v.seen < ?1 * 86400.0 and abs(c.opened - counted.opened) <= ${SAME_OPENING})`,
+  ...["offer", "sale", "looked"].map((table) => `delete from ${table} where visit in ${ITS_VISITS}`),
   `delete from visit where ${onDay("visit")}`,
   `delete from unnamed_offer where unnamed in ${ITS_LOOKS}`,
   `delete from unnamed where ${onDay("unnamed")}`,
@@ -152,19 +166,28 @@ const GOES: readonly string[] = [
   "delete from stats where id not in (select stats from looked)",
 ];
 
-/** All days before this one that have visits, the oldest first. */
-export const daysBefore = (db: Pick<Database, "ask">, day: number): number[] =>
-  db.ask<{ day: number }>(`select ${ITS_DAY} as day from visit where seen < ?1 * 86400.0 union select ${ITS_DAY} from unnamed where seen < ?1 * 86400.0 order by day`, [day]).map((one) => one.day);
+/**
+ * All days before `limit` that can go, the oldest first.
+ *
+ * A clock that was behind dates a visit too early, and it would go while a price still needs it. By the visits' numbers, the order in which they were written, this shows: a visit goes only when every visit written before it that is dated
+ * from the limit on is old too. Until then its day waits, and does not hold up the days after it. So a visit can stay longer than it has to, and none goes too early. Looks without a seller have numbers of their own.
+ *
+ * @param now seconds since 1970. What is dated later says nothing
+ */
+export const daysBefore = (db: Pick<Database, "ask">, limit: number, now: number): number[] => {
+  const its = (table: string): string => `select ${ITS_DAY} as day, max(id) > (select min(id) from ${table} where seen >= ?1 * 86400.0 and seen <= ?2) as waits from ${table} where seen < ?1 * 86400.0 group by 1`;
+  return db.ask<{ day: number }>(`select day from (${its("visit")} union all ${its("unnamed")}) group by day having max(ifnull(waits, 0)) = 0 order by day`, [limit, now]).map((one) => one.day);
+};
 
 /**
- * The days that are to be summed up, the oldest first: those of which every moment is so many days old. One has to be done before the next, or a sold row could count twice.
+ * The days that are to be summed up, the oldest first: those of which every moment is so many days old, but for those that wait (`daysBefore`). One has to be done before the next, or a sold row could count twice.
  *
  * @param now seconds since 1970, by the computer's clock
  * @param keep for how many days each visit is kept whole
  */
 export function due(db: Pick<Database, "ask">, now: number, keep: number): number[] {
   const dates = db.ask<{ day: number }>(`select distinct ${ITS_DAY} as day from visit order by day desc limit ${DATES}`);
-  return dates.length < DATES ? [] : daysBefore(db, Math.min(dayOf(now), dates.at(-1)!.day) - keep);
+  return dates.length < DATES ? [] : daysBefore(db, Math.min(dayOf(now), dates.at(-1)!.day) - keep, now);
 }
 
 /**
@@ -178,7 +201,7 @@ export function due(db: Pick<Database, "ask">, now: number, keep: number): numbe
 export function sumUp(db: Pick<Database, "ask" | "change" | "whole">, day: number, now: number): void {
   db.whole(() => {
     const hasSums = db.ask("select day from day_done where day = ?1 or (day > ?1 and day < ?2) limit 1", [day, dayOf(now) - LEAST]).length === 0;
-    for (const one of [...(hasSums ? SUMS : []), ...OUTLIVES, ...GOES]) db.change(one, one.includes("?1") ? [day] : []);
+    for (const one of [...ROOM, ...(hasSums ? SUMS : []), ...OUTLIVES, ...GOES]) db.change(one, one.includes("?1") ? [day] : []);
     if (hasSums) db.change("insert into day_done values (?)", [day]);
   });
 }

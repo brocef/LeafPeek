@@ -236,12 +236,12 @@ Visits with a whole number above 2^53, or a price without an end, are named in t
 
 `node tools/market-year.mjs <folder>` makes both stores. Then, for each store and each of the six days:
 
-1. **The old store is cut at that moment:** visits and looks seen later go, with all that belongs to them. Rust asks this one as the old store.
+1. **The old store is cut at that moment:** visits and looks written later go, by their numbers, with all that belongs to them. Rust asks this one as the old store.
 2. **It is changed, and summed up with that moment as now,** 40 days whole. Rust asks that one as the new store. Summed up at the year's end, the visits that day 60 asks for would be gone.
 3. **Visits, offers, rows and sales,** kept and summed up together, are as many in both.
 
 - **Asked:** everything in `compare.rs`. All 1,050 items, three worlds, days 60, 120, 180, 240, 300 and 364, at the moments in `one.py` (14:11 UTC).
-- **The result:** how many of each kind were compared and how many differ. Each difference falls under one of the seven exceptions of the records' section 1, or the command fails.
+- **The result:** how many of each kind were compared and how many differ. Each difference falls under one of the exceptions of the records' section 1 and is counted there, or the command fails. Since 2027-01-02 also: the visit before, all earlier ones of the shop, whether a seller had an item, and how many visits and rows there are.
 - **The trial's numbers to hold it against:** 23,407 prices in the year and 23,667 in the second store, none different. Ours has 23,514 in the second store, which has more kinds of rows than the trial's (`resources/2027-01-02-step-2-the-comparison.md`). If prices are made in another way (`powf`, below), the numbers are written down anew: "none different" is what counts.
 - **Time:** some 3 minutes a day in the trial, and 64 seconds for all twelve now.
 
@@ -391,6 +391,10 @@ What each waits for stands in the table above, and the criteria that it covers i
 - **Rust tests:** `refused.rs`, `crashes.rs`, `reading.rs`, `unnamed_store.rs`.
 - **Covers** the refusals of the move's section 5 (criterion 17), with a stand-in in `plugins/test/` for what the kit hands over to. Also the records' criterion 4.
 - **Traps:** a question to the kit is answered at once, and `saved()` only later. A visit counts as kept only then. After "full" at the hand-over the database stays open. After "over" a waiting visit may be there already: it is looked for by number and start. Each visit with its rows is one `whole`. Lines with numbers above 2^53 are named in the test.
+- **From the comparison of step 2** (2027-01-02):
+  - `stack_was` is not ported as a question: `offer.was` has the old price of throwing stars, worked out once as the visit is written. Laid stores of the book come over with that price, where the book's rows have what was stored (`STARS` in `market-new-form.test.ts` counts them).
+  - These questions could be asked only of Rust's own code, over the kept rows: `previous`, `earlier`, `had`, `counts`, `listing_count`. That the plugin asks them rightly shows here. `counts` adds `total`; `previous` has to find nothing where the last visit is gone.
+  - **The size is measured as it is in play,** with each visit written many times, as a shop that stays open is. Step 2 measured each visit written once.
 - **The order between visits** shows in two cases that no kept book asks for (counted). Each gets a test, with an older visit written again after a younger one. Rust goes by the rows' numbers there; TypeScript takes the older visit first, and the test says so:
   - two visits last seen at one moment: the newest listings and the item's price (`reading.rs:309`, `:320`);
   - a name with two numbers or categories: which of them the page shows (`identity`, now `item.first`).
@@ -410,6 +414,8 @@ What each waits for stands in the table above, and the criteria that it covers i
 - **Book:** the 13 `opening` of `market-store`, and the folder of 0.4.0 in `tests/from_0_4_0`.
 - **Rust tests:** `opening.rs`.
 - **Traps:** one database at a time, so reading and writing take turns. The old file is never written to: columns that it lacks are "not known". It is counted before anything new is written. Its 14 days are counted from a date kept in the new one. An end is tried after every statement.
+- **A pause after each day** (2027-01-02), and a shop that opens meanwhile is served in between. In step 2, 325 days took 12 seconds without one.
+- **What waits brings its places** when an old store comes over (the spec's section 7): every day with a visit whose number is higher than the lowest of those kept whole. `comeOver` in `plugins/test/market-new-form.ts` does it so.
 
 ### 9. The page and the card
 

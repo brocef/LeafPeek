@@ -38,6 +38,30 @@ function readerOf(old: DatabaseSync): (table: Table, which: string, ...given: SQ
   };
 }
 
+const isStack = (number: Value): boolean => typeof number === "number" && number >= 2_070_000 && number <= 2_079_999;
+
+/**
+ * The old price of a stack of throwing stars, as Rust works it out at each question (`stack_was` in `store/reading.rs`): the lowest of the same seller's last finished visit before, unless this visit has one of its prices still. What an older
+ * LeafPeek stored can be the price of a single star. The new store keeps it once and for all, since the visit before can be summed up by the time somebody asks.
+ */
+function stackWas(old: DatabaseSync): (visit: Value, name: Value) => number | null {
+  const shop = old.prepare("select seller, server from visits where id = ?"), worlds = old.prepare("select distinct server from visits where seller = ? and server is not null");
+  const before = old.prepare("select max(id) as id from visits where seller = ?1 and finished = 1 and id < ?2 and (server is ?3 or (?4 and server is null))"), prices = old.prepare("select price from listings where visit = ? and name = ?");
+  const found = new Map<string, number | null>();
+  const of = (visit: Value, name: Value): number[] => prices.all(visit, name).map(({ price }) => Number(price));
+  return (visit, name) => {
+    const key = JSON.stringify([visit, name]);
+    if (!found.has(key)) {
+      const { seller, server } = shop.get(visit) as { seller: string; server: string | null }, known = worlds.all(seller).map((one) => one.server as string);
+      // A visit without a world is of the only one in which the seller was seen, and goes with that one's; where there are several, only with others that have none
+      const world = server ?? (known.length === 1 ? known[0]! : null), { id } = before.get(seller, visit, world, Number(world !== null && known.length === 1)) as { id: number | null };
+      const [then, now] = [id === null ? [] : of(id, name), of(visit, name)];
+      found.set(key, then.length === 0 || then.some((price) => now.includes(price)) ? null : Math.min(...then));
+    }
+    return found.get(key)!;
+  };
+}
+
 /** Numbers for what stands in a table of its own once. */
 class Once {
   readonly #numbers: Map<string, number>;
@@ -70,7 +94,7 @@ function into(db: Database, table: string, rows: readonly DatabaseValue[][]): vo
 
 export interface Coming {
   items: Pick<ItemsTable, "allNamed" | "npcPrice">;
-  /** Only visits that were seen from this moment on bring the places of their list. The others are summed up next. */
+  /** Visits that were seen before this moment, and are summed up next, come without the places of their list. Those of a day that has to wait (`daysBefore`) bring them. */
   placesSince?: number;
   /** Only visits that were seen from the first moment on, and before the second. By it a store can be filled day by day. */
   seen?: readonly [from: number, to: number];
@@ -107,6 +131,9 @@ export function comeOver(old: DatabaseSync, db: Database, { items, placesSince =
     const counts = new Map<Value, number>();
     return its.map((row) => { const n = (counts.get(row[0]!) ?? 0) + 1; counts.set(row[0]!, n); return made(row, n); });
   };
+  const was = stackWas(old), [first] = old.prepare("select min(id) as id from visits where seen >= ?").all(placesSince);
+  const waiting = new Set(first!.id === null ? [] : old.prepare("select distinct cast(seen / 86400 as integer) as day from visits where seen < ? and id > ?").all(placesSince, first!.id!).map(({ day }) => day));
+  const bringsPlaces = (seen: number): boolean => seen >= placesSince || waiting.has(Math.trunc(seen / 86_400));
   const names_ = (): void => {
     for (const [table, its] of [["item", names], ["world", worlds], ["seller", sellers], ["totals", totals], ["stats", stats]] as const) into(db, table, its.take());
   };
@@ -118,7 +145,7 @@ export function comeOver(old: DatabaseSync, db: Database, { items, placesSince =
   for (let last: Value = null; ;) {
     const visits = rows("visits", `where seen >= ? and seen < ? ${last === null ? "" : "and id > ?"} order by id limit ?`, from, to, ...(last === null ? [] : [last]), VISITS);
     if (visits.length === 0) break;
-    const first = visits[0]![0]!, whole = new Set(visits.filter((row) => Number(row[7]) >= placesSince).map(([id]) => id));
+    const first = visits[0]![0]!, whole = new Set(visits.filter((row) => bringsPlaces(Number(row[7]))).map(([id]) => id));
     last = visits.at(-1)![0]!;
     const here = new Set(visits.map(([id]) => id)), its = (table: Table): Row[] => rows(table, "where visit between ? and ? order by visit, rowid", first, last).filter(([visit]) => here.has(visit!));
     const sights = new Map<Value, { last: number; reads: number; certain: number }>(), slots = its("slots");
@@ -132,7 +159,7 @@ export function comeOver(old: DatabaseSync, db: Database, { items, placesSince =
     });
     const seen = visit.filter((row) => row[2] !== null).map((row): [number, number] => [row[1] as number, row[2] as number]).filter((pair) => !known.has(pair.join()) && known.add(pair.join()));
     // The items in the order in which the old store has them: listings, sales, checks and slots
-    const offer = placed(its("listings"), ([of, name, number, category, ...more], n) => [item(name!, number!, category!), of!, n, ...more]);
+    const offer = placed(its("listings"), ([of, name, number, category, ...more], n) => [item(name!, number!, category!), of!, n, ...more.slice(0, -1), isStack(number!) && more.at(-1) !== null ? was(of!, name!) : more.at(-1)!]);
     const sale = placed(its("sales"), ([of, name, number, category, each, pieces, time], n) => [item(name!, number!, category!), time!, of!, n, each!, pieces!]);
     const looked = placed(its("checks"), ([of, name, number, price, bundle, text, ...more], n) => [itemOf(name!, number!), of!, n, price!, bundle!, statsOf(text!), ...more]);
     const slot = slots.filter(([of]) => whole.has(of!)).map(([of, at, certain, name, number, ...more]): DatabaseValue[] => [of!, at!, name === null ? null : itemOf(name!, number!), certain!, ...more]);

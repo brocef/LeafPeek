@@ -65,7 +65,7 @@ class Store {
   }
 
   /** Sums up every day that there is. */
-  all(): void { for (const day of daysBefore(this.db, 1000)) sumUp(this.db, day, NOW); }
+  all(): void { for (const day of daysBefore(this.db, 1000, 1000 * DAY)) sumUp(this.db, day, NOW); }
 
   rows(question: string): unknown[][] { return this.db.ask(question).map((row) => Object.values(row)); }
   /** For each day how many sold rows and noticed pieces its sums have. */
@@ -378,24 +378,156 @@ describe("a clock that was wrong", () => {
     }
   });
 
-  test("a year ahead for two months, and right again: only the days that it summed up itself get no sum of their own later, and not the 40 before them", () => {
-    const real: number[] = [];
-    for (let day = 1000; day < 1600; day += 1) {
-      const today = day >= 1100 && day < 1160 ? day + 365 : day;
+  /**
+   * One visit on each of these days, with a sold row of its own, and the day's work with it. `dated`: on which date the clock was.
+   *
+   * Gives the visits that went without a sum, those that went within 30 days after they were written, and how many were whole at once.
+   */
+  function played(first: number, last: number, dated: (real: number) => number): { without: number[]; early: number[]; most: number } {
+    const found = { without: [] as number[], early: [] as number[], most: 0 }, sums = (): number => Number(store.rows("select count(*) as days from day_done")[0]![0]);
+    for (let real = first; real <= last; real += 1) {
+      const now = dated(real) * DAY + 7200;
       // Each time another shop, so that every visit counts one sold row on its day
-      store.visit(day, today, [sold(1)]);
-      for (const one of due(db, today * DAY + 7200, 40)) sumUp(db, one, today * DAY + 7200);
-      if (today === day) real.push(day);
+      store.visit(real, dated(real), [sold(1)]);
+      for (const day of due(db, now, 40)) {
+        const [its, before] = [store.rows(`select seller from visit where cast(seen / 86400 as integer) = ${day}`).flat() as number[], sums()];
+        sumUp(db, day, now);
+        if (sums() === before) found.without.push(...its);
+        found.early.push(...its.filter((one) => real - one < 30));
+      }
+      found.most = Math.max(found.most, Number(store.rows("select count(*) as visits from visit")[0]![0]));
     }
-    const counted = store.soldRows, days = counted.map(([day]) => day as number), ahead = Array.from({ length: 17 }, (_, at) => 1465 + at);
-    // The later ones of its dates were still whole when the real ones came, and have both visits
-    expect(counted.filter(([day, rows]) => rows !== ((day as number) >= 1482 && (day as number) < 1525 ? 2 : 1))).toEqual([]);
-    expect(days.filter((day) => day >= 1424 && day < 1465)).toEqual(Array.from({ length: 41 }, (_, at) => 1424 + at));
-    // On these dates the sums are those of the wrong clock, and the real visits went without one
-    expect(ahead.filter((day) => days.includes(day))).toEqual(ahead);
-    const visits = Number(store.rows("select many from total where what = 'visits'")[0]![0]), rows = counted.reduce((sum, [, many]) => sum + (many as number), 0);
-    expect(visits - rows).toBe(17);
-    expect(real.filter((day) => day < 1550 && !days.includes(day))).toEqual([]);
+    return found;
+  }
+  const upTo = (first: number, last: number): number[] => Array.from({ length: last - first + 1 }, (_, at) => first + at);
+
+  test("a year ahead for two months, and right again: for a while more visits stay whole, and 41 days get no sum", () => {
+    const { without, early, most } = played(1000, 1600, (real) => (real >= 1100 && real < 1160 ? real + 365 : real));
+    // The clock had summed up 1465 to 1481. The days before them waited for its later dates, and then those stood in the way
+    expect(without).toEqual(upTo(1441, 1481));
+    // While it was ahead on three dates, what was written in the weeks before went too early: the rule of three dates lets that happen
+    expect([early, most]).toEqual([upTo(1073, 1099), 169]);
+  });
+
+  test("60 days behind on one evening: its visit stays, holds up no other day, and goes without a sum when those before it are old", () => {
+    expect(played(1000, 1339, (real) => (real === 1300 ? 1240 : real))).toEqual({ without: [], early: [], most: 44 });
+    expect(store.rows("select seller from visit where seen < 1297 * 86400.0")).toEqual([[1300]]);
+    store.begin();
+    expect(played(1000, 1400, (real) => (real === 1300 ? 1240 : real))).toEqual({ without: [1300], early: [], most: 44 });
+  });
+
+  test("behind by 60 days on one evening and by 30 on another: neither goes early", () => {
+    expect(played(1000, 1400, (real) => (real === 1300 ? 1240 : real === 1305 ? 1275 : real)).early).toEqual([]);
+  });
+
+  test("a visit waits from the first moment of the limit on up to now, and a look by the looks' own numbers", () => {
+    for (const [moment, now, waits] of [[50 * DAY, 60 * DAY, true], [50 * DAY - 1, 60 * DAY, false], [60 * DAY, 60 * DAY, true], [60 * DAY + 1, 60 * DAY, false]] as const) {
+      for (const [table, other] of [["visit", "unnamed"], ["unnamed", "visit"]]) {
+        store.begin();
+        const write = (into: string, id: number, seen: number): number => db.change(into === "visit" ? "insert into visit values (?, 1, 1, 1, 'm', 't', ?2, ?2, 1, 0, 1, 0, 0, 1)" : "insert into unnamed values (?, 1, 1, 'm', 't', ?2, ?2)", [id, seen]) as never;
+        write(table!, 1, moment);
+        write(table!, 2, 20 * DAY);
+        // The same numbers in the other table say nothing
+        write(other!, 1, 55 * DAY);
+        write(other!, 3, 30 * DAY);
+        write(other!, 2, 10 * DAY);
+        expect(daysBefore(db, 50, now), `${table} at ${moment}`).toEqual(waits ? [] : moment < 50 * DAY ? [20, 49] : [20]);
+      }
+    }
+  });
+
+  test("the own shop's opening is kept for as long as a visit that waits tells of it, also in the visits after it", () => {
+    const first = store.visit(1, 100, [], { own: 1 }), behind = store.visit(1, 40, [], { own: 1 }), after = store.visit(1, 101, [], { own: 1 }), older = store.visit(1, 41, [], { own: 1 });
+    db.change("update visit set id = 99 where id = ?", [older]);
+    db.change("insert into counted values (?, ?, '[]'), (?, ?, '[]'), (?, ?, '[]'), (99, ?, '[]')", [first, 100 * DAY, behind, 40 * DAY + 5, after, 40 * DAY + 8, 41 * DAY - 90]);
+    const told = (): unknown[] => store.rows("select visit from counted order by visit").flat();
+    sumUp(db, 41, 110 * DAY);
+    expect(told()).toEqual([first, behind, after]);
+    sumUp(db, 40, 150 * DAY);
+    expect(told()).toEqual([first]);
+  });
+});
+
+describe("a title in two worlds", () => {
+  const both = [offered(50), sold(1)];
+  test.each<[string, number | null, number | null, [world: number, shops: number][], [world: number, rows: number][]]>([
+    ["is two shops", A, B, [[A, 1], [B, 1]], [[A, 1], [B, 1]]],
+    ["is one in the same world", A, A, [[A, 1]], [[A, 1]]],
+    ["is one where nobody knows the world of the shop without a seller", A, null, [[A, 1]], [[A, 1]]],
+    ["is one where nobody knows the seller's", null, A, [[0, 1]], [[0, 1]]],
+  ])("%s", (_, seller, look, offers, sales) => {
+    store.visit(1, 10, both, { title: "Cheap", world: seller });
+    store.look("Cheap", 10, both, { world: look });
+    store.all();
+    expect([store.rows("select world, shops from day_offer"), store.rows("select world, rows from day_sale")]).toEqual([offers, sales]);
+  });
+
+  test("a visit that can be of either world counts for none, and takes no shop away", () => {
+    store.visit(1, 9, []);
+    store.visit(1, 9, [], { world: B });
+    store.visit(1, 10, both, { title: "Cheap", world: null });
+    store.look("Cheap", 10, both);
+    store.visit(1, 11, [sold(1)], { title: "Cheap", world: null });
+    store.all();
+    expect([store.rows("select world, shops from day_offer"), store.rows("select day, world, rows from day_sale")]).toEqual([[[A, 1]], [[10, A, 1]]]);
+  });
+
+  test("a later visit or look in the other world shows none of a shop's sold rows", () => {
+    store.look("Cheap", 10, [sold(1)]);
+    store.visit(1, 10, [sold(1, 120)], { title: "Dear", sales: [{ each: 70, pieces: 1 }] });
+    store.look("Cheap", 11, [sold(1)], { world: B });
+    store.look("Dear", 11, [sold(1, 120), sold(1, 70)], { world: B });
+    store.visit(2, 12, [sold(1)], { title: "Cheap", world: B });
+    store.all();
+    expect(store.rows("select day, world, rows from day_sale")).toEqual([[10, A, 3], [11, B, 2], [12, B, 1]]);
+  });
+});
+
+test("a row in bundles of 0 has no price for one: it counts for nothing, and the player's own is kept as Rust shows it", () => {
+  const none = { bundle: 0 };
+  store.visit(1, 10, [offered(80, none), { ...sold(1), ...none }, offered(70)], { own: 1, looks: [{ price: 5, sold: 0 }] });
+  db.change("update looked set per_bundle = 0");
+  store.visit(2, 10, [{ ...offered(5000), item: STAR, bundle: 0 }]);
+  store.all();
+  expect([store.rows("select item, shops, rows, lowest from day_offer"), store.sales, store.rows("select * from day_piece")]).toEqual([[[MEAT, 1, 1, 70], [STAR, 1, 1, 5000]], [], []]);
+  expect(store.rows("select price, per_bundle, spot from own_price order by n")).toEqual([[80, 0, 0], [100, 0, 0], [70, 1, 0]]);
+});
+
+/** Every table with its rows. */
+const everything = (its: Database): unknown => Object.fromEntries(its.ask<{ name: string }>("select name from sqlite_schema where type = 'table' order by name").map(({ name }) => [name, its.ask(`select * from ${name}`)]));
+
+describe("a store that is full", () => {
+  /** Its bytes: 45 days of 20 visits, each with items of its own and so many places. */
+  async function full(places: number): Promise<Uint8Array> {
+    const { db: its, bytes } = await opened(), laid = new Store(its);
+    makeTables(its);
+    laid.begin();
+    for (let item = 10; item < 1010; item += 1) its.change("insert into item values (?, ?, null, 'Etc', null, null, null)", [item, `Made-up item ${item}`]);
+    for (let day = 100; day < 145; day += 1) {
+      for (let seller = 1; seller <= 20; seller += 1) {
+        const rows = Array.from({ length: 10 }, (_, at): Row => ({ ...(at % 2 ? offered(50 + at) : sold(1, day)), item: 10 + ((day * 200 + seller * 10 + at) % 1000) })), visit = laid.visit(seller, day, rows);
+        if (places) its.change("insert into place values (?, 1, ?)", [visit, "x".repeat(places * 40)]);
+        for (let place = 1; place <= places; place += 1) its.change("insert into slot values (?, ?, 1, 1, 70, 1, 1, 0, 0, null)", [visit, place]);
+      }
+    }
+    return bytes();
+  }
+
+  test("is summed up without any room to spare, since the places go first", async () => {
+    const file = await full(10), { db: its, bytes } = await opened({ file, room: file.length });
+    expect(due(its, 145 * DAY, 40)).toEqual([100, 101]);
+    for (const day of [100, 101]) sumUp(its, day, 145 * DAY);
+    expect(its.ask("select (select count(*) from visit) as whole, (select many from total where what = 'visits') as summed, (select count(*) from day_sale) as sales")).toEqual([{ whole: 860, summed: 40, sales: 200 }]);
+    expect((await bytes()).length).toBeLessThanOrEqual(file.length);
+  });
+
+  test("whose visits have no places, as an older LeafPeek left them, can lack the room still: then the day stays as it was", async () => {
+    const file = await full(0), { db: its } = await opened({ file, room: file.length }), before = everything(its);
+    expect(() => sumUp(its, 100, 145 * DAY)).toThrow(/there is no room for this/);
+    expect(everything(its)).toEqual(before);
+    const { db: wider } = await opened({ file, room: file.length + 100_000 });
+    sumUp(wider, 100, 145 * DAY);
+    expect(wider.ask("select count(*) as sales from day_sale")).toEqual([{ sales: 100 }]);
   });
 });
 
@@ -423,9 +555,6 @@ test("3,000 stores by chance: a shop's sold rows at a price never sum up to more
   expect(tooHigh.slice(0, 3)).toEqual([]);
   expect([lower < 150, several > 1500]).toEqual([true, true]);
 }, 120_000);
-
-/** Every table with its rows. */
-const everything = (its: Database): unknown => Object.fromEntries(its.ask<{ name: string }>("select name from sqlite_schema where type = 'table' order by name").map(({ name }) => [name, its.ask(`select * from ${name}`)]));
 
 test("all of a day is done, or nothing of it, whichever table refuses", () => {
   const visits = (): void => {
@@ -471,10 +600,10 @@ describe("which days are due", () => {
     expect(dayOf(at)).toBe(day);
     store.visit(1, at / DAY, [], { hour: 0 });
     db.change("update visit set seen = ?", [at]);
-    expect(daysBefore(db, 30_000)).toEqual([day]);
+    expect(daysBefore(db, 30_000, 0)).toEqual([day]);
     db.change("delete from visit");
     db.change("insert into unnamed values (1, null, 1, 'm', 'x', ?, ?)", [at, at]);
-    expect(daysBefore(db, 30_000)).toEqual([day]);
+    expect(daysBefore(db, 30_000, 0)).toEqual([day]);
   });
 
   test("a moment before 1970, and the last one before a midnight, are due on the day that has them, and go with it", () => {
@@ -505,7 +634,7 @@ describe("which days are due", () => {
     for (const [day, hour] of [[10, 0], [11, 24 - 1 / 3600], [12, 0], [13, 24 - 1 / 3600], [50, 24 - 1 / 3600], [51, 0], [52, 0]] as const) store.visit(1, today + day, [], { hour });
     store.look("x", today + 9, [], { hour: 24 - 1 / 3600 });
     store.look("x", today + 12, [], { hour: 0 });
-    expect(daysBefore(db, today + 12)).toEqual([today + 9, today + 10, today + 11]);
+    expect(daysBefore(db, today + 12, 0)).toEqual([today + 9, today + 10, today + 11]);
     expect(due(db, (today + 53) * DAY - 1, 40)).toEqual([today + 9]);
     expect(due(db, (today + 53) * DAY, 38)).toEqual([today + 9, today + 10, today + 11]);
   });
