@@ -823,7 +823,14 @@ Every question that a shop, the page or the panel has for the records is asked o
 
 **The line between 6b and 7:** 6b gives rows: listings, sold pieces, sales, names, worlds, earlier visits. 7 makes prices and words of them: `values`, `low`, `own_last`, `item`, `checked`. Nothing in 6b changes the file, but for two mends in `store.ts`.
 
-**Proposed here, and not decided yet:** the next visit of any shop dates a piece from the future; `earlier` with lower numbers alone; `ask` and the counters in `Records`; TypeScript answers the kinds 11 to 14 of step 2's comparison here; a question of the book can come later; a dropped visit stays lost once a later one is written.
+**Decided on 2027-01-02** by the Mac session, which leads this move:
+
+- TypeScript answers the kinds 11 to 14 of step 2's comparison here, and `older` goes.
+- `earlier` gives lower numbers alone, and none older than a summed up one.
+- A question of the book can come later, as long as no step that changes the store can be put off. A test holds that.
+- `Records` asks the store, and counts the changes. Whoever asks can tell "nothing there" from "could not be asked", so that no empty answer is ever written down or told as a fact.
+
+**Still open:** which visit dates a piece from the future, and whether a dropped visit may come back. Both sections below say what was proposed.
 
 **Read first:** `store/reading.rs` and the questions of `store.rs`, `store/earlier.rs` from `earlier` on, `store/unnamed.rs`, `sold.rs`; `store/before.ts`, `store/days.ts`, `store.ts`, `names.ts`, `worlds.ts`, `sold.ts`, `later.ts`; `proof/store.rs`; `market-book.ts`, `market-new-form.ts`.
 
@@ -834,7 +841,7 @@ Every question that a shop, the page or the panel has for the records is asked o
 | `worlds_of`, `previous` | shop, page; each write | there since 6a (`knownWorlds`, `comparedWith` with `recordOf`) |
 | `worlds`, `newest_world` | page, a shop without a world | `store/names.ts` |
 | `items`, `identity` | page, to sell | `store/names.ts` |
-| `counts`, `listing_count`, `last_seen` | panel, page | `store/names.ts`; the first two add `total` |
+| `counts`, `listing_count`, `last_seen` | panel, page | `store/names.ts`. `counts` adds `total`; `listing_count` does not, since "Newest listings" ends at the oldest whole visit |
 | `listings_of`, `newest_listings`, `in_places` | prices, page, to sell | `store/listings.ts` |
 | `unnamed_of` | prices | `store/listings.ts` |
 | `checked_listings` with `alike` | prices, page | `store/listings.ts` |
@@ -922,7 +929,7 @@ One database has one owner, and it is open or it is not.
 
 ### A record that cannot be read
 
-Stored records are read through `readable` in `store/before.ts` alone. `limit` is not allowed there: `newest_listings` asks for the numbers of its rows first, and then for those rows.
+Stored records are read through `readable` in `store/before.ts` alone. Its question has no `limit` at its end: `newest_listings` has one within it. 6a's `readable` looked through 1,000 rows one by one at most, enough for one visit. A list of items or of a month's listings is longer, so now it halves what is refused, until each row at fault stands alone.
 
 | Question | What a row that cannot be read means |
 |---|---|
@@ -938,14 +945,15 @@ Stored records are read through `readable` in `store/before.ts` alone. `limit` i
 
 ### A question that is refused
 
-`Records` gets `ask(question, otherwise)`. Nothing else notices "over" while nothing is waiting to be written.
+`Records` gets `ask(question)`. Nothing else notices "over" while nothing is waiting to be written. What it gives is either `{ asked: true, is }` with the answer, or `{ asked: false, why }`. So no caller can take a refusal for "nothing there": it has to look at `asked` before it gets at the answer.
 
 | The kit says | What happens |
 |---|---|
-| "over" | `otherwise` is the answer, and the store is opened again as after a write |
-| "too long", "too much" | `otherwise`, and that question is not asked again for 10 seconds |
+| "over" | not asked, and the store is opened again as after a write |
+| "too long", "too much" | not asked, and no question is for 10 seconds |
 | "full", "not saved" | nothing: they come from changes alone, and questions go on |
-| any other | `otherwise`, and the player's log says it once |
+| any other | not asked, and the player's log says it once |
+| the store is not open | not asked |
 
 **The counters** go up with each write that is made, one for visits and one for looks, and a list says which seller's visit came last. After "over" all counts as changed, since the file is an older one.
 
@@ -980,7 +988,7 @@ Both were traced and then played on 2 January 2027 with a test that is not kept.
 | Rust test | Successor |
 |---|---|
 | `reading.rs`: `what_the_store_remembers_is_what_a_new_one_reads` | by chance: after a new start and after "over" each question answers as before |
-| `after_a_write_no_visit_older_than_a_week_is_read` | no question goes through all of `visit`, `offer`, `looked` or `slot`, by `explain query plan`, or by the time of two sizes of store if the kit refuses that |
+| `after_a_write_no_visit_older_than_a_week_is_read` | no question goes through all of `visit`, `offer`, `looked` or `slot`, by `explain query plan`, which the kit allows. `counts`, `listing_count` and `items` have to, as in Rust, which keeps them: whether that is needed here too, the time at the end of step 7 says |
 | `an_older_database_gets_the_new_lists…`, `a_database_with_no_room_for_the_lists…` | none: there is one form of tables. Old files are 8's |
 | `ten_drawings_with_nothing_changed…`, `each_change_builds_the_page_again` | 9. Here: the counters change with each write, and with nothing else |
 | `unnamed_store.rs`: `a_look_is_written_and_written_again_and_read` | its reading; the writing is 6a's |
@@ -1022,7 +1030,7 @@ Both were traced and then played on 2 January 2027 with a test that is not kept.
 7. The rule for dates in the future is used also where the visit before is whole.
 8. `earlier` goes on past a missing number.
 9. A look without a name counts for every world.
-10. "over" at a question does not open the store again.
+10. "over" at a question is told as an empty answer.
 
 ### Traps
 
