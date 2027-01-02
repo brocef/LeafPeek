@@ -66,7 +66,7 @@ async function runs(script, words) {
   for (const signal of ["SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
   const [code, signal] = await once(child, "exit");
   if (isThere) {
-    open.end();
+    open.destroy(); // and not `end`: Node reads no more from what it gave to another program as well, so it would never see that the other end is closed, and "close" would not come
     await removed;
   }
   process.exitCode = code ?? 128 + constants.signals[signal];
