@@ -52,7 +52,7 @@ globalThis.waysOut = async (to) => {
       await way.setLocalDescription(await way.createOffer());
       return "asks the server";
     },
-    // Not for what it could reach, but since an endless loop in it went on in WebKit after the plugin's end
+    // It runs, for the plugins' databases, and reaches nothing by itself
     "WebAssembly from bytes": async () => { await WebAssembly.instantiate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); return "a program"; },
     // Code from a text is no way out by itself. It would be one for what LeafPeek's own files forbid
     "eval": async () => (0, eval)("'ran'"),

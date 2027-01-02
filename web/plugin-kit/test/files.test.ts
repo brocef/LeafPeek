@@ -3,6 +3,8 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { join } from "node:path";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { FILES_COUNT_OVER, GUARD_COUNTS_OVER, Allowed, READER_COUNTS_OVER, ROOM } from "../../library/src/reader/plugins/allowed.js";
 import { type Folder, filesIn, refusal, wrongName } from "../src/files.js";
@@ -39,7 +41,7 @@ function page(folder: Folder, clock = { now: 0 }, after: (does: () => void, mill
     send(message, bytes) {
       passes(JSON.stringify(message));
       if (bytes) passes(bytes);
-      const { type: _, bytes: size, ...wanted } = message;
+      const { type: _, bytes: size, ...wanted } = message as { type: "file"; does: string; bytes?: number };
       expect(bytes?.byteLength).toBe(size);
       void folder({ ...wanted, ...(bytes && { bytes: new Uint8Array(bytes) }) } as never).then(({ refused, bytes: read, files }) => {
         for (const one of sees) one.answered();
@@ -412,5 +414,74 @@ describe("a plugin with files", () => {
     expect(() => play(() => undefined, [], { files: { "../x": "" } })).toThrow(`the test's files: "../x" cannot be the name`);
     const { files } = play(() => undefined, [], { files: { "a.txt": "x", "b.bin": new Uint8Array([255]) } });
     expect(files).toEqual({ "a.txt": "x", "b.bin": new Uint8Array([255]) });
+  });
+});
+
+describe("the databases in a page", () => {
+  /** Plays LeafPeek, which takes everything and has as much as it is told. */
+  function kept(keptBack?: number) {
+    const clock = { now: 0 }, sees = [new Allowed(GUARD_COUNTS_OVER, () => clock.now), new Allowed(READER_COUNTS_OVER, () => clock.now)], asked: string[] = [], waits: (() => void)[] = [];
+    const files: FilesOfLeafPeek = new FilesOfLeafPeek({
+      now: () => clock.now, after: (does) => void waits.push(does), room: ROOM, log: () => undefined, keptBack,
+      send(message, bytes) {
+        for (const one of sees) { expect(one.refuses(JSON.stringify(message), 0)).toBeNull(); if (bytes) expect(one.refuses(bytes, 0)).toBeNull(); }
+        asked.push(message.does);
+        void Promise.resolve().then(() => {
+          for (const one of sees) one.answered();
+          files.answered({ file: JSON.stringify({ version: 1, may_become: ROOM }) });
+        });
+      },
+    });
+    const place = files.databases(new ArrayBuffer(8)), piece = (number: number) => ({ name: "a.sqlite3", number, version: 1, size: ROOM, parts: 1, before: 0, bytes: new Uint8Array(1_000_000) });
+    return { files, place, asked, waits, clock, piece };
+  }
+
+  test("at the goodbye there is still room for all of a database, however much the plugin changed before", async () => {
+    const { files, place, asked, piece } = kept(ROOM);
+    let taken = 0;
+    const many = (async () => { for (let number = 1; number <= 20; number += 1) { const came = await place.change(piece(number)); if (came.refused) return came.refused; taken += 1; } return null; })();
+    for (let turn = 0; turn < 200; turn += 1) await Promise.resolve();
+    expect([taken, asked.length]).toEqual([10, 10]); // the eleventh waits
+    files.ends();
+    expect([await many, taken]).toEqual(["at the end", 15]); // five more: as much as the database can have
+    await expect(place.stands("a.sqlite3")).rejects.toThrow("there is no time left for it");
+  });
+
+  test("nobody keeps the bytes of a file that was read, also while nothing more is asked for: a database is as large as 120 MB", async () => {
+    const reads: WeakRef<ArrayBuffer>[] = [];
+    const files: FilesOfLeafPeek = new FilesOfLeafPeek({ now: () => 0, after: never, room: ROOM, log: never, send: () => queueMicrotask(() => {
+      const bytes = new ArrayBuffer(1_000_000);
+      reads.push(new WeakRef(bytes));
+      files.answered({ file: '{"there": true, "version": 1, "may_become": 5000000}', bytes });
+    }) });
+    const place = files.databases(new ArrayBuffer(8)), { inTurn } = filesIn(files.folder);
+    expect((await inTurn(() => place.read("a.sqlite3"))).bytes).toHaveLength(1_000_000);
+    setFlagsFromString("--expose-gc");
+    const collect = runInNewContext("gc") as () => void;
+    for (let round = 0; round < 5; round += 1) { await new Promise((goes) => setImmediate(goes)); collect(); }
+    expect(reads.map((one) => one.deref())).toEqual([undefined]);
+  });
+
+  test("how the file stands comes with the last hand-over that was taken, by which the kit knows after a lost answer that nothing is lost", async () => {
+    const files: FilesOfLeafPeek = new FilesOfLeafPeek({ now: () => 0, after: never, room: ROOM, log: never, send: () => queueMicrotask(() => files.answered({ file: '{"version": 7, "size": 1, "may_become": 9, "taken": {"number": 3, "version": 7}}' })) });
+    expect(await files.databases(new ArrayBuffer(8)).stands("a.sqlite3")).toEqual({ version: 7, mayBecome: 9, taken: { number: 3, version: 7 } });
+  });
+
+  test("with what is kept back for small files alone there would not be", async () => {
+    const { files, place, piece } = kept();
+    let taken = 0;
+    void (async () => { for (let number = 1; number <= 20; number += 1) if (!(await place.change(piece(number))).refused) taken += 1; })();
+    for (let turn = 0; turn < 200; turn += 1) await Promise.resolve();
+    expect(taken).toBe(14);
+    files.ends();
+    for (let turn = 0; turn < 200; turn += 1) await Promise.resolve();
+    expect(taken).toBe(15);
+  });
+
+  test("what LeafPeek refuses is an error for all but a piece, whose word the kit looks at", async () => {
+    const files: FilesOfLeafPeek = new FilesOfLeafPeek({ now: () => 0, after: never, room: ROOM, log: never, send: () => queueMicrotask(() => files.answered({ file: '{"refused": "no database"}' })) });
+    const place = files.databases(new ArrayBuffer(8));
+    for (const asks of [() => place.read("a"), () => place.stands("a"), () => place.gaveUp("a"), () => place.startAnew("a")]) await expect(asks()).rejects.toThrow("LeafPeek refused it: no database");
+    expect(await place.change({ name: "a", number: 1, version: null, size: 1, parts: 1, before: 0, bytes: new Uint8Array(1) })).toEqual({ refused: "no database" });
   });
 });

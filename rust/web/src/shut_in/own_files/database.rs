@@ -59,6 +59,11 @@ fn count_in(wanted: &Json, name: &str) -> Option<usize> {
     usize::try_from(wanted.get(name)?.whole()?).ok()
 }
 
+/// Bytes that the plugin would like its database to have, since a change of it failed for want of room.
+fn wanted_size(wanted: &Json) -> Result<Option<usize>, Refused> {
+    if wanted.get("wants").is_some() { count_in(wanted, "wants").map(Some).ok_or(FAILED) } else { Ok(None) }
+}
+
 /// The last hand-over of a database that was taken, and the version that the file had after it.
 #[derive(Debug, Clone, Copy)]
 struct Taken {
@@ -128,12 +133,15 @@ impl Folder {
 
     /// One piece of a hand-over. Without bytes the guard holds them back and asks first. Whatever it is refused for, also its name, ends the hand-over.
     pub(super) fn change(&self, wanted: &Json, bytes: Option<&[u8]>) -> Result<Came, Refused> {
-        let taken = Self::of_database(wanted.get("name")).and_then(|name| Ok((name, self.takes_piece(name, wanted, bytes)?)));
+        let taken = Self::of_database(wanted.get("name")).and_then(|name| {
+            let wants = wanted_size(wanted)?;
+            Ok((name, wants, self.takes_piece(name, wanted, bytes)?))
+        });
         if taken.is_err() {
             self.let_go();
         }
-        let (name, Some(version)) = taken? else { return Ok(Came::told(Object::new())) };
-        Ok(Came { settled: Some(name.to_owned()), ..Came::told(self.told(name).with("version", version as i64)) })
+        let (name, wants, Some(version)) = taken? else { return Ok(Came::told(Object::new())) };
+        Ok(Came { settled: Some(name.to_owned()), lacks: self.still_lacks(name, wants), ..Came::told(self.told(name).with("version", version as i64)) })
     }
 
     /// The version of the file after the last piece, and None after any other.
@@ -200,7 +208,7 @@ impl Folder {
 
     /// How the file stands: what it is now, how large it may become, and the last hand-over that was taken. With a size that the plugin wants and cannot have it also counts as having no room.
     pub(super) fn stands(&self, name: &str, wanted: &Json) -> Result<Came, Refused> {
-        let wants = if wanted.get("wants").is_some() { Some(count_in(wanted, "wants").ok_or(FAILED)?) } else { None };
+        let wants = wanted_size(wanted)?;
         let file = self.file(name);
         let mut told = Object::new();
         if let Some(file) = &file {
@@ -211,14 +219,22 @@ impl Folder {
         if let Some(taken) = locked(&self.databases).taken.get(name) {
             told.set("taken", Object::new().with("number", taken.number as i64).with("version", taken.version as i64));
         }
-        let lacks = wants.map(|size| Lacks { name: name.to_owned(), size }).filter(|lacks| !self.has_room_now(lacks));
-        Ok(Came { lacks, ..Came::told(told) })
+        Ok(Came { lacks: self.still_lacks(name, wants), ..Came::told(told) })
+    }
+
+    /// What the plugin would like its database to have, where there is no room for it.
+    fn still_lacks(&self, name: &str, wants: Option<usize>) -> Option<Lacks> {
+        wants.map(|size| Lacks { name: name.to_owned(), size, is_made: false }).filter(|lacks| !self.has_room_now(lacks))
     }
 
     /// The plugin goes back to what was kept last, without what came in since.
     pub(super) fn gave_up(&self, name: &str) -> Came {
-        let since = self.file(name).map(|file| file.changed);
-        Came { gave_up: Some(GaveUp { file: name.to_owned(), since }), ..Came::told(Object::new()) }
+        Came { gave_up: Some(self.without_the_last(name)), ..Came::told(Object::new()) }
+    }
+
+    /// The database as it was kept last is all that there is.
+    pub fn without_the_last(&self, name: &str) -> GaveUp {
+        GaveUp { file: name.to_owned(), since: self.file(name).map(|file| file.changed) }
     }
 
     /// A name as `looked_at` has it, of a database.

@@ -22,7 +22,7 @@ use types::ui::check::is_plugin_name;
 use types::{Json, Object};
 
 use super::names_of_others::may_keep_names;
-use super::room::{EACH, LARGEST, LOADED, Most, Room};
+use super::room::{EACH, LARGEST, LOADED, Most, NOT_KEPT, Room};
 use super::{Manifest, NamesOfOthers, of_file, one_apart};
 
 const PLUGIN: &str = "plugin.js";
@@ -574,7 +574,7 @@ impl Loaded {
                 self.empty(&self.data(name)).map_err(failed)?;
             }
             let title = self.kept(name).ok().map(|kept| kept.title);
-            for file in [PLUGIN, COPY, AGREED].map(|file| self.of(name).join(file)).iter().filter(|path| self.files.is_file(path)) {
+            for file in [PLUGIN, COPY, AGREED, NOT_KEPT].map(|file| self.of(name).join(file)).iter().filter(|path| self.files.is_file(path)) {
                 self.files.remove(file).map_err(failed)?;
             }
             if let Some(title) = title.filter(|_| self.knows(name)) {

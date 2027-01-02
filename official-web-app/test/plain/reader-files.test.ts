@@ -47,14 +47,14 @@ describe("a file", () => {
   it("plugin-frame.html has a policy of its own in the place of the other files', and the browser asks for it each time too", () => {
     const { headers } = ask(`/reader/v1/${FRAME}`)!;
     expect(headers).toMatchObject({ "cache-control": "no-cache", "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff",
-      "content-security-policy": "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts" });
+      "content-security-policy": "default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts" });
     expect(ask(`/reader/v1/${FRAME}?x`)!.headers).toEqual(headers);
   });
 
   it("plugin-frame.html, as LeafPeek builds it, holds the checksum of its one script, and before it: our header lets any script in the file run, so one that came first would", () => {
     const file = String(pluginFiles()[FRAME]), scripts = [...file.matchAll(/<script\b[^>]*>([^]*?)<\/script/gi)];
     expect(file.match(/<script/gi)).toHaveLength(1);
-    const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${createHash("sha256").update(scripts[0]![1]!).digest("base64")}' blob:; worker-src blob:">`;
+    const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${createHash("sha256").update(scripts[0]![1]!).digest("base64")}' blob: 'wasm-unsafe-eval'; worker-src blob:">`;
     expect(file).toContain(policy);
     expect(file.indexOf(policy)).toBeLessThan(scripts[0]!.index);
     expect(file.slice(0, scripts[0]!.index)).not.toMatch(/\son\w+\s*=/i); // an element's own script is one too

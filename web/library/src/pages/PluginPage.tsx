@@ -7,6 +7,7 @@ import { useMemo } from "react";
 import { PartsContext } from "../parts/context.js";
 import { useKept } from "../parts/keys.js";
 import { Part } from "../parts/Parts.js";
+import { clockText } from "../read/formats.js";
 import type { ViewPlugin } from "../read/view.js";
 import { Banner } from "./Banner.js";
 import { place, type Placed } from "./layout.js";
@@ -40,6 +41,12 @@ export const OVERLAY_TOO_OLD = "The overlay on your computer is too old to show 
 /** What a player reads whose plugin was refused a file for want of room. It says nothing of what else is saved, which the page may not know. */
 export const NO_ROOM = "This plugin has no room for more files. If it can delete something of its own, that makes room.";
 
+/** The same where it is the plugin's database that has no room. */
+export const NO_ROOM_FOR_RECORDS = "There is no room for new records of this plugin, so they are not being kept. To make room, delete older records on this page, if the plugin lets you.";
+
+/** What a player reads of records that are lost, since the database of a plugin had no room for them. */
+export const notKept = (since: number | null): string => `There was no room. ${since === null ? "Nothing that came in was kept." : `What came in after ${clockText(since)} was not kept.`}`;
+
 /** A plugin of LeafPeek's own is started again however often it ends, so without this nobody would learn of a fault in it. */
 const startedAgain = (count: number): string => `Started again ${count === 1 ? "once" : `${count} times`}.`;
 
@@ -61,7 +68,8 @@ export function PluginPage({ plugin, send, overlayTooOldForFiles = false, manage
         <div className="lp-page-actions"><RunSwitch plugin={plugin} send={send} /></div>
       </header>
       {overlayTooOldForFiles && plugin.from === "file" && <Banner text={OVERLAY_TOO_OLD} tone="warning" />}
-      {plugin.no_room && <Banner text={NO_ROOM} tone="warning" />}
+      {plugin.no_room && <Banner text={plugin.no_room_for_records ? NO_ROOM_FOR_RECORDS : NO_ROOM} tone="warning" />}
+      {plugin.not_kept && <Banner tone="warning" text={<>{notKept(plugin.not_kept.since)} <button type="button" className="lp-button" disabled={!send} onClick={() => void send?.({ type: "seen", plugin: plugin.name })}>OK</button></>} />}
       {plugin.problem !== "" && <Banner text={problemOf(plugin)} tone="bad" />}
       <PartsContext.Provider value={{ plugin: plugin.name, send: partsSend }}>
         <div className="lp-grid">

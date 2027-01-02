@@ -32,6 +32,10 @@ pub enum Sent {
         plugin: String,
         on: bool,
     },
+    /// The player has seen what the plugin could not keep (`not_kept` in the view).
+    Seen {
+        plugin: String,
+    },
     /// The value is None for a text with half a letter: Python takes it here too, and only fails to write it.
     Setting {
         owner: String,
@@ -84,7 +88,7 @@ pub fn check<'a>(message: &Json, knows: impl Fn(&str) -> bool, declared: impl Fn
         "setting" => return setting(message, declared),
         "icons" => return icons(message),
         "text_size" => return text_size(message).ok_or_else(refused),
-        "click" | "input" | "page" | "turn" => {}
+        "click" | "input" | "page" | "turn" | "seen" => {}
         _ => return Err(refused()),
     }
     let plugin = message.get("plugin");
@@ -93,6 +97,9 @@ pub fn check<'a>(message: &Json, knows: impl Fn(&str) -> bool, declared: impl Fn
     };
     if kind == "turn" {
         return message.get("on").and_then(Json::truth).map(|on| Sent::Turn { plugin, on }).ok_or_else(refused);
+    }
+    if kind == "seen" {
+        return Ok(Sent::Seen { plugin });
     }
     let id = sendable(message.get("id"), LONGEST_ID).ok_or_else(refused)?;
     match kind {

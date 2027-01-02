@@ -41,10 +41,10 @@ export const frameOf = (host: string, version: string): string => `${host}/reade
  *
  * Its worker may load and run its own version's files, and nothing else. The host stands there because `'self'` cannot be narrowed to a folder. An address without `wss:` allows no WebSocket.
  *
- * A plugin's frame has another policy **in the place of** that one, since a browser holds to both when it gets two. It may run the script that stands in it and code that it is handed as text, and connect to nothing.
+ * A plugin's frame has another policy **in the place of** that one, since a browser holds to both when it gets two. It may run the script that stands in it, code that it is handed as text, and WebAssembly, which a plugin's database needs. It may connect to nothing.
  * The file itself holds the checksum of its one script, and the browser holds to that too. The checksum does not stand here: Caddy cannot work it out, and a volume can hold two versions with different ones. */
 export const policyOf = (host: string, version: string, name = "worker.js"): string =>
-  name === FRAME ? "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts"
+  name === FRAME ? "default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob:; frame-ancestors 'self'; sandbox allow-scripts"
     : `default-src 'none'; script-src ${host}/reader/${version}/ 'wasm-unsafe-eval'; connect-src ${host}/reader/${version}/`;
 
 /** A worker and a frame have the policy that their file came with. So the browser asks each time for these, and a new policy reaches them with the 304 too. */

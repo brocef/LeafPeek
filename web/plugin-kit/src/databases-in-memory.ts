@@ -58,5 +58,6 @@ export function databasesInMemory(files: Map<string, Uint8Array>, { program, aft
     },
     stands: async (name) => ({ version: versionOf(name), mayBecome: mayBecome(name), ...(taken.has(name) && { taken: taken.get(name)! }) }),
     gaveUp: async () => undefined,
+    startAnew: async () => false,
   };
 }

@@ -49,6 +49,9 @@ pub const EACH: Most = Most { bytes: 5_000_000, files: 200 };
 pub const LARGEST: u64 = 1_000_000;
 /// The folder of plugins from files, one for each, below LeafPeek's own.
 pub const LOADED: &str = "loaded";
+/// What LeafPeek notes of a plugin from a file, in that plugin's folder: since when nothing of its database was kept (`rust/web/src/shut_in.rs`). It is LeafPeek's own and stands by itself. Held back with all that the plugin has, it would be
+/// missing just where it is needed: when there is no room.
+pub const NOT_KEPT: &str = "data.not-kept.json";
 /// They can hold other players' names, so they are not kept.
 const LOGS: &str = "logs/";
 
@@ -80,8 +83,10 @@ impl Row {
     }
 }
 
+/// Whether it is a file of a plugin from a file, and none of LeafPeek's own.
 fn is_loaded(path: &str) -> bool {
-    path.strip_prefix(LOADED).is_some_and(|rest| rest.starts_with('/'))
+    let Some(rest) = path.strip_prefix(LOADED).and_then(|rest| rest.strip_prefix('/')) else { return false };
+    rest.split_once('/').is_none_or(|(_, file)| file != NOT_KEPT)
 }
 
 /// What LeafPeek's own files have, and what those of plugins from files have.

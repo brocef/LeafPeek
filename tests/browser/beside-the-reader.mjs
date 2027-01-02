@@ -21,7 +21,7 @@ export const DRAWS = 'leafpeek.draw(() => [{ type: "notice", text: "here" }]);';
  * @param loads strangers' plugins that are loaded as a player does it, once all others draw
  * @param change changes the files that the reader gets
  * @param heap MB of JavaScript's memory for each worker */
-export async function opened(t, { ours = OURS, files = {}, loads = {}, change = () => undefined, heap = 200 }, does) {
+export async function opened(t, { ours = OURS, files = {}, loads = {}, change = () => undefined, heap = 200, keep = "" }, does) {
   const plugins = { ...Object.fromEntries(ours.map((name) => [`${name}.js`, copy(name)])), ...Object.fromEntries(Object.entries(files).map(([name, code]) => [`${name}.js`, plugin(name, code)])) };
   const its = { ...reader().files, ...scripts("shut-in-worker.js", "breaks.mjs"), ...filesOf("lib/"), ...plugins, "plugins.json": JSON.stringify({ ours: ours.map((name) => `${name}.js`), files: Object.keys(files).map((name) => `${name}.js`) }) };
   change(its);
@@ -42,12 +42,12 @@ export async function opened(t, { ours = OURS, files = {}, loads = {}, change = 
       return performance.now();
     };
     const run = (what) => tools.run(`play.${what}`);
-    await run("start()");
+    await run(`start("${keep}")`);
     const all = [...ours, ...Object.keys(files), ...Object.keys(loads)], load = (name, code) => run(`load(${JSON.stringify(plugin(name, code))})`);
     try {
       if (Object.keys(loads).length) await until((now) => ours.every((name) => now[name]?.draws));
       for (const [name, code] of Object.entries(loads)) await load(name, code);
-      await does({ browser, page, tools, run, load, changes, until, state: () => last, draws: (names = all) => until((now) => names.every((name) => now[name]?.draws)), plugins: async () => (await tools.renderers()).filter((id) => !before.has(id)) });
+      await does({ browser, page, profile, tools, run, load, changes, until, state: () => last, draws: (names = all) => until((now) => names.every((name) => now[name]?.draws)), plugins: async () => (await tools.renderers()).filter((id) => !before.has(id)) });
       assert.ok(!JSON.stringify(changes).includes("does not seem to start"), "every frame here starts, so nobody may read that one does not");
     } catch (error) {
       t.diagnostic(JSON.stringify({ last, log: (await run("log()").catch(() => [])).slice(-40) }, null, 1));

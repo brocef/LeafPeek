@@ -433,6 +433,7 @@ mod tests {
                     pictures_from: Some("mac".to_string()),
                     development: false,
                     hide: None,
+                    was_anew: false,
                     core_log,
                     clock,
                 })

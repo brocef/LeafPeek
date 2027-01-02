@@ -1,6 +1,7 @@
 // Opens a file as a database: looks at all that SQLite itself would not notice, and has SQLite check the rest. Until all of it is right nothing can be asked or changed, and nothing is ever written here.
 import type { Lies } from "./database-place.js";
-import { type Module, Program, databaseError, isDatabaseError } from "./database-program.js";
+import { type Module, Program } from "./database-program.js";
+import { databaseError, isDatabaseError } from "./database-error.js";
 import type { DatabaseError } from "./own-database.js";
 import type { FileRecord } from "./own-files.js";
 

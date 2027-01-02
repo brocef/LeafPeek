@@ -14,7 +14,7 @@ import { Stop, TREE, approvedIn, check, crates, partsOf, printfS, telling, texts
 process.env.CARGO_NET_OFFLINE = "true"; // no test asks the internet, and cargo would for a package that is not here
 
 const cargo = [join(homedir(), ".cargo", "bin", "cargo"), "cargo"].find((one) => spawnSync(one, ["--version"], { stdio: "ignore" }).status === 0);
-const HEAD = Buffer.from("\0asm\x01\0\0\0", "latin1");
+const HEAD = Buffer.from("\0asm\x01\0\0\0", "latin1"), none = () => HEAD; // where a program is made, and no test looks at it
 const says = (words) => (error) => error instanceof Stop && error.message.includes(words);
 
 function folderFor(t) {
@@ -138,18 +138,18 @@ test("a reader for players that holds a word of LeafPeek for development is not 
 
 test("the whole tool finishes no reader whose program holds a word of LeafPeek for development", { skip: cargo ? false : "there is no cargo here" }, () => {
   const program = (text) => () => Buffer.concat([HEAD, Buffer.from(text)]);
-  assert.deepEqual(make(TREE, [], program("Discard Lost")).files[FILE], program("Discard Lost")());
-  assert.throws(() => make(TREE, [], program("Discard Last")), says(`${FILE} holds "Discard Last"`));
+  assert.deepEqual(make(TREE, [], program("Discard Lost"), none).files[FILE], program("Discard Lost")());
+  assert.throws(() => make(TREE, [], program("Discard Last"), none), says(`${FILE} holds "Discard Last"`));
 });
 
 test("a reader for development has the worker that knows where its requests go, and is refused for players over that alone", { skip: cargo ? false : "there is no cargo here" }, () => {
   const program = () => Buffer.concat([HEAD, Buffer.from(HANDS_OUT)]), asked = [];
-  const { version, files } = makeForDevelopment(TREE, (_, more) => (asked.push(more), program())), players = make(TREE, [], program).files;
+  const { version, files } = makeForDevelopment(TREE, (_, more) => (asked.push(more), program()), none), players = make(TREE, [], program, none).files;
   assert.deepEqual([asked, version.includes(`-${KIND}-`)], [[[KIND]], true]);
   assert.deepEqual(Object.keys(files).sort(), Object.keys(players).sort());
   assert.deepEqual(Object.keys(files).filter((name) => !files[name].equals(players[name])), ["worker.js"]);
   assert.throws(() => forPlayers(files), says(`worker.js holds "${ADDRESS}"`));
-  assert.throws(() => makeForDevelopment(TREE, () => HEAD), says("was built without LeafPeek for development"));
+  assert.throws(() => makeForDevelopment(TREE, () => HEAD, none), says("was built without LeafPeek for development"));
 });
 
 test("an option that it does not know ends the command", () => {
@@ -194,10 +194,13 @@ test("a build gives every file, with every part and its licence", { skip: cargo 
   if (lacksClang(done.stderr)) return t.skip("there is no clang on this computer, which builds SQLite for the reader");
   assert.equal(done.status, 0, done.stderr);
   const [version, ...others] = readdirSync(folder), files = Object.fromEntries(readdirSync(join(folder, version)).map((name) => [name, readFileSync(join(folder, version, name))]));
-  assert.deepEqual([others, Object.keys(files).sort()], [[], ["leafpeek.wasm", "licences.txt", "packages.json", ...Object.keys(pluginFiles()), "worker.js"].sort()]);
+  assert.deepEqual([others, Object.keys(files).sort()], [[], ["leafpeek.wasm", "licences.txt", "packages.json", "plugin-store.wasm", ...Object.keys(pluginFiles()), "worker.js"].sort()]);
   assert.equal(version, versionOf(TREE, files));
   const parts = JSON.parse(files["packages.json"]), texts = files["licences.txt"].toString("utf8");
   assert.deepEqual(parts.filter((one) => one.in.includes("worker.js")).map(({ name }) => name), ["LeafPeek"]);
+  const stores = parts.filter((one) => one.in.includes("plugin-store.wasm")).map(({ name }) => name);
+  for (const name of ["LeafPeek", "Rust's standard library", "sqlite-wasm-rs", "SQLite", "musl", "printf by Marco Paland"]) assert.ok(stores.includes(name), name);
+  assert.ok(!stores.includes("PyYAML") && parts.every((one) => one.in.length > 0));
   const tables = Object.keys(pluginFiles()).filter((name) => name.startsWith("table-"));
   assert.deepEqual(parts.filter((one) => tables.some((name) => one.in.includes(name))).map(({ name }) => name), ["LeafPeek", "Item, map and equipment data of OSMS Data Explorer", "Names and pictures from the game"]);
   for (const name of ["Item, map and equipment data of OSMS Data Explorer", "PyYAML", "Rust's standard library", "sqlite-wasm-rs", "SQLite", "musl", "printf by Marco Paland"]) assert.ok(parts.some((one) => one.name === name), name);

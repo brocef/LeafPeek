@@ -6,9 +6,20 @@ import { type TableName, filesOf } from "./tables.js";
 const LONGEST = 60_000;
 /** The page's frame loads this one, and says nothing when it is not there. */
 const FRAME = "plugin-frame.html";
+/** What a plugin gets besides whose manifest says `database: true`, and no other one: what the kit has for it, and SQLite's program. */
+const FOR_A_DATABASE = ["plugin-database.js", "plugin-store.wasm"];
 
 /** Loads a file. `anew`: from the site, and not from what the browser keeps. */
 type Load = (address: string, anew: boolean) => Promise<ArrayBuffer>;
+
+/** Two scripts as one, in which the first is done before the second begins. */
+function joined(first: ArrayBuffer, second: ArrayBuffer): ArrayBuffer {
+  const both = new Uint8Array(first.byteLength + 1 + second.byteLength);
+  both.set(new Uint8Array(first));
+  both[first.byteLength] = 10; // a line's end
+  both.set(new Uint8Array(second), first.byteLength + 1);
+  return both.buffer;
+}
 
 const textOf = (bytes: ArrayBuffer): string => new TextDecoder().decode(bytes);
 
@@ -24,11 +35,12 @@ export class PluginFiles {
 
   /** What a plugin's frame gets.
    * @param tables what the manifest names under `tables` */
-  async forPlugin(plugin: Omit<Given, "tables">, tables: readonly TableName[] = []): Promise<Handed> {
+  async forPlugin(plugin: Omit<Given, "tables" | "store">, tables: readonly TableName[] = []): Promise<Handed> {
     const files = filesOf(tables);
-    const [, guard, kit, ...its] = await Promise.all([this.#frame(), ...["plugin-guard.js", "plugin-kit.js", ...files.map((file) => `table-${file}`)].map((name) => this.#file(name))]);
+    const all = (names: string[]): Promise<ArrayBuffer[]> => Promise.all(names.map((name) => this.#file(name)));
+    const [[guard, kit], its, [script, store]] = await Promise.all([all(["plugin-guard.js", "plugin-kit.js"]), all(files.map((file) => `table-${file}`)), all(plugin.manifest.database ? FOR_A_DATABASE : []), this.#frame()]);
     // Copies, since they are handed over and gone from here then
-    return { guard: textOf(guard!), plugin: { kit: kit!.slice(0), given: { ...plugin, tables: Object.fromEntries(files.map((file, at) => [file, its[at]!.slice(0)])) } } };
+    return { guard: textOf(guard!), plugin: { kit: script ? joined(script, kit!) : kit!.slice(0), given: { ...plugin, tables: Object.fromEntries(files.map((file, at) => [file, its[at]!.slice(0)])), ...(store && { store: store.slice(0) }) } } };
   }
 
   /** What the frame of a guard alone gets. */

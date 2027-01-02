@@ -12,7 +12,7 @@ test("the frame's file holds one script, and names its checksum in its own polic
   const file = String(pluginFiles()[FRAME]), [, script, ...more] = file.split(/<script>|<\/script>/);
   assert.deepEqual([more.length, file.match(/<script/g).length], [1, 1]);
   const own = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(file)[1];
-  assert.equal(own, `default-src 'none'; script-src 'sha256-${createHash("sha256").update(script).digest("base64")}' blob:; worker-src blob:`);
+  assert.equal(own, `default-src 'none'; script-src 'sha256-${createHash("sha256").update(script).digest("base64")}' blob: 'wasm-unsafe-eval'; worker-src blob:`);
   assert.equal(framePolicy(file), `${own}; frame-ancestors 'self'; sandbox allow-scripts`);
   assert.ok(file.indexOf("<meta http-equiv") < file.indexOf("<script"));
 });

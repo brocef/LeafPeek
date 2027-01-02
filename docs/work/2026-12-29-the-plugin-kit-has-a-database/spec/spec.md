@@ -22,7 +22,10 @@ Changed on the same day after two reviews: sections 1, 2, 4, 5, 6 and 7, and cri
 ## Goals
 
 1. A small interface for SQL, the same in the browser, with Node and in tests.
-2. No silent wrong answer and no silent loss, with one exception that is named: two contents of one part with the same checksum (section 3).
+2. No silent wrong answer and no silent loss, with these exceptions, which are named:
+   - Two contents of one part with the same checksum (section 3). Nobody notices that.
+   - What had no room and was never taken is lost when the plugin or LeafPeek ends. The player reads of it on the plugin's page, however it ended.
+   - What could not be handed over in the 2 seconds of a goodbye, for another reason than want of room, is lost too. Only the plugin's log says so, with the reason. Of an end without a goodbye, such as a closed tab, nobody says anything: then up to about a second of changes is missing (section 4).
 3. A file that LeafPeek could not read is never written over.
 4. Any plugin can ask for it, LeafPeek's own and a stranger's alike.
 5. A statement that does not end, or wants too much memory, costs that statement and not the plugin.
@@ -467,6 +470,23 @@ The guide for authors says so: who must know that something is kept waits for `s
 
 **The 45 MB for one plugin do not hold for a plugin with a large database,** and cannot. The owner set them on 31 December 2026 for plugins without one. The parent's spec has 400 MB for the plugin with the store (its section 12), a number that was chosen and not measured. Whether the owner agrees is question 4.
 
+**Measured on 1 January 2027, with the plugin in a browser.** Whole Chromium 159 without a window, on the Mac, load 3 to 10, in MB of 1,048,576 bytes:
+
+| | The plugin's process | LeafPeek's own process |
+|---|---|---|
+| no database | 30 to 32 | 68 |
+| 1 MB of records | 44 | 77 to 79 |
+| 120 MB, opened | 161 | 195 to 200 |
+| 120 MB, after 10 visits more | 162 to 165 | 198 to 200 |
+| 120 MB, every row changed, then started anew | 164 to 165 | 314 to 320 |
+| the same once more, not started anew | 268 to 269 | 321 to 322 |
+
+- **So 120 MB of records cost about 165 MB in the plugin,** and some 120 more in LeafPeek. That is less than the 186 reckoned below.
+- **LeafPeek's program keeps what a large hand-over took.** The parts gather beside the file. After a change to every row it grew from 133 to 238 MB, and stays so until the page is loaded anew. The plugin's new start gives back the plugin's memory alone.
+- **180 MB were not measured,** nor Windows, nor another browser. What stands below for 180 MB is reckoned.
+
+**What was reckoned before that:**
+
 | The database has | SQLite's program | The copy on its way, in JavaScript | The plugin's whole process | The reader's copy |
 |---|---|---|---|---|
 | 1 MB | 5 MB | 0.1 MB | 66 MB | 1 MB |
@@ -482,7 +502,7 @@ The guide for authors says so: who must know that something is kept waits for `s
   - SQLite's program and the copy: measured in Node with the program of step 1 on 1 January 2027; the first three rows with the trial's, and 120 MB reckoned.
   - The process: 61 MB more than these two, which is what the first trial had beside SQLite (one run in Chromium). So that column is reckoned.
   - The reader's copy: the file's size. While a hand-over gathers there, its parts lie beside that.
-  - Step 7 measures them all.
+  - For 1 and 120 MB the table above has what was measured. Step 7 measures the others.
 - **With one visit at a time it is well below 400 MB. After a change to nearly all records it can be above, and stay so.**
   - The copy goes once the reader has taken it.
   - What SQLite's program once took stays as long as the plugin runs, since WebAssembly gives no memory back. So after every row of 175 MB has changed, 419 MB stay (358 and 61), and not 247. A large sort does the same, also with a small file.
@@ -501,12 +521,13 @@ Decided on 1 January 2027: **the reader ends the plugin and starts it once more,
 - the plugin has said that it is ready, so that nothing interrupts what it does to its tables at its start;
 - the reader has taken every change;
 - no `whole` is open;
+- the plugin has changed nothing for 5 seconds. Else one that changes its tables in steps, and waits for `saved()` after each, would be ended between two of them, and its last step can be more than goes over at a goodbye (found in the review of step 6). A plugin that changes something more often than that is never started anew, and keeps the memory;
 - SQLite's program has more than 100 MB beyond the file's size;
 - the plugin has not been started anew for this reason before.
 
 **Who tells whom**
 
-1. **The kit tells the reader,** since only the kit knows how much SQLite's program has. It looks after each hand-over that was taken, and after a statement that made that memory grow. The message is one about files like `stands`: `{"type":"file","does":"start_anew","name":"scans.sqlite3"}`. So it passes the guard as it is.
+1. **The kit tells the reader,** since only the kit knows how much SQLite's program has. It looks after each hand-over that was taken and after a statement, and once more after 5 seconds without a change. When that look itself fails, nothing comes of it. The message is one about files like `stands`: `{"type":"file","does":"start_anew","name":"scans.sqlite3"}`. So it passes the guard as it is.
 2. **The reader notes it with the run and answers at once** whether it will. When the plugin was started anew before, the answer is no, and the kit does not ask again in this run.
 3. **A hand-over that begins before the reader has acted takes the wish back.** The kit tells once more when that one was taken.
 4. **At its next step,** which comes within about a second, the reader passes on the events that wait. It does so only with at most 100 messages on their way to the plugin (`MOST_WAITING`); with more it also leaves the new start for a later step, since the events that still wait would be lost with their subscription. Then it says goodbye to the plugin by the same way as when the player turns it off (`Running::let_end`), and subscribes at once to the events for the next run (`Running::listens`).
@@ -528,7 +549,7 @@ The page's part does not change. It gets the goodbye, the end and the start as i
 
 **With Node** nothing is started anew. Whoever develops a plugin there can end it.
 
-**Not measured yet:** that the browser gives the memory back at the worker's end. That is assumed, and step 7 measures it.
+**Measured on 1 January 2027:** the browser gives the memory back at the worker's end. After a change to every row of 120 MB the plugin had 164 to 165 MB again, and without the new start 268.
 
 #### One copy less in the reader
 
@@ -624,9 +645,9 @@ An opening above 5 seconds anywhere is a finding for the lead. So is one above 2
 - **SQLite in C, inside the plugin's process.** A fault in it reaches no further than the plugin's worker and what it hands over. That the reader takes only a file with the right header says nothing of its pages.
 - **WebKit is known by its name for itself.** A browser that describes itself falsely is taken for another one. One that says it is WebKit loses plugins from files. One that hides it is its user's own doing.
 - **After a refused hand-over a plugin that does not look goes on without saving.** Its log and its page say so, as today when records are full.
-- **Twice the memory** on a computer with little of it. 180 MB mean about 247 in the plugin and 180 in the reader (reckoned, section 6), and some 590 in the plugin when every row changes at once, of which some 420 stay until the plugin is started anew (section 6). Tried only on large computers so far.
+- **Twice the memory** on a computer with little of it. 120 MB of records take about 165 in the plugin and 120 in the reader (measured). 180 MB mean about 247 and 180 (reckoned, section 6), and some 590 in the plugin when every row changes at once, of which some 420 stay until the plugin is started anew (section 6). Tried only on large computers so far.
 - **A change to the tables of a large store** hands over much at once: a new index over 120 MB is some tens of MB, gathered in the reader beside the file. The plugin has its copy beside that. If memory does not suffice, the hand-over is refused with `"not saved"` and goes with the next one.
-- **A large change in the very moment before a plugin is started anew** (section 6) may not go over within the 2 seconds of the goodbye. Then it is lost, as when the player turns the plugin off in that moment. It would have to come within about a second after everything was taken, and after the plugin's start. The guide says that large changes to the tables belong to the start.
+- **A large change in the very moment before a plugin is started anew** (section 6) may not go over within the 2 seconds of the goodbye. Then it is lost, as when the player turns the plugin off in that moment. It would have to come at the end of 5 seconds in which the plugin changed nothing, and after its start. The guide says that large changes to the tables belong to the start.
 - **Numbers from a fast Mac.** The one that decides on the way in section 3 is measured on Windows at the end of step 1. All others from Windows and the slowed browser come in the last steps, late, and the step that joins the parts has a first look for that reason.
 - **A checksum can miss a change** (section 3). Nothing would notice it.
 - **Two others plan at the same time,** the Progression Tracker and the Debugger. The plan names the shared files.
@@ -638,7 +659,7 @@ An opening above 5 seconds anywhere is a finding for the lead. So is one above 2
    - **The owner's answer on 1 January 2027, on who may have a database:** any plugin may, and each uses its own data alone. It reaches no other plugin's, unless that was granted explicitly; the way to grant it is an item of its own for later (`2027-01-01-a-plugin-uses-another-plugin-s-data-only-where-the-player-has-allowed-it`). Here that is held by a database of its own for each plugin, which is stricter than a table of its own.
 3. **May `rust/kit-store` have `unsafe`?** **Answered by the owner on 1 January 2027: "It may, but I prefer it not to."** This question said that SQLite cannot be called without it, and that was wrong: `rusqlite` has safe functions for all that is needed. One place is left, the name of the one function that JavaScript calls, in `rust/kit-store/src/exports.rs` (section 3). Step 1 can begin.
 4. **May a plugin with a large database take up to 400 MB in normal play, and about 600 for a moment when nearly all records change?** (14.1 in the owner's list.) The 45 MB of 31 December 2026 cannot hold for it: SQLite needs the whole file in memory (section 6).
-   - **In normal play,** with one visit at a time: about 186 MB with 120 MB of records, and 247 with 180. The reader has the records once more beside that.
-   - **When nearly all records change at once,** such as with a new version that changes the tables: 591 MB with 175 MB of records. Afterwards LeafPeek starts the plugin anew, and it is at 247 again. That happens once in a visit. After a second such change about 420 stay until the page is closed.
-   - All these are reckoned with 61 MB beside SQLite, from one run.
+   - **In normal play,** with one visit at a time: 161 to 165 MB with 120 MB of records, and 44 with 1 MB (measured in Chromium on the Mac, section 6). LeafPeek's own process has the records once more, some 120 MB. With 180 MB of records it is not measured, and about 247 by reckoning.
+   - **When nearly all records change at once,** such as with a new version that changes the tables: 591 MB with 175 MB of records. Afterwards LeafPeek starts the plugin anew, and it is at 247 again. That happens once in a visit. After a second such change about 420 stay until the page is closed. These numbers are reckoned, with 61 MB beside SQLite from one run.
+   - **The same with 120 MB of records, measured:** 164 to 165 after the new start, and 268 after a second such change. LeafPeek's own process grows from about 200 to 314 to 322 MB, and that stays until the page is loaded anew.
    - **Assumed yes for building.** The Market Analyzer's change-over waits for the answer.
