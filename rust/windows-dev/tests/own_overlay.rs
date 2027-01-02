@@ -375,7 +375,7 @@ fn with_a_see_through_window_that_insists_on_the_top_there_is_no_contest() {
     let mut scene = Scene::new("LeafPeekOverlayContest");
     scene.show();
     let other = Insists::new();
-    let (mut rose, mut looks, mut missing, mut seen) = (0, 0, 0, 0);
+    let (before, mut looks, mut missing, mut seen) = (scene.canvas.placed(), 0, 0, 0);
     let begun = Instant::now();
     while begun.elapsed() < Duration::from_secs(4) {
         // The other is on top again before each look, which takes it some milliseconds
@@ -387,7 +387,6 @@ fn with_a_see_through_window_that_insists_on_the_top_there_is_no_contest() {
         let window = scene.window();
         scene.canvas.show(&window, &shapes());
         looks += 1;
-        rose += usize::from(lies_above(scene.controls, handle(other.window)));
         let screen = unsafe { GetDC(None) };
         let next = Instant::now() + Duration::from_millis(50); // the time between two drawings
         while Instant::now() < next {
@@ -396,7 +395,9 @@ fn with_a_see_through_window_that_insists_on_the_top_there_is_no_contest() {
         }
         unsafe { ReleaseDC(None, screen) };
     }
-    eprintln!("{looks} drawings, {rose} times ours lay above it directly after; the outline was missing in {missing} of {seen} looks at the screen");
+    // What was asked of Windows counts, and not the order found afterwards: the other may be on top again by then
+    let rose = scene.canvas.placed() - before;
+    eprintln!("{looks} drawings, {rose} times ours were placed anew; the outline was missing in {missing} of {seen} looks at the screen");
     assert!(looks > 20 && rose <= 1, "{rose} of {looks}");
     assert!([scene.drawing, scene.controls].iter().all(|&window| topmost(window)) && lies_above(scene.controls, scene.drawing));
 }

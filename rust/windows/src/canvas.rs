@@ -110,6 +110,8 @@ pub struct WinCanvas {
     /// Whether it was said that the windows above the game could not all be read. Once is enough, since it can come and go.
     unread: bool,
     contest: Contest,
+    /// How often the two windows were placed anew among the others.
+    placed: usize,
 }
 
 /// How many widths of texts are kept.
@@ -137,12 +139,18 @@ impl WinCanvas {
             troubles: Vec::new(),
             unread: false,
             contest: Contest::default(),
+            placed: 0,
         })
     }
 
     /// The numbers of its windows, for tests: the drawing's and the controls'.
     pub fn numbers(&self) -> Option<(isize, isize)> {
         self.windows.as_ref().map(|windows| (windows.drawing.window.number(), windows.controls.window.number()))
+    }
+
+    /// How often Windows was asked to place the two among the others, whether or not they stayed there: for tests.
+    pub fn placed(&self) -> usize {
+        self.placed
     }
 
     /// Says what went wrong at this time: once, and again only after it had been gone for `QUIET`, since it can come with every drawing.
@@ -206,10 +214,10 @@ impl WinCanvas {
             controls.window.show(true);
             self.visible = true;
         }
-        if let Err(unread) = stacked
-            && !std::mem::replace(&mut self.unread, true)
-        {
-            self.troubles.push(unread);
+        match stacked {
+            Ok(anew) => self.placed += usize::from(anew),
+            Err(unread) if !std::mem::replace(&mut self.unread, true) => self.troubles.push(unread),
+            Err(_) => {}
         }
         Ok(())
     }
@@ -326,8 +334,8 @@ fn above(handle: HWND, own: bool) -> Above {
     }
 }
 
-/// Puts both windows where they belong among the others. An error is for the log: they stay where they were, and the next drawing tries again.
-fn stack(game: HWND, area: &Rect, drawing: &Own, controls: &Own, contest: &mut Contest) -> Result<(), String> {
+/// Puts both windows where they belong among the others, and says whether they had to be placed. An error is for the log: they stay where they were, and the next drawing tries again.
+fn stack(game: HWND, area: &Rect, drawing: &Own, controls: &Own, contest: &mut Contest) -> Result<bool, String> {
     // SAFETY: both only ask, and take any number for a window.
     let step = |from: isize| unsafe { GetWindow(window(from), GW_HWNDPREV) }.ok().map(number).filter(|&found| found != 0);
     // SAFETY: as above.
@@ -338,8 +346,9 @@ fn stack(game: HWND, area: &Rect, drawing: &Own, controls: &Own, contest: &mut C
     let own = [drawing.number(), controls.number()];
     let found: Vec<Above> = found.into_iter().map(|handle| above(window(handle), own.contains(&handle))).collect();
     let decided = moved(&found, area, is_topmost(game), drawing.number(), controls.number());
-    place(contest.eased(decided, &found, area, (drawing.number(), controls.number()), Instant::now()), number(game), drawing, controls);
-    Ok(())
+    let eased = contest.eased(decided, &found, area, (drawing.number(), controls.number()), Instant::now());
+    place(eased, number(game), drawing, controls);
+    Ok(eased != Move::Stay)
 }
 
 fn place(decided: Move, game: isize, drawing: &Own, controls: &Own) {
