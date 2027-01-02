@@ -10,6 +10,8 @@
     /** Called with each piece of a hand-over, before its bytes go. */
     piece: () => undefined,
     stuck: false,
+    /** SQLite's program breaks the next time that it is asked for anything. */
+    breaksProgram: false,
     /** Asks LeafPeek by a message that the plugin makes itself, with these bytes behind it, and gives the answer. Only while the kit waits for none. */
     asks: (message, bytes) => new Promise((settle) => {
       own.push(settle);
@@ -22,7 +24,14 @@
   WebAssembly.Instance = class {
     constructor(...given) {
       const { memory, store } = new Instance(...given).exports;
-      this.exports = { memory, store(what, bytes) { if (what === 6 && around.stuck) for (;;); return store(what, bytes); } };
+      this.exports = { memory, store(what, bytes) {
+        if (what === 6 && around.stuck) for (;;);
+        if (around.breaksProgram) {
+          around.breaksProgram = false;
+          throw new WebAssembly.RuntimeError("unreachable");
+        }
+        return store(what, bytes);
+      } };
     }
   };
   self.postMessage = (message, moves) => {

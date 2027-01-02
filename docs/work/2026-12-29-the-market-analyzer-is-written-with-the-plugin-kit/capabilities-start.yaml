@@ -1,0 +1,6 @@
+schema: 1
+revisions:
+  leafpeek.capabilities/plugins/market-analyzer: 236a2039d3ff1bb2
+  leafpeek.capabilities/plugins/write-one: eee2fcaee6fb1dd2
+  leafpeek.capabilities/official-web-app/kept-between-visits: 0115b8dde0be9e50
+  leafpeek.capabilities/official-web-app/privacy-notice: fe7dced8574918f6

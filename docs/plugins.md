@@ -486,7 +486,7 @@ export default async ({ clock, database, draw, settings }) => {
 **All of it lies in the computer's memory, twice.** SQLite has the whole file in your plugin, and LeafPeek has it once more to save it. So sum up or remove what you no longer need, as the example does with old kills.
 
 - **From a file a plugin has 5 MB** for its database and its other files together, and in a browser sometimes less, as said under ["Files"](#files).
-- **Removing rows makes room for new ones.** The file itself does not become smaller.
+- **Removing rows makes room for new ones.** The file itself does not become smaller. Only one that another program made with `auto_vacuum = full` does.
 
 **Open it while the plugin starts.** The whole file is checked first. With `database: true` a plugin has 60 seconds until its own function is over, and 10 for everything later.
 
@@ -509,12 +509,16 @@ export default async ({ clock, database, draw, settings }) => {
 | `"refused"` | wrong SQL, a wrong value, something that is not allowed, or no `database: true` in the manifest. From `open`: a wrong name, one is open already, or LeafPeek could not read the file |
 | `"full"` | there is no room for the change, or there was none for those before it |
 | `"too long"` | the statement took over 5 seconds |
-| `"too much"` | it needed too much memory, or its answer has more than 16 MB |
+| `"too much"` | it needed too much memory, its answer has more than 16 MB, or a row would have more than 1 MB |
 | `"not saved"` | LeafPeek could not take the changes. From `saved()`: they stay in the open database, and are tried again by themselves. From `close()`: **they are lost**, since the database is closed |
 | `"over"` | the database was closed, somebody else changed the file, or SQLite broke. **What LeafPeek did not have yet is lost:** the changes of about the last second, and with `leafpeek run` of 5 seconds or more. Open it again |
-| `"damaged"`, `"journal"`, `"not usable"` | only from `open`: the file cannot be read, or another program may not be done with it, or only another SQLite can use it. It stays as it is. `leafpeek.files.move` can put it aside, under another name that ends in `.sqlite3` |
+| `"damaged"`, `"not usable"` | only from `open`: the file cannot be read, or only another SQLite can use it. It stays as it is. `leafpeek.files.move` can put it aside, under another name that ends in `.sqlite3` |
+| `"journal"` | only from `open`: another program may not be done with the file, so it alone may be half written. A journal lies beside it (its name with `-journal` or `-wal` at the end), or the file says that its changes go into a second one. It stays as it is. **Do not move it aside,** as said below |
 
 - **Before you `close()`** wait for `saved()`. When that fails, the changes are still there and you can do something. After a `close()` that fails they are gone.
+- **After `"journal"`** the file has to be opened once with the program that left the journal, and closed there: SQLite then puts it right and takes the journal away. Where the journal stays, or the file says that its changes go into a second one, `pragma journal_mode = delete` in that program ends it.
+  - **`leafpeek.files.move` is no way out.** The journal stays under the old name. So `open` fails there as before, and the file is parted from what could repair it.
+  - **Only when you give the file up,** remove both with `leafpeek.files.remove`, the file and its journal. Then `open` makes a new one.
 - **After `"full"` from a change** remove rows, and try again.
 - **After `"full"` from `saved()`** other files have taken the room meanwhile. Reading goes on, no change is taken, and the kit asks again every 10 seconds. Your own way out is `close()` and `open()`, as in `save` of the example: the database is then the one that LeafPeek has, without the last changes, and there you can remove rows.
 - **After `"full"`, `"too long"` and `"too much"` within `whole`** all of it is taken back, also when your function catches the error.
@@ -527,7 +531,8 @@ export default async ({ clock, database, draw, settings }) => {
 - **A misspelt column of a row is `undefined`** and no error, unlike the kit's own names. Name every `max(…)` and `count(*)` with `as`. In TypeScript give the rows a type: `db.ask<{ id: number }>(…)`.
 - **`?/2` with a whole number** gives a whole number: 7 becomes 3. Write `?/2.0`.
 - **One question for all rows** is much quicker than one for each. Ask when something has changed, and not at each drawing.
-- **Not allowed** are `attach`, `vacuum`, virtual tables, `begin` (there is `whole`), and every `pragma` but `table_info`, `index_list`, `index_info`, `user_version`, `page_count`, `freelist_count` and `quick_check`. `references` is a note and is not checked. A pattern for `like` has at most 100 letters, and a text 1 MB.
+- **Not allowed** are `attach`, `vacuum`, virtual tables, `begin` (there is `whole`), and every `pragma` but `table_info`, `index_list`, `index_info`, `user_version`, `page_count`, `freelist_count` and `quick_check`. `references` is a note and is not checked. A pattern for `like` has at most 100 letters.
+- **A row has at most 1 MB,** which is 1,000,000 bytes for all its texts together and a few of SQLite's own. A larger one is `"too much"`, and the error says "string or blob too big". "Change fewer rows at once" does not help then: divide the texts into several rows. A single text of more than 1,000,000 bytes is `"refused"` as a value, and so is a statement as long as that.
 - **A text that is no valid UTF-8** can lie in a file that another program wrote. An answer with one is refused. `select distinct hex(name) from …` finds them, and `update … set name = null where hex(name) = ?` takes one away.
 
 ### When something goes wrong
@@ -756,7 +761,7 @@ Put the file into `~/LeafPeekData/plugins`, beside the folders of other plugins.
 - **After a change of the manifest** start LeafPeek again. Until then the old one holds, and the plugin's log says so.
 - **What is wrong with a manifest** stands in LeafPeek's log, `logs/core.log`, such as `the manifest: it needs a "version" of three numbers`. The plugin is then left out.
 - **Its files** lie in `~/LeafPeekData/plugin-data/<name>`, as they are, and you can look into them. They have the same limits there. A file that you put there yourself is not written over: a name that differs from it only in capital letters is refused.
-- **Its database** lies there too. It needs SQLite's program, which `npm ci` and `npm run build:store` make once in the repository's folder. Here the whole file is written anew each time, so changes go over every 5 seconds at most, and on a slow disk less often. `saved()` and `close()` write at once. When another program has changed the file, nothing is written over, and the database is `"over"`. Missing room stands in the plugin's log alone, and not on its page. And the plugin is never started anew for its memory.
+- **Its database** lies there too. It needs SQLite's program, which `npm ci` and `npm run build:store` make once in the repository's folder. Besides Node that takes Rust and a Clang that can make WebAssembly: on a Mac its own, and on Windows that of LLVM ([CONTRIBUTING.md](../CONTRIBUTING.md#building-the-reader-for-web-pages)). Here the whole file is written anew each time, so changes go over every 5 seconds at most, and on a slow disk less often. `saved()` and `close()` write at once. When another program has changed the file, nothing is written over, and the database is `"over"`. Missing room stands in the plugin's log alone, and not on its page. And the plugin is never started anew for its memory.
   - **While another program holds the file,** or has begun to change it with SQLite, and while the disk is full, `saved()` fails with `"not saved"`. The changes stay, you can go on changing, and it is tried again every 10 seconds. A `-journal` or `-wal` beside the file that a program left when it broke counts as a change that has begun: open the file once with that program, and close it.
   - **End LeafPeek before you change the file with another program.** Looking at it is fine. On a Mac and on Linux the kit cannot see a change that the other one has announced and not begun, and what it then writes is lost.
   - **The plugin's end does not wait for that longer than some seconds.** If the file is still held then, or the disk still full, the last changes are lost, and the log says so. The file is whole.

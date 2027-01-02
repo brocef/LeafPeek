@@ -6,16 +6,16 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { playInTurn, state } from "@leafpeek/plugin-kit/testing";
-import { playCase } from "../plugin-database.mjs";
+import { filesThatLie, playCase } from "../plugin-database.mjs";
 import { debugged } from "./debugged.mjs";
 import { COUNTS, DRAWS, notHere, opened, plugin } from "./beside-the-reader.mjs";
 import { OTHERS, WHOLE_CHROMIUM, without } from "./other-browsers.mjs";
 import { filesOf, folderFor, noLibrary, noReader, pageWith, played, reader, script, scripts, TESTS } from "./page.mjs";
 
 const OLD = join(TESTS, "from_0_4_0", "folder", "plugin-data", "market_analyzer", "scans.sqlite3");
-/** Those of the cases in which nobody has to reach into LeafPeek's files from outside of the plugin. */
-const CASES = JSON.parse(readFileSync(join(TESTS, "plugin-database.json"), "utf8")).cases;
-const IN_A_PAGE = CASES.filter(({ room, steps }) => !room && !steps.some(({ does }) => ["somebody", "left"].includes(does)));
+/** All of them are played in each browser: those with little room in a test of their own, since LeafPeek's folder is nearly full there. */
+const { cases: CASES } = JSON.parse(readFileSync(join(TESTS, "plugin-database.json"), "utf8"));
+const WITH_ROOM = CASES.filter(({ room }) => room === undefined), WITH_LITTLE = CASES.filter(({ room }) => room !== undefined);
 
 const withDatabase = (name, code) => plugin(name, code).replace("\nreads: []", "\nreads: []\ndatabase: true");
 /** As `sum` of the page. */
@@ -25,8 +25,15 @@ const summed = (bytes) => new Function(`${SUM} return sum;`)()(bytes);
 const does = (code, more = "") => `${SUM}\nexport default (leafpeek) => { const { database, files } = leafpeek, told = {}; ${more.includes("leafpeek.draw(") ? "" : DRAWS} ${more.includes("leafpeek.data(") ? "" : "leafpeek.data(() => told);"} ${more}
   void (async () => { ${code} })().catch((error) => { told.failed = String(error?.stack ?? error); }).finally(() => { told.done = true; }); };`;
 
-const PLAYS = does(`const { playCase, now, breaks } = { playCase: ${playCase}, ...setTimeout.around }; told.wrong = {}; told.took = {}; let last; const its = { open: async (name) => (last = await database.open(name)) };
-  for (const { what, steps } of ${JSON.stringify(IN_A_PAGE)}) { const began = now(); told.wrong[what] = await playCase(its, steps, { breaks, turn: () => new Promise((settle) => setTimeout(settle)) }); told.took[what] = now() - began; await last?.close().catch(() => undefined); for (const { name } of await files.list()) await files.remove(name); }`);
+/** Plays cases, and removes after each what it made. What lay there before stays. */
+const plays = (cases) => does(`const { playCase, now, breaks, asks } = { playCase: ${playCase}, ...setTimeout.around }; told.wrong = {}; told.took = {}; let last; const its = { open: async (name) => (last = await database.open(name)) };
+  const LIE = ${JSON.stringify(cases.flatMap(({ lies = {} }) => Object.keys(lies)))}, outside = { breaks, read: (name) => files.readBytes(name), fills: (bytes) => files.write("more.txt", "x".repeat(bytes)), breaksProgram: () => { setTimeout.around.breaksProgram = true; }, turn: () => new Promise((settle) => setTimeout(settle)),
+    // By a message of which the kit knows nothing, as if it came from elsewhere: the first part anew, with another user_version. LeafPeek takes no lower number for a file of this name any more
+    async somebody(name) { const { read, version } = await asks({ does: "read", name }), whole = new Uint8Array(read), piece = new Uint8Array(8 + 4096); whole[63] = 7; new DataView(piece.buffer).setUint32(0, 1, true); piece.set(whole.subarray(0, 4096), 8);
+      const { refused } = await asks({ does: "change", name, number: 1000, size: whole.length, parts: 1, before: 0, version }, piece); if (refused) throw new Error("somebody else's change: " + refused); } };
+  for (const { what, steps } of ${JSON.stringify(cases.map(({ what, steps }) => ({ what, steps })))}) { const began = now(); told.wrong[what] = await playCase(its, steps, outside); told.took[what] = now() - began; await last?.close().catch(() => undefined); for (const { name } of await files.list()) if (!LIE.includes(name)) await files.remove(name); }`);
+/** What `plays` tells when every step went as its case says. */
+const asTheySay = (cases) => Object.fromEntries(cases.map(({ what }) => [what, []]));
 const READS = does(`const db = await database.open("scans.sqlite3"); told.sums = {};
   for (const { name } of db.ask("select name from sqlite_master where type = 'table' order by name")) told.sums[name] = JSON.stringify(db.ask('select * from "' + name + '" order by rowid')); await db.close();`);
 const REFUSED = does('told.kinds = {}; for (const { name } of await files.list()) if (name.endsWith(".sqlite3")) told.kinds[name] = await database.open(name).then(() => "opened", ({ kind }) => kind);');
@@ -72,15 +79,19 @@ for (const browser of [WHOLE_CHROMIUM, ...OTHERS]) {
   const { name, program, start } = browser, isWebKit = name === "WebKit";
   test(`databases answer as with Node, keep every change over a reload, and leave alone what they cannot read, in ${name}`, { skip: skip || without(browser) }, async (t) => {
     const old = readFileSync(OLD), folder = folderFor(t), bad = spoilt(old);
-    const ours = { plays: PLAYS, reads: READS, refused: REFUSED, keeps: KEEPS, changes: CHANGES }, files = isWebKit ? {} : { strangers: KEEPS };
+    const ours = { plays: plays(WITH_ROOM), reads: READS, refused: REFUSED, keeps: KEEPS, changes: CHANGES }, files = isWebKit ? {} : { strangers: KEEPS };
     const its = { ...reader().files, ...scripts("shut-in-worker.js", "breaks.mjs"), ...filesOf("lib/") };
     for (const [one, code] of Object.entries({ ...ours, ...files })) its[`${one}.js`] = withDatabase(one, code);
-    if (!isWebKit) its["without.js"] = plugin("without", WITHOUT);
+    its["without.js"] = plugin("without", WITHOUT);
     its["plugin-database.js"] = `${script("plugin-database-around.js")}\n${its["plugin-database.js"]}`;
-    its["plugins.json"] = JSON.stringify({ ours: Object.keys(ours).map((one) => `${one}.js`), files: isWebKit ? [] : ["strangers.js", "without.js"] });
+    its["plugins.json"] = JSON.stringify({ ours: [...Object.keys(ours).map((one) => `${one}.js`), ...(isWebKit ? ["without.js"] : [])], files: isWebKit ? [] : ["strangers.js", "without.js"] });
     const laid = { "plugin-data/reads/scans.sqlite3": old, "plugin-data/refused/journal.sqlite3-journal": Buffer.from("a journal") };
     for (const [one, [bytes]] of Object.entries(bad)) laid[`plugin-data/refused/${one}`] = bytes;
-    const what = { laid: Object.fromEntries(Object.keys(laid).map((path) => [path, `/laid/${path}`])), waits: [...Object.keys(ours), ...Object.keys(files)], sees: isWebKit ? [] : ["without"] };
+    for (const { lies } of WITH_ROOM) for (const [one, bytes] of Object.entries(filesThatLie(lies))) {
+      assert.equal(laid[`plugin-data/plays/${one}`], undefined, `two cases have a file ${one}`);
+      laid[`plugin-data/plays/${one}`] = bytes;
+    }
+    const what = { laid: Object.fromEntries(Object.keys(laid).map((path) => [path, `/laid/${path}`])), waits: [...Object.keys(ours), ...Object.keys(files)], sees: ["without"] };
     const { first, second } = await played(t, { "index.html": pageWith("/plugin-database.js", '<body><script src="/tells.js"></script>'), ...scripts("plugin-database.js"), ...filesOf("lib/"), "what.json": JSON.stringify(what),
       ...Object.fromEntries(Object.entries(laid).map(([path, bytes]) => [`laid/${path}`, bytes])), ...Object.fromEntries(Object.entries(its).map(([one, data]) => [`reader/1-0/${one}`, data])) }, folder, 300, { start: start(program) });
     t.diagnostic(JSON.stringify(first.data.plays.took));
@@ -88,7 +99,7 @@ for (const browser of [WHOLE_CHROMIUM, ...OTHERS]) {
       for (const [one, { failed }] of Object.entries(data)) assert.equal(failed, undefined, one);
       assert.deepEqual([...new Set(Object.values(again)), finished], [0, null]);
       // The same cases with the same outcome as with Node (web/plugin-kit/test/database.test.ts)
-      assert.deepEqual(data.plays.wrong, Object.fromEntries(IN_A_PAGE.map(({ what: one }) => [one, []])));
+      assert.deepEqual(data.plays.wrong, asTheySay(WITH_ROOM));
       // A store of version 0.4.0, as Node's own SQLite reads it
       const own = new DatabaseSync(OLD, { readOnly: true });
       const tables = own.prepare("select name from sqlite_master where type = 'table' order by name").all().map(({ name: table }) => [table, JSON.stringify(own.prepare(`select * from "${table}" order by rowid`).all())]);
@@ -99,7 +110,7 @@ for (const browser of [WHOLE_CHROMIUM, ...OTHERS]) {
     }
     // What was kept at once, and what came at the very end
     for (const one of ["keeps", ...Object.keys(files)]) assert.deepEqual([first.data[one].rows, second.data[one].rows], [[], ["start", "end"]], one);
-    if (!isWebKit) for (const { problems } of [first, second]) assert.match(problems.without, /database: true/);
+    for (const { problems } of [first, second]) assert.match(problems.without, /database: true/);
 
     // After each of the 200 changes LeafPeek had the same bytes as with Node, and so has the browser's storage, in both of its copies
     const file = join(folder, "changes.mjs");
@@ -112,6 +123,20 @@ for (const browser of [WHOLE_CHROMIUM, ...OTHERS]) {
       assert.equal(copy["plugin-data/changes/changes.sqlite3"], last.data.sums.at(-1));
       for (const [path, bytes] of Object.entries(laid)) assert.equal(copy[path], summed(bytes), path);
     }
+  });
+}
+
+for (const browser of [WHOLE_CHROMIUM, ...OTHERS]) {
+  const { name, program, start } = browser;
+  test(`with little room left for LeafPeek's databases they answer as with Node, in ${name}`, { skip: skip || without(browser) }, async (t) => {
+    const [{ room }] = WITH_LITTLE, its = { ...reader().files, ...scripts("shut-in-worker.js", "breaks.mjs"), ...filesOf("lib/"), "plays.js": withDatabase("plays", plays(WITH_LITTLE)), "plugins.json": '{"ours": ["plays.js"], "files": []}' };
+    assert.ok(WITH_LITTLE.every((one) => one.room === room && one.lies === undefined));
+    its["plugin-database.js"] = `${script("plugin-database-around.js")}\n${its["plugin-database.js"]}`;
+    // All of LeafPeek's own files together may have as much as the row of databases. The Market Analyzer would make its store at the start, so that it lies there already
+    const old = readFileSync(OLD), most = JSON.parse(readFileSync(join(TESTS, "room.json"), "utf8")).rows.databases.bytes, laid = { "plugin-data/market_analyzer/scans.sqlite3": "/old", "plugin-data/other/filling.sqlite3": "/filling" };
+    const { first, second } = await played(t, { "index.html": pageWith("/plugin-database.js", '<body><script src="/tells.js"></script>'), ...scripts("plugin-database.js"), ...filesOf("lib/"), old, filling: Buffer.alloc(most - room - old.length), "what.json": JSON.stringify({ laid, waits: ["plays"], sees: [] }),
+      ...Object.fromEntries(Object.entries(its).map(([one, data]) => [`reader/1-0/${one}`, data])) }, folderFor(t), 300, { start: start(program) });
+    for (const { data, again } of [first, second]) assert.deepEqual([data.plays.failed, data.plays.wrong, again.plays], [undefined, asTheySay(WITH_LITTLE), 0]);
   });
 }
 

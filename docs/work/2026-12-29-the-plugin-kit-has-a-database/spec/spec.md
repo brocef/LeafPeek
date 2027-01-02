@@ -669,7 +669,12 @@ An opening above 5 seconds anywhere is a finding for the lead. So is one above 2
 ## Acceptance criteria
 
 1. **The store of 0.4.0** in `tests/from_0_4_0/` opens in Chromium, Firefox, WebKit and Node, and each table gives the same rows as Node's own `node:sqlite`.
-2. **The same cases in every place.** One file of cases (statement, values, answer or `kind`) is run in Chromium, Firefox, WebKit and Node, with the same outcome. It has every line of the two tables in section 1.
+2. **The same cases in every place.** One file of cases (statement, values, answer or `kind`) is run in Chromium, Firefox, WebKit and Node, with the same outcome. It has every line of the two tables in section 1. **Made exact on 1 January 2027, after the review:** no case is left out in any browser. Four things a plugin cannot bring about by itself there, so the test does them for it, and what comes of them is LeafPeek's own doing:
+   - Files that are damaged, have a journal or are not usable lie in the browser's storage before LeafPeek starts, since the kit writes no file whose name ends in `.sqlite3`. So does a large file that leaves 200,000 bytes of room, since LeafPeek's own plugins have 180 MB.
+   - Somebody else's change is a message to LeafPeek that goes past the kit. It changes `user_version` and is not a text, since LeafPeek takes no file that does not begin like a database.
+   - A hand-over that does not arrive is held back between the kit and LeafPeek.
+   - SQLite's program breaks by an error that the test throws in its place. With Node it is an error in the clock. No statement is known that breaks it.
+   - **One clause is not in the file of cases:** `"refused"` for want of `database: true`, since the plugin that plays the cases has that line. Another plugin without it is tried in each of the three browsers and with Node.
 3. **Ended in the middle:** a worker ended after the first of several pieces leaves the file byte for byte as it was; ended after the last, the new one. Both open. (The parent's criterion 18.)
 4. **Random changes:** after each of 200 random changes from a fixed seed, and after a reload of the page, the reader's file and the one in the browser's storage equal SQLite's own, byte for byte and also in pages that are not used. The first of the changes comes before the first comparison, since opening alone changes a few bytes of the first page (section 3).
 5. **Only what changed is saved:** one visit more in a store of 120 MB writes less than 1 MB to the browser's storage.

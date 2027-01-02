@@ -1,5 +1,5 @@
 {
-  "about": "What a plugin's database answers, the same in every place where a plugin runs (tests/plugin-database.mjs plays them). `values` and `gives` are JSON; what JSON cannot say stands as {\"is\": \"NaN\"}. `kind`: the error that has to come, with a part of what it says. `clock`: one that goes on by 100 ms each time it is asked. `room`: bytes that the plugin's files may have together.",
+  "about": "What a plugin's database answers, the same in every place where a plugin runs (tests/plugin-database.mjs plays them). `values` and `gives` are JSON; what JSON cannot say stands as {\"is\": \"NaN\"}. `kind`: the error that has to come, with a part of what it says. `clock`: one that goes on by 100 ms each time it is asked. `room`: bytes that the plugin's files may have together; in a browser some hundred fewer, since LeafPeek's own settings take some. `lies`: files that lie there before the plugin looks, each with a name that no other case has: a `text`, or what Node's own SQLite makes by `sql`, then cut off at `length`, and with `bytes` in hexadecimal at a place, or wherever a word stands. An `open` that fails as \"damaged\", \"journal\" or \"not usable\" also fails the case when the file is another one afterwards. `somebody` changes the file of the open database behind the kit's back: its user_version is 7 then.",
   "cases": [
     { "what": "numbers go in and come out as they are", "steps": [
       { "does": "open" },
@@ -13,7 +13,8 @@
         { "b": 9007199254740991, "kind": "integer" }, { "b": -9007199254740991, "kind": "integer" }, { "b": 0, "kind": "integer" }, { "b": 12.5, "kind": "real" }, { "b": 1e300, "kind": "real" }] },
       { "does": "change", "sql": "insert into a (id, b) values (9007199254740992, 1)", "gives": { "changed": 1, "last": null } },
       { "does": "change", "sql": "insert or ignore into a (id, b) values (1, 1)", "gives": { "changed": 0, "last": null } },
-      { "does": "change", "sql": "create table c (d)", "gives": { "changed": 0, "last": null } }
+      { "does": "change", "sql": "create table c (d)", "gives": { "changed": 0, "last": null } },
+      { "does": "sizes", "gives": { "size": 12288, "fits": true } }
     ] },
     { "what": "texts, null, true and false", "steps": [
       { "does": "open" },
@@ -99,6 +100,7 @@
       { "does": "whole", "steps": [{ "does": "change", "sql": "insert into a values (3)" }, { "does": "ask", "sql": "select missing" }], "kind": "refused", "says": "database.ask: no such column" },
       { "does": "whole", "steps": [{ "does": "change", "sql": "insert into a values (4)" }, { "does": "ask", "sql": "select missing", "kind": "refused" }] },
       { "does": "whole", "steps": [{ "does": "whole", "steps": [], "kind": "refused", "says": "cannot be called within `whole`" }] },
+      { "does": "whole", "isAsync": true, "steps": [], "kind": "refused", "says": "a whole waits for nothing" },
       { "does": "ask", "sql": "select b from a order by b", "gives": [{ "b": 1 }, { "b": 2 }, { "b": 4 }] }
     ] },
     { "what": "broken text is found and mended, and a row may refer to a missing one", "steps": [
@@ -112,12 +114,27 @@
     { "what": "\"full\": a change without room is taken back, a deletion makes room, and a whole does not go on", "room": 200000, "steps": [
       { "does": "open" },
       { "does": "run", "sql": "create table a (b); insert into a values (hex(zeroblob(40000)))" },
-      { "does": "change", "sql": "insert into a values (hex(zeroblob(80000)))", "kind": "full", "says": "may have 200,000 bytes now" },
+      { "does": "change", "sql": "insert into a values (hex(zeroblob(80000)))", "kind": "full", "says": "there is no room for this: made-up.sqlite3 may have " },
       { "does": "whole", "steps": [{ "does": "change", "sql": "insert into a values (1)" }, { "does": "change", "sql": "insert into a values (hex(zeroblob(80000)))", "kind": "full" }, { "does": "change", "sql": "insert into a values (2)", "kind": "refused", "says": "taken back already" }], "kind": "full" },
       { "does": "ask", "sql": "select count(*) as n from a", "gives": [{ "n": 1 }] },
       { "does": "change", "sql": "delete from a" },
       { "does": "change", "sql": "insert into a values (hex(zeroblob(80000)))", "gives": { "changed": 1, "last": 1 } },
       { "does": "saved" }
+    ] },
+    { "what": "\"full\": a hand-over without room, after which nothing is changed until the database is opened again", "room": 200000, "steps": [
+      { "does": "open" },
+      { "does": "run", "sql": "create table a (b)" },
+      { "does": "saved" },
+      { "does": "fills", "bytes": 100000 },
+      { "does": "change", "sql": "insert into a values (hex(zeroblob(50000)))", "gives": { "changed": 1, "last": 1 } },
+      { "does": "saved", "kind": "full", "says": "database.saved: " },
+      { "does": "change", "sql": "delete from a", "kind": "full", "says": "close() and a new open() go back to what LeafPeek has" },
+      { "does": "ask", "sql": "select count(*) as n from a", "gives": [{ "n": 1 }] },
+      { "does": "close", "kind": "full" },
+      { "does": "open" },
+      { "does": "change", "sql": "insert into a values (2)", "gives": { "changed": 1, "last": 1 } },
+      { "does": "saved" },
+      { "does": "ask", "sql": "select b from a", "gives": [{ "b": 2 }] }
     ] },
     { "what": "\"too long\": the statement ends, and the next one is answered", "clock": "runs", "steps": [
       { "does": "open" },
@@ -128,11 +145,14 @@
       { "does": "ask", "sql": "select count(*) as n from a", "gives": [{ "n": 0 }] },
       { "does": "ask", "sql": "select 1 as a", "gives": [{ "a": 1 }] }
     ] },
-    { "what": "\"too much\": an answer and a sort, and the next question is answered", "steps": [
+    { "what": "\"too much\": an answer, a sort and a row of more than 1 MB, and the next question is answered", "steps": [
       { "does": "open" },
       { "does": "ask", "sql": "with recursive m(x) as (select 1 union all select x + 1 from m limit 40) select x, hex(zeroblob(250000)) as y from m", "kind": "too much", "says": "larger than 16 MB. Ask for less at once" },
       { "does": "ask", "sql": "with recursive m(x) as (select 1 union all select x + 1 from m limit 1500000) select count(y) as n from (select hex(zeroblob(150)) || x as y from m order by y desc limit -1 offset 1)", "kind": "too much" },
-      { "does": "ask", "sql": "select 1 as a", "gives": [{ "a": 1 }] }
+      { "does": "run", "sql": "create table a (b, c)" },
+      { "does": "change", "sql": "insert into a values (hex(zeroblob(240000)), hex(zeroblob(240000)))", "gives": { "changed": 1, "last": 1 } },
+      { "does": "change", "sql": "insert into a values (hex(zeroblob(260000)), hex(zeroblob(260000)))", "kind": "too much" },
+      { "does": "ask", "sql": "select count(*) as n from a", "gives": [{ "n": 1 }] }
     ] },
     { "what": "\"not saved\": the changes stay, and go with the next hand-over", "steps": [
       { "does": "open" },
@@ -145,33 +165,88 @@
       { "does": "open" },
       { "does": "ask", "sql": "select b from a", "gives": [{ "b": 1 }] }
     ] },
-    { "what": "\"over\": after it was closed, and when somebody else changed the file", "steps": [
+    { "what": "\"not saved\" from `close`: it is closed all the same, and what was not taken is lost", "steps": [
+      { "does": "open" },
+      { "does": "run", "sql": "create table a (b); insert into a values (1)" },
+      { "does": "saved" },
+      { "does": "breaks", "times": 1 },
+      { "does": "change", "sql": "insert into a values (2)" },
+      { "does": "close", "kind": "not saved", "says": "database.close: made-up.sqlite3 is closed, and its last changes are lost" },
+      { "does": "ask", "sql": "select b from a", "kind": "over", "says": "was closed" },
+      { "does": "open" },
+      { "does": "ask", "sql": "select b from a", "gives": [{ "b": 1 }] }
+    ] },
+    { "what": "\"over\": after it was closed", "steps": [
       { "does": "open" },
       { "does": "run", "sql": "create table a (b)" },
       { "does": "open", "name": "other.sqlite3", "kind": "refused", "says": "made-up.sqlite3 is open" },
       { "does": "close" },
       { "does": "close" },
       { "does": "ask", "sql": "select b from a", "kind": "over", "says": "was closed" },
+      { "does": "change", "sql": "insert into a values (1)", "kind": "over", "says": "was closed" },
       { "does": "saved", "kind": "over" },
       { "does": "open" },
+      { "does": "ask", "sql": "select b from a", "gives": [] }
+    ] },
+    { "what": "\"over\": somebody else changed the file, which stays as that one left it", "steps": [
+      { "does": "open", "name": "elsewhere.sqlite3" },
+      { "does": "run", "sql": "create table a (b)" },
+      { "does": "saved" },
+      { "does": "somebody", "name": "elsewhere.sqlite3" },
       { "does": "change", "sql": "insert into a values (1)" },
-      { "does": "somebody", "writes": "something else" },
       { "does": "saved", "kind": "over", "says": "somebody else changed the file" },
       { "does": "change", "sql": "insert into a values (2)", "kind": "over" },
-      { "does": "left", "is": "something else" }
+      { "does": "open", "name": "elsewhere.sqlite3" },
+      { "does": "ask", "sql": "select (select count(*) from a) as n, user_version from pragma_user_version", "gives": [{ "n": 0, "user_version": 7 }] }
     ] },
-    { "what": "\"damaged\" and \"journal\": the file is not opened, and stays as it is", "steps": [
-      { "does": "somebody", "writes": "no database" },
-      { "does": "open", "kind": "damaged", "says": "leafpeek.database.open: the file is no database that can be read" },
-      { "does": "left", "is": "no database" },
-      { "does": "somebody", "writes": "" },
-      { "does": "somebody", "name": "made-up.sqlite3-journal", "writes": "x" },
-      { "does": "open", "kind": "journal", "says": "a journal lies beside this file, so the file alone may be half written" },
-      { "does": "left", "is": "" },
-      { "does": "somebody", "name": "made-up.sqlite3-journal", "writes": "" },
+    { "what": "\"over\": SQLite's program broke, and what LeafPeek had taken is there", "steps": [
       { "does": "open" },
-      { "does": "run", "sql": "create table a (b)" },
-      { "does": "saved" }
+      { "does": "run", "sql": "create table a (b); insert into a values (1)" },
+      { "does": "saved" },
+      { "does": "breaksProgram" },
+      { "does": "ask", "sql": "select datetime('now') as at", "kind": "over", "says": "SQLite's program broke" },
+      { "does": "change", "sql": "insert into a values (2)", "kind": "over" },
+      { "does": "saved", "kind": "over" },
+      { "does": "open" },
+      { "does": "ask", "sql": "select b from a", "gives": [{ "b": 1 }] }
+    ] },
+    { "what": "\"damaged\": the file is not opened, and stays as it is", "lies": {
+      "text.sqlite3": { "text": "no database" },
+      "cut-off.sqlite3": { "sql": "create table a (b)", "length": 7000 },
+      "page-missing.sqlite3": { "sql": "create table a (b)", "length": 4096 },
+      "page-wrong.sqlite3": { "sql": "create table a (b)", "bytes": [[4096, "5a5a5a5a"]] },
+      "table-wrong.sqlite3": { "sql": "create table marked (b)", "bytes": [["marked", "6dff"]] },
+      "view-wrong.sqlite3": { "sql": "create view marked as select 1 as a", "bytes": [["marked", "6dff"]] },
+      "index-wrong.sqlite3": { "sql": "create table a (b); create index marked on a (b)", "bytes": [["marked", "6dff"]] },
+      "trigger-wrong.sqlite3": { "sql": "create table a (b); create trigger marked after insert on a begin select 1; end", "bytes": [["marked", "6dff"]] }
+    }, "steps": [
+      { "does": "open", "name": "text.sqlite3", "kind": "damaged", "says": "leafpeek.database.open: the file is no database that can be read" },
+      { "does": "open", "name": "cut-off.sqlite3", "kind": "damaged", "says": "in the middle of a page" },
+      { "does": "open", "name": "page-missing.sqlite3", "kind": "damaged", "says": "it has 1 pages, and says itself that it has 2" },
+      { "does": "open", "name": "page-wrong.sqlite3", "kind": "damaged" },
+      { "does": "open", "name": "table-wrong.sqlite3", "kind": "damaged" },
+      { "does": "open", "name": "view-wrong.sqlite3", "kind": "damaged" },
+      { "does": "open", "name": "index-wrong.sqlite3", "kind": "damaged" },
+      { "does": "open", "name": "trigger-wrong.sqlite3", "kind": "damaged" }
+    ] },
+    { "what": "\"journal\": the file is not opened, and stays as it is; an empty journal says nothing", "lies": {
+      "journal.sqlite3": { "sql": "create table a (b)" }, "journal.sqlite3-journal": { "text": "x" },
+      "second.sqlite3": { "sql": "create table a (b)" }, "second.sqlite3-wal": { "text": "x" },
+      "header.sqlite3": { "sql": "create table a (b)", "bytes": [[18, "0202"]] },
+      "quiet.sqlite3": { "sql": "create table a (b)" }, "quiet.sqlite3-journal": { "text": "" }
+    }, "steps": [
+      { "does": "open", "name": "journal.sqlite3", "kind": "journal", "says": "a journal lies beside this file, so the file alone may be half written" },
+      { "does": "open", "name": "second.sqlite3", "kind": "journal", "says": "a journal lies beside this file" },
+      { "does": "open", "name": "header.sqlite3", "kind": "journal", "says": "SQLite calls that WAL" },
+      { "does": "open", "name": "quiet.sqlite3" },
+      { "does": "ask", "sql": "select count(*) as n from a", "gives": [{ "n": 0 }] }
+    ] },
+    { "what": "\"not usable\": the file is not opened, and stays as it is", "lies": {
+      "newer.sqlite3": { "sql": "create table a (b)", "bytes": [[44, "00000005"]] },
+      "function.sqlite3": { "sql": "create table a (b text check (json_valid(b)))" }
+    }, "steps": [
+      { "does": "open", "name": "newer.sqlite3", "kind": "not usable", "says": "SQLite as it is here cannot use the file, though nothing shows that it is damaged" },
+      { "does": "open", "name": "function.sqlite3", "kind": "not usable", "says": "json_valid" }
     ] },
     { "what": "a name that no database can have", "steps": [
       { "does": "open", "name": "scans.db", "kind": "refused", "says": "ends in \".sqlite3\"" },
