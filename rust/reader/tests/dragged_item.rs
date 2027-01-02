@@ -292,7 +292,7 @@ fn from_a_browser_no_dragged_item_s_own_slot_is_ruled_out() {
     }
 }
 
-/// `cargo test -p leafpeek-reader --test dragged_item -- --ignored --nocapture`: 808 drags in each way of sending.
+/// `cargo test -p leafpeek-reader --test dragged_item -- --ignored --nocapture`: 848 drags in each way of sending.
 #[test]
 #[ignore = "it takes minutes"]
 fn from_a_browser_no_dragged_item_s_own_slot_is_ruled_out_anywhere() {

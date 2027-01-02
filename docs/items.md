@@ -65,8 +65,9 @@ item's picture (32 × 32, named by its fingerprint), which the owner chose on 20
 colours are near the game's, never exact, so no fingerprint matches them, and a slot is named by the kept picture it is clearly nearest
 to instead. The pictures are cropped slots and show no players. Many still show the count that was on screen (at the inventory's
 height, or two rows higher when cut from a shop); tests that draw a count over one clear it first.
-101 of the 106 known items have one; the other five (Meba, Bronze Aroa Boots, Bazlud, Black Sneak Pants, Steel Fingerless Gloves)
-are named in a browser's pictures only where `leafpeek run` has learned them on the same computer, until a recording shows them.
+All 106 known items have one since 2 January 2027, and a test fails when one is missing. The last five were Meba and Bronze Aroa Boots,
+from the owner's recordings, and Bazlud, Black Sneak Pants and Steel Fingerless Gloves, which `leafpeek run` had learned on the owner's
+computer. Before, a browser's pictures of these five had a name only where `leafpeek run` had learned them on the same computer.
 
 **Shipped and learned pictures together.** `leafpeek browser-app` compares a slot with the shipped pictures and with those in
 `~/LeafPeekData/items/` at once, by the same rule: the nearest one names the slot only when it is near enough and no other is nearly
@@ -97,7 +98,7 @@ begins, darkens each known picture from there, and compares. In a browser's pict
 are off (30 without a band) and no other is nearly as near. In a picture that starts a row or a column off, at most 17 may be. Most items
 are named this way; left unnamed are those that look too much like another once darkened (Magic Potion), that hide nearly all of the
 slot's background, so that no band is found (Black Kitty, AP and SP Reset Scroll), or whose colours a browser changes too much (Steel
-Shield, The Green Relaxer). Magic Potion, Steel Shield and The Green Relaxer are lost only in a lined-up picture. None was named wrongly
+Shield, The Green Relaxer, Bazlud). Magic Potion, Steel Shield, The Green Relaxer and Bazlud are lost only in a lined-up picture. None was named wrongly
 when measured.
 
 **A known limit, accepted by the owner (2026-12-06).** A browser changes colours by more than some items differ: Fire Boar's Tooth and

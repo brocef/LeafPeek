@@ -420,44 +420,61 @@ crate::constants::constants! {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    /// An empty slot with this count, drawn as the game draws it, and then changed by `change`.
-    fn slot(count: &[i64], change: impl Fn(usize, usize) -> Option<[u8; 3]>) -> Pixels {
-        let mut drawn = Grid::filled(SIZE, SIZE, EMPTY);
+    /// Changes the pixels of this count's digits in a slot, each to what `colour` says of its row in a digit's place and of what it is.
+    fn digits_changed(slot: &mut Pixels, count: i64, letters: LetterSet, colour: impl Fn(usize, Is) -> Option<[u8; 3]>) {
         let mut pen = 0;
-        for digit in count.iter().filter_map(|value| DIGITS.of(LetterSet::Crossover).iter().find(|digit| digit.value == *value)) {
+        for value in count.to_string().bytes().map(|letter| i64::from(letter - b'0')) {
+            let Some(digit) = DIGITS.of(letters).iter().find(|digit| digit.value == value) else { continue };
             for (row, its) in digit.pixels.rows().enumerate() {
-                for (pixel, is) in drawn.row_mut(DIGITS_TOP - 1 + row).iter_mut().skip(pen).zip(its) {
-                    match is {
-                        Is::Inside => *pixel = fill(row),
-                        Is::Outline => *pixel = [0; 3],
-                        Is::Free => (),
-                    }
+                for (pixel, is) in slot.row_mut(DIGITS_TOP - 1 + row).iter_mut().skip(pen).zip(its) {
+                    *pixel = colour(row, *is).unwrap_or(*pixel);
                 }
             }
             pen += digit.width();
         }
-        let changed = (0..SIZE).flat_map(|row| (0..SIZE).map(move |column| (row, column))).zip(drawn.values()).map(|((row, column), pixel)| change(row, column).unwrap_or(*pixel));
-        Pixels::new(SIZE, SIZE, changed.collect()).unwrap_or_default()
+    }
+
+    /// This slot with this count over it, drawn as the game draws it. A count that the picture shows already is taken away first.
+    pub fn with_count(slot: &Pixels, new: i64, letters: LetterSet) -> Pixels {
+        let mut drawn = slot.clone();
+        if let Some(old) = count(slot.view(), 0, false, None, LetterSet::Crossover, false) {
+            digits_changed(&mut drawn, old, LetterSet::Crossover, |_, is| (is != Is::Free).then_some(EMPTY));
+        }
+        digits_changed(&mut drawn, new, letters, |row, is| match is {
+            Is::Inside => Some(fill(row)),
+            Is::Outline => Some([0; 3]),
+            Is::Free => None,
+        });
+        drawn
+    }
+
+    /// An empty slot with this count, drawn as the game draws it, and then changed by `change`.
+    fn slot(count: Option<i64>, change: impl Fn(usize, usize) -> Option<[u8; 3]>) -> Pixels {
+        let empty = Pixels::by_rows(SIZE, SIZE, |_, into| into.fill(EMPTY));
+        let drawn = count.map_or_else(|| empty.clone(), |count| with_count(&empty, count, LetterSet::Crossover));
+        Pixels::by_rows(SIZE, SIZE, |row, into| {
+            into.iter_mut().enumerate().zip(drawn.view().row(row)).for_each(|((column, pixel), its)| *pixel = change(row, column).unwrap_or(*its));
+        })
     }
 
     #[test]
     fn a_count_is_read_whole_or_not_at_all() {
         let read = |slot: &Pixels, browser| count(slot.view(), 0, false, None, LetterSet::Crossover, browser);
         for browser in [false, true] {
-            assert_eq!(read(&slot(&[], |_, _| None), browser), None);
-            assert_eq!(read(&slot(&[1, 4, 5], |_, _| None), browser), Some(145));
+            assert_eq!(read(&slot(None, |_, _| None), browser), None);
+            assert_eq!(read(&slot(Some(145), |_, _| None), browser), Some(145));
             // The lower half of the last digit is covered, or all of it by the hand's cream: 14 would be wrong
-            assert_eq!(read(&slot(&[1, 4, 5], |row, column| (row > 25 && column > 12).then_some([90; 3])), browser), None);
-            assert_eq!(read(&slot(&[1, 4, 5], |row, column| (row > 19 && column > 12).then_some(HAND[0])), browser), None);
+            assert_eq!(read(&slot(Some(145), |row, column| (row > 25 && column > 12).then_some([90; 3])), browser), None);
+            assert_eq!(read(&slot(Some(145), |row, column| (row > 19 && column > 12).then_some(HAND[0])), browser), None);
         }
     }
 
     #[test]
     fn a_count_beside_the_hand_that_was_found_is_not_read() -> Result<(), String> {
-        let (slot, wide) = (slot(&[7], |_, _| None), 8);
+        let (slot, wide) = (slot(Some(7), |_, _| None), 8);
         let hand = |from: usize| Mask::new(SIZE, SIZE, (0..SIZE * SIZE).map(|at| [u8::from(at % SIZE == from)]).collect()).ok_or("the size");
         let read = |hand: Mask| count(slot.view(), 0, false, Some(hand.view()), LetterSet::Crossover, false);
         assert_eq!((read(hand(wide)?), read(hand(wide + PLACE)?)), (None, Some(7)));
@@ -468,8 +485,8 @@ mod tests {
     fn a_cooldown_s_band_is_seen_where_it_begins() {
         let under = |row: usize, _: usize| (row >= 12).then_some(cooled(EMPTY));
         for browser in [false, true] {
-            assert_eq!(cooldown_top(slot(&[], under).view(), browser), Some(12));
-            assert_eq!(cooldown_top(slot(&[], |_, _| None).view(), browser), None);
+            assert_eq!(cooldown_top(slot(None, under).view(), browser), Some(12));
+            assert_eq!(cooldown_top(slot(None, |_, _| None).view(), browser), None);
         }
         assert!(count_covered(Some(18)) && !count_covered(Some(19)) && !count_covered(None));
     }

@@ -150,7 +150,7 @@ Omok Pieces Slime, Mushroom, Pig and Octopus (files of 2026-12-09). Their record
 | --- | --- |
 | `items.json`, `maps.json`, `equipment.json` | OSMS Data Explorer's data files, by `cargo dev tables update`. |
 | `shared-icons.json` | The file list of OSMS's public repository, by `cargo dev tables icons`. |
-| `pictures.json`, `item-pictures/` | The owner's own recordings of the game. Every name in it is one of `items.json`'s. |
+| `pictures.json`, `item-pictures/` | The owner's own recordings of the game, and pictures that LeafPeek learned while the owner played. Every name in it is one of `items.json`'s. |
 | `tier-icons.json`, `tier-icons/` | The owner's own pictures of player shops. |
 
 **Nothing from NiaDB.** LeafPeek holds no data of NiaDB (meowdb.com), and needs no permission of theirs (the owner's decision, 2026-12-26). A link to a page of theirs would

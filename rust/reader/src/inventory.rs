@@ -302,10 +302,12 @@ crate::constants::constants! {
 mod tests {
     use std::cell::Cell;
 
-    use picture::LetterSet;
+    use picture::sent::{Sender, WAYS, sent};
+    use picture::{LetterSet, halved};
 
     use super::*;
-    use crate::tables::item_pictures::EMPTY;
+    use crate::slots::tests::with_count;
+    use crate::tables::item_pictures::{EDGE, EMPTY, cooled};
 
     /// A row of the tabs with these ones in this colour.
     fn row(chosen: &[usize], colour: [u8; 3]) -> Pixels {
@@ -375,6 +377,78 @@ mod tests {
             into.iter_mut().enumerate().for_each(|(column, pixel)| *pixel = if column == 33 { [90, 20, 20] } else { unknown.view().pixel(row, column).unwrap_or_default() })
         });
         assert_eq!(read(&hidden, None)?.covered, None);
+        Ok(())
+    }
+
+    /// How a browser on this system reads this slot of the tab "equip", the picture beginning at this place in the blocks of colour.
+    fn from_a_browser(slot: &Pixels, (sender, start): (Sender, Start)) -> Result<Slot, Fault> {
+        const ROUND: usize = 4;
+        let side = SIZE + 2 * ROUND;
+        let inside = |row: usize, column: usize| slot.view().pixel(row.checked_sub(ROUND)?, column.checked_sub(ROUND)?);
+        let drawn = Pixels::by_rows(side, side, |row, into| into.iter_mut().enumerate().for_each(|(column, pixel)| *pixel = inside(row, column).unwrap_or(slots::FRAME)));
+        let sent = sent(drawn.view(), sender, start);
+        let whole = halved(sent.view().cut(Area { top: start.0, left: start.1, height: 2 * side, width: 2 * side }));
+        let context = Context {
+            browser: true,
+            letters: if sender == Sender::Windows { LetterSet::Windows } else { LetterSet::Crossover },
+            whole: whole.view(),
+            start: Some(start),
+            kept: None,
+            pointer: &Cell::new(None),
+            refused: &Cell::new(None),
+            shop: &Cell::default(),
+        };
+        whole_slot(whole.view(), (ROUND, ROUND), Some("equip"), None, &context)
+    }
+
+    /// The slot with a cooldown's band from this row on, and its soft edge above it.
+    fn on_cooldown(slot: &Pixels, top: usize) -> Pixels {
+        Pixels::by_rows(SIZE, SIZE, |row, into| {
+            for (pixel, its) in into.iter_mut().zip(slot.view().row(row)) {
+                let dark = cooled(*its);
+                *pixel = if row < top { *its } else { dark };
+                if (top.saturating_sub(EDGE)..top).contains(&row) {
+                    pixel.iter_mut().zip(dark).for_each(|(value, dark)| *value = value.midpoint(dark));
+                }
+            }
+        })
+    }
+
+    /// The pictures that came last, on 2 January 2027. Until then a browser's pictures of these five had no name.
+    #[test]
+    fn the_five_items_that_had_no_picture_are_named_in_a_browser_s_pictures() -> Result<(), Fault> {
+        for name in ["Meba", "Bronze Aroa Boots", "Bazlud", "Black Sneak Pants", "Steel Fingerless Gloves"] {
+            let kept = items::kept().iter().find(|kept| items::pictured(kept.fingerprint()) == Some(name)).ok_or(Fault("no picture"))?;
+            for way in WAYS {
+                let letters = if way.0 == Sender::Windows { LetterSet::Windows } else { LetterSet::Crossover };
+                assert_eq!(from_a_browser(kept.art(), way)?.name.as_deref(), Some(name), "{way:?}");
+                for count in [1, 45, 589] {
+                    let slot = from_a_browser(&with_count(kept.art(), count, letters), way)?;
+                    assert_eq!(slot.name.as_deref(), Some(name), "{way:?} {count}");
+                    assert!(slot.count.is_none_or(|read| read == count), "{name} {way:?} {count}: {:?}", slot.count);
+                }
+                for top in [1, 4, 8, 12, 16, 22] {
+                    let found = from_a_browser(&on_cooldown(kept.art(), top), way)?.name;
+                    // Lined up, a browser changes the dagger's yellow too much for the dark band's narrower limit
+                    let too_far = name == "Bazlud" && way.1 == (0, 0) && top < 22 && found.is_none();
+                    assert!(too_far || found.as_deref() == Some(name), "{name} {way:?}, a band from row {top}: {found:?}");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn no_kept_picture_gets_another_item_s_name_in_a_browser_s_pictures() -> Result<(), Fault> {
+        for kept in items::kept() {
+            let own = items::pictured(kept.fingerprint()).and_then(|name| icons::name_in_tab(name, Some("equip")));
+            for way in WAYS {
+                for slot in [kept.art().clone(), on_cooldown(kept.art(), 1), on_cooldown(kept.art(), 12)] {
+                    let found = from_a_browser(&slot, way)?.name;
+                    assert!(found.is_none() || found.as_deref() == own, "{own:?} {way:?}: {found:?}");
+                }
+            }
+        }
         Ok(())
     }
 }
