@@ -10,6 +10,12 @@ const { db } = await opened();
 makeTables(db);
 const ANSWERS = { runs: { written: () => writtenRun(db) } };
 
+/** The shortest questions by chance that noticed a fault which was planted in the plugin and which the tests by hand did not notice, and some by hand. All have the answers of the version in Rust. For a new one see market-checks.test.ts. */
+test("questions that notice what the tests by hand do not", () => {
+  const least = { "written: see": 293, "written: look": 119, "written: follow": 61, "written: begin": 15, "written: still": 15, "written: place": 10, "written: add": 8 };
+  expect(played(inTheirForm(written("market-written-cases", new URL("market-written-cases.jsonl.gz", import.meta.url))), { answers: ANSWERS, least })).toEqual({ right: least, wrong: [] });
+}, 60_000);
+
 const QUESTIONS = process.env.LEAFPEEK_MARKET_QUESTIONS;
 
 test.skipIf(QUESTIONS === undefined)("10,000 steps by chance, which `cargo dev market-questions written <seed> 10000 <file>` writes: left out without LEAFPEEK_MARKET_QUESTIONS=<file>", () => {

@@ -800,9 +800,13 @@ mod tests {
     #[test]
     fn the_kept_questions_have_the_answers_of_today() -> Result<(), String> {
         let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/test");
-        for (name, least) in
-            [("market-listed-cases.jsonl", 150), ("market-checks-cases.jsonl.gz", 400), ("market-hovers-cases.jsonl.gz", 700), ("market-visits-cases.jsonl.gz", 1000)]
-        {
+        for (name, least) in [
+            ("market-listed-cases.jsonl", 150),
+            ("market-checks-cases.jsonl.gz", 400),
+            ("market-hovers-cases.jsonl.gz", 700),
+            ("market-visits-cases.jsonl.gz", 1000),
+            ("market-written-cases.jsonl.gz", 500),
+        ] {
             let text = crate::gzip::text(&kept.join(name))?;
             let (mut answering, mut asked) = (Answering::default(), 0);
             for line in text.lines() {
@@ -839,7 +843,7 @@ mod tests {
 
     #[test]
     fn a_seed_makes_the_same_questions_again_and_as_many_as_are_asked_for() -> Result<(), String> {
-        for ask in [listed, checks::questions, hovers::questions, visits::questions] {
+        for ask in [listed, checks::questions, hovers::questions, visits::questions, written::questions] {
             let (one, other) = (ask(5, 1000)?, ask(6, 1000)?);
             assert!(one == ask(5, 1000)? && one != other);
             let answers = |text: &str| text.lines().filter(|line| line.contains("\"then\"") || line.contains("\"answer\"")).count();

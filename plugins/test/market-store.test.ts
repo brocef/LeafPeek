@@ -259,7 +259,7 @@ describe("LeafPeek does not take what was written", () => {
     expect(await folder.tables()).toEqual(then);
   });
 
-  test("over, and the file is an older one by then: a number that is another shop's is not taken for the visit's own", async () => {
+  test.each(["Seller C", "Seller B"])("over, and the file is an older one by then: a number that is another visit's, of %s, is not taken for the visit's own", async (seller) => {
     const folder = new Folder(), game = await Game.start(folder);
     await game.look(other(10), 1);
     const older = folder.files.get(FILE)!;
@@ -267,13 +267,13 @@ describe("LeafPeek does not take what was written", () => {
     await game.look(shop("Seller B", [["Garnet", 5]]), 3);
     // Somebody puts the older file there, and another program writes a visit into it, which gets the number that Seller B's has
     const { db, bytes } = await opened({ file: older });
-    db.run("insert into seller(name) values ('Seller C'); insert into visit(seller, started, seen, finished) values ((select id from seller where name = 'Seller C'), 5, 6, 1)");
+    db.run(`insert into seller(name) values ('${seller}'); insert into visit(seller, started, seen, finished) values ((select id from seller where name = '${seller}'), 5, 6, 1)`);
     folder.files.set(FILE, await bytes());
     await db.close();
     await game.look(shop("Seller B", [["Garnet", 4]]), 30);
     await game.look(shop("Seller B", [["Garnet", 4]]), 30);
     await game.goodbye();
-    expect(await folder.visits()).toEqual([[OTHER, 1], ["Seller C", 1], ["Seller B", 1]]);
+    expect(await folder.visits()).toEqual([[OTHER, 1], [seller, 1], ["Seller B", 1]]);
   });
 
   /**
