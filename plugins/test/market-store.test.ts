@@ -3,10 +3,12 @@
 import { describe, expect, test } from "vitest";
 import { comparedWith, lastFinished, shopOf } from "../market_analyzer/store/before.js";
 import { sumUp } from "../market_analyzer/store/days.js";
-import { FILE } from "../market_analyzer/store/opening.js";
+import { FILE, openStore } from "../market_analyzer/store/opening.js";
 import { makeTables } from "../market_analyzer/store/tables.js";
-import { writeStocked } from "../market_analyzer/store/writing.js";
+import { writeChannel, writeStocked, writeVisit } from "../market_analyzer/store/writing.js";
+import { playInTurn } from "@leafpeek/plugin-kit/testing";
 import { opened } from "./market-database.js";
+import { LEAFPEEK } from "./market-leafpeek.js";
 import { ANOTHER, Folder, Game, ME, OTHER, START, type Shown, shop } from "./market-reader.js";
 
 const DAY = 86_400, AGAIN = 10;
@@ -349,6 +351,7 @@ describe("the store is opened", () => {
     const game = await Game.start(folder);
     await game.look(other(7), 60);
     expect([game.records.db, game.records.unsaved, game.log.length, game.records.trouble]).toEqual([null, 1, 1, what === "a newer form" ? "not opened" : "refused"]);
+    if (what === "a newer form") expect(game.log[0]).toContain("has the form 3");
     if (what === "a newer form") expect([folder.files.size, folder.files.get(FILE)]).toEqual([1, file]);
     else expect(folder.files.size).toBe(0);
     await game.goodbye();
@@ -798,4 +801,35 @@ describe("what single rows say", () => {
         expect([keeps, await folder.asked("select pieces from sale where visit = 3")]).toEqual([keeps, pieces.map((one) => [one])]);
       }
     });
+});
+
+test("a file of another form is closed again, so that it can be tried once more", async () => {
+  const said: string[] = [], folder = await laid("pragma user_version = 3");
+  const manifest = "name: a_database\ntitle: A database\nversion: 1.0.0\nkit: 1\nreads: []\ndatabase: true\n";
+  await playInTurn(async ({ database, files }) => { for (const _ of [1, 2]) await openStore({ database, files }, () => undefined).catch((error: unknown) => { said.push(String(error)); }); }, [], { manifest, files: { [FILE]: folder.files.get(FILE)! } });
+  expect(said).toHaveLength(2);
+  for (const one of said) expect(one).toContain("has the form 3");
+});
+
+test("a visit has its number only once SQLite keeps it", async () => {
+  const { db } = await opened(), elsewhere = await Game.start(new Folder());
+  makeTables(db);
+  await elsewhere.look(other(10), 3);
+  const visit = elsewhere.visits.open!, whole = ((does: () => unknown) => db.whole(() => { does(); throw new Error("no room for it in the end"); })) as unknown as typeof db.whole;
+  visit.number = null;
+  expect(() => { writeVisit({ ask: db.ask, change: db.change, whole }, LEAFPEEK.items, visit, false); }).toThrow("no room");
+  expect([visit.number, db.ask("select id from visit")]).toEqual([null, []]);
+});
+
+test("a channel goes to its own visit alone, and never in the place of one that is known", async () => {
+  const folder = await laid(`insert into seller(name) values ('${OTHER}')`, "insert into visit(seller, channel, started, seen, finished) values (1, 3, 50, 50, 1), (1, null, 60, 60, 1), (1, null, 50, 50, 1)"), { db } = await opened({ file: folder.files.get(FILE)! });
+  const elsewhere = await Game.start(new Folder());
+  await elsewhere.look(other(10), 3);
+  const its = (number: number, started: number): (typeof elsewhere.visits.open & object) => Object.assign(Object.create(elsewhere.visits.open!) as object, { number, started, channel: 7 }) as never;
+  const channels = (): unknown[] => db.ask<{ channel: number | null }>("select channel from visit order by id").map(({ channel }) => channel);
+  writeChannel(db, its(1, 50));
+  writeChannel(db, its(2, 50)); // the number is another visit's by now
+  expect(channels()).toEqual([3, null, null]);
+  writeChannel(db, its(2, 60));
+  expect(channels()).toEqual([3, 7, null]);
 });
