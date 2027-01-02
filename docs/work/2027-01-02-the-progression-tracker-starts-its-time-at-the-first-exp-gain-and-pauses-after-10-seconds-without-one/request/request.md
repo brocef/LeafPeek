@@ -1,4 +1,4 @@
-# The Progression Tracker starts its time at the first EXP gain and pauses after 10 seconds without one
+# The Progression Tracker's time runs only while the player fights
 
 The owner, on 2 January 2027, while testing on Windows (main at 606921da8): "The progression tracker should wait for the first XP gain message to start the timer and auto pause if no xp gains in past 10 seconds".
 
@@ -32,3 +32,19 @@ The owner's test on Windows on 2 January 2027, passed on by the Windows session.
 ## References
 
 - leafpeek.work/2026-12-24-the-progression-tracker-pauses-by-itself-while-the-player-is-away: today's rule and its reasons
+
+## Added 2027-01-02: what the 10 seconds were for
+
+The owner, asked about boss fights: "the 10 seconds bit was really a way to do idle detection, abstractly speaking we should pause when the player is not fighting (aka idle)".
+
+**This goes before what stands above.** The time runs while the player fights and stands still while they do not. EXP within 10 seconds was one way to tell it, and is not the requirement.
+
+- **A boss fight is fighting:** the time runs there, without the player setting anything.
+- **Fighting starts the time,** after Start and after each pause, and not EXP alone.
+- Still assumed: the time stops at the last sign of fighting, and mesos and items picked up while idle count.
+
+For the spec:
+
+- **Which signs mean fighting.** Read today: EXP gained, MP that falls, HP that falls. Today's pause also takes opening a window, a shop and moving about as signs; those are no fighting. MP falls for skills that are no attack too, and HP by a fall. Damage numbers on the screen would be the plainest sign, also for a boss and for somebody who uses no MP, but they are not read, and other players' numbers look alike.
+- **Somebody who fights a boss without using MP** and is not hit gives none of today's signs. What the tracker does then has to be said.
+- **How long a sign holds** is to be measured on the recordings of grinding, with the owner's 10 seconds as the first idea. Whether the player can set it is open.
