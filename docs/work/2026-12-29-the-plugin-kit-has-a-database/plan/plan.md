@@ -17,7 +17,7 @@ The [spec](../spec/spec.md) says what and why. "S4" means its section 4, "C3" it
 | 9 | With Node, on the disk | 5, 8 | no |
 
 - **Steps 1 to 4 can begin at once.** All others need the program of step 1. The number from the Windows PC is there since 1 January 2027, and its way stays (S8). So step 5 may begin.
-- **The Market Analyzer's change-over** waits for the owner's answer on 400 MB (the spec's question 4). Nothing here does.
+- **The Market Analyzer's change-over** waited for the owner's answer on 400 MB (the spec's question 4). It came on 1 January 2027: the file stays in memory as it is built, and old records are summed up, to 10 to 14 MB for a year.
 - **Step 6 also needs the choice between the two ways of S2.** It is written here for way A, any plugin that asks. S2 has a table of what way B, LeafPeek's own alone, changes in it, in step 8, in the criteria and in the documents. Of step 3, which is built, B leaves the player's word `database` without use.
 - **Each step is merged by itself.** The numbers of 4 and 7 are comments on the item.
 - **Side by side:** what 2 and 3 change by hand lies in different places of the code. Both touch the built files (`web/plugin-kit/built/`, `web/library/reader/worker.js`, `leafpeek/host/web/app/`). Whoever is merged second runs the build commands again and commits what they write. Step 4 changes no file of the product.
@@ -413,6 +413,16 @@ So a player without such a plugin loads about 2,600 bytes less than after step 5
 - **New:** `examples/plugins/boss-log.js`, a plugin with a database, and its test beside those of the other examples (C15).
 - **Changed:** the documents below; the records that `capabilities.yaml` names, by `tcw capabilities` and `tcw taxonomy`.
 - **Also:** the sentence in the parent's spec, section 6, that up to 15 seconds can be lost becomes what S4 says.
+
+#### As it was built
+
+1 January 2027. `boss-log.js` asks the player for the name of each boss that was killed. It shows a number for its tables, records that are summed up, `last`, and what the player reads without room.
+
+- **The guide shows the example whole,** as it does the others, so the same test runs both (C15).
+- **The guide says besides what the plan lists** that the whole database lies in memory, twice, and that a plugin sums up or removes what it no longer needs.
+- **`AGENTS.md` is not changed.** A line on `npm run build:store` would stand there, and the owner has to allow a change of that file themselves. `CONTRIBUTING.md` has it.
+- **`docs/displays.md` needed nothing:** steps 3 and 6 had written the words of the view already.
+- **`host/isolation` still said that only Party Quester is shut in.** That is put right with it.
 
 ### 9. With Node, on the disk
 

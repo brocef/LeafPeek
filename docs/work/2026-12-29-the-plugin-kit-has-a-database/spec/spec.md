@@ -4,6 +4,8 @@
 
 Changed on the same day after two reviews: sections 1, 2, 4, 5, 6 and 7, and criteria 7, 8, 10 and 17 to 25. Changed on 1 January 2027 after the loops were measured: section 2 has two ways and no choice, and open question 2 waits for an answer. Changed once more on that day after the owner's answer on `unsafe`: section 3 and open question 3. And after two reviews of that answer: sections 3, 4, 6, 7 and 8, criteria 26 to 28, and open question 4. And after two reviews of the built program: sections 1, 3, 4, 5, 6, 7 and 8, criteria 4, 26, 28 and 29, and open question 4. The rest is written for way A of section 2, which also says what way B changes.
 
+**Decided by the owner on 1 January 2027, after the rest was written:** the file stays in the plugin's memory with LeafPeek's copy beside it, and old market records are summed up. So a year of the Market Analyzer has 10 to 14 MB, and some 14 MB is the usual size. 120 and 180 MB below are large ones, which the room still allows. The browser's private files wait until a plugin really needs them.
+
 ## Capability changes
 
 `capabilities.yaml` has the list.
@@ -15,7 +17,7 @@ Changed on the same day after two reviews: sections 1, 2, 4, 5, 6 and 7, and cri
 
 ## Problem
 
-- **A plugin has only small files:** 1 MB each, 5 MB together (`LARGEST` and `EACH` in `rust/host/src/plugins/room.rs:51-53`). The Market Analyzer's store passes 100 MB in a year.
+- **A plugin has only small files:** 1 MB each, 5 MB together (`LARGEST` and `EACH` in `rust/host/src/plugins/room.rs:51-53`). The Market Analyzer's store would pass 100 MB in a year as it was first reckoned. Summed up it has 10 to 14.
 - **A plugin cannot run SQLite.** The frame's policy allows no WebAssembly (`loads`, `tools/plugin-files.mjs:17`).
 - **Handing over the whole file is dear.** After each change it takes 15 ms in the plugin and 16 in the reader, and moves 122 MB. Only the changed parts take 4 and 1 ms, and 0.13 MB (trial).
 
@@ -664,4 +666,4 @@ An opening above 5 seconds anywhere is a finding for the lead. So is one above 2
    - **In normal play,** with one visit at a time: 161 to 165 MB with 120 MB of records, and 44 with 1 MB (measured in Chromium on the Mac, section 6). LeafPeek's own process has the records once more, some 120 MB. With 180 MB of records it is not measured, and about 247 by reckoning.
    - **When nearly all records change at once,** such as with a new version that changes the tables: 591 MB with 175 MB of records. Afterwards LeafPeek starts the plugin anew, and it is at 247 again. That happens once in a visit. After a second such change about 420 stay until the page is closed. These numbers are reckoned, with 61 MB beside SQLite from one run.
    - **The same with 120 MB of records, measured:** 164 to 165 after the new start, and 268 after a second such change. LeafPeek's own process grows from about 200 to 314 to 322 MB, and that stays until the page is loaded anew.
-   - **Assumed yes for building.** The Market Analyzer's change-over waits for the answer.
+   - **Answered on 1 January 2027: it goes into use as it is built,** and old records are summed up. So these sizes are for a store that is not summed up, and the change-over waits for nothing here.

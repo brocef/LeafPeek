@@ -214,7 +214,7 @@ A plugin has up to 5 MB of its own ([docs/plugins.md](plugins.md#files)). They l
 
 - **How much there is room for** also depends on what everybody else has (below). The guard knows with how many bytes a write can have room. It asks the reader before it hands over more, with the text alone, so what is refused never reaches the reader's process.
 
-**A database** (a plugin whose manifest says `database: true`, since 2027-01-01). SQLite runs in the plugin's own worker and has the whole file in its memory. LeafPeek has the file too, and both keep to this:
+**A database** (a plugin whose manifest says `database: true`, since 2027-01-01). SQLite runs in the plugin's own worker and has the whole file in its memory. LeafPeek has the file too, to save it. So a database takes its size twice, and a plugin should sum up or remove what it no longer needs ([docs/plugins.md](plugins.md#a-database)). Both sides keep to this:
 
 - **What changed goes over,** in parts of 4,096 bytes and in pieces of at most 1,000,000. All of one hand-over is of one moment. LeafPeek gathers the pieces beside the file and puts them in with the last one, in one step. So a plugin that ends in the middle leaves the old file.
 - **Each hand-over names the version of the file on which it rests.** LeafPeek refuses one that rests on another. After an answer that did not come or was no clear yes, the kit asks how the file stands before it does anything else.
@@ -376,6 +376,7 @@ They run in Chromium, and in the Firefox and WebKit that Playwright keeps, where
 - **`tests/browser/party-quester-in-a-page.test.mjs`** has all that a page, an overlay and a player do with it, a new version on the site while a page is open, and a browser that shows no frame.
 - **`tests/browser/plugin-draws.test.mjs`** has the whole reader run both examples, a plugin that is always late and one that hangs. LeafPeek is made to break over what a plugin says, and the window is shared a second time.
 - **`tests/browser/plugin-files.test.mjs`** has plugins that go around the kit reach for files that are not theirs and hand over too much, ends one in the middle of a write, and looks from a second tab at what the first saved last.
+- **`tests/browser/plugin-database.test.mjs`** has plugins with a database: the same questions as with Node, 200 changes by chance, a plugin that ends between two pieces or while its file is checked, one of 120 MB, a full one, LeafPeek breaking right after a hand-over, and one plugin that tries to reach the database of another.
 - **`tests/browser/room.test.mjs`** has a store of 199 MB that version 0.4.0 kept, 1,995 files, and a plugin from a file that writes until it is refused. Each time settings and the running session are saved, and are there after a reload.
 - **`tests/browser/plugin-goes-wrong.test.mjs`** has plugins loop without end, fill their memory and go around the kit, beside the whole reader. It needs a whole Chromium, since the small one without windows gives the frames no process of their own. On a Mac it also makes the plugins' process stand still behind another tab, where nothing may be started again.
 - **`tests/browser/plugin-unstarted.test.mjs`** has the page's policy refuse a plugin's frame, and then lets the same frame start.

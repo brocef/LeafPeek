@@ -4,6 +4,7 @@ Status: Partial
 Subject:
 - leafpeek.taxonomy/plugin-kit
 - leafpeek.taxonomy/plugin-package
+- leafpeek.taxonomy/plugin-database
 Gaps: To try one in a browser or with leafpeek run I need a copy of the repository,
   with Node 24 and Rust. In leafpeek run nothing shuts it in. The kit is not published,
   so its tests run only in that copy. Of LeafPeek's own plugins the Market Analyzer

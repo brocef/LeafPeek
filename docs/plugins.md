@@ -73,9 +73,10 @@ export default (leafpeek) => {
   - `kit`: the number of the kit's contract, `1` ("What stays as it is", below);
   - `reads`, which every such file needs, if only as `[]` (["What your plugin reads"](#what-your-plugin-reads));
   - `tables`, if the plugin uses what LeafPeek knows of the game: `[items]`, `[equipment]`, `[maps]` or several (["The game's tables"](#the-games-tables)).
+  - `database: true`, if the plugin keeps a database (["A database"](#a-database)). The player reads it before the plugin is loaded.
   - `without_game`, in the manifests of LeafPeek's own plugins, says that a plugin's page is of use while no game is shared. It is for these alone: a file that says it is refused, like one with any other name that LeafPeek does not know.
 - **The `default` is a function.** It is called once, and gives LeafPeek your own functions. What the plugin remembers are ordinary variables in it.
-- **The file has no browser and no Node.** It cannot reach the internet, a page or a file of the computer. It has [a few small files of its own](#files).
+- **The file has no browser and no Node.** It cannot reach the internet, a page or a file of the computer. It has [a few small files of its own](#files), and [a database](#a-database) if it asks for one.
 - **It has at most 2 MB,** at most 200 settings, and in a text among their defaults at most 10,000 letters. A file with more is refused, and the function for tests says so too.
 
 **Besides `leafpeek` a plugin has these, and nothing else is promised:**
@@ -235,7 +236,7 @@ export default ({ draw, settings }) => {
 
 ### Files
 
-A plugin can keep up to 5 MB, and finds it again the next time. This one keeps a list of items, [`examples/plugins/shopping-list.js`](../examples/plugins/shopping-list.js):
+A plugin can keep up to 5 MB, and finds it again the next time. For many records there is [a database](#a-database). This one keeps a list of items, [`examples/plugins/shopping-list.js`](../examples/plugins/shopping-list.js):
 
 ```js
 /* leafpeek-plugin
@@ -309,7 +310,7 @@ export default async ({ draw, files, format, items, on, settings }) => {
 
 Each gives a promise.
 
-**Reading first.** The plugin's own function may be `async`. LeafPeek waits for it, 10 seconds at most, and meanwhile asks for no drawing and tells of no event. What happened meanwhile comes afterwards.
+**Reading first.** The plugin's own function may be `async`. LeafPeek waits for it, 10 seconds at most (60 with `database: true`), and meanwhile asks for no drawing and tells of no event. What happened meanwhile comes afterwards.
 
 **What holds for a file:**
 
@@ -340,6 +341,7 @@ Each gives a promise.
 | `"not there"`, `"there already"` | of `move`: there is no such file, or there is one of the new name |
 | `"no name"`, `"name of Windows"`, `"other capitals"` | no file can have this name, or not beside one that is there |
 | `"a database"` | the name ends in `.sqlite3`, which is kept for databases |
+| `"open"` | of `move` and `remove`: your plugin has this database open. Wait for its `close()` |
 | `"at the end"` | LeafPeek ends, and there was no time left |
 | `"failed"` | everything else, such as a broken disk, or a folder in the file's place |
 
@@ -358,6 +360,151 @@ Something else than a text or a `Uint8Array` to write is a mistake in your plugi
 - **What a file holds can be old or broken:** a later version of your plugin reads what an earlier one wrote. Put a file that you cannot read aside with `move`, and do not write over it.
 
 A page or a player can still lose them: when the player deletes LeafPeek's data in the browser, the files go too.
+
+### A database
+
+For many records there is SQLite: a plugin whose manifest says `database: true` can ask its records with SQL. This one keeps which boss was killed when, [`examples/plugins/boss-log.js`](../examples/plugins/boss-log.js):
+
+```js
+/* leafpeek-plugin
+name: boss_log
+title: Boss Log
+version: 1.0.0
+kit: 1
+reads: []
+database: true
+settings:
+  days: {type: integer, default: 365, minimum: 1, maximum: 3650, description: "After so many days a kill is only counted, and its time is forgotten."}
+*/
+
+// Keeps when the player killed which boss. They type its name after each kill.
+const DAY = 86_400;
+
+export default async ({ clock, database, draw, settings }) => {
+  // The whole file is checked here. So open it while the plugin starts, when there is the most time for it
+  const db = await database.open("bosses.sqlite3");
+
+  // A later version of this plugin changes its tables here, and sets a higher number
+  const { user_version: version } = db.ask("pragma user_version")[0];
+  if (version > 1) return draw(() => [{ type: "notice", text: "A newer Boss Log wrote these kills. Load that one again" }]);
+  if (version === 0) {
+    db.whole(() => {
+      db.run("create table kills (id integer primary key, boss text not null, at real not null); create index by_time on kills (at)");
+      db.run("create table older (boss text primary key, kills integer not null)");
+      db.run("pragma user_version = 1");
+    });
+  }
+
+  // All of the file lies in memory. So what is old becomes one number for each boss, both steps or none
+  db.whole(() => {
+    const before = clock.seconds() - settings.days * DAY;
+    db.change("insert into older select boss, count(*) from kills where at < ? group by boss on conflict (boss) do update set kills = kills + excluded.kills", [before]);
+    db.change("delete from kills where at < ?", [before]);
+  });
+
+  // Asked when something has changed, and not at each drawing
+  let rows = [];
+  const look = () => {
+    rows = db.ask(`select boss, sum(kills) as kills, max(at) as last from
+      (select boss, count(*) as kills, max(at) as at from kills group by boss union all select boss, kills, null from older)
+      group by boss order by last desc limit 20`);
+  };
+  look();
+
+  let wrong = "";
+  let newest = null;
+
+  /** Changes something, and tells the player when it could not be kept. */
+  const keep = async (changes) => {
+    wrong = "";
+    try {
+      changes();
+      look();
+      await db.saved();
+    } catch (error) {
+      wrong = error.kind === "full" ? "There is no room for more kills" : "The last change could not be saved";
+      if (error.kind !== "full") throw error; // into the plugin's log
+    }
+  };
+  const add = (text) => {
+    const boss = text.trim().slice(0, 40);
+    if (boss) return keep(() => { newest = db.change("insert into kills (boss, at) values (?, ?)", [boss, clock.seconds()]).last; });
+  };
+  const takeBack = () => keep(() => {
+    db.change("delete from kills where id = ?", [newest]);
+    newest = null;
+  });
+
+  draw(() => [
+    { type: "input", id: "add", button: "Killed", placeholder: "The name of a boss", action: add },
+    wrong && { type: "notice", text: wrong, tone: "bad" },
+    newest !== null && { type: "row", pieces: [{ button: "Take the last one back", id: "back", action: takeBack }] },
+    rows.length > 0 && {
+      type: "table",
+      columns: ["Boss", "Kills", "Last"],
+      rows: rows.map(({ boss, kills, last }) => ({ cells: [boss, { number: kills }, last === null ? "long ago" : { time: last }] })),
+    },
+  ]);
+};
+```
+
+| `leafpeek.database.open(name)` | a promise of the database. It is made when there is none. The name is one of a file and ends in `.sqlite3`. One is open at a time |
+|---|---|
+| `ask(sql, values)` | one statement that only reads: a list with an object for each row |
+| `change(sql, values)` | one statement that changes something, all of it or nothing. It gives `changed`, how many rows, and `last`, the number of the new row after an `insert` |
+| `run(sql)` | one or more statements without values, such as those that make the tables. All or none |
+| `whole(does)` | all changes that the function makes, or none when it throws |
+| `saved()` | a promise, kept once LeafPeek has all changes made so far |
+| `close()` | a promise: hands over what is left, and closes |
+| `size`, `most` | bytes that the database has, and may have |
+
+`ask`, `change`, `run` and `whole` answer at once. Write a `?` in the SQL for each value, and never put a player's text into the SQL itself.
+
+**All of it lies in the computer's memory, twice.** SQLite has the whole file in your plugin, and LeafPeek has it once more to save it. So sum up or remove what you no longer need, as the example does with old kills.
+
+- **From a file a plugin has 5 MB** for its database and its other files together, and in a browser sometimes less, as said under ["Files"](#files).
+- **Removing rows makes room for new ones.** The file itself does not become smaller.
+
+**Open it while the plugin starts.** The whole file is checked first. With `database: true` a plugin has 60 seconds until its own function is over, and 10 for everything later.
+
+- **Large changes belong there too,** such as new columns for all rows. When a large change or question has taken much memory, LeafPeek may later end the plugin and start it again, once. So keep in the database what matters, and not only in variables.
+- **Give your tables a number,** with `pragma user_version`, in the same `whole` that makes or changes them, and look at it after each `open`. A file that a newer version of your plugin wrote opens like any other: change nothing in it, and tell the player.
+
+**When a change is kept**
+
+- **A change goes to LeafPeek within about a second,** by itself. `saved()` says that LeafPeek has it: then it outlasts your plugin, also one that breaks.
+- **The browser stores it after that,** mostly within seconds, and it can refuse to. Then the page tells the player. What is not stored yet is lost when the tab is closed. The same holds for `close()`.
+- **Nothing is ever kept by half.** After any end the file is the one before a hand-over, or the one after it.
+- **Temporary tables** are never saved.
+
+**What goes in and comes out:** texts, numbers and `null`. `true` and `false` are kept as 1 and 0. Refused are bytes, a `Date`, `NaN` and whole numbers beyond `Number.MAX_SAFE_INTEGER`, also in an answer.
+
+**What fails** is an error with a `kind`. After each of them nothing of that statement is kept.
+
+| `kind` | |
+|---|---|
+| `"refused"` | wrong SQL, a wrong value, something that is not allowed, or no `database: true` in the manifest. From `open`: a wrong name, one is open already, or LeafPeek could not read the file |
+| `"full"` | there is no room for the change, or there was none for those before it |
+| `"too long"` | the statement took over 5 seconds |
+| `"too much"` | it needed too much memory, or its answer has more than 16 MB |
+| `"not saved"` | only from `saved()` and `close()`: LeafPeek could not take the changes. They stay in the open database and go with the next ones |
+| `"over"` | the database was closed, somebody else changed the file, or SQLite broke. Open it again |
+| `"damaged"`, `"journal"`, `"not usable"` | only from `open`: the file cannot be read, or another program may not be done with it, or only another SQLite can use it. It stays as it is. `leafpeek.files.move` can put it aside, under another name that ends in `.sqlite3` |
+
+- **After `"full"` from a change** remove rows, and try again.
+- **After `"full"` from `saved()`** other files have taken the room meanwhile. Reading goes on, no change is taken, and the kit asks again every 10 seconds. Your own way out is `close()` and `open()`: the database is then the one that LeafPeek has, without the last changes, and there you can remove rows.
+- **After `"full"`, `"too long"` and `"too much"` within `whole`** all of it is taken back, also when your function catches the error.
+
+**What is easily overlooked**
+
+- **`whole` waits for nothing.** Its function cannot be `async`. What it would change after an `await` is not part of it.
+- **`returning` works nowhere:** `ask` only reads, and `change` gives no rows. For the number of a new row there is `last`. For anything else ask afterwards, both within one `whole`.
+- **`last` counts only after an `insert` that added a row.** When `changed` is 0 it is `null`. After `update`, `delete` and `on conflict … do update`, and with a table `without rowid`, it can be the number of an older row. `changed` does not count what a trigger changed.
+- **A misspelt column of a row is `undefined`** and no error, unlike the kit's own names. Name every `max(…)` and `count(*)` with `as`. In TypeScript give the rows a type: `db.ask<{ id: number }>(…)`.
+- **`?/2` with a whole number** gives a whole number: 7 becomes 3. Write `?/2.0`.
+- **One question for all rows** is much quicker than one for each. Ask when something has changed, and not at each drawing.
+- **Not allowed** are `attach`, `vacuum`, virtual tables, `begin` (there is `whole`), and every `pragma` but `table_info`, `index_list`, `index_info`, `user_version`, `page_count`, `freelist_count` and `quick_check`. `references` is a note and is not checked. A pattern for `like` has at most 100 letters, and a text 1 MB.
+- **A text that is no valid UTF-8** can lie in a file that another program wrote. An answer with one is refused. `select distinct hex(name) from …` finds them, and `update … set name = null where hex(name) = ?` takes one away.
 
 ### When something goes wrong
 
@@ -392,6 +539,7 @@ A page or a player can still lose them: when the player deletes LeafPeek's data 
 | `handed(does)` | what a page hands the plugin (["What a page hands a plugin"](#on-a-web-page-and-for-other-programs)) |
 | `clicked(does)` | a click on what has an `id` and no function |
 | `files` | the plugin's own files (["Files"](#files)) |
+| `database` | the plugin's own database, with `database: true` in the manifest (["A database"](#a-database)) |
 | `end(does)` | the plugin ends, and has 2 seconds at most. `does` may be `async`. It is a last chance and no promise: when the tab closes, the browser may stop everything at once. So save as you go |
 | `where` | `"page"` in a web page, `"program"` on a developer's computer |
 | `clock.seconds()`, `clock.date()` | seconds since 1970; the date and time with its zone |
@@ -584,6 +732,7 @@ Put the file into `~/LeafPeekData/plugins`, beside the folders of other plugins.
 - **After a change of the manifest** start LeafPeek again. Until then the old one holds, and the plugin's log says so.
 - **What is wrong with a manifest** stands in LeafPeek's log, `logs/core.log`, such as `the manifest: it needs a "version" of three numbers`. The plugin is then left out.
 - **Its files** lie in `~/LeafPeekData/plugin-data/<name>`, as they are, and you can look into them. They have the same limits there. A file that you put there yourself is not written over: a name that differs from it only in capital letters is refused.
+- **Its database** lies there too. It needs SQLite's program, which `npm ci` and `npm run build:store` make once in the repository's folder. Here the whole file is written anew each time, so changes go over every 5 seconds at most, and on a slow disk less often. `saved()` and `close()` write at once. When another program has changed the file, nothing is written over, and the database is `"over"`. Missing room stands in the plugin's log alone, and not on its page. And the plugin is never started anew for its memory.
 - **An error while the plugin starts** stands in its panel and in its log.
 - **`console.log`** writes into the plugin's log, `logs/plugins/<name>.log`, and never between the messages.
 - **An error in a timer** or in a promise is told in the log, and the plugin goes on.
@@ -622,6 +771,7 @@ test("two kills are counted", () => {
 - **`ended`** is a promise that is kept once the plugin's `end` is over, after `{ type: "goodbye" }`.
 - **Files lie in the computer's memory** in a test. `files` in the third object puts some there before the plugin starts, each a text or a `Uint8Array` by its name, and what `play` gives has `files` as they are afterwards.
 - **`await playInTurn(plugin, messages)`** is for a plugin that waits for something, as one with files does. It waits for the plugin's start, and gives it a message only when it is done with the one before. `play` waits for nothing, and says so when the plugin's function is `async`.
+- **A plugin with a database** is played with `playInTurn` too, once `npm run build:store` has made SQLite's program. The database lies among `files`, as bytes that any SQLite can open. Each change is there after the message that made it, without the second that it takes in LeafPeek. `room` in the third object says how many bytes all files may have together, so a test can see what your plugin does when there is no room. The time of `datetime('now')` is the test's. It stands still within a message, so no statement is ever `"too long"` there.
 - **The game's tables** a test hands over itself. In LeafPeek's repository they lie in `leafpeek/tables/`:
 
 ```js

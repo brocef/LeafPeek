@@ -1,1 +1,1 @@
-What a plugin in JavaScript or TypeScript is written with: LeafPeek hands it the events and values, the tables of the game, the helpers and the formats, and takes what it draws. A function for tests belongs to it.
+What a plugin in JavaScript or TypeScript is written with: LeafPeek hands it the events and values, the tables of the game, the helpers and the formats, files and a [database](tcw://leafpeek.taxonomy/plugin-database) of its own, and takes what it draws. A function for tests belongs to it.

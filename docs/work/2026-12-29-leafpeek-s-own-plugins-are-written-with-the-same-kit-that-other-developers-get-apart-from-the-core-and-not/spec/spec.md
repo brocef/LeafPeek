@@ -321,7 +321,7 @@ There are two steps, and the kit has a word for each:
 
 | What is ended | What is lost |
 |---|---|
-| The plugin, or the process of all plugins | What was not handed over. Small files are handed over at once, so the Tracker loses nothing of them. The Market Analyzer writes an open shop every 10 seconds (`market/src/visits.rs:44`), and the kit hands the database over after each write, but at most every 5 seconds. So **at most the last 15 seconds of an open shop** |
+| The plugin, or the process of all plugins | What was not handed over. Small files are handed over at once, so the Tracker loses nothing of them. The Market Analyzer writes an open shop every 10 seconds (`market/src/visits.rs:44`), and the kit hands over what changed within about a second. So **at most the last 11 seconds or so of an open shop** (corrected on 1 January 2027: this said 15, with the whole database every 5 seconds) |
 | The tab or the browser | Besides, what the reader had not kept yet: usually 1 second, and at most 30 when saving is slow (`keeping.ts`, `EVERY`, `LONGEST`) |
 
 **No half file.** A file goes over as one message, which arrives whole or not at all. The reader compares its length with the one announced, and for a database the first 16 bytes and the number of pages in its header. Only then does it take the old file's place. In the browser's storage one save is one transaction, as today.
@@ -390,7 +390,7 @@ Hostile code can go around the kit and send anything that a browser can send. So
 - **Of one plugin at most 8,000,000 letters are copied into the core between two steps** (added while step 3c was built). Of the drawings beyond that the newest waits for the next step, and lines are only counted. 2,000 drawings of 20,000 Korean letters took up to 93 ms without this, and 22 with it.
 - **Before the plugin has said that it is ready,** only that one message is taken.
 
-**The budget fits the Market Analyzer:** its kit hands the database over at most every 5 seconds, so at most three times in any 10. For plugins from files it comes to at most 150 MB in 10 seconds for all together, since their rooms together are 50 MB. Handing over 100 MB took 16 ms, so that is far from holding up the reader (criterion 5 measures it).
+**The budget fits the Market Analyzer:** its kit hands over only the changed parts, once a second at most (corrected on 1 January 2027: this said the whole database every 5 seconds). For plugins from files it comes to at most 150 MB in 10 seconds for all together, since their rooms together are 50 MB. Handing over 100 MB took 16 ms, so that is far from holding up the reader (criterion 5 measures it).
 
 **The guard is not out of the plugin's reach.** It shares the plugins' process. A plugin cannot change it or get around it, but it can fill the memory or the guard's queue, and so end the guard together with itself. That costs no more than what the next part describes: all plugins end, and ours come back.
 
@@ -456,7 +456,7 @@ This can stop a plugin from a file that did nothing wrong. The player can start 
 
 **The page says how often** a plugin was started again since the reader began: "Started again 6 times." The log says why each time: silent, hanging, or what the guard ended it for. Without this nobody would learn of a real fault, since silence turns off none of ours.
 
-**What this costs:** one of ours that fills its memory goes on for ever, and takes the others with it each time. Up to 15 seconds of an open shop are lost each time. That is a fault that we have to mend.
+**What this costs:** one of ours that fills its memory goes on for ever, and takes the others with it each time. Up to some 11 seconds of an open shop are lost each time. That is a fault that we have to mend.
 
 **Rejected:**
 
@@ -670,7 +670,7 @@ This is too much for one item. The plan stage should make an item of each step. 
 - **A drawing that is a step late.** Labels in a shop could show for a moment what no longer holds. The core already hides a shape that follows a row that has gone. The Market Analyzer's books of shops are run with answers that come late.
 - **A very busy computer.** At a load of about 130 on 18 cores the plugins' process got almost no time, and ours did not come back within 10 seconds. If each look of the reader is late, none counts, and an end is noticed only after 30 seconds.
 - **Two databases' worth of memory.** The plugin holds the database, and the reader holds its file for the browser's storage. That is so today too, but then in one program. With 100 MB it is 200 MB. The trial of section 12 measures it.
-- **All plugins share a process,** so a plugin from a file can interrupt ours, once for each time that the player starts it. The open shop's last 15 seconds are then lost, and nothing is noted for the few seconds until ours run again. Only a second domain for each plugin might separate them, and that was not tried.
+- **All plugins share a process,** so a plugin from a file can interrupt ours, once for each time that the player starts it. The open shop's last 11 seconds or so are then lost, and nothing is noted for the few seconds until ours run again. Only a second domain for each plugin might separate them, and that was not tried.
 - **The guard is one more worker for each plugin.** Its memory is in the gate's limit.
 - **A browser weakens or changes the sandbox.** The test of criterion 1 runs with every new Chromium that the tests get. The way out is a second domain.
 - **SQLite as a program of its own** has not been built yet. Its size is assumed to be about 1 MB before compression. It is loaded only for a plugin that asks for a database.

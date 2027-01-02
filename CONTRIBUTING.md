@@ -76,12 +76,12 @@ cannot start the script that `rust/.cargo/config.toml` names: `AR_wasm32_unknown
 
 **SQLite for the plugin kit** is a small program of its own, from `rust/kit-store/`. `npm run build:store` makes it, into `web/plugin-kit/built/plugin-store.wasm`, which Git ignores: another Clang gives other bytes. `npm test` makes it too, where the computer can, and leaves out the tests that need it where it cannot.
 They are also left out while the program is older than what it is made from, and the output says so: run `npm run build:store` after a change in `rust/kit-store/`.
-A plugin gets it in a browser and in a test (`leafpeek.database` with `playInTurn`), and not yet under `leafpeek run`.
+A plugin gets it in a browser, in a test (`leafpeek.database` with `playInTurn`) and under `leafpeek run`, which needs `npm run build:store` once.
 
 - **Its tests** in `rust/kit-store/tests/` run on the computer itself (`cargo dev test kit-store`). What only WebAssembly has, its size and its memory, is in `tests/node/plugin-store.test.mjs`, which builds the program first.
 - **What a plugin calls** is in `web/plugin-kit/src/database.ts` and the files beside it whose names begin with `database`. `tests/plugin-database.json` holds what a database answers, for every place where a plugin runs: a new rule gets a case there.
 - **The whole way in a browser** is in `tests/browser/plugin-database.test.mjs`, in Chromium, Firefox and WebKit: the same cases, ends in the middle, a full database, and one of 120 MB.
-- **How changes reach LeafPeek** is played in orders by chance, with LeafPeek's own reader at the other end (`leafpeek-dev kit-reader`), in `web/plugin-kit/test/database-orders.test.ts`. After a change of `database-saving.ts` or of the reader's side
+- **How changes reach LeafPeek** is played in orders by chance, with LeafPeek's own reader at the other end (`leafpeek-dev kit-reader`) and with a folder of the disk, as with Node, in `web/plugin-kit/test/database-orders.test.ts`. After a change of `database-saving.ts` or of the reader's side
   (`rust/web/src/shut_in/own_files/database.rs`) play it for a minute with other orders, in `web/plugin-kit/`: `LEAFPEEK_DATABASE_SECONDS=60 npx vitest run test/database-orders.test.ts`. A failure names its `LEAFPEEK_DATABASE_SEED`.
 - **After a change there** run both. `node tests/browser/measure/store.mjs` measures how long it takes to find the changed parts of a large database.
 

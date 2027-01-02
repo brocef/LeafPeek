@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { manifestOf } from "@leafpeek/plugin-kit/running";
 import { event, play, playInTurn, state, tableTexts } from "@leafpeek/plugin-kit/testing";
+import { notForTests } from "../../tools/build-store.mjs";
 
 const TREE = join(import.meta.dirname, "..", "..");
 const EXAMPLES = join(TREE, "examples", "plugins");
@@ -29,6 +30,10 @@ const fileOf = (code) => `${said(code).name.replaceAll("_", "-")}.js`;
 const row = (name, price, y, more = {}) => ({ name, id: null, category: null, count: 1, per_bundle: 1, price, sold: false, place: [10, y, 100, 20], ...more });
 const SHOP = { title: null, seller: null, rows: [row("Red Potion", 90, 5), null, row("Opal", 9000, 25), row("Leaf", 500, 45, { per_bundle: 100, place: null }), row("Red Potion", 1, 65, { sold: true })] };
 
+/** Why a plugin with a database cannot be played here, or null. */
+const noStore = notForTests();
+const isLeftOut = (code, t) => { const is = said(code).database === "true" && noStore !== null; if (is) t.diagnostic(`${said(code).name} is LEFT OUT. ${noStore}`); return is; };
+
 /** What each example shows after three kills at level 12 beside an open shop and what it was told besides, and the settings that it is given for that. */
 const SHOWN = {
   "price-watch.js": {
@@ -45,6 +50,15 @@ const SHOWN = {
     check: ({ panel }, files) => {
       assert.deepEqual(panel[1].rows.map(({ cells }) => cells.slice(0, 2)), [["Leaf", "800"], ["Red Potion", "done"]]);
       assert.deepEqual(files, { "list.json": '[{"name":"Leaf","left":800},{"name":"Red Potion","left":0}]' });
+    },
+  },
+  "boss-log.js": {
+    settings: {},
+    told: ["Made-up King", " Made-up Queen", "Made-up King", " "].map((text) => ({ type: "input", id: "add", text })),
+    check: ({ panel }, files) => {
+      const at = Date.parse("2026-01-01T12:00:00Z") / 1000;
+      assert.deepEqual(panel.at(-1).rows.map(({ cells }) => cells).sort(), [["Made-up King", { number: 2 }, { time: at }], ["Made-up Queen", { number: 1 }, { time: at }]]);
+      assert.ok(files["bosses.sqlite3"] instanceof Uint8Array);
     },
   },
   "npc-value.js": {
@@ -80,24 +94,24 @@ async function runs(file) {
   assert.ok(SHOWN[name], `${name} is new: say in SHOWN what it has to show`);
   const manifest = said(read(file));
   for (const needed of ["name", "title", "version", "kit", "reads"]) assert.ok(needed in manifest, `${name} has no ${needed}`);
-  const { last, log, files } = await playInTurn(pathToFileURL(file), [...EVENING, ...(SHOWN[name].told ?? []), NOW], { settings: SHOWN[name].settings, files: SHOWN[name].files, tables: tablesOf(read(file)) });
+  const { last, log, files } = await playInTurn(pathToFileURL(file), [...EVENING, NOW, ...(SHOWN[name].told ?? []), NOW], { settings: SHOWN[name].settings, files: SHOWN[name].files, tables: tablesOf(read(file)) });
   assert.deepEqual(log, []);
   SHOWN[name].check(last, files);
 }
 
-test("each plugin in examples/plugins/ draws", async () => {
+test("each plugin in examples/plugins/ draws", async (t) => {
   const files = readdirSync(EXAMPLES).filter((name) => name.endsWith(".js"));
   assert.ok(files.length > 0);
   for (const name of files) {
-    await runs(join(EXAMPLES, name));
+    if (!isLeftOut(read(join(EXAMPLES, name)), t)) await runs(join(EXAMPLES, name));
     assert.ok(read(join(EXAMPLES, "README.md")).includes(`\`${name}\``), `the README does not name ${name}`);
   }
 });
 
 test("each plugin in the guide draws", async (t) => {
-  assert.equal(plugins.length, 5);
+  assert.equal(plugins.length, 6);
   const folder = folderFor(t);
-  for (const code of plugins) await runs(join(folder, fileOf(code)));
+  for (const code of plugins) if (!isLeftOut(code, t)) await runs(join(folder, fileOf(code)));
   for (const name of readdirSync(EXAMPLES).filter((name) => name.endsWith(".js"))) assert.equal(`${plugins.find((code) => fileOf(code) === name)?.trimEnd()}\n`, read(join(EXAMPLES, name)), "the guide shows the file as it is");
 });
 
@@ -125,6 +139,28 @@ test("what the player puts on the shopping list is there the next time, and what
   assert.deepEqual(files, { "list.json": '[{"name":"Brown Skullcap","left":100},{"name":"Red Potion","left":100}]' });
   const next = await playInTurn(pathToFileURL(file), [NOW, { type: "click", id: "delete Brown Skullcap" }], { ...given, files });
   assert.deepEqual([next.drawings[0].panel[1].rows.length, next.files], [2, { "list.json": '[{"name":"Red Potion","left":100}]' }]);
+});
+
+test("the boss log has its kills the next time, sums up the old ones, and leaves alone what a newer one wrote", { skip: noStore ?? false }, async () => {
+  const file = pathToFileURL(join(EXAMPLES, "boss-log.js")), name = "bosses.sqlite3", killed = (text) => ({ type: "input", id: "add", text }), rowsOf = ({ panel }) => panel.at(-1).rows.map(({ cells }) => cells);
+  const at = (date) => ({ date: `${date}T12:00:00+00:00` }), time = (date) => ({ time: Date.parse(`${date}T12:00:00Z`) / 1000 });
+  const first = await playInTurn(file, [NOW, killed("King"), killed("Queen"), { type: "click", id: "back" }], at("2026-01-01"));
+  assert.deepEqual([rowsOf(first.last), first.log], [[["King", { number: 1 }, time("2026-01-01")]], []]);
+  const second = await playInTurn(file, [NOW, killed("King")], { ...at("2026-12-01"), files: first.files });
+  assert.deepEqual(rowsOf(second.drawings[0]), [["King", { number: 1 }, time("2026-01-01")]]);
+  assert.deepEqual(rowsOf(second.last), [["King", { number: 2 }, time("2026-12-01")]]);
+  const third = await playInTurn(file, [NOW], { ...at("2027-06-01"), files: second.files });
+  assert.deepEqual(rowsOf(third.last), [["King", { number: 2 }, time("2026-12-01")]]);
+  const last = await playInTurn(file, [NOW], { ...at("2028-06-01"), files: third.files });
+  assert.deepEqual([rowsOf(last.last), last.log], [[["King", { number: 2 }, "long ago"]], []]);
+  // What a later version wrote
+  const { files } = await playInTurn(async ({ database }) => { const db = await database.open(name); db.run("pragma user_version = 2"); await db.close(); }, [], { files: last.files });
+  const old = await playInTurn(file, [NOW], { files });
+  assert.match(old.last.panel[0].text, /A newer Boss Log/);
+  assert.deepEqual(old.files[name], files[name]);
+  // Without room the player is told, and the log stays empty
+  const full = await playInTurn(file, [NOW, ...Array.from({ length: 400 }, (_, number) => killed(`Made-up boss ${number}`.padEnd(40, "x")))], { room: 40_000 });
+  assert.equal(full.last.panel[1].text, "There is no room for more kills");
 });
 
 test("the guide's lines for a file that is refused tell the player why", async () => {
