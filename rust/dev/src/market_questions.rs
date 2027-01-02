@@ -770,7 +770,7 @@ mod tests {
     #[test]
     fn the_kept_questions_have_the_answers_of_today() -> Result<(), String> {
         let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/test");
-        for (name, least) in [("market-listed-cases.jsonl", 150), ("market-checks-cases.jsonl.gz", 400)] {
+        for (name, least) in [("market-listed-cases.jsonl", 150), ("market-checks-cases.jsonl.gz", 400), ("market-hovers-cases.jsonl.gz", 700)] {
             let text = crate::gzip::text(&kept.join(name))?;
             let (mut answering, mut asked) = (Answering::default(), 0);
             for line in text.lines() {

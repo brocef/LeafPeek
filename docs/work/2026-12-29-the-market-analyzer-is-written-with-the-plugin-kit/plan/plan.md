@@ -477,7 +477,7 @@ When the player points at a piece of equipment, the game opens a box with its de
 
 **10,000 answers, of them:**
 
-- **3,600 steps `look over`.** A made-up shop as in 4a, where many rows look alike: same name and price, the same name at another price, names cut short with "...". The mouse rests on a row, goes to its right end, to the next row, or between two. The box says where it is by the hand, by itself, or moved by the screen's edge, and covers rows. While it is open the list is scrolled, a row sells or goes, the bar stops to read, another window lies over some rows, or another shop is opened. The same box stays when the page was turned.
+- **3,600 steps `look over`.** A made-up shop as in 4a, where many rows look alike: same name and price, the same name at another price, names cut short with "..." (no such row can be a piece's: the equipment table has no such name). The mouse rests on a row, goes to its right end, to the next row, or between two. The box says where it is by the hand, by itself, or moved by the screen's edge, and covers rows. While it is open the list is scrolled, a row sells or goes, the bar stops to read, another window lies over some rows, or another shop is opened. The same box stays when the page was turned.
 - **2,400 steps of `under`.** An item stays for some pictures, reads in part, closes, comes back within and after two seconds, and is followed by another one or a box of which nothing reads. Reasons, rows and slots come from a few, so that the same ones meet again.
 - **4,000 of the functions:** those of the book, and those that no book asks: `numbers` (what a value of the reader becomes, whether it fits, needs a check and can be called so), `agree`, `two_sights`, `codes`, and `one_named` of 4a asked with names cut short and with numbers without a name.
 - **Two steps that no book has,** `ask hovers` and `ask under`: what the other questions do not say, such as `row_at`, `waits` for another hover, `told_of`, `is_of`, `name` and `spoke_against`.
@@ -488,7 +488,7 @@ When the player points at a piece of equipment, the game opens a box with its de
 
 1. `Hover.row`: two rows that look alike are told apart by their price, and not by their place.
 2. `Hover.row`: with the hand known, nobody asks whether another window may lie over the list.
-3. `look`: a hover goes on although the rows under it changed between its two pictures.
+3. `#follow`: a hover goes on although the rows under it changed between its two pictures. (`look` asks the same again, and there nothing can notice it.)
 4. `look`: while the page is not known, a row counts that only one of the two pictures read.
 5. `see`: a hover still waits for its row after the page was turned.
 6. `look`: a description that was there before the page was turned belongs to a row.

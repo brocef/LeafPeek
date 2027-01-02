@@ -20,6 +20,19 @@ test("the book: 154 runs of hovers over a shop's list, 110 of the item under the
   expect(Object.keys(RUNS).map((of) => book.lines.filter(({ line }) => line.of === of).length)).toEqual([154, 110]);
 }, 60_000);
 
+/**
+ * Each is the shortest question that noticed a fault which was planted in the plugin and which the book did not notice, with the answer of the version in Rust: most by chance, some by hand. The file is packed, as the
+ * answer books are; market-checks.test.ts says how a question is added.
+ */
+test("questions that notice what the book does not", () => {
+  const least = {
+    "hovers: look over": 524, "hovers: forget hovers": 4, "hovers: ask hovers": 28, "under: see under": 87, "under: follow under": 24, "under: miss": 58, "under: forget under": 4, "under: see box": 23,
+    "under: speaks against": 25, "under: pause": 9, "under: ask under": 33, agree: 4, codes: 4, every_code: 2, name_covered: 2, not_read: 4, numbers: 9, one_named: 7, stats_text: 2, two_sights: 3, unread_box: 1,
+  };
+  expect(played(written("market-hovers-cases", new URL("market-hovers-cases.jsonl.gz", import.meta.url)), { answers: ALL, least })).toEqual({ right: least, wrong: [] });
+  expect(Object.keys(ANSWERS).filter((name) => !(name in least))).toEqual([]);
+});
+
 const QUESTIONS = process.env.LEAFPEEK_MARKET_QUESTIONS;
 
 test.skipIf(QUESTIONS === undefined)("10,000 questions by chance, which `cargo dev market-questions hovers <seed> 10000 <file>` writes: left out without LEAFPEEK_MARKET_QUESTIONS=<file>", () => {
