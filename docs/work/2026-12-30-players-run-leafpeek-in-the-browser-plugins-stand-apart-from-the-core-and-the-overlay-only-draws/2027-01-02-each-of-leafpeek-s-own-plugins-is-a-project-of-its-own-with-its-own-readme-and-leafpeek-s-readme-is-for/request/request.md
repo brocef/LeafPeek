@@ -30,3 +30,12 @@ The owner, on 2 January 2027: "Another thing that I want to do is actually treat
 - leafpeek.work/2026-12-29-nothing-in-the-core-knows-leafpeek-s-own-plugins: the other direction, the core's side
 - leafpeek.work/2027-01-02-leafpeek-keeps-what-it-knows-of-the-game-and-the-debugger-shows-that-in-place-of-what-the-newest-picture: the interface for plugins is designed there. What changes in it must not change a plugin's project
 - leafpeek.work/2026-12-29-the-market-analyzer-is-written-with-the-plugin-kit
+
+## Added 2027-01-02: how to build a plugin
+
+The owner: "We should definitely have a section in the repo README.md on how to build a plugin. Probably should be its own file for a detailed explanation and we link to it from the README."
+
+- **The README has a section on building a plugin:** short, with a first plugin that really runs, and a link to the detailed explanation.
+- **The detailed explanation is a file of its own.** It leads somebody from nothing to a plugin that works and is tested, step by step.
+- **To settle in the spec:** how it stands to what is there already (`docs/plugins.md`, which is a long reference, `guides/` and `examples/plugins/`), so that nothing is explained twice. Whoever has never seen LeafPeek has to find the one place to begin.
+- **The code in it is run by a test,** so that it cannot become wrong unnoticed.
