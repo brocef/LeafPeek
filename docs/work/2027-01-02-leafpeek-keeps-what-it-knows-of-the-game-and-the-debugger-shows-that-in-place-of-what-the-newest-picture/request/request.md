@@ -37,3 +37,12 @@ The owner in chat, 2 January 2027.
 
 - leafpeek.work/2026-12-13-debugger-overlay-keep-drawing-what-was-read-before-when-the-mouse-covers-it-from-the-game-state: what the Debugger remembers today, and its rules
 - leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages/2026-12-06-name-every-inventory-item-by-its-picture-using-osms-data-explorer-s-item-icons: names every item whose picture is its own. Scrolls of one tier stay "one of some 52", so for them this item is what gives the name
+
+## Added 2027-01-02: a setting of the Debugger
+
+The owner: "Actually, maybe it makes sense to allow both to be shown depending on the configuration, but the default debugger configuration should show the remembered values reconciled against the visible ones. And if we flip a setting, it'll just show what screen parsing identifies."
+
+Decided with it:
+
+- **By default** the Debugger shows what is known: the remembered values, brought into agreement with what is visible now. Where the two disagree, what is visible now counts, and the remembered value goes.
+- **A setting of the Debugger** shows only what reading the newest picture gives, with nothing remembered. Then it also leaves out what the Debugger remembers today under the mouse.
