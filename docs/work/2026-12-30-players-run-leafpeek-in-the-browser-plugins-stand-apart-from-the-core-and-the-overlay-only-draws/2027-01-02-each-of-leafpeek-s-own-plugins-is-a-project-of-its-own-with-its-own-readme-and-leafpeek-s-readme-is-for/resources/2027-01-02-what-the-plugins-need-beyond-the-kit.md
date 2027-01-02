@@ -1,5 +1,7 @@
 # What LeafPeek's own plugins need beyond the public plugin kit
 
+**Since this list was made** step 6a of the Market Analyzer's move (`be940070f`) came into main. `plugins/test/market-reader.ts:4-9` and `market-store-damaged.test.ts:4` import six modules of the kit's inside for a database that a test holds. The spec, section 3, has them (`databasesOn`). And `NOTICES` is not the Tracker's alone: its second pattern serves the Market Analyzer's book `market-played.jsonl.gz` too.
+
 Lines are those of commit 290ac815d. "The public kit" is what `web/plugin-kit/package.json:7-20` exports: `@leafpeek/plugin-kit` (types alone), `/testing`, and `/running`, which its own first line says is not for plugins (`web/plugin-kit/src/running.ts:1`).
 
 **How it was searched.** With `git grep` over every tracked file, and not by samples: (1) every `from`, `import` and `import(` with its text in `plugins/` but for `plugins/built/`; (2) every path there that begins with `../` and leads to `web`, `rust`, `leafpeek`, `docs`, `tools`, `tests`, `guides` or `tasks`, and every `new URL(`, `import.meta`, `readFile`, `process.` and `node:`; (3) every path that a helper `read("…")` is given; (4) every comment there that names Rust, Python, the browser, the overlay or a document; (5) outside `plugins/`, without `docs/work/` and the books themselves: `plugins/`, `@leafpeek/plugins`, the names of the four plugins, of their books, and of `bundled-plugins`.
