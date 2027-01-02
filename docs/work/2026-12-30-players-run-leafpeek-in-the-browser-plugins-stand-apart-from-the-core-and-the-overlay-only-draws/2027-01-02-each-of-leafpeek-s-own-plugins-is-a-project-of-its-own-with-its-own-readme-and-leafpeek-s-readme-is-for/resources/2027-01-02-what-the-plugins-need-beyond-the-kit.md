@@ -14,6 +14,7 @@ Lines are those of commit 290ac815d. "The public kit" is what `web/plugin-kit/pa
 |---|---|---|
 | `plugins/market_analyzer/plugin.waiting.yaml`, `without_game` | a field of the manifest that the kit and the core refuse to anybody else (`web/plugin-kit/src/declared.ts:33`, `docs/plugins.md:77`) | (a) or (c): step 12 of the parent item, `2026-12-29-nothing-in-the-core-knows-…`, decides. The one special field |
 | `plugins/market_analyzer/hovers.ts:57-58` | the 24 reasons that a report takes, those of `rust/telling/src/readings_file.rs:16` | (a) as a type |
+| `readable` in `plugins/market_analyzer/store/before.ts:37` (branch `market-6b-asks`) | which row of an answer of the database holds a value that the kit cannot give: a whole number beyond 2^53 − 1, a text that is no UTF-8, bytes. The kit refuses the whole answer and names no row (`rust/kit-store/src/answers.rs:59-71`), so the plugin asks again for halves until the row stands alone | (a): the error names the row, or the answer leaves it out and says so. Any plugin with a database has the gap |
 | `plugins/debugger/unread.ts:50-90` | words for each part and code of LeafPeek's own readers, those of `leafpeek/reasons.yaml` | words (b), the list of codes (a) |
 | `plugins/debugger/areas.ts:10`, `items.ts:20` | which area belongs to which reader | (a): the names are in the kit, the list only inside |
 | `plugins/debugger/unread.ts:22,26,41` | LeafPeek's limits of a drawing, written as numbers | there already: `leafpeek.limits` has those of a whole drawing. What a check cannot say stays a number with a test |
@@ -121,6 +122,6 @@ Lines are those of commit 290ac815d. "The public kit" is what `web/plugin-kit/pa
 ## In short
 
 1. **The code is clean.** Nothing has to be taken out of it to cut the projects.
-2. **The kit lacks seven things for tests and the build:** the game's tables, SQLite's program in its package, books as whole lines, a plugin run by hand, the lists of values, readers, codes and reasons, what a manifest says, and a build.
+2. **The kit lacks seven things for tests and the build:** the game's tables, SQLite's program in its package, books as whole lines, a plugin run by hand, the lists of values, readers, codes and reasons, what a manifest says, and a build. For the code it lacks one: which row of a database's answer cannot be given.
 3. **Three places know how the core works inside:** the Tracker knows when a page reads no inventory, the Market Analyzer knows what the overlay's own line says and how much fits into it, and `without_game` is a field for LeafPeek's plugins alone.
 4. **The kit knows one plugin's words:** the Tracker's notice in `book.ts:145`.
