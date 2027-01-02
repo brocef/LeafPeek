@@ -13,3 +13,9 @@ Players on the official site can load, change and remove plugins of their own. W
 ## Origin
 
 The owner on 2 January 2027: "we need to let people actually use their own plugins in the production website."
+
+## Added 2027-01-02: other players' names
+
+- **A plugin from a file may see other players' names after a plain warning.** The owner said so on 29 December 2026. It was not carried out yet: the switch in the code still waits for that decision.
+- **It is turned on together with going online,** not before, since the site's texts have to say it.
+- **It does not open what a party shares.** What a page hands to a plugin from other members of a party stays kept from a plugin from a file.
