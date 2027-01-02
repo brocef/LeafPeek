@@ -192,7 +192,7 @@ Measured in step 11 with the four real plugins, in Chrome on the Windows PC and 
 
 - **The Rust version finds the old file as it was on the day of the change.** What was recorded since stays in the new file, unseen by it.
 - **For that, the old file is kept for 14 days,** longer than the change itself needs it. It costs some 8 MB, and sellers' names stay that much longer.
-- **Forward again:** as long as the old file is there, each start looks into it for visits with a higher number than the last one that came over. They come over like the others, under new numbers, before anything new is written. The 14 days then begin anew.
+- **Forward again:** as long as the old file is there, each start looks into it for visits, and for shops without a name, with a higher number than the last of their kind that came over (`came` notes both). They come over like the others, under new numbers, before anything new is written. Your shops that are being stocked have no number, so their list is compared. The 14 days then begin anew.
 - **Not exact after that:** the Rust version did not know what was recorded in between, so a sale seen in both times can count twice.
 - **After 14 days** the Rust version would begin with no records. The new file is not touched by it.
 
@@ -219,7 +219,7 @@ Step 13, when the new version has been on the site for 7 days, nobody had to go 
 9. **"To sell".** When the window closes or moves, its lines are gone within 5 ms at 95 of 100, and within 50 where a visit is written in the same moment.
 10. **An end at any moment.** After it in an open shop, at most 15 seconds are missing, but for shops opened while an old store is changed. After it in each case of section 5, the next start is as the table says.
 11. **Limits** of section 4, with the numbers in the item.
-12. **Back and forward.** The new version, then the Rust version, then the new one again, on one folder: the Rust version has every visit from before, and the new one then has every visit of all three times once. Then the old file goes after 14 days.
+12. **Back and forward.** The new version, then the Rust version, then the new one again, on one folder: the Rust version has every visit from before, and the new one then has every visit, every shop without a name and every shop being stocked of all three times once. One run records only a shop without a name while back. Then the old file goes after 14 days.
 13. **Settings.** A settings file of today, with changed values, holds after the change, and after going back.
 14. **Without a game.** The two panels are not there, prices can be looked up, and both come with the first picture.
 15. **The owner's own records,** on their computer: both versions give the same values. Only counts leave the computer.
