@@ -1,0 +1,246 @@
+// What was seen, on its way into the database: visits, looks at shops without a name, notes that a shop is being stocked, and channels that were learned later. After `write_all` in rust/market/src/analyzer.rs.
+//
+// A change is made at once, and LeafPeek has it only later. Until the kit's `saved()` says so, what was written is kept in memory too. So there are two lists: what waits to be written, and what is written and not saved. Both are lost
+// when the page is closed, and the player is told how many they are.
+//
+// - **No room, or a statement that took too long:** it waits, with all after it, since a visit's sales are worked out from the same shop's visit before it. It is tried again after a while.
+// - **The database is over,** since somebody else changed the file or SQLite broke: it is opened again as LeafPeek has it, which can be an older state. All that was not saved is written anew. Each write looks whether the store still has
+//   the visit, so none is there twice (store/writing.ts).
+// - **Any other error is the visit's own:** it is dropped, or it would hold up the rest for good.
+//
+// Nothing here asks what time it is, and nothing throws.
+import type { Database, LeafPeek } from "@leafpeek/plugin-kit";
+import type { OneLook } from "./looks.js";
+import { stockedShops } from "./store/before.js";
+import { openStore, problemOf } from "./store/opening.js";
+import { type Items, writeChannel, writeLook, writeStocked, writeVisit } from "./store/writing.js";
+import type { Visit } from "./visit.js";
+import type { Shop, ToWrite } from "./visits.js";
+
+/** Seconds after which it is tried again, by the computer's clock. */
+export const AGAIN = 10;
+
+/** Why something is not saved yet: the kit's word, or "not opened" for a file that cannot be used as it is. */
+export type Trouble = NonNullable<ReturnType<typeof problemOf>> | "not opened";
+
+/** One thing that is written. A visit that is being stocked is only noted, and has a record from its opening on. */
+type One =
+  | { readonly does: "visit"; readonly what: Visit; readonly ended: boolean }
+  | { readonly does: "note" | "channel"; readonly what: Visit }
+  | { readonly does: "look"; readonly what: OneLook };
+
+/** Visits and notes in the order in which they came, then looks, then channels: those only of visits that the store has. */
+const RANK = { visit: 0, note: 0, look: 1, channel: 2 } as const;
+const isSame = (one: One, other: One): boolean => one.what === other.what && (one.does === other.does || RANK[one.does] + RANK[other.does] === 0);
+
+/** One that was written. */
+interface Written { readonly one: One; /** How many writes there were with this one. */ readonly made: number }
+
+export interface ForRecords extends Pick<LeafPeek, "database" | "files"> {
+  readonly items: Items;
+  /** A line for the plugin's log. */
+  log(line: string): void;
+  /**
+   * The store was opened, for the first time or again. It is called before anything is written.
+   *
+   * @param stocked the own shops that it has as being stocked
+   * @param unsaved every visit that is not saved, the oldest first: `Visits.toldLate` needs also those that were written already
+   */
+  opened(stocked: readonly Shop[], unsaved: readonly Visit[]): void;
+}
+
+export class Records {
+  readonly #of: ForRecords;
+  #db: Database | null = null;
+  /** While it is being opened. */
+  #opening: Promise<void> | null = null;
+  #waits: One[] = [];
+  /** In the order in which each was first written since it was last saved. */
+  #written: Written[] = [];
+  /** How many writes there were. */
+  #made = 0;
+  /** When something was refused last, and why: until `AGAIN` is over nothing is tried. */
+  #refused: { readonly when: number; readonly why: Trouble } | null = null;
+  /** The same of the hand-over to LeafPeek. */
+  #unsaved: { readonly when: number; readonly why: Trouble } | null = null;
+  /** When it was opened last, or was tried to be. */
+  #tried = -Infinity;
+  /** What was dropped and did not come again. */
+  #lost: One["what"][] = [];
+  #isClosed = false;
+  /** The newest time that it was told. */
+  #now = 0;
+
+  constructor(of: ForRecords) { this.#of = of; }
+
+  /** The store, for questions. null while it is not open. */
+  get db(): Database | null { return this.#db; }
+
+  /** How many visits and looks are not saved: they are lost if the page is closed now. A note and a channel are none. */
+  get unsaved(): number { return new Set([...this.#written.map(({ one }) => one), ...this.#waits].filter(({ does }) => does === "visit" || does === "look").map(({ what }) => what)).size; }
+
+  /** How many could not be written at all. */
+  get lost(): number { return this.#lost.length; }
+
+  /** What is wrong now; null when all goes well. */
+  get trouble(): Trouble | null { return this.#refused?.why ?? this.#unsaved?.why ?? null; }
+
+  /** Opens the store, for the first time. Kept when it was tried: where that failed, all that comes waits, and it is tried again. */
+  open(now: number): Promise<void> {
+    this.#now = now;
+    return this.#open();
+  }
+
+  /**
+   * Writes what came, after what still waits. What cannot be written now waits.
+   *
+   * Call it with every picture, also with nothing: what waits is tried again then.
+   *
+   * @param now by the computer's clock
+   */
+  take(visits: readonly ToWrite[], look: OneLook | null, now: number): void {
+    this.#now = now;
+    for (const [visit, ended] of visits) {
+      if (visit.stocking) this.#wait({ does: "note", what: visit });
+      else if (visit.recorded) this.#wait({ does: "visit", what: visit, ended });
+    }
+    if (look) this.#wait({ does: "look", what: look });
+    this.#goOn();
+  }
+
+  /** Writes the channels of visits that began before it was known. */
+  place(visits: readonly Visit[], now: number): void {
+    this.#now = now;
+    for (const what of visits) this.#wait({ does: "channel", what });
+    this.#goOn();
+  }
+
+  /**
+   * The plugin ends. Writes what is left, once more also where it was refused just now, and closes the store.
+   *
+   * @param visits the visit of a shop that is still open, as ended
+   */
+  async close(visits: readonly ToWrite[], look: OneLook | null, now: number): Promise<void> {
+    await this.#opening;
+    this.#refused = null;
+    this.take(visits, look, now);
+    // It can be over now, or since the last picture: then it is opened once more
+    for (let again = true; ; again = false) {
+      if (!this.#db && this.#waits.length > 0) await (this.#opening ?? this.#open());
+      const db = this.#db;
+      try {
+        await db?.close();
+        if (db) this.#written = [];
+        break;
+      } catch (error) {
+        if (again && problemOf(error) === "over") {
+          if (this.#db === db) this.#ends();
+          continue;
+        }
+        this.#of.log(`the newest records could not be kept: ${String(error)}`);
+        break;
+      }
+    }
+    [this.#db, this.#isClosed] = [null, true];
+    const many = this.unsaved + this.lost;
+    if (many > 0) this.#of.log(`${many} shop visit${many === 1 ? "" : "s"} could not be kept`);
+  }
+
+  /** One that waits already comes to the end, as in Rust. */
+  #wait(one: One): void {
+    this.#waits = [...this.#waits.filter((other) => !isSame(one, other)), one];
+    this.#lost = this.#lost.filter((what) => what !== one.what); // it is tried again
+  }
+
+  #isOver(since: number): boolean { return Math.abs(this.#now - since) >= AGAIN; } // the clock can be set back
+
+  #goOn(): void {
+    if (this.#isClosed) return;
+    if (!this.#db) {
+      if (!this.#opening && this.#isOver(this.#tried)) void this.#open();
+      return;
+    }
+    if (this.#refused && !this.#isOver(this.#refused.when)) return;
+    this.#refused = null;
+    const before = this.#made;
+    this.#writes(this.#db);
+    if (this.#db && (this.#made > before || (this.#unsaved && this.#isOver(this.#unsaved.when)))) this.#save(this.#db);
+  }
+
+  /** Writes all that waits, up to the first that has to wait on. */
+  #writes(db: Database): void {
+    for (const one of [...this.#waits].sort((first, second) => RANK[first.does] - RANK[second.does])) {
+      try {
+        this.#write(db, one);
+      } catch (error) {
+        const why = problemOf(error);
+        if (why === "over") return this.#ends();
+        if (why === "full" || why === "too long" || why === "too much") {
+          this.#refused = { when: this.#now, why };
+          return;
+        }
+        if (one.does !== "channel") this.#lost.push(one.what);
+        this.#of.log(`a ${one.does === "look" ? "look at a shop" : "shop visit"} could not be written: ${String(error)}`);
+      }
+      this.#waits = this.#waits.filter((other) => other !== one);
+    }
+  }
+
+  #write(db: Database, one: One): void {
+    const { items } = this.#of;
+    switch (one.does) {
+      case "visit": writeVisit(db, items, one.what, one.ended); break;
+      case "note": writeStocked(db, one.what); break;
+      case "look": writeLook(db, items, one.what); break;
+      case "channel": writeChannel(db, one.what);
+    }
+    const its: Written = { one, made: (this.#made += 1) }, at = this.#written.findIndex(({ one: other }) => isSame(other, one));
+    // It keeps its place, but for a shop that was stocked and is open now: its record comes after all that was written since the note
+    if (at >= 0 && this.#written[at]!.one.does === one.does) this.#written[at] = its;
+    else this.#written = [...this.#written.filter((_, place) => place !== at), its];
+  }
+
+  /** Asks LeafPeek to have all that was written so far. */
+  #save(db: Database): void {
+    const made = this.#made;
+    db.saved().then(() => {
+      if (this.#db !== db) return;
+      this.#written = this.#written.filter((one) => one.made > made);
+      this.#unsaved = null;
+    }, (error: unknown) => {
+      if (this.#db !== db) return;
+      const why = problemOf(error);
+      if (why === "over") this.#ends();
+      else this.#unsaved = { when: this.#now, why: why ?? "not saved" };
+    });
+  }
+
+  /** Nothing can be done with the database any more. What is not saved is written anew once it is open again, before all that waited, and with the newest that is known of each. */
+  #ends(): void {
+    this.#db = null;
+    const newest = (one: One): One => this.#waits.find((other) => isSame(other, one)) ?? one, again = this.#written.map(({ one }) => newest(one));
+    this.#waits = [...again, ...this.#waits.filter((one) => !again.includes(one))];
+    [this.#written, this.#unsaved] = [[], null];
+    this.#refused = { when: this.#now, why: "over" };
+    if (!this.#isClosed && this.#isOver(this.#tried)) void this.#open();
+  }
+
+  #open(): Promise<void> {
+    this.#tried = this.#now;
+    return (this.#opening = this.#opens().finally(() => { this.#opening = null; }));
+  }
+
+  async #opens(): Promise<void> {
+    await null; // what the plugin is doing comes first, such as its drawing
+    try {
+      const db = await openStore(this.#of, (line) => this.#of.log(line)), stocked = stockedShops(db);
+      [this.#db, this.#refused] = [db, null];
+      this.#of.opened(stocked, this.#waits.flatMap((one) => (one.does === "visit" || one.does === "note" ? [one.what] : [])));
+      this.#goOn();
+    } catch (error) {
+      const why = problemOf(error) ?? "not opened";
+      if (this.#refused?.why !== why) this.#of.log(`the market records could not be opened: ${String(error)}`);
+      this.#refused = { when: this.#now, why };
+    }
+  }
+}

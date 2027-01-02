@@ -1,0 +1,216 @@
+// The Market Analyzer's records as they are in play: pictures give visits and looks, `Records` writes them, and the kit hands the database over to a folder that a test holds. The test can refuse a hand-over, change the file as somebody
+// else would, let any statement fail, and end the program at any point. Time passes only as the test says.
+import type { Database, DatabaseProblem, PluginDatabases } from "@leafpeek/plugin-kit";
+import { DatabasesOfPlugin } from "../../web/plugin-kit/src/database.js";
+import { databaseError } from "../../web/plugin-kit/src/database-error.js";
+import { databasesInMemory } from "../../web/plugin-kit/src/databases-in-memory.js";
+import { inMemory } from "../../web/plugin-kit/src/files-in-memory.js";
+import { filesIn } from "../../web/plugin-kit/src/files.js";
+import { storeInNode } from "../../web/plugin-kit/src/store-in-node.js";
+import { Looks } from "../market_analyzer/looks.js";
+import { type Row, lookOf } from "../market_analyzer/rows.js";
+import { Records } from "../market_analyzer/store.js";
+import { knownWorlds } from "../market_analyzer/store/before.js";
+import { FILE } from "../market_analyzer/store/opening.js";
+import { Visits } from "../market_analyzer/visits.js";
+import { opened } from "./market-database.js";
+import { LEAFPEEK } from "./market-leafpeek.js";
+import { tablesOf } from "./market-written-asked.js";
+
+export const ME = "Hero A", OTHER = "Seller A", START = 1_790_000_000;
+/** Seconds after which a shop that is seen again is another visit. */
+export const ANOTHER = 61;
+
+/** One row: its item, and how many there are. */
+export type Ware = readonly [name: string, count: number, more?: Partial<Pick<Row, "price" | "perBundle" | "sold" | "id" | "category">>];
+/** A shop that is in sight whole. `own`: what the button of the player's own shop says. `seller` is null where it does not read. */
+export interface Shown { readonly seller: string | null; readonly rows: readonly Ware[]; readonly own?: "open" | "stocking"; readonly title?: string; readonly world?: string | null }
+export const shop = (seller: string | null, rows: readonly Ware[], more: Omit<Shown, "seller" | "rows"> = {}): Shown => ({ seller, rows, ...more });
+
+/** At which call of the database something happens, and what. "end": the program is gone. The others are what the kit says, before the call is done or after it. */
+export interface Fault { readonly at: number; readonly what: DatabaseProblem | "end"; readonly isDone?: boolean }
+
+/** Waits until all that goes on by itself is done. Everything here lies in memory, so nothing is left then but what waits for a later time. */
+const settled = (): Promise<void> => new Promise((done) => { setImmediate(done); });
+
+/** Where the files lie. They outlast the program. */
+export class Folder {
+  files = new Map<string, Uint8Array>();
+  room = 20_000_000;
+  /** What a hand-over is answered with, in place of being taken. */
+  refuses: string | null = null;
+  /** The names at which a folder lies in a file's place. */
+  folders = new Set<string>();
+  /** Called at each hand-over, with whether it is taken already. */
+  onHandOver: ((isTaken: boolean) => void) | null = null;
+  /** How many hand-overs there were. */
+  handed = 0;
+
+  /** Somebody else writes the file, with the same in it. */
+  touch(): void { const file = this.files.get(FILE); if (file) this.files.set(FILE, file.slice()); }
+
+  /** All tables of the store as it lies there, in the old form. */
+  async tables(): Promise<ReturnType<typeof tablesOf>> {
+    const { db } = await opened({ file: this.files.get(FILE)! });
+    try { return tablesOf(db); } finally { await db.close(); }
+  }
+
+  /** What a question gives of the file, each row as a list. */
+  async asked(question: string): Promise<unknown[][]> {
+    const { db } = await opened({ file: this.files.get(FILE)! });
+    try { return db.ask(question).map((row) => Object.values(row)); } finally { await db.close(); }
+  }
+
+  sold(): Promise<unknown[][]> { return this.asked("select i.name, t.pieces from sale t join item i on i.id = t.item order by t.visit, t.n"); }
+  visits(): Promise<unknown[][]> { return this.asked("select s.name, v.finished from visit v join seller s on s.id = v.seller order by v.id"); }
+}
+
+/** The program, from its start to its end. */
+export class Game {
+  readonly log: string[] = [];
+  readonly records: Records;
+  visits = new Visits(LEAFPEEK);
+  looks = new Looks();
+  /** How many calls of the database there were. */
+  calls = 0;
+  fault: Fault | null = null;
+  /** What every change is answered with, in place of being made. */
+  refuses: DatabaseProblem | null = null;
+  /** The calls after a whole is kept: there SQLite can only be over, or the program. */
+  readonly afterwards = new Set<number>();
+  isGone = false;
+  /** How often the store was opened. */
+  openings = 0;
+  #later: { at: number; does: () => void }[] = [];
+  /** Seconds by LeafPeek's clock. */
+  #time = 100;
+
+  private constructor(readonly folder: Folder, public now: number) {
+    const { log } = this, files = filesIn(inMemory(folder.files, folder.folders));
+    this.records = new Records({
+      database: this.#databases(files), files: files.files, items: LEAFPEEK.items, log: (line) => { log.push(line); },
+      opened: (stocked, unsaved) => { this.openings += 1; this.visits.toldLate(stocked, unsaved); },
+    });
+  }
+
+  static async start(folder: Folder, now = START, fault: Fault | null = null): Promise<Game> {
+    const game = new Game(folder, now);
+    game.fault = fault;
+    void game.records.open(now);
+    await settled();
+    return game;
+  }
+
+  /** Each opening has the kit's databases anew, so that one that is over by a fault leaves nothing behind. */
+  #databases(files: ReturnType<typeof filesIn>): PluginDatabases {
+    return {
+      open: async (name) => {
+        if (this.isGone) throw new Error("the program is gone");
+        const { folder } = this, state: { over: Error | null } = { over: null };
+        const after = (does: () => void, milliseconds: number): void => { this.#later.push({ at: this.now + milliseconds / 1000, does: () => { if (!state.over && !this.isGone) does(); } }); };
+        const place = databasesInMemory(folder.files, { program: storeInNode, after, room: folder.room, folders: folder.folders });
+        const kit = new DatabasesOfPlugin({
+          files, now: () => this.now * 1000, log: (line) => { this.log.push(line); },
+          place: {
+            ...place,
+            stands: async (name, wants) => ({ ...(await place.stands(name, wants)), ...(folder.refuses === "no room" && { mayBecome: 1 }) }),
+            change: async (piece) => {
+              if (state.over || this.isGone) return { refused: "failed" };
+              folder.handed += 1;
+              if (folder.refuses) return { refused: folder.refuses };
+              folder.onHandOver?.(false);
+              if (this.isGone) return { refused: "failed" };
+              const came = await place.change(piece);
+              folder.onHandOver?.(true);
+              return came;
+            },
+          },
+        });
+        return this.#faulty(await kit.databases.open(name), state);
+      },
+    };
+  }
+
+  /** The database, of which one call goes wrong. */
+  #faulty(db: Database, state: { over: Error | null }): Database {
+    const call = <T>(does: () => T): T => {
+      if (this.isGone) throw new Error("the program is gone");
+      if (state.over) throw state.over;
+      this.calls += 1;
+      const { fault } = this;
+      if (fault?.at !== this.calls) return does();
+      this.fault = null;
+      const fails = (): never => {
+        if (fault.what === "end") { this.isGone = true; throw new Error("the program is gone"); }
+        const error = databaseError(fault.what, `made up, at call ${fault.at}`);
+        if (fault.what === "over") state.over = error;
+        throw error;
+      };
+      if (fault.isDone) void Promise.resolve(does()).catch(() => undefined); // what comes of it nobody is told
+      return fails();
+    };
+    const later = async (does: () => Promise<void>): Promise<void> => { await call(does); if (state.over) throw state.over; };
+    return {
+      ask: (sql, values) => call(() => db.ask(sql, values)), 
+      change: (sql, values) => call(() => { if (this.refuses) throw databaseError(this.refuses, "made up, for every change"); return db.change(sql, values); }), run: (sql) => { call(() => { db.run(sql); }); },
+      // Its end is two calls more, just before SQLite keeps all of it and just after
+      whole: (does) => {
+        const gave = db.whole((() => { const its = (does as () => unknown)(); call(() => undefined); return its; }) as never);
+        this.afterwards.add(this.calls + 1);
+        call(() => undefined);
+        return gave as never;
+      },
+      saved: () => later(() => db.saved()), close: () => later(() => db.close()),
+      get size() { return db.size; }, get most() { return db.most; },
+    };
+  }
+
+  /** One picture with this shop, or with none, after which so many seconds pass. */
+  async show(shown: Shown | null, seconds: number): Promise<void> {
+    const picture = this.#time, { now, records, visits } = this, context = { server: shown?.world === undefined ? "Scania" : shown.world, channel: 1, map: "Market", character: ME };
+    const rows = (shown?.rows ?? []).map(([name, count, more = {}]): Row => ({ name, id: null, category: "Etc", price: 800, perBundle: 1, sold: false, ...more, count }));
+    const look = shown && lookOf({
+      title: shown.title ?? "Wares", seller: shown.seller, rows: rows.map(({ perBundle, ...row }) => ({ ...row, per_bundle: perBundle })), first_row_visible: true, last_row_visible: true, scroll_position: 0,
+      buy_item: !shown.own, own_open: shown.own ? shown.own === "open" : null,
+    });
+    const { db } = records, known = (seller: string): string[] => { try { return db ? knownWorlds(db, seller) : []; } catch { return []; } };
+    const unnamed = this.looks.see(look, context, { now, picture });
+    records.take(visits.see(look, context, { now, picture }, known), unnamed, now);
+    const { open } = visits;
+    if (shown && open) open.checks.see({ rows, whole: true, spots: rows.map((_, row) => ({ page: "top", row })), now, page: "top", pages: 1, number: 0, followed: true, taken: open.taken });
+    this.#time += seconds;
+    await this.passes(seconds);
+  }
+
+  /** Time passes, and what waits for it is done. */
+  async passes(seconds: number): Promise<void> {
+    await settled();
+    this.now += seconds;
+    const due = this.#later.filter(({ at }) => at <= this.now);
+    this.#later = this.#later.filter(({ at }) => at > this.now);
+    for (const { does } of due) does();
+    await settled();
+  }
+
+  /** Two pictures a second. */
+  async look(shown: Shown, times: number): Promise<void> { for (let n = 0; n < times; n += 1) await this.show(shown, 0.5); }
+
+  /** The window is closed, for so long. */
+  async close(seconds: number): Promise<void> {
+    await this.show(null, seconds);
+    await this.show(null, 0.5);
+  }
+
+  /** The program ends as it should. */
+  async goodbye(): Promise<void> {
+    const { open } = this.visits;
+    await this.records.close(open ? [[open, true]] : [], this.looks.end(), this.now);
+    this.isGone = true;
+  }
+
+  /** It is gone without a word. Gives the time. */
+  kill(): number {
+    this.isGone = true;
+    return this.now;
+  }
+}

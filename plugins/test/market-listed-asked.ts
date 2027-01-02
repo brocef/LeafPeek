@@ -10,7 +10,7 @@ import { type Point, type RowPlace, lookedAt, pair, showsName, unreadPlace } fro
 import { type Picture, Waiting, changeOf, confirmed, filled, isNews, placesOf, rowsMovedUp } from "../market_analyzer/pictures.js";
 import { type Row, bundleOf, compareLeft, eachOf, itemsOf, kindOf, lookOf, noMoreLeft, ofOneKind, pageIn, readIn, rowText, sameRow, showsAs } from "../market_analyzer/rows.js";
 import { leftOut, sellersShop, titledShop } from "../market_analyzer/shops.js";
-import { type ByKind, type Kind, type Place, type Sight, canBeRows, canBeSlot, mostSold, soldBetween, storedPages } from "../market_analyzer/slot-sales.js";
+import { type ByKind, type Kind, type Place, type Sight, canBeRows, canBeSlot, soldBetween, storedPages } from "../market_analyzer/slot-sales.js";
 import { Counted } from "../market_analyzer/small.js";
 import { type Piece, Seen, sales } from "../market_analyzer/sold.js";
 import { SpotPrices } from "../market_analyzer/spot-price.js";
@@ -192,7 +192,6 @@ export const answers = (items: ItemsTable): Readonly<Record<string, (given: Give
   news: ({ top, now }) => isNews(someFrom(top), pictureFrom(now)),
   rows_moved_up: ({ before, now, several }) => rowsMovedUp(pictureFrom(before), pictureFrom(now), (several as KindInBook[]).map(kindFrom)),
   sold_between: ({ then, now }) => toldByKind(soldBetween(sightFrom(then), sightFrom(now))),
-  most_sold: ({ then, beside }) => toldByKind(mostSold(sightFrom(then), sightFrom(beside))),
   pair: ({ points, places, name }) => {
     const all = (places as FullPlace[]).map(([x, y, width, height, its, price, sold, equip]): RowPlace => ({ x, y, width, height, name: its, price, sold, equip }));
     const found = pair(points, all, name);

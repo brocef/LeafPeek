@@ -9,10 +9,9 @@ import { type Fields, bookFrom, storeNow } from "./market-book.js";
 import { opened } from "./market-database.js";
 import { LEAFPEEK } from "./market-leafpeek.js";
 import { type Laid, comeOver, madeWith, oldStore } from "./market-new-form.js";
-import { OLD_ROWS } from "./market-old-rows.js";
+import { OLD_ROWS, asAsked } from "./market-old-rows.js";
 
 const { items } = LEAFPEEK;
-const WIDE: Record<string, number> = { visits: 11, listings: 10, sales: 7, checks: 14, slots: 11, stocked: 2, counted: 3, places: 3, unnamed: 7, unnamed_rows: 9 };
 
 /** One database for all, since each store begins with none of the rows of the one before. */
 const { db } = await opened();
@@ -33,14 +32,8 @@ function back(laid: Laid): Record<string, unknown[][]> {
   return Object.fromEntries(Object.entries(OLD_ROWS).map(([table, question]) => [table, gives(question)]));
 }
 
-/** A book's rows as the questions give them: by what stands first after the row's number, and else in their order. The columns that an older file lacks are null. */
-function wanted(rows: Laid["rows"]): Record<string, unknown[][]> {
-  return Object.fromEntries(Object.entries(OLD_ROWS).map(([table, question]) => {
-    const numbered = / as row, /.test(question), its = [...(rows[table] ?? [])].sort(([one], [other]) => Number(one) - Number(other));
-    const all = its.map((row) => [...row, ...Array<null>(WIDE[table]! + 1 - row.length).fill(null)]).map((row) => (numbered ? row : row.slice(1)));
-    return [table, numbered ? all : all.sort(([one], [other]) => (one === other ? 0 : (one as number) < (other as number) ? -1 : 1))];
-  }));
-}
+/** A book's rows as the questions give them. */
+const wanted = (rows: Laid["rows"]): Record<string, unknown[][]> => Object.fromEntries(Object.keys(OLD_ROWS).map((table) => [table, asAsked(table, rows[table] ?? [])]));
 
 test("from which price an offer is for the shop's spot", () => {
   const laid = oldRows();
