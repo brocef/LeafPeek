@@ -673,7 +673,7 @@ One database has one owner at a time. So every record in it is this run's own, o
 
 **The last but one is prevented in the tables:** `visit` and `unnamed` are `autoincrement`. SQLite then keeps the highest number that it ever gave. Tried in the kit: it is allowed, it goes back with a `whole` that is taken back, and explicit numbers move it on. It costs one page of 4 KB. Step 2's comparison has to say the same as before.
 
-**So the condition holds,** and both rules by a missing number can be used. The one on a shop's visit before belongs to 6a, the one on sold pieces to 6b. Whether a number is missing above a visit is one question: are there fewer visits above it than numbers that were given.
+**So the condition holds,** and both rules by a missing number could be used. The one on a shop's visit before belongs to 6a. The one on sold pieces was dropped on 2 January 2027 (step 6b). Whether a number is missing above a visit is one question: are there fewer visits above it than numbers that were given.
 
 **For step 8,** beside what stands there: after the change `sqlite_sequence` must have the old store's highest number, also where that visit was summed up at once.
 
@@ -829,8 +829,11 @@ Every question that a shop, the page or the panel has for the records is asked o
 - `earlier` gives lower numbers alone, and none older than a summed up one.
 - A question of the book can come later, as long as no step that changes the store can be put off. A test holds that.
 - `Records` asks the store, and counts the changes. Whoever asks can tell "nothing there" from "could not be asked", so that no empty answer is ever written down or told as a fact.
+- A sold piece that is still dated after now counts in no price, and gets no other date. That is all: no rule looks for a missing number or a next visit. This takes the place of an earlier decision of the same day.
+- A visit that was refused and dropped may come back, as long as no later visit of its own shop has a record.
+- A record that cannot be read is never taken for a smaller one: where it could bring back an older price, or put a check on a wrong piece, what is older ends there.
 
-**Still open:** which visit dates a piece from the future, and whether a dropped visit may come back. Both sections below say what was proposed.
+A review of this step by a fresh reader came before the last three.
 
 **Read first:** `store/reading.rs` and the questions of `store.rs`, `store/earlier.rs` from `earlier` on, `store/unnamed.rs`, `sold.rs`; `store/before.ts`, `store/days.ts`, `store.ts`, `names.ts`, `worlds.ts`, `sold.ts`, `later.ts`; `proof/store.rs`; `market-book.ts`, `market-new-form.ts`.
 
@@ -874,7 +877,7 @@ One database has one owner, and it is open or it is not.
 
 **New elsewhere:** `plugins/test/market-store-asked.ts` (the book's questions and its forms of answers), `market-store-book.test.ts` (the book), `market-reading.test.ts` (rules, and damaged values), `market-asked.test.ts` with `market-asked-cases.jsonl.gz` (by chance); `rust/dev/src/market_questions/asked.rs`; `resources/…-step-6b-planted-faults.md`.
 
-**Changed:** `store.ts` (two mends, `ask`, the counters), `store/before.ts` (a missing number between two), `market-book.ts` and its test, `market-store.test.ts`; `proof/written.rs`, `proof/same.rs`, `tools/market-year.mjs`, `market-records.test.mjs`; `CONTRIBUTING.md`.
+**Changed:** `store.ts` (two mends, `ask`, the counters), `store/before.ts` and `store/writing.ts` (small functions for the mends, and no other SQL), `market-book.ts` and its test, `market-store.test.ts`; `proof/written.rs`, `proof/same.rs`, `tools/market-year.mjs`, `market-records.test.mjs`; `CONTRIBUTING.md`.
 
 ### The kept book
 
@@ -907,19 +910,20 @@ One database has one owner, and it is open or it is not.
 
 ### What differs from Rust on purpose
 
-- **Sold pieces dated in the future** (decided 2027-01-02). Rust takes every sold piece dated from the look-back on, also one in the future (`found.retain`).
-  - **The rule:** a piece that is still dated after now once `right` is done gets the date of the next written visit that is not dated after now. Of any shop, since the numbers are the whole store's.
-  - **If a number is missing** between the piece's visit and that one, a visit in between was summed up. The sale is older than the whole days, and counts in no price. Without this a long break would make it a new one.
-  - **Where there is no such visit,** it counts in no price until there is one.
-  - **Only where the visit before can be gone:** a number is missing between the shop's last whole visit before (or the store's beginning) and the piece's. Else Rust's answer stays. Lines 400 and 11857 need that: in both a piece is dated after now, and nothing was summed up.
-  - **The case:** a shop seen on days 100 and 110, a glove first seen sold on day 110 by a clock a year ahead, the shop again on day 112. On day 160, with day 100 summed up, the glove is in no price of 30 days.
-  - **The case with a break:** visits on days 90, 95 and 100, on day 110 with the clock a year ahead and the glove sold, on days 112, 113 and 114, and then none until day 158. On day 160 it is in no price either.
+- **Sold pieces dated in the future.** Rust takes every sold piece dated from the look-back on, also one in the future (`found.retain`).
+  - **The rule:** a piece that is still dated after now once `right` is done counts in no price, and is given no other date. This is about prices alone: the piece stays in the records, and wherever a player sees what was sold it is not hidden.
+  - **Why no better date is looked for.** First it was to get the date of the next visit, where a missing number says that the visit before can be gone. Two cases speak against that:
+    - **A shop's first visit:** there "a number is missing between the store's beginning and the piece's" is true as soon as anything was summed up, and so says nothing.
+    - **A break right after the evening with the wrong clock:** a glove is seen sold on day 110 by a clock a year ahead, and nobody plays until day 170. The next visit has the next number, so none is missing, and a sale of 60 days ago would count as today's.
+  - **What it costs:** after a clock that was only a little ahead, a new sale is missing from the prices until now has reached its date.
+  - **After the false date has passed** the piece takes it again, and counts for 30 days. The spec's exception 9 names that, and it stays.
+  - **Lines 400 and 11857** of the book have a piece dated after now. What they differ in is named.
 - **The order between visits.** Rust goes by the rows' numbers, which a visit gets anew when it is written again. Here the older visit comes first. No line of the book shows it: in five of `checked_listings` two visits were last seen at one moment, and there both orders are the same. Each case gets a test with an older visit written again after a younger one:
   - two visits last seen at one moment: the newest listings and the item's price (`reading.rs:309`, `:320`);
   - a name with two numbers or categories: which of them the page shows (`identity`). It is the lowest of `item.first` and the first row of a whole visit, and else the first look's.
 - **An item without an offer, a look or a sum** can stay in `item`, when one picture misread a name. No question shows it. Rust has no such table.
 - **An item can stand there twice,** once without its category, since a place or a description can name it first. Places and descriptions are asked by name and number alone. The category comes from rows, never from the first item of that name.
-- **`earlier` gives only visits with a lower number,** as `previous` does, and none that is older than a summed up one. At worst the player hovers once more.
+- **`earlier` gives only visits with a lower number,** as `previous` does, and none that is older than a summed up one. It costs more than a second hover: a piece that was hovered and has sold since gets its numbers from the earlier check. Without it, it has none, and its price goes into no group of equal pieces, unless the player points at the sold row.
 - **A shop's visit before is never older than a summed up one.** Built in 6a; the condition is proven there, and why not by dates: that fails after one evening that was ahead (16 of 24 cases). **The case, asked here:** a shop is seen on days 22 and 50, and on day 82 the clock is behind by 60 days. On day 95 the visit of day 50 is summed up and that of day 22 is not. The shop seen again counts as new. The same with a visit of day 22 that a clock a year ahead has dated.
 - **A damaged record costs itself alone,** below. In Rust some are an error for the whole question.
 
@@ -933,11 +937,13 @@ Stored records are read through `readable` in `store/before.ts` alone. Its quest
 
 | Question | What a row that cannot be read means |
 |---|---|
-| `listings_of`, `newest_listings`, `checked_listings`, `in_places`, `own_listings`, `sales` | it is left out, and the others stay. So is one with a bundle of 0 |
+| `listings_of`, `checked_listings`, `own_listings` | the shop's rows of that item end there: neither that visit's nor those of one with a lower number are listed. Else an older price, or the dearer of two, would stand as the shop's price of today. Newer visits stay |
+| `newest_listings`, `in_places`, `sales` | it is left out, and the others stay |
+| a row with a bundle of 0 | it is left out everywhere: it has no price for one |
 | a check in `checked_listings` | the listing counts as not hovered |
 | `unnamed_of` | the row is left out; a world that is no text is none |
-| `sold` | the row, or the whole visit if its time is damaged, is left out. At worst a piece is dated by the next visit that shows it sold |
-| `earlier` | that visit gives no check, and speaks against none |
+| `sold` | the whole visit is left out where any of its offers, places or checks cannot be read, as `recordOf` does when a visit is written. With one row less it could take a sale back, and the next visit would count it again |
+| `earlier` | the list ends there, as at a missing number. Else an older check, which that visit spoke against, could stand on another piece. A wrong check is worse than a second hover |
 | `items`, `identity` | a name that is no text is left out; a category that is none is "" |
 | `worlds_of` | a damaged name counts as one more world (6a), and is not told. `worlds`, `newest_world`: left out |
 | `counts`, `listing_count`, `last_seen` | only sound numbers are added or compared, in SQL |
@@ -955,7 +961,30 @@ Stored records are read through `readable` in `store/before.ts` alone. Its quest
 | any other | not asked, and the player's log says it once |
 | the store is not open | not asked |
 
-**The counters** go up with each write that is made, one for visits and one for looks, and a list says which seller's visit came last. After "over" all counts as changed, since the file is an older one.
+**The 10 seconds** are for the question with its values, not for all of its kind: one slow shop keeps no other from being asked.
+
+**A question made of several** (`sold`, `checked_listings`, `sales` with `stacks_sold`) is one `ask`. If a part of it is refused, all of it is not asked.
+
+**What each caller does with "not asked":**
+
+| Question | Then |
+|---|---|
+| `earlier` for a visit | the visit is not marked as asked, and it is asked again |
+| `newest_world` | the world that was known before stays |
+| `worlds_of`, as a filter for prices or for the world of a shop | the whole question that needs it is not asked. It never means "fits every world" |
+| `worlds_of`, while a picture is taken in (`known`) | none is known, as in Rust, and it is asked again at the next picture (step 10a) |
+| `had`, for what is kept of an item | as "yes": what is kept is not trusted |
+| `worlds`, `counts`, `last_seen`, `items`, `newest_listings`, `listing_count`, `own_listings`, `own_had` | the page says "cannot be read", and the panel shows a dash |
+
+The callers come with steps 9 and 10a. Here the type holds them to it, and each of these lines is repeated there.
+
+**The counters** go up with each write that is made, one for visits and one for looks. For each seller it is kept at which count a visit of theirs was written last, since several can have been since the page last looked. After "over" all counts as changed, since the file is an older one.
+
+**What can still be wrong** with a damaged record:
+
+- A visit or an offer whose seller, item or number is damaged belongs to nobody, and nobody can tell that it is missing. An older price then stands.
+- The first visit that shows a piece sold is left out: the next one dates it, and a sale of more than 30 days ago can be in today's price.
+- A title, a world or an "own" that is damaged and still of the right kind is taken as it is. One shop can then count twice, or for another world.
 
 ### Two mends in `store.ts`
 
@@ -965,7 +994,8 @@ Both were traced and then played on 2 January 2027 with a test that is not kept.
 
 - **What happens:** the visit is in `#lost` and not in `#gone`. `Visits` gives the same visit again when the shop is looked into once more within 60 seconds. If the cause is gone by then, it is written after the visit between, with a higher number and an earlier start. Played: Seller B got 1, and Seller A, who was seen first, 2.
 - **What it can cost:** handed in again by hand after a later visit of its own shop, it stored 4 sold pieces a second time. In play no way to that was found, since `Visits` goes on with a shop's visit and never gives an ended one again.
-- **The mend:** once a later visit or look is written, a dropped one that has no record goes into `#gone`, and stays lost. One that has a record is still written in its place, under its own number ("… is tried again" in `market-store.test.ts`).
+- **The mend:** a dropped visit without a record comes back, with all that was seen since, as long as no later visit of its own shop has a record. Else it stays lost. Its own shop is the one that `previous` compares it with, also where a world reads only later. Another shop's visit between does no harm: only the order within a shop counts. One that has a record is still written in its place, under its own number ("… is tried again" in `market-store.test.ts`).
+- **Known, and left so:** a visit that was given up, since it took too long or too much and one behind it did not, stays lost in any case. What is seen later in the same visit is lost with it. **Proposed, and not built:** the same rule for both, where one that comes back has no three tries any more, but is passed over at its first refusal. Then it holds up those behind it for 10 seconds at most.
 - **Found beside it:** a channel that is learned later takes a dropped visit off the lost ones, though nothing is stored of it. Only a visit, a note or a look may do that.
 
 **After "over" a visit that was given up is queued again** (`#ends`).
@@ -974,7 +1004,11 @@ Both were traced and then played on 2 January 2027 with a test that is not kept.
   - **It still takes too much:** everything behind it waits for three more tries, and it counts as lost twice. The log said 2 for 1.
   - **It can be written now:** its record stays "not finished", since its end never passes the guard. The shop's next visit is compared with an older one. Played: 4 sold pieces were stored twice, while the panel still said 1 lost.
 - **Leaving it out is not enough:** the record that was ended for it is gone with the old database. For the own shop's opening the note would be missing, and the next part would be compared with the shop before.
-- **The mend:** in its place goes a small entry "leave", which does `leaveVisit` on the new database and stands in `#written` until that is saved. It counts as nothing unsaved. Looks and channels of given up ones are left out. `#lost` has each once.
+- **The mend:** in its place goes a small entry "leave", which does `leaveVisit` on the new database and stands in `#written` until that is saved. It counts as nothing unsaved. Looks and channels of given up ones are left out. `#lost` has each once. Besides:
+  - **Also without an earlier version:** where `leaveVisit` writes the note that the shop is being stocked, that note can be lost with the database, and then a new start would make up sales. So it has an entry too.
+  - **It holds the visit's place,** in both lists. If the visit can be written after all, it is not put behind those that came later.
+  - **Whether there is a record** is asked of the file that was opened, not of memory.
+  - **That a record is ended** needs no entry: whoever opens the store ends all.
 - **Tests:** the two ends above, with one sale, one lost, and nothing behind it waiting; and the own shop's opening given up, then "over", then sold from.
 
 ### Tests, in the order in which they are written
@@ -1010,11 +1044,11 @@ Both were traced and then played on 2 January 2027 with a test that is not kept.
 
 - **With it:** looks without a name, a second world, throwing stars, hovers, a clock set back, a new start. Rust's records count as its own, as in `written`.
 - **Two visits last seen at one moment** are compared with the book's rows put in order by visit. How many there were is told.
-- **Not asked:** a summed up day, a store that refuses, an old store, damaged values, the two differences on dates in the future and on a missing number. Rust has none of them, or has them otherwise. They are tested by hand.
+- **Not asked:** a summed up day, a store that refuses, an old store, damaged values, a piece dated in the future, a missing number. Rust has none of them, or has them otherwise. They are tested by hand.
 
 ### `tools/market-year.mjs`
 
-`previous`, `earlier`, `had`, `counts` and `listing_count` could be asked only of Rust's own code in step 2, over the kept rows. **So here TypeScript answers the store's own kinds, 11 to 14.** Prices stay with step 7, as it says, and so do its two planted look-backs.
+`previous`, `earlier`, `had`, `counts` and `listing_count` could be asked only of Rust's own code in step 2, over the kept rows. **So here TypeScript answers the store's own kinds, 11 to 14.** It also answers 5, 5b, 6, 8 and 9 (your own last price, whether your shop had it, the items, the worlds, the newest listings): they put the sums and the whole visits together, and only tests by hand hold that otherwise. Prices stay with step 7, as it says, and so do its two planted look-backs. Should one of these need step 7's code, it waits for it, and "what came of it" says so.
 
 - **How:** `market-same` writes these questions with Rust's answers over the old store, in the book's form, and says which exception would excuse each. `market-store-asked.ts` answers them from the new file.
 - **What has to come out:** `older` is 0, from 397 in the whole comparison and 12 in `npm test`. Those become "nothing", and so exception 2: 23,573 and 376. Then `older` goes from `same.rs` and from the tool. The checksums of what these kinds excuse are written anew, once, with the reason.
@@ -1026,9 +1060,9 @@ Both were traced and then played on 2 January 2027 with a test that is not kept.
 3. `counts` leaves out `total`.
 4. Listings with 0 rows are listed.
 5. `sold` asks only the visits since the look-back, and not an older one that saw the piece sold.
-6. A missing number before the next visit is not looked for.
-7. The rule for dates in the future is used also where the visit before is whole.
-8. `earlier` goes on past a missing number.
+6. A sold piece that is dated after now counts in the prices.
+7. A dropped visit comes back after a later one of its own shop, which has read no world.
+8. `earlier` goes on past a missing number, or past a visit that cannot be read.
 9. A look without a name counts for every world.
 10. "over" at a question is told as an empty answer.
 
@@ -1042,11 +1076,11 @@ Both were traced and then played on 2 January 2027 with a test that is not kept.
 
 ### What it must not touch
 
-The kit, the tables, `store/writing.ts`, `days.ts`, the books of 0.3, and what the Rust plugin does. If the book needs another table or index, that is said first: step 2's comparison would have to run again.
+The kit, the tables, what `store/writing.ts` writes, `days.ts`, the books of 0.3, and what the Rust plugin does. If the book needs another table or index, that is said first: step 2's comparison would have to run again.
 
 ### In what order
 
-Each is a commit, and passes its tests: (1) the two mends; (2) the player, `market-store-asked.ts`, and the seven kinds that were tried; (3) names; (4) listings and looks; (5) sold pieces and sales, with the rule for the future; (6) `earlier` and `had`; (7) `ask` and the counters; (8) damaged values and the plans of the questions; (9) questions by chance with their kept cases; (10) `market-year.mjs`; (11) planted faults, `CONTRIBUTING.md`, and what came of it.
+Each is a commit, and passes its tests: (1) the two mends; (2) the player, `market-store-asked.ts`, and the seven kinds that were tried; (3) names; (4) listings and looks; (5) `earlier` and `had`; (6) sold pieces and sales; (7) `ask` and the counters; (8) damaged values and the plans of the questions; (9) questions by chance with their kept cases; (10) `market-year.mjs`; (11) planted faults, `CONTRIBUTING.md`, and what came of it.
 
 ### Done when
 
