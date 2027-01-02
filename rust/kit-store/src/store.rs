@@ -158,6 +158,8 @@ impl Store {
             set(&db, "pragma temp_store = memory")?; // in a browser SQLite is built so
         }
         set(&db, "pragma journal_mode = memory; pragma synchronous = off; pragma locking_mode = exclusive; pragma foreign_keys = off; pragma cache_size = -2000")?;
+        // What a plugin deletes is overwritten, such as another player's name. Otherwise SQLite only notes that the room is free, and the old text stays in the player's file
+        set(&db, "pragma secure_delete = on")?;
         names_are_text(&db)?;
         db.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?; // from now on nobody can write a page by itself
         db.set_limit(Limit::SQLITE_LIMIT_LENGTH, LONGEST as i32)?;

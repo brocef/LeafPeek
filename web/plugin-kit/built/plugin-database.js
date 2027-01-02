@@ -5,7 +5,7 @@
 // 8199f4d6a3eda47e7884b43200bb3ae0fe502ba241ab7e3a1af6da6387e2621a web/plugin-kit/src/database-opening.ts
 // c9faaf627a2aebebb02b40c400f3faafed6bd313b460fb17b219889e469eec9a web/plugin-kit/src/database-program.ts
 // 857c15ecc9256544c4018f66129308d151501eeb9c503b3be4b34d62103c485d web/plugin-kit/src/database-saving.ts
-// f2a6884a375c3fad92da3ff7aa3d44e32958742011fb9b6a9cfa69078362ea6b web/plugin-kit/src/database.ts
+// 3aace5642627f1c4a9e4095cfd7933d9f1edf4cacbbb4a9149a121ac581af5ca web/plugin-kit/src/database.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
 // 733701559a40aee2debfcc5d023fbada2530aee2810ec135a7dac29bb9ca1c70 web/plugin-kit/src/files.ts
@@ -14,7 +14,7 @@
 // 52f0158d5fade7bd3c4863441152b14d6d889401703a2c5a96df95c032b04009 web/plugin-kit/src/panels.ts
 // 60cb1861a58208ba498bb3b971864e13923d3e04ea641d42da3f2dbfe49126ec web/plugin-kit/src/shut-in/database-script.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// 7b993563b30f24896b95fbe9f58b19f7bf96cada44a267b8ed2c1be68a698fc4 the rest of this file
+// 0b08e74c792e303da005ebf8e15cd589ee0cf65d632438b003a8799ff0d05c40 the rest of this file
 (function() {
 	// src/database-error.ts
 	/** An error for the plugin: the sentence for its author, and the kind for the plugin itself. */
@@ -1077,7 +1077,10 @@
 		switch (kind) {
 			case "full": return isFull ? `${NO_ROOM_LEFT(name)}. close() and a new open() go back to what LeafPeek has, without those changes, and there rows can be deleted` : `there is no room for this: ${name} may have ${most.toLocaleString("en-US")} bytes now.${back} Delete rows that are no longer needed: the room that this frees is used again`;
 			case "too long": return `the statement took longer than 5 seconds, and was ended.${back} ${less}, or make an index for it`;
-			case "too much": return `${message.replace(/\. Ask for less at once$/, "")}.${back} ${less}`;
+			case "too much": {
+				const [what, helps = less] = message.split(/\. (?=[A-Z])/);
+				return `${what}.${back} ${helps}`;
+			}
 			case "over": return `${message}. What LeafPeek had taken before is kept. leafpeek.database.open opens it again`;
 			default: return message;
 		}

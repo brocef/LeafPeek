@@ -25,7 +25,11 @@ function inWords({ kind, message }: DatabaseError, name: string, { most, isFull 
   switch (kind) {
     case "full": return isFull ? `${NO_ROOM_LEFT(name)}. close() and a new open() go back to what LeafPeek has, without those changes, and there rows can be deleted` : `there is no room for this: ${name} may have ${most.toLocaleString("en-US")} bytes now.${back} Delete rows that are no longer needed: the room that this frees is used again`;
     case "too long": return `the statement took longer than 5 seconds, and was ended.${back} ${less}, or make an index for it`;
-    case "too much": return `${message.replace(/\. Ask for less at once$/, "")}.${back} ${less}`;
+    case "too much": {
+      // Where the program knows the limit it also says what helps, as a second sentence (rust/kit-store/src/answers.rs, trouble.rs)
+      const [what, helps = less] = message.split(/\. (?=[A-Z])/);
+      return `${what}.${back} ${helps}`;
+    }
     case "over": return `${message}. What LeafPeek had taken before is kept. leafpeek.database.open opens it again`;
     default: return message;
   }

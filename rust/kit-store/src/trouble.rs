@@ -70,6 +70,10 @@ impl From<Error> for Trouble {
         match error {
             // Each statement of a plugin's stands within a transaction of the kit's, of which its author knows nothing
             Error::SqliteFailure(_, Some(text)) if text.starts_with("cannot VACUUM") => Self::refused("`vacuum` is not allowed. The room of deleted rows is used again without it"),
+            // SQLite's words are "string or blob too big", without how large or what to do
+            Error::SqliteFailure(error, _) | Error::SqlInputError { error, .. } if error.code == ErrorCode::TooBig => {
+                Self::new(Kind::TooMuch, "a text or a row would have more than 1,000,000 bytes. Divide it into several rows.")
+            }
             // rusqlite's own words for these would hold the whole statement
             Error::SqlInputError { error, msg, .. } => Self { kind: kind_of(error), text: msg.into() },
             Error::SqliteFailure(error, text) => Self { kind: kind_of(error), text: text.map_or(Cow::Borrowed("SQLite could not do this."), Cow::Owned) },
