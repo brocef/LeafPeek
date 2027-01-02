@@ -102,6 +102,10 @@ const fileOf = (name: string): Uint8Array => readFileSync(new URL(`../../rust/bo
 export const visitsNow = (): Book => bookFrom(fileOf("market-visits-now"));
 export const storeNow = (): Book => laidOver(bookFrom(fileOf("market-store")), bookFrom(fileOf("market-store-now")));
 
+/** What `cargo dev market-questions` wrote, in the form of the book; packed, where the file's name ends in `.gz`. */
+export const written = (name: string, file: URL | string): Book =>
+  ({ name, lines: (String(file).endsWith(".gz") ? gunzipSync(readFileSync(file)) : readFileSync(file)).toString("utf8").trimEnd().split("\n").map((text, at) => ({ number: at + 1, line: lineFrom(text) })).filter(({ line }) => !("book" in line)) });
+
 interface Difference { at: string; book: unknown; now: unknown }
 
 /** Every place at which two values differ. A field that is missing is no null. */

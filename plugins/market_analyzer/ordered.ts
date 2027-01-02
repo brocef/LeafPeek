@@ -46,6 +46,14 @@ export class Keyed<K, V> {
 
   clear(): void { this.#entries.clear(); }
 
+  /** Takes out those for which the function gives false. */
+  retain(keep: (key: K, value: V) => boolean): void {
+    for (const [text, [key, value]] of [...this.#entries]) if (!keep(key, value)) this.#entries.delete(text);
+  }
+
+  /** Another one with the same entries, in the same order. The values themselves are not copied. */
+  copy(): Keyed<K, V> { return new Keyed(this.#textOf, this.entries()); }
+
   entries(): readonly (readonly [key: K, value: V])[] { return [...this.#entries.values()]; }
 
   keys(): K[] { return this.entries().map(([key]) => key); }
