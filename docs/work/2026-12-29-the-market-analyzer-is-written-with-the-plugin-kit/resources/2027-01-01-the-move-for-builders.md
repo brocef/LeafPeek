@@ -1,6 +1,6 @@
 # The move: lists for builders
 
-Belongs to [the-move.md](../spec/the-move.md). Looked up on 1 January 2027 at f6a1c19b0. Lines are counted up to the first `#[cfg(test)]`.
+Belongs to [the-move.md](../spec/the-move.md). Looked up on 1 January 2027 at f6a1c19b0, and the kit's database at cabf2afeb (`kit-database-4`). Lines are counted up to the first `#[cfg(test)]`.
 
 ## 1. The parts, file by file
 
@@ -8,18 +8,22 @@ All in `rust/market/src/`. A file becomes one of the same name in `plugins/marke
 
 | Step | Files (lines) | Its questions in the books | Tests in `rust/market/tests/` that get a successor |
 |---|---|---|---|
-| 3 | `rows` 155, `stocking` 249, `slot_sales` 231, `sold` 269, `pictures` 176, `small` 179, `field` 138, `names` 127, `pairing` 124, `dates` 122, `counts` 118, `ordered` 111, `worlds` 59, `shops` 46, `spot_price` 44, `lib` 41, `stacks` 19, `spot` 5 | `market-visits`: 32 runs `listed`, and the functions (`pieces_sold`, `taken_over`, `same_page`, `dates`, `rows_moved_up`, `news`, `moves`, `compare`, `sold_between`, `full`) | `pages.rs` in part, `spot_price.rs` |
-| 4a | `checks` 956, `later` 593, `groups` 194 | 70 runs `checks` | those beside the code |
+| 3 | `rows` 155, `stocking` 249, `slot_sales` 231, `sold` 269, `pictures` 176, `small` 179, `field` 138, `names` 127, `pairing` 124, `dates` 122, `counts` 118, `ordered` 111, `worlds` 59, `shops` 46, `spot_price` 44, `lib` 41, `stacks` 19, `spot` 5 | `market-visits`: 32 runs `listed`, and the functions `pieces_sold`, `dates`, `rows_moved_up`, `news`, `sold_between` | `pages.rs` in part, `spot_price.rs` |
+| 4a | `checks` 956, `later` 593, `groups` 194 | 70 runs `checks`, and the functions `same_page`, `moves`, `taken_over`, `full` | those beside the code |
 | 4b | `hovers` 1,010, `under_mouse` 543 | 154 runs `hovers`, 110 `under` | `unread_parts.rs` |
-| 5 | `visit` 506, `visits` 714, `looks` 161 | 298 runs `visits` | `unnamed_shop.rs` in part |
+| 5 | `visit` 506, `visits` 714, `looks` 161 | 298 runs `visits`, and the function `compare` | `unnamed_shop.rs` in part |
 | 6 | `store` and `store/` 2,350, `db` 327 | `market-store`: `own_last`, `worlds_of`, `counts`, `previous`, `newest_world`, `values`, `earlier`, `sold`, `checked`, `checked_listings`, `wrote`, `rows` | `refused.rs`, `crashes.rs`, `reading.rs`, `unnamed_store.rs` |
 | 7 | `prices` 993, `verdict` 393, `scrolling` 232, `npc` 49 | `market-store`: `money`, `brief`, `mesos`, `percent`, `middle`, `mean`, `bundle_words`, `value_words`, `own_words`, `average_words`, `reachable`, `cost`, `judge` | `npc_price.rs`, `spot_values.rs`, `unnamed_prices.rs` |
 | 8 | new, with `store/opening` 406 as the model for old files | `market-store`: 13 `opening` | `opening.rs` |
 | 9 | `page` and `page/` 2,035 | `market-store`: 683 `parts`, 217 `search` | `pages.rs` |
-| 10a | `analyzer` 819, `analyzer/shop` 695, `labels` 351, `checking` 326, `known` 38 | `market-played` in part | `labels_follow.rs`, `buy_item_recordings.rs` |
-| 10b | `to_sell` 325, `analyzer/window_name` 251, `analyzer/to_sell` 139 | `market-played`: the runs "to sell", "dragged" and "character info" | `to_sell*.rs`, `character_info.rs` |
+| 10a | `analyzer` 819, `analyzer/shop` 695, `labels` 351, `checking` 326, `known` 38 | `market-played`: the runs that need neither window of 10b; panel and drawings alone | `labels_follow.rs`, `buy_item_recordings.rs` |
+| 10b | `to_sell` 325, `analyzer/window_name` 251, `analyzer/to_sell` 139 | `market-played`: all runs, above all "to sell" (9), "dragged" (5) and "character info" (6); panel and drawings alone | `to_sell*.rs`, `character_info.rs` |
 
-Together 16,218. `proof.rs` and `proof/` (2,176) are not moved.
+Together 16,218.
+
+**What plays the books of single parts.** A line of `market-visits` or `market-store` names a part and what it is given. In Rust `proof.rs` (1,024 lines), `proof/store.rs` (673) and `proof/evening.rs` (249) turn that into calls, and the answers into the book's form. Its counterpart lies in `plugins/test/`, as the Tracker has one for its bag (`plugins/test/progression-tracker-bag.test.ts`), and is no part of the kit. Step 1 writes the reading of lines and the comparison. Each step adds the questions in its row above. `together.rs`, `watched.rs` and `folder.rs` have no counterpart.
+
+**10a and 10b** compare the panel and the drawings of whole evenings by a test of their own, since the kit's `playBook` compares whole answers. `analyzer` calls `window_name` and `to_sell` at the head of each drawing, so 10a has a stand-in for both that knows nothing, and 10b puts the real ones there.
 
 **Who needs whom,** where the order is not plain:
 
@@ -65,7 +69,7 @@ Together 16,218. `proof.rs` and `proof/` (2,176) are not moved.
 | A database while no game is shared | `without_game` in the manifest, for LeafPeek's own alone |
 | Overwriting what is deleted | **missing:** one line in `rust/kit-store` |
 | A book with a database | **missing:** `web/plugin-kit/src/book.ts` refuses it today |
-| A book of single questions | **missing** |
+| A book of single questions | not the kit's: `plugins/test/` |
 | Waiting for another program's lock, `data_version`, hurrying | falls away: a database has one owner |
 | `round_ties_even`, exact sums and means, `repr` of a number | plugin. The mean needs whole numbers without a limit (`BigInt`) |
 | Order of texts by bytes | plugin: JavaScript orders by other units, which differ for rare letters |
@@ -80,7 +84,13 @@ Together 16,218. `proof.rs` and `proof/` (2,176) are not moved.
 |---|---|---|
 | `rust/web/src/plugins.rs`, `rust/leafpeek/src/own_plugins.rs` | runs it | 12: among those with the kit. `KEEP_DATA` stays |
 | `web/library/src/reader/plugins/own.ts` | names the built files | 12: one more |
-| `rust/leafpeek/src/price.rs`, `rust/leafpeek/tests/old_folder.rs`, `rust/dev/src/commands_book.rs` | `leafpeek price` | 12: goes, with the command's part in its book's comparison. The book keeps its lines |
+| `rust/leafpeek/src/price.rs`, `rust/dev/src/commands_book.rs` | `leafpeek price` | 12: goes, with the command's part in its book's comparison. The book keeps its lines |
+| `rust/leafpeek/src/words.rs:181`, `docs/plugins.md:16` and `:19-20`, `docs/for-developers.md:145`, `docs/design.md` (five places), `docs/capabilities/tools/price` | tell of `leafpeek price` | 12: go, or are worded anew |
+| `rust/leafpeek/tests/old_folder.rs` | folders of 0.3 and 0.4 open, one with "28 shop visits, 172 listings" | stays, with the new plugin. Only the question for a price in its last test goes |
+| `rust/leafpeek/tests/overlay.rs:128`, `:269` | waits until the settings window names this plugin | 12: goes on, with the new one |
+| `rust/telling/src/readings_file.rs:15` | the reason codes that a report may have | stays. The new plugin sends the same codes, and a test compares the two lists |
+| `rust/dev/src/plugins/books.rs:38` | newer words of its settings | 12: reads the new manifest |
+| `rust/approved.toml:16` | the reason for `rusqlite` names this plugin | 13: worded anew, or the package goes if nothing else needs it |
 | `rust/dev/src/evenings.rs`, `together.rs`, `visits.rs`, `market_store.rs`, `npc_prices.rs`, `otherwise.rs` and its list, `rust/web/src/proof/market.rs` | compare the old books | 13: go. Parts of `newer.rs` that other books need stay |
 | `rust/dev/src/played/`, with `market/`, `playing.rs`, `mod.rs` | writes and compares `market-played`, and evenings by chance. No other plugin has a book there any more | 13: goes, after the last evenings by chance. What another book still uses of it stays |
 | `rust/dev/src/hidden.rs` | the scene of this plugin in `hidden.jsonl.gz` | 12: as with the Debugger, its drawing comes from a book that `npm test` holds |
@@ -103,3 +113,36 @@ In a scratch folder, not in the repository. `stocking.rs`, with what it needs of
 - **Eight faults were planted by hand, and five noticed.** Not noticed: `<` in place of `<=` where two counts are compared, a limit of 2 in place of 1, and a condition on `twice` left out. Whether anything could notice them was not looked into.
 - **The mean of 702 questions:** the plain sum gave another number in 140, for example 237457522.67502785 in place of 237457522.67502788. With exact whole numbers none differed.
 - `market-store` has one line with `Infinity`, which `JSON.parse` refuses, and six with whole numbers above 2^53. `market` has one of those.
+
+## 5. On which data each criterion fails
+
+| | Would be green without proving anything if | So the data are |
+|---|---|---|
+| 1 | nothing foreign was ever imported | an import from elsewhere, planted once |
+| 2 | both clocks show the same, or a part has no book | the new books; for 10a and 10b whole evenings. Each test fails below its number of answers |
+| 3 | the faults change nothing | faults that somebody could see: the 119 open ones of `faults-market.md`, order, rounding, `null` beside `undefined`, clocks |
+| 4 | no visit is refused, no state left out, no day due | 36 evenings in which the refused shop is opened; 200 with states left out; 60 days of visits at the start |
+| 5 | nothing was written | the 242 evenings with visits |
+| 6 | no day is due, as in the books | the made-up year and the second store, and the two planted faults |
+| 7 | the files are like those of today | the 13, which lack tables or columns, and a damaged one |
+| 8 | no label is drawn, or all rows have one price | rows with different prices; without `follows` the test shows a label at the wrong row |
+| 9 | no line stood there before | a year's records, and a look before in which the lines stood |
+| 10 | the shop was written just before the end | a shop open for a minute, with a new row every 5 seconds, ended at many moments |
+| 11 | the shop's prices are known already | 100 full shops not seen before |
+| 12 | nothing was recorded after the change | visits before and after it; the old file compared byte for byte; the clock 13 and 15 days on |
+| 13 | the settings are the defaults | a file in which each differs |
+| 14 | there are no records | a store with records, before and after the first picture |
+| 15 | – | real names and shops. They are too young to be summed up, so this proves nothing of criterion 6 |
+| 16 | – | a search for the plugin's names in `rust/` |
+| 17 | the refusal comes when nothing is written | a refusal at the very change or hand-over, with a visit on which a price rests |
+
+## 6. The clocks, and what the books lack
+
+- **The two clocks.** `rust/dev/src/played/playing.rs:127` sets the computer's clock to each state's `time`. In the new books each run's own times (`time`, `read_at`, `picture_time`, `since`) begin near 0, and the computer's clock lies after 2001. Where a run begins with a database, its dates move with the computer's clock, by whole days. The kit's helpers refuse a time above 10^9 as one of LeafPeek's. The new books of single parts have both apart as well: of 6,892 steps of `market-visits` with both, 6,875 have them equal.
+- **Days that are due** were counted by the first part's section 5 from the dates of visits in the books' rows: none in `market-played`, where one run has a visit older than 40 days, and five runs of `market-store`, where 42 have one.
+- **`market-held`:** 34 evenings refuse one seller by a trigger, and six of them open that seller's shop (1, 1002 to 1005, 1010). In TypeScript the test lays such a trigger on the new table. Rust counts it as the visit's own fault, drops the visit and goes on; in the kit it is "refused".
+- **Numbers.** One line of `market-store` holds `Infinity`, written as a word in the new book. The seven lines with whole numbers above 2^53 are named in the test.
+- **Before `market`, `market-together` and the rest of `market-held` are given up,** step 1 looks at what else they show, such as a shop being stocked or a sale that must not count twice. What no kept book shows is played as an evening with Rust first.
+- **Evenings by chance** are made by `write-played market --tries`. Step 1 adds the clocks, the 60 days at the start, states left out, and a new start while a shop is open.
+- **Refusals in a test.** The kit's tests can make "full" at a change, by `room`. For the others a stand-in in `plugins/test/` takes the place of what the kit hands over to (`web/plugin-kit/src/databases-in-memory.ts` is the model).
+- **After "full" at the hand-over** the kit's own example closes the database and opens it again, to delete rows there. This plugin does not: it would lose the visits that its prices rest on. "Delete market records" closes it, and the failure of that `close()` is no error.
