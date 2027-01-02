@@ -32,3 +32,7 @@ This is step 11 of the parent item. What is decided already stands in the spec t
 ## When it can begin
 
 After the trial, the kit's database, its new answer books, and step 2 of the overlay's item (`follows` for every plugin).
+
+## Added on 1 January 2027
+
+The owner decided that old market records are summed up, which can be configured, and that the places of things in a shop may go after 30 days (comment of that day). So "The store stays the same file … with the same tables", above, holds no more: an old store is opened and changed once into a new form. `spec/spec.md` says how.
