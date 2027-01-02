@@ -47,6 +47,7 @@ Each step's files are in the worktree of the one who builds it. Nothing here tur
   - **the rest of the spec's table:** a file with another title under the same name warns; removed without its data and loaded again; one with Party Quester's name takes its place, the party gets no counts, and "Go back" brings LeafPeek's own with everything as it was;
   - **one that goes wrong:** it never answers, is off at the first time, pictures are read on; after a new share and before "Start" it is removed;
   - **the server:** `Front` notes every request and its body. From the choice of the file to its removal, a sent report and a shared party among them, none holds the plugin's name, title, setting or a marked word from its code;
+  - **a file that names a source map** (`sourceMappingURL` with an address on a server of the test), loaded while the browser's developer tools are open over the DevTools protocol, with the debugger on and scripts reported: nothing arrives at that server. A script of the page that names one is the control. If the control brings no request either, the test proves nothing and says so, and the case goes to the QA plan;
   - **"Delete my data" and "Delete my account":** nothing is left in the browser's private files;
   - **the switch at "off"** after a plugin was kept: no page, and the plugin does not run.
 - `official-web-app/test/browser/delete.test.ts` and `party.test.ts` stay as they are.
