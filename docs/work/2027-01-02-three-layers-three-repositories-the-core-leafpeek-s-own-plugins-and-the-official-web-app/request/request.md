@@ -37,3 +37,16 @@ The web app uses `@leafpeek/web` by a path in this repository, and 17 of its scr
 - **Whether the history goes along,** and where work items, taxonomy and capabilities go.
 - **The tests that cross layers,** such as the web app's in a browser with the real reader.
 - **Whether the web app's repository is public.**
+
+## Decided 2027-01-02: one repository of several projects
+
+The owner: "Yeah, I'm fine with keeping a single repository for now. I don't see a compelling reason to split them up into other repositories. But we can treat the project repository as a monorepo of multiple semi-independent projects."
+
+So nothing is parted, and what stands above under "When" and "To settle in the spec" about separate repositories no longer holds. This item is now about the projects inside the one repository:
+
+- **The core, each of LeafPeek's own plugins, and the official web app are projects of their own,** each with its README, its tests and its list of what it uses. So are the parts between them: what runs plugins, the plugin kit, the overlay, and the web library.
+- **A project uses another only as a package,** by what it offers, never by a path into its folder. A test holds that. The direction is web app, plugins, core, and never back.
+- **Each can be built and tested alone.** A change in a plugin does not need the core's tests, and the other way round where the interface stays the same.
+- **Existing paths across the border** are listed and taken away one by one: 17 files of the web app, and Rust's tests that read the plugins' books and built files.
+
+It no longer waits for packages on npm.

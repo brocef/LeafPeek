@@ -1,6 +1,6 @@
 tcw-version: 4.5.0
-title: 'Three layers, three repositories: the core, LeafPeek''s own plugins and the
-  official web app'
+title: 'One repository of semi-independent projects: the core, LeafPeek''s own plugins
+  and the official web app'
 stage: request
 priority: medium
 blocked-by:
