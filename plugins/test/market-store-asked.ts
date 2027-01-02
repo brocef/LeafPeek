@@ -5,6 +5,7 @@ import { comparedWith, knownWorlds, recordOf, shopOf } from "../market_analyzer/
 import { type CheckedListing, type Listing, checkedListings, listingsOf, newestListings, ownHad, ownListings, unnamedOf } from "../market_analyzer/store/listings.js";
 import { type Item, counts, identity, items, lastSeen, listingCount, newestWorld, worlds } from "../market_analyzer/store/names.js";
 import { earlierOf, had } from "../market_analyzer/store/earlier.js";
+import { type SoldPiece, noticedSales, soldPieces } from "../market_analyzer/store/sold-pieces.js";
 import type { Fields, Playing } from "./market-book.js";
 import { toldCheck, toldEarlier } from "./market-checks-asked.js";
 import { LEAFPEEK } from "./market-leafpeek.js";
@@ -21,6 +22,9 @@ const toldListing = ({ name, id, category, price, perBundle, count, sold, rows, 
   ({ name, id, category, price, per_bundle: perBundle, count, sold, rows, was, visit, seller: seller ?? "", title, server, channel, map, time, own, each });
 const toldChecked = ({ checks, alike, ...row }: CheckedListing): Json => ({ ...toldListing(row), checks: checks.map(({ check, slot }) => [toldCheck(check), slot]), alike });
 
+const toldSold = ({ visit, time, seller, server, title, channel, map, own, price, perBundle, each, rows, check }: SoldPiece): Json =>
+  ({ visit, time, seller, server, title, channel, map, own, price, per_bundle: perBundle, each, rows, check: toldCheck(check) });
+
 /** The record that a visit is compared with, asked for a visit that the book describes. */
 function previous(db: Database, { seller, server, number }: { seller: string; server: string | null; number: number | null }): VisitRecord | null {
   const shop = shopOf(db, { seller, server }), found = shop && comparedWith(db, shop, number);
@@ -28,7 +32,7 @@ function previous(db: Database, { seller, server, number }: { seller: string; se
 }
 
 /** What answers each question, by its name in the book. */
-export const ASKED: Readonly<Record<string, (db: Database, given: Given) => Json>> = {
+export const ASKED: Readonly<Record<string, (db: Database, given: Given, now: number) => Json>> = {
   worlds_of: (db, { seller }) => knownWorlds(db, seller),
   worlds: (db) => worlds(db),
   newest_world: (db) => newestWorld(db),
@@ -43,6 +47,8 @@ export const ASKED: Readonly<Record<string, (db: Database, given: Given) => Json
   unnamed_of: (db, { name, since, world }) => unnamedOf(db, name, since, world).map(toldListing),
   own_listings: (db, { name, world }) => { const its = ownListings(db, name, world); return its && [its.seen, its.rows.map(({ price, perBundle, sold, category, id }) => [price, perBundle, sold, category, id])]; },
   own_had: (db, { name, world }) => ownHad(db, name, world),
+  sold: (db, { name, since, world }, now) => soldPieces(db, name, since, world, now).map(toldSold),
+  sales: (db, { name, since, world }) => noticedSales(db, name, since, world).map(({ each, items: many, time, seller }) => ({ each, items: many, time, seller })),
   earlier: (db, { visit }) => earlierOf(db, { ...visit, server: visit.server ?? null }, visit.number ?? Infinity).map(toldEarlier),
   _had: (db, { seller, name }) => had(db, seller, name),
   previous: (db, { visit }) => toldRecord(previous(db, visit)),
@@ -92,7 +98,7 @@ export function storeRun(db: Database, head: Fields, came: () => void = () => un
       const answer = ASKED[String(line.ask)];
       if (!answer) throw new Error(`nobody knows how to answer ${String(line.ask)}`);
       if (isNew) comes();
-      return answer(db, line.given);
+      return answer(db, line.given, Number(line.at));
     },
   };
 }

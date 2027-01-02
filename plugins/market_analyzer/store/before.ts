@@ -63,6 +63,24 @@ export function readable<Row extends object>(db: Asked, shape: { readonly [Name 
   return { rows, isAll: isAll && rows.length === all.length };
 }
 
+/** The place of a record: its visit, and its number among those of the visit. */
+export interface Placed { readonly visit: number; readonly n: number }
+
+/**
+ * As `readable`, and says also of which visits a row could not be read.
+ *
+ * @param key the columns `visit` and `n`, by which a row is known
+ * @param columns the others
+ * @param from the rest of the question, from the first table on
+ */
+export function readableOf<Row extends object>(db: Asked, shape: { readonly [Name in keyof Row]: (value: unknown) => value is Row[Name] }, key: string, columns: string, from: string, values: readonly DatabaseValue[]):
+{ readonly rows: readonly (Row & Placed)[]; readonly damaged: ReadonlySet<number> } {
+  const place = { visit: isWhole, n: isWhole }, { rows, isAll } = readable<Row & Placed>(db, { ...shape, ...place } as never, `select ${key}, ${columns} from ${from}`, values);
+  if (isAll) return { rows, damaged: new Set() };
+  const text = ({ visit, n }: Placed): string => `${visit} ${n}`, sound = new Set(rows.map(text));
+  return { rows, damaged: new Set(readable<Placed>(db, place, `select ${key} from ${from}`, values).rows.filter((its) => !sound.has(text(its))).map(({ visit }) => visit)) };
+}
+
 /** A shop in the store: its seller's number, and what its visits can have as their world. */
 export interface StoredShop {
   readonly seller: number;

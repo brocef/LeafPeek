@@ -82,10 +82,10 @@ export class InPlaces {
   }
 }
 
-const anything = (value: unknown): value is unknown => value !== undefined;
-const textOr = (value: unknown): string | null => (isText(value) ? value : null);
+export const anything = (value: unknown): value is unknown => value !== undefined;
+export const textOr = (value: unknown): string | null => (isText(value) ? value : null);
 const numberOr = (value: unknown): number | null => (isNumber(value) ? value : null);
-const wholeOr = (value: unknown): number | null => (isWhole(value) ? value : null);
+export const wholeOr = (value: unknown): number | null => (isWhole(value) ? value : null);
 
 /** A row without its price, bundle, number of rows or time is left out. The rest is only shown. */
 const ROW_SHAPE = { name: isText, id: anything, category: anything, price: isNumber, per_bundle: isNumber, count: anything, sold: anything, rows: isWhole, was: anything, visit: isWhole, title: anything, world: anything, channel: anything, map: anything, time: isNumber, own: anything };
@@ -93,7 +93,7 @@ type StoredRow = { [Name in keyof typeof ROW_SHAPE]: (typeof ROW_SHAPE)[Name] ex
 const COLUMNS = "i.name, i.number as id, i.category, l.price, l.per_bundle, l.count, l.sold, l.rows";
 
 /** The world's name by its number. One whose name is damaged is not known. */
-const namesOfWorlds = (db: Asked): ReadonlyMap<unknown, string> => new Map(readable<{ id: number; name: string }>(db, { id: isWhole, name: isText }, "select id, name from world").rows.map(({ id, name }) => [id, name]));
+export const namesOfWorlds = (db: Asked): ReadonlyMap<unknown, string> => new Map(readable<{ id: number; name: string }>(db, { id: isWhole, name: isText }, "select id, name from world").rows.map(({ id, name }) => [id, name]));
 
 /** The world that the visit `v` counts for, as in the view `counts` (tables.ts). */
 const COUNTS_FOR = "coalesce(v.world, (select case count(*) when 0 then 0 when 1 then min(s.world) else -1 end from seller_world s where s.seller = v.seller))";

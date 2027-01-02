@@ -5,6 +5,7 @@ import { sumUp } from "../market_analyzer/store/days.js";
 import { type Now, earlierOf, had } from "../market_analyzer/store/earlier.js";
 import { type Listing, checkedListings, inPlaces, listingsOf, newestListings, ownHad, ownListings, unnamedOf } from "../market_analyzer/store/listings.js";
 import { counts, identity, items, lastSeen, listingCount, newestWorld, worlds } from "../market_analyzer/store/names.js";
+import { type SoldPiece, forPrices, noticedSales, soldPieces } from "../market_analyzer/store/sold-pieces.js";
 import { makeTables } from "../market_analyzer/store/tables.js";
 import { opened } from "./market-database.js";
 
@@ -250,5 +251,63 @@ describe("earlier visits of a shop", () => {
   test("had: in rows, checks or places, of this seller alone", async () => {
     const db = await store(STATS, visit(1, on(190)), visit(2, on(190), { seller: 2 }), "insert into item(id, name) values (9, 'Garnet')", offer(2, 1), looked(1, 1), place(1, 1, { item: 9 }));
     expect(["Opal", "Blue Avenger", "Garnet", "Nothing"].map((name) => [had(db, "Seller A", name), had(db, "Seller B", name)])).toEqual([[true, false], [true, false], [true, false], [false, false]]);
+  });
+});
+
+describe("sold pieces", () => {
+  const SOLD = { sold: 1 }, GLOVE = "Blue Avenger";
+  /** Visits of a shop whose whole list was read, on these days, each with so many sold gloves. */
+  const evenings = (...them: (readonly [id: number, day: number, sold: number, of?: Of])[]): string[] =>
+    them.flatMap(([id, day, rows, of]) => [...visit(id, on(day) + 10, of), `update visit set last = 3, reads = 3, certain = 1 where id = ${id}`, ...(rows ? [offer(4, id, { ...SOLD, rows })] : [])]);
+  const told = (pieces: readonly SoldPiece[]): unknown[] => pieces.map(({ visit: of, rows, time }) => [of, rows, time]);
+  const sold = (db: Database, { since = 0, now = NOW, world = null as string | null } = {}): readonly SoldPiece[] => soldPieces(db, GLOVE, since, world, now);
+
+  test("each once, by the visit that saw it first, also where that one is older than the look-back", async () => {
+    const db = await store(evenings([1, 150, 0], [2, 151, 1], [3, 152, 1], [4, 153, 2]));
+    expect(told(sold(db))).toEqual([[4, 1, on(153)], [2, 1, on(151)]]);
+    expect(told(sold(db, { since: on(152) }))).toEqual([[4, 1, on(153)]]);
+  });
+
+  test("dated in the future: it counts in no price and is told all the same, until its date has come", async () => {
+    // Nothing says by how much the clock was ahead: it is the shop's first visit, and nobody played until 60 days later
+    const db = await store(evenings([1, 110 + 365, 1]), visit(2, on(170), { seller: 2 }));
+    for (const day of [111, 170, 474]) {
+      const its = sold(db, { since: on(day - 30), now: on(day) });
+      expect([day, told(its), its.map(({ isAhead }) => isAhead), forPrices(its)]).toEqual([day, [[1, 1, on(475)]], [true], []]);
+    }
+    expect(forPrices(sold(db, { since: on(446), now: on(476) }))).toHaveLength(1);
+    expect(sold(db, { since: on(476), now: on(506) })).toEqual([]);
+  });
+
+  test("a clock that was ahead for one evening between others is put right, and the piece counts", async () => {
+    const its = sold(await store(evenings([1, 148, 0], [2, 150 + 365, 1], [3, 152, 1])), { now: on(153) });
+    expect([told(its), forPrices(its).length]).toEqual([[[2, 1, on(148) + 10]], 1]);
+  });
+
+  test("a visit of which a row, a place or a check cannot be read is left out whole: no sale is counted twice", async () => {
+    const all = evenings([1, 150, 0], [2, 151, 1], [3, 152, 1], [4, 153, 1]);
+    for (const damage of [
+      "update offer set rows = 'x' where visit = 3", "update offer set price = 9223372036854775807 where visit = 3", "update offer set sold = 'x' where visit = 3",
+      "insert into slot values (3, 1, 4, 1, 'x', 1, 1, 1, 5, null)", "insert into slot values (3, 35184372088832, 4, 1, 700, 1, 1, 1, 5, null)", looked(3, 1, { sold: 1 }).replace(", 1, 7,", ", 99, 7,"), "update visit set title = x'00' where id = 3",
+    ]) expect([damage, told(sold(await store(STATS, all, damage)))]).toEqual([damage, [[2, 1, on(151)]]]);
+  });
+
+  test("a place tells of a sold row that the list does not, and a check of which piece it was", async () => {
+    const db = await store(STATS, evenings([1, 150, 0, { own: 1, seller: 3 }]), offer(4, 1), place(1, 2, { sold: 1 }), looked(1, 1, { sold: 1, slot: 2 }));
+    expect(sold(db)).toEqual([expect.objectContaining({ visit: 1, rows: 1, own: true, seller: "Hero A", server: "Windia", price: 700, each: 700, check: expect.objectContaining({ stats: [["STR", 5, 0]], sold: true }) })]);
+  });
+
+  test("of a world: a seller's visits with it and without one are one shop, and those of another world another one", async () => {
+    const db = await store(evenings([1, 150, 1], [2, 151, 1, { world: null }], [3, 151, 1, { seller: 2 }], [4, 152, 1, { seller: 2, world: 2 }], [5, 152, 1, { seller: 3, world: null }]));
+    const visits = (world: string | null): unknown[] => sold(db, { world }).map(({ visit: of, server }) => [of, server]);
+    expect([visits("Windia"), visits("Bera"), visits("Scania")]).toEqual([[[5, null], [3, "Windia"], [1, "Windia"]], [[5, null], [4, "Bera"]], [[5, null]]]);
+    expect(visits(null)).toHaveLength(4);
+  });
+
+  test("noticed sales: in the order of their times, of a world, and without those that cannot be read", async () => {
+    const sale = (of: number, n: number, day: number, each: number | string): string => `insert into sale values (2, ${on(day)}, ${of}, ${n}, ${each}, 3)`;
+    const db = await store(visit(1, on(150)), visit(2, on(151), { seller: 2, world: 2 }), sale(1, 1, 150, 700), sale(2, 1, 149, 800), sale(1, 2, 150, "'x'"), sale(1, 3, 120, 900));
+    const its = (world: string | null): unknown[] => noticedSales(db, "Opal", on(140), world).map(({ each, items: many, seller }) => [each, many, seller]);
+    expect([its(null), its("Windia"), its("Scania")]).toEqual([[[800, 3, "Seller B"], [700, 3, "Seller A"]], [[700, 3, "Seller A"]], []]);
   });
 });
