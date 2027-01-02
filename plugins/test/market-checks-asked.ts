@@ -226,3 +226,6 @@ export const answers = (equipment: EquipmentTable): Readonly<Record<string, (giv
     return [all.map((group) => isAverage(group, equipment)), all.map((one) => all.map((other) => [sign(compareGroups(one, other, equipment)), sameGroup(one, other)]))];
   },
 });
+
+// Step 4b asks in the same form
+export { type CheckInBook, type SpotInBook, checkFrom, pageFrom, spotFrom };

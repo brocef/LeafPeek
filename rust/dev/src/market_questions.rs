@@ -2,6 +2,7 @@
 //! books are thin. The lines have the form of the book `market-visits`. They are written to a file outside the repository and never committed: a question that noticed something becomes a test in `plugins/test/`.
 
 mod checks;
+mod hovers;
 mod visits;
 
 use std::io::BufRead;
@@ -16,9 +17,10 @@ use crate::played::Chance;
 
 pub const HELP: &str = "leafpeek-dev market-questions <part> <seed> <how many> <file.jsonl>
     Asks the Market Analyzer so many questions by chance, and writes them with their answers. The part `listed` is a shop's list, where six of ten are steps of the own shop's list; `checks` is checks of
-    equipment and price groups, where six of ten are steps of visits that check pieces; `visits` is visits to shops and looks at shops without a name, where eight of ten are steps of whole sequences of
-    pictures. In plugins/, `LEAFPEEK_MARKET_QUESTIONS=<file> npx vitest run test/market-listed.test.ts`, or `test/market-checks.test.ts` or `test/market-visits.test.ts`, then asks the version in
-    TypeScript the same. Write the file outside the repository.
+    equipment and price groups, where six of ten are steps of visits that check pieces; `hovers` is the mouse over a shop's list, where six of ten are pictures of it and of what is told of the item
+    under the mouse; `visits` is visits to shops and looks at shops without a name, where eight of ten are steps of whole sequences of pictures. In plugins/, `LEAFPEEK_MARKET_QUESTIONS=<file> npx
+    vitest run test/market-listed.test.ts`, or `test/market-checks.test.ts`, `test/market-hovers.test.ts` or `test/market-visits.test.ts`, then asks the version in TypeScript the same. Write the file
+    outside the repository.
 leafpeek-dev market-questions --answer
     Answers questions of that form, one a line on the input, such as one that was made shorter by hand. An answer that stands there already is left out.";
 
@@ -38,6 +40,7 @@ pub fn run(words: &[String], input: impl BufRead) -> Result<bool, String> {
     let text = match part.as_str() {
         "listed" => listed(seed, many)?,
         "checks" => checks::questions(seed, many)?,
+        "hovers" => hovers::questions(seed, many)?,
         "visits" => visits::questions(seed, many)?,
         _ => return Err(format!("there are no questions on {part}\n\n{HELP}")),
     };
@@ -50,6 +53,8 @@ pub fn run(words: &[String], input: impl BufRead) -> Result<bool, String> {
 #[derive(Default)]
 struct Answering {
     run: Option<Run>,
+    /// What its run is of.
+    of: String,
     /// What the objects of the run said after the last step: the one that it is of, or each visit and each look that it has shown, and of the own shop's checks the part before this one.
     before: Vec<Object>,
     /// What the last step gave, beside these.
@@ -63,7 +68,7 @@ impl Answering {
     /// The line with its answer, in the form of the books: after a step only what is another thing than before.
     fn answered(&mut self, mut line: Object) -> Result<String, String> {
         if let Some(of) = line.get("of").and_then(Json::text) {
-            (self.run, self.before, self.gave) = (Some(Run::new(of)?), Vec::new(), Object::new());
+            (self.run, self.of, self.before, self.gave) = (Some(Run::new(of)?), of.to_owned(), Vec::new(), Object::new());
         } else if let Some(function) = line.get("function").and_then(Json::text) {
             let found = answer(function, line.get("arguments").unwrap_or(&Json::Null))?;
             line.set("answer", found);
@@ -78,9 +83,18 @@ impl Answering {
                 let changed: Object = now.iter().filter(|(name, value)| is_new(name, value)).map(|(name, value)| (name, value.clone())).collect();
                 visits.set(number.to_string(), changed);
             }
+            // Hovers say all with each step, as the books have it; a run of visits or of looks begins with none
+            let is_wrong = match self.of.as_str() {
+                "hovers" | "under" => !told.is_empty(),
+                "visits" | "looks" => false,
+                _ => told.is_empty(),
+            };
+            if is_wrong {
+                return Err("the run says nothing of its object, or says it twice".to_owned());
+            }
             (self.before, self.gave) = (told, gave.clone());
             line = step.object().cloned().unwrap_or_default();
-            line.set("then", gave.with("visits", visits));
+            line.set("then", if matches!(self.of.as_str(), "hovers" | "under") { gave } else { gave.with("visits", visits) });
         }
         Ok(Json::from(line).written())
     }
@@ -767,7 +781,9 @@ mod tests {
     #[test]
     fn the_kept_questions_have_the_answers_of_today() -> Result<(), String> {
         let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/test");
-        for (name, least) in [("market-listed-cases.jsonl", 150), ("market-checks-cases.jsonl.gz", 400), ("market-visits-cases.jsonl.gz", 1000)] {
+        for (name, least) in
+            [("market-listed-cases.jsonl", 150), ("market-checks-cases.jsonl.gz", 400), ("market-hovers-cases.jsonl.gz", 700), ("market-visits-cases.jsonl.gz", 1000)]
+        {
             let text = crate::gzip::text(&kept.join(name))?;
             let (mut answering, mut asked) = (Answering::default(), 0);
             for line in text.lines() {
@@ -783,7 +799,7 @@ mod tests {
 
     #[test]
     fn a_seed_makes_the_same_questions_again_and_as_many_as_are_asked_for() -> Result<(), String> {
-        for ask in [listed, checks::questions, visits::questions] {
+        for ask in [listed, checks::questions, hovers::questions, visits::questions] {
             let (one, other) = (ask(5, 1000)?, ask(6, 1000)?);
             assert!(one == ask(5, 1000)? && one != other);
             let answers = |text: &str| text.lines().filter(|line| line.contains("\"then\"") || line.contains("\"answer\"")).count();

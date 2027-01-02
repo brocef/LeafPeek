@@ -5,6 +5,7 @@
 // - visit.ts, visits.ts: what was seen of one shop from its opening to its closing, and what sold since the time before. looks.ts: the same of a shop whose seller does not read.
 // - spot-price.ts, stacks.ts, shops.ts, worlds.ts, names.ts: what an item, a shop and a world are to the prices.
 // - checks.ts, later.ts: what was read of a piece of equipment when the player pointed at it, to which row it belongs, and which checks of earlier visits still stand. groups.ts: the pieces that share a price.
+// - hovers.ts, under-mouse.ts: which row the description under the mouse belongs to, and what the player is told of it.
 // - spot.ts: a row's place by the scroll bar.
 // - ordered.ts, small.ts, field.ts: maps, counts and values.
 import type { Plugin } from "@leafpeek/plugin-kit";
