@@ -2,6 +2,7 @@
 
 pub mod evening;
 pub mod folder;
+mod listed;
 pub mod store;
 pub mod together;
 pub mod watched;
@@ -207,6 +208,11 @@ fn earlier(of: &Json) -> Option<Earlier> {
         pages: of.get("pages")?.whole(),
         gives: of.get("gives")?.truth()?,
     })
+}
+
+fn visited(of: &Json) -> Option<Visited> {
+    let [number, title, map, started, seen] = of.list()? else { return None };
+    Some(Visited { number: number.whole()?, title: text_of(title), map: text_of(map), started: started.number()?, seen: seen.number()? })
 }
 
 fn sight(of: &Json) -> Option<Sight> {
@@ -1004,17 +1010,13 @@ pub fn answer(name: &str, given: &Json) -> Result<Json, Wrong> {
             all(found.map(|one| all([whole(one.visit), one.priced.0.into(), one.priced.1.into(), one.piece.map_or(Json::Null, told), one.rows.into()])))
         }
         "dates" => {
-            let visit = |one: &Json| {
-                let [number, title, map, started, seen] = one.list()? else { return None };
-                Some(Visited { number: number.whole()?, title: text_of(title), map: text_of(map), started: started.number()?, seen: seen.number()? })
-            };
-            let visits: Vec<Visited> = list(given, "visits")?.iter().map(visit).collect::<Option<_>>().ok_or("no visits")?;
+            let visits: Vec<Visited> = list(given, "visits")?.iter().map(visited).collect::<Option<_>>().ok_or("no visits")?;
             let now = number(given, "now")?;
             let dates = Dates::new(&visits, now);
             let right = visits.iter().map(|one| dates.right(one.number, one.started).into());
             all([all(right), whole(same_shop(&visits, Some("Made-up wares"), None, now, &dates))])
         }
-        _ => return Err(format!("the function {name} is not known")),
+        _ => return listed::answer(name, given),
     })
 }
 
