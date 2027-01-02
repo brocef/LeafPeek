@@ -100,7 +100,7 @@ export function filesIn(folder: Folder | undefined, isOpen: (name: string) => bo
 
   function inTurn<Result>(does: () => Promise<Result>): Promise<Result> {
     const before = last, comes = (async () => { await before; return does(); })();
-    last = comes.catch(() => undefined);
+    last = comes.then(() => undefined, () => undefined); // and not what it gave, which can be a whole database: that would stay until the next call
     return comes;
   }
 

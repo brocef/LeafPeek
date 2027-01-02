@@ -22,6 +22,8 @@ export interface Piece {
   /** How many parts come in all, and how many came before this piece. */
   parts: number;
   before: number;
+  /** A change failed for want of room, and there is still none for it: bytes that the file would need. Else the player would read that all is well again, since the changes before it are taken. */
+  wants?: number;
   bytes: Uint8Array<ArrayBuffer>;
 }
 
@@ -51,6 +53,8 @@ export interface DatabasePlace {
   stands(name: string, wants?: number): Promise<Stands>;
   /** The plugin goes back to the file as it lies there, without the changes for which there was no room. The player is told. */
   gaveUp(name: string): Promise<void>;
+  /** SQLite has taken much memory, and everything that was changed is kept. Gives whether LeafPeek ends the plugin for that and starts it anew. Where it does not, it never will in this run. */
+  startAnew(name: string): Promise<boolean>;
   /** Calls it so many milliseconds later. */
   after(does: () => void, milliseconds: number): void;
 }

@@ -338,6 +338,20 @@ describe("the files for a frame", () => {
     expect(asked.sort()).toEqual(["plugin-frame.html", "plugin-frame.html", "plugin-guard.js", "plugin-kit.js", "table-equipment.json", "table-items.json", "table-pictures.json", "table-shared-icons.json"]);
   });
 
+  it("have what does a database, before the kit, and SQLite's program for a plugin that asks for them alone", async () => {
+    const asked: string[] = [], files = new PluginFiles("https://example.org/r/", async (address) => { asked.push(address.split("/r/")[1]!); return bytes(`text of ${address.split("/").at(-1)}`); });
+    const plugin = { name: "one", file: "code", manifest: { events: [], reads: [] }, room: 5 }, keeps = { ...plugin, manifest: { ...plugin.manifest, database: true as const } };
+    await files.forPlugin(plugin);
+    expect(asked.sort()).toEqual(["plugin-frame.html", "plugin-guard.js", "plugin-kit.js"]);
+    for (const _ of [1, 2]) {
+      const handed = await files.forPlugin(keeps);
+      expect(handed.plugin).toEqual({ kit: bytes("text of plugin-database.js\ntext of plugin-kit.js"), given: { ...keeps, tables: {}, store: bytes("text of plugin-store.wasm") } });
+      structuredClone(handed.plugin, { transfer: bytesOf(handed.plugin) });
+      expect(handed.plugin!.given.store!.byteLength).toBe(0); // moved, and not copied
+    }
+    expect(asked.slice(3).sort()).toEqual(["plugin-database.js", "plugin-frame.html", "plugin-frame.html", "plugin-store.wasm"]);
+  });
+
   it("are there whole for each plugin and each new start of one, also after those before were handed over and are gone", async () => {
     const files = new PluginFiles("https://example.org/r/", async (address) => bytes(`text of ${address.split("/").at(-1)}`));
     const handed = async () => files.forPlugin({ name: "one", file: "code", manifest: { events: [], reads: [] }, room: 5 }, ["items"]);

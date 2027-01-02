@@ -3,6 +3,7 @@
 //
 // The plugin is not shut in here: loading.ts takes the names away that a web page does not have either, and that is no protection.
 import { COMPUTERS_CLOCK } from "./computers-clock.js";
+import { DatabasesOfPlugin } from "./database.js";
 import { Errors, errorRow } from "./errors.js";
 import { type Disk, onDisk } from "./files-on-disk.js";
 import { Running } from "./kit.js";
@@ -17,6 +18,8 @@ interface Given {
   events: string[];
   reads: string[];
   local_settings: string[];
+  /** Whether the plugin keeps a database. */
+  database: boolean;
   tables: string[];
   tables_folder: string;
   /** The number of LeafPeek's process. A test that starts this program itself leaves it out. */
@@ -91,11 +94,11 @@ async function start(hello: Hello): Promise<void> {
     const text = textOf(href);
     const manifest = process.getBuiltinModule("node:crypto").createHash("sha256").update(manifestOf(text) ?? "").digest("hex");
     if (manifest !== given.manifest) log("the manifest has changed since LeafPeek started. Start LeafPeek again, so that it reads the new one");
-    const { events, reads, local_settings: localSettings } = given;
+    const { events, reads, local_settings: localSettings, database } = given;
     const [fs, path] = [process.getBuiltinModule("node:fs"), process.getBuiltinModule("node:path")];
     const tables = tableTexts(given.tables, (file) => fs.readFileSync(path.join(given.tables_folder, file), "utf8"));
     const files = hello.data_folder ? onDisk({ fs, path, windows: process.platform === "win32" }, hello.data_folder, setTimeout) : undefined;
-    const its = new Running(loadedFrom(href, text, log), hello, { where: "program", clock: COMPUTERS_CLOCK, manifest: { events, reads, localSettings }, tables, files, log });
+    const its = new Running(loadedFrom(href, text, log), hello, { where: "program", clock: COMPUTERS_CLOCK, manifest: { events, reads, localSettings, database }, tables, files, databases: (needs) => new DatabasesOfPlugin({ ...needs, place: undefined }), log });
     await its.starting;
     running = its;
   } catch (error) {

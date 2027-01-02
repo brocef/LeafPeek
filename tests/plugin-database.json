@@ -123,7 +123,7 @@
       { "does": "open" },
       { "does": "ask", "sql": "with recursive m(x) as (select 1 union all select x + 1 from m) select count(*) as n from m", "kind": "too long", "says": "longer than 5 seconds, and was ended. Ask for less at once" },
       { "does": "run", "sql": "create table a (b)" },
-      { "does": "change", "sql": "with recursive m(x) as (select 1 union all select x + 1 from m) insert into a select x from m", "kind": "too long", "says": "was ended. Nothing of it was kept. Change fewer rows at once" },
+      { "does": "change", "sql": "with recursive m(x) as (select 1 union all select x + 1 from m) insert into a select x from m where x % 100000 = 0", "kind": "too long", "says": "was ended. Nothing of it was kept. Change fewer rows at once" },
       { "does": "whole", "steps": [{ "does": "change", "sql": "insert into a values (1)" }, { "does": "ask", "sql": "with recursive m(x) as (select 1 union all select x + 1 from m) select count(*) as n from m", "kind": "too long", "says": "was ended. The whole was taken back. Ask for less at once" }], "kind": "too long" },
       { "does": "ask", "sql": "select count(*) as n from a", "gives": [{ "n": 0 }] },
       { "does": "ask", "sql": "select 1 as a", "gives": [{ "a": 1 }] }

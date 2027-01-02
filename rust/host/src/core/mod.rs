@@ -881,6 +881,7 @@ impl Host {
             Sent::Click { plugin, id } => return self.plugin(&plugin).map(|plugin| plugin.click(&id)).is_some(),
             Sent::Input { plugin, id, text } => return self.plugin(&plugin).map(|plugin| plugin.input(&id, &text)).is_some(),
             Sent::Page { plugin, id, offset } => return self.plugin(&plugin).map(|plugin| plugin.page(&id, offset)).is_some(),
+            Sent::Seen { plugin } => return self.plugin(&plugin).map(|plugin| plugin.has_seen()).is_some(),
             Sent::Turn { plugin, on } => return self.change(&plugin, "started", Value::Bool(on)),
             Sent::Setting { owner, name, value } => return value.is_some_and(|value| self.change(&owner, &name, value)),
             Sent::Icons(ids) => {

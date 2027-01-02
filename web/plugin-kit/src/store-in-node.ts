@@ -1,5 +1,5 @@
 // SQLite's program for a plugin in Node: the file that `npm run build:store` writes. Git does not keep it, since another Clang gives other bytes.
-import { databaseError } from "./database-program.js";
+import { databaseError } from "./database-error.js";
 
 declare const process: { getBuiltinModule(name: "node:fs"): { readFileSync(file: URL): Uint8Array } };
 declare const URL: new (file: string, beside: string) => URL;

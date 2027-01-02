@@ -35,7 +35,7 @@ const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? 
 const utf8 = (data) => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
 const trimmed = (text) => text.replace(/^\n+|\n+$/g, "");
 export const textOf = (path) => trimmed(utf8(readFileSync(path)).replaceAll("\r\n", "\n"));
-const inOrder = (one, other) => (one < other ? -1 : one > other ? 1 : 0);
+export const inOrder = (one, other) => (one < other ? -1 : one > other ? 1 : 0);
 
 function tool(name) {
   const file = process.platform === "win32" ? `${name}.exe` : name;

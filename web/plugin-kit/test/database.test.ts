@@ -5,10 +5,11 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { playCase } from "../../../tests/plugin-database.mjs";
 import type { Piece } from "../src/database-place.js";
 import { Program, moduleOf } from "../src/database-program.js";
+import { DatabasesOfPlugin } from "../src/database.js";
 import { databasesInMemory } from "../src/databases-in-memory.js";
 import { inMemory } from "../src/files-in-memory.js";
 import type { Database, DatabaseError, LeafPeek } from "../src/index.js";
@@ -377,7 +378,7 @@ describe.runIf(store).each(ENDS)("a database %s", (where, isThere, why, made) =>
     end.place.gaveUp = async (name) => { told.push(name); await gaveUp(name); };
     try {
       expect(await failing(() => db.close())).toEqual(["full", "database.close: made-up.sqlite3 is closed, and its last changes are lost: there was no room for them"]);
-      expect([kit.log.length, told]).toEqual([2, []]);
+      expect([kit.log.length, told]).toEqual([2, [DB]]); // at once, since the plugin may end now
       const next = await kit.databases.databases.open(DB);
       expect([numbersIn(next), told]).toEqual([[1], [DB]]);
       next.change("delete from a");
@@ -387,6 +388,177 @@ describe.runIf(store).each(ENDS)("a database %s", (where, isThere, why, made) =>
       expect([await numbersAt(end), told]).toEqual([[4], [DB]]);
     } finally {
       end.place.gaveUp = gaveUp;
+    }
+  });
+
+  its("where LeafPeek could not be told of it at the close, the next open tells it, and only once", async () => {
+    const { kit, db } = await withoutRoom(), told: string[] = [], { gaveUp } = end.place;
+    end.place.gaveUp = async () => { throw new Error("lost"); };
+    try {
+      expect(await kindOf(() => db.close())).toBe("full");
+      end.place.gaveUp = async (name) => void told.push(name);
+      await (await kit.databases.databases.open(DB)).close();
+      await (await kit.databases.databases.open(DB)).close();
+      expect(told).toEqual([DB]);
+    } finally {
+      end.place.gaveUp = gaveUp;
+    }
+  });
+
+  /** Takes more than 100 MB, which stays with SQLite's program. */
+  const LARGE = "with recursive m(x) as (select 1 union all select x + 1 from m limit 250000) select count(y) as n from (select hex(zeroblob(150)) || x as y from m order by y desc limit -1 offset 1)";
+  /** Does what waits for some seconds without a change, and nothing that waits for anything else. Gives whether there was such a thing. */
+  const quiet = async (kit: ReturnType<typeof kitAt>): Promise<boolean> => { const waits = kit.waits().includes(5000); if (waits) kit.timeIsOver(); await settled(kit); return waits; };
+
+  its("after a question that took much memory LeafPeek is asked for a new start, once everything is kept, no `whole` is open and nothing was changed for 5 seconds", async () => {
+    const { startAnew } = end.place, log: string[] = [];
+    let will = true;
+    end.place.startAnew = async (name) => { log.push(name); return will; };
+    try {
+      const kit = kitAt(end), db = await kit.databases.databases.open(DB);
+      db.run("create table a (b)");
+      await db.saved();
+      db.ask("select count(*) as n from a");
+      expect(await quiet(kit)).toBe(false); // a small one
+      db.change("insert into a values (1)");
+      db.whole(() => { db.ask(LARGE); });
+      expect(await quiet(kit)).toBe(false); // a change is not kept yet
+      await db.saved();
+      await settled(kit);
+      expect(log).toEqual([]); // the plugin may be about to change more
+      expect([await quiet(kit), log]).toEqual([true, [DB]]);
+      db.ask("select 1 as n");
+      expect([await quiet(kit), log]).toEqual([false, [DB]]); // it is told already
+      db.change("insert into a values (2)"); // takes the wish back
+      will = false;
+      await db.saved();
+      expect([await quiet(kit), log]).toEqual([true, [DB, DB]]);
+      db.change("insert into a values (3)");
+      await db.saved();
+      db.ask(LARGE);
+      expect([await quiet(kit), log]).toEqual([false, [DB, DB]]); // LeafPeek has done it before, and does so once
+      await db.close();
+    } finally {
+      end.place.startAnew = startAnew;
+    }
+  }, 60_000);
+
+  its("a plugin that changes its tables in steps, each after the last is saved, is not started anew between two of them", async () => {
+    const { startAnew } = end.place, log: string[] = [], kit = kitAt(end);
+    end.place.startAnew = async () => { log.push("asked"); return true; };
+    try {
+      const db = await kit.databases.databases.open(DB);
+      db.run("create table a (b)");
+      db.ask(LARGE);
+      await db.saved();
+      for (let step = 1; step <= 3; step += 1) {
+        db.change("insert into a values (?)", [step]);
+        await db.saved();
+        expect([await quiet(kit), log]).toEqual([true, []]); // it was changed since that began to wait
+      }
+      expect([await quiet(kit), log]).toEqual([true, ["asked"]]);
+      await db.close();
+    } finally {
+      end.place.startAnew = startAnew;
+    }
+  }, 60_000);
+
+  its("a wish for a new start that waits for its turn is not told any more once the plugin has changed something", async () => {
+    const { startAnew } = end.place, log: string[] = [], kit = kitAt(end);
+    end.place.startAnew = async () => { log.push("asked"); return true; };
+    try {
+      const db = await kit.databases.databases.open(DB);
+      db.run("create table a (b)");
+      db.ask(LARGE);
+      await db.saved();
+      await settled(kit);
+      let goesOn = (): void => undefined;
+      const before = kit.files.inTurn(() => new Promise<void>((goes) => { goesOn = goes; })); // such as a file that is being written
+      expect(kit.waits()).toContain(5000);
+      kit.timeIsOver();
+      await settledTurns();
+      db.change("insert into a values (1)");
+      goesOn();
+      await before;
+      await db.saved();
+      await settled(kit);
+      expect(log).toEqual([]);
+      expect([await quiet(kit), log]).toEqual([true, ["asked"]]); // once it has been quiet again
+      await db.close();
+    } finally {
+      end.place.startAnew = startAnew;
+    }
+  }, 60_000);
+
+  its("a question within a `whole` that changes nothing asks for a new start when the whole is over", async () => {
+    const { startAnew } = end.place, log: string[] = [], kit = kitAt(end);
+    end.place.startAnew = async () => { log.push("asked"); return true; };
+    try {
+      const db = await kit.databases.databases.open(DB);
+      db.whole(() => { db.ask(LARGE); log.push("within"); });
+      expect([await quiet(kit), log]).toEqual([true, ["within", "asked"]]);
+    } finally {
+      end.place.startAnew = startAnew;
+    }
+  }, 60_000);
+
+  its("a failure while it is looked how much memory there is takes the place of no answer and stops no saving", async () => {
+    const kit = kitAt(end), db = await kit.databases.databases.open(DB);
+    db.run("create table a (b)");
+    const looks = vi.spyOn(Program.prototype, "memory", "get").mockImplementation(() => { throw new Error("made up"); });
+    try {
+      db.change("insert into a values (1)");
+      expect(numbersIn(db)).toEqual([1]);
+      await db.saved();
+      expect(await kindOf(() => db.ask("select nothing"))).toBe("refused");
+      db.change("insert into a values (2)");
+      await db.saved();
+      await settled(kit);
+      expect(looks).toHaveBeenCalled();
+    } finally {
+      looks.mockRestore();
+    }
+    expect([await numbersAt(end), kit.log]).toEqual([[1, 2], []]);
+  });
+
+  its("each hand-over says what there is still no room for, until the plugin has deleted something or there is more room", async () => {
+    for (const how of ["deletes", "more room"]) {
+      await roomFor(300_000);
+      const wants: unknown[] = [], kit = kitAt(end, { change: (piece, hands) => { wants.push(piece.wants); return hands(); } }), db = await kit.databases.databases.open(DB);
+      db.run("create table if not exists a (b, c); delete from a; insert into a values (1, hex(zeroblob(50000)))");
+      await end.write("others.txt", new Uint8Array(150_000));
+      await db.saved();
+      const large = () => db.change("insert into a values (2, hex(zeroblob(50000)))");
+      expect(await kindOf(large)).toBe("full");
+      await settled(kit);
+      db.change("insert into a values (3, '')"); // it has room
+      await db.saved();
+      expect(wants).toEqual([undefined, db.most + 4096]);
+      if (how === "deletes") db.change("delete from a where b = 1");
+      else {
+        await end.remove("others.txt");
+        db.change("insert into a values (4, '')");
+        await db.saved(); // by its answer the kit learns of the room
+        expect(wants.length).toBe(3);
+        db.change("insert into a values (5, '')");
+      }
+      await db.saved();
+      expect(wants.at(-1)).toBeUndefined();
+      large();
+      await db.close();
+      if (how === "deletes") await end.remove("others.txt");
+      await end.remove(DB);
+      await end.nextRun();
+    }
+  });
+
+  its("the log says why the last changes were not taken, where that is not for want of room", async () => {
+    const ways: [string, string][] = [["at the end", "the plugin ended just after it had handed over as much as LeafPeek takes in 10 seconds"], ["failed", 'LeafPeek refused them ("failed")']];
+    for (const [refused, why] of ways) {
+      const kit = kitAt(end, { change: async () => ({ refused }) }), db = await kit.databases.databases.open(DB);
+      db.run("create table a (b)");
+      await kit.databases.end();
+      expect(kit.log.at(-1)).toContain(`its last changes are lost: ${why}`);
     }
   });
 
@@ -658,12 +830,12 @@ describe.runIf(store)("a plugin with a database", () => {
 
   test("hands over at its end what no time was left for, also what its `end` changes, and its files after that", async () => {
     const files = new Map<string, Uint8Array>(), log: string[] = [];
-    const databases = databasesInMemory(files, { program: async () => store!, after: () => undefined }); // the second is never over
+    const place = databasesInMemory(files, { program: async () => store!, after: () => undefined }); // the second is never over
     const running = new Running(async ({ database, files: its, end }) => {
       const db = await database.open(DB);
       db.run("create table a (b); insert into a values (1)");
       end(async () => { db.change("insert into a values (2)"); await its.write("ended.txt", "yes"); db.change("insert into a values (3)"); });
-    }, { type: "hello" }, { where: "page", clock: { seconds: () => 0, date: () => "" }, files: inMemory(files), databases, log: (line) => log.push(line) });
+    }, { type: "hello" }, { where: "page", clock: { seconds: () => 0, date: () => "" }, files: inMemory(files), databases: (needs) => new DatabasesOfPlugin({ ...needs, place }), log: (line) => log.push(line) });
     await running.starting;
     expect(files.size).toBe(0);
     await running.receive({ type: "goodbye" });
