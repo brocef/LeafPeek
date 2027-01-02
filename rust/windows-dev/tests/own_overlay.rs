@@ -16,6 +16,9 @@ mod made;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::channel;
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use around::given::{CoreLog, Line};
@@ -25,12 +28,13 @@ use overlay::settings::OverlaySettings;
 use screen::{Answer, Around, Opens, Screen, Tells};
 use system::{Action, Button, Canvas, Colour, Drag, Dragged, Event, FrameSource, GameWindow, Outline, RoundedBox, ScrollArea, Shape, Wheel, WindowAction, WindowFinder};
 use types::Json;
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{CLR_INVALID, GetDC, GetPixel, ReleaseDC};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, DispatchMessageW, GW_HWNDPREV, GWL_EXSTYLE, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, IsWindow, IsWindowVisible,
-    MA_NOACTIVATE, MSG, SW_SHOWNOACTIVATE, ShowWindow, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEWHEEL, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, WindowFromPoint,
+    CreateWindowExW, DestroyWindow, DispatchMessageW, GW_HWNDPREV, GWL_EXSTYLE, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, IsWindow,
+    IsWindowVisible, LWA_ALPHA, MA_NOACTIVATE, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE, PeekMessageW, QS_ALLINPUT, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SetLayeredWindowAttributes, SetWindowPos, ShowWindow, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEWHEEL, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, WindowFromPoint,
 };
 use windows::core::w;
 
@@ -321,6 +325,80 @@ fn it_rises_only_above_a_window_that_touches_the_game() {
         assert!(in_order(&scene));
         unsafe { DestroyWindow(other) }.unwrap();
     }
+}
+
+/// A see-through window of another thread over the whole game, which lets clicks through and puts itself on top again every few milliseconds until it is dropped.
+struct Insists {
+    window: isize,
+    ends: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Insists {
+    fn new() -> Self {
+        let (ends, (tell, made)) = (Arc::new(AtomicBool::new(false)), channel());
+        let end = ends.clone();
+        let thread = std::thread::spawn(move || {
+            let _pixels = leafpeek_windows_dev::scaling::PhysicalPixels::new().unwrap();
+            let style = WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_TRANSPARENT;
+            let window = unsafe { CreateWindowExW(style, w!("STATIC"), w!("LeafPeek own-window test"), WS_POPUP, 300, 200, 1000, 700, None, None, None, None) }.unwrap();
+            unsafe { SetLayeredWindowAttributes(window, COLORREF(0), 0, LWA_ALPHA) }.unwrap(); // nothing of it is seen
+            let _ = unsafe { ShowWindow(window, SW_SHOWNOACTIVATE) };
+            tell.send(window.0 as isize).unwrap();
+            while !end.load(Ordering::SeqCst) {
+                let _ = unsafe { SetWindowPos(window, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE) };
+                let mut message = MSG::default();
+                unsafe { MsgWaitForMultipleObjectsEx(None, 5, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
+                while unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
+                    unsafe { DispatchMessageW(&message) };
+                }
+            }
+            unsafe { DestroyWindow(window) }.unwrap();
+        });
+        Self { window: made.recv_timeout(LONG).unwrap(), ends, thread: Some(thread) }
+    }
+}
+
+impl Drop for Insists {
+    fn drop(&mut self) {
+        self.ends.store(true, Ordering::SeqCst);
+        let _ = self.thread.take().map(JoinHandle::join);
+    }
+}
+
+/// Each time the two change places the overlay can be missing for a moment. How often the screen shows that is told and not judged, since it is up to Windows.
+#[test]
+fn with_a_see_through_window_that_insists_on_the_top_there_is_no_contest() {
+    if !may_show() {
+        return;
+    }
+    let mut scene = Scene::new("LeafPeekOverlayContest");
+    scene.show();
+    let other = Insists::new();
+    let (mut rose, mut looks, mut missing, mut seen) = (0, 0, 0, 0);
+    let begun = Instant::now();
+    while begun.elapsed() < Duration::from_secs(4) {
+        // The other is on top again before each look, which takes it some milliseconds
+        let waits = Instant::now();
+        while !lies_above(handle(other.window), scene.controls) {
+            assert!(waits.elapsed() < LONG, "the other window does not come back");
+            std::thread::yield_now();
+        }
+        let window = scene.window();
+        scene.canvas.show(&window, &shapes());
+        looks += 1;
+        rose += usize::from(lies_above(scene.controls, handle(other.window)));
+        let screen = unsafe { GetDC(None) };
+        let next = Instant::now() + Duration::from_millis(50); // the time between two drawings
+        while Instant::now() < next {
+            missing += usize::from(unsafe { GetPixel(screen, 405, 305) }.0 != 0x0000_00FF);
+            seen += 1;
+        }
+        unsafe { ReleaseDC(None, screen) };
+    }
+    eprintln!("{looks} drawings, {rose} times ours lay above it directly after; the outline was missing in {missing} of {seen} looks at the screen");
+    assert!(looks > 20 && rose <= 1, "{rose} of {looks}");
+    assert!([scene.drawing, scene.controls].iter().all(|&window| topmost(window)) && lies_above(scene.controls, scene.drawing));
 }
 
 #[test]

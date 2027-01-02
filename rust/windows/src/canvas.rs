@@ -23,7 +23,7 @@ use crate::mouse::{Held, Meaning, button_at, halves, meaning, scroll_at, steps};
 use crate::own::{After, CLASS, Inbox, Other, Own, Told};
 use crate::paint::{Clip, Font, Letters, Painter, compare, font_pixels};
 use crate::scaling::PhysicalPixels;
-use crate::stacking::{Above, Move, moved, walk};
+use crate::stacking::{Above, Contest, Move, moved, walk};
 
 /// The time between two pictures of the overlay while something is dragged.
 const SMOOTH: Duration = Duration::from_millis(30);
@@ -109,6 +109,7 @@ pub struct WinCanvas {
     troubles: Vec<String>,
     /// Whether it was said that the windows above the game could not all be read. Once is enough, since it can come and go.
     unread: bool,
+    contest: Contest,
 }
 
 /// How many widths of texts are kept.
@@ -135,6 +136,7 @@ impl WinCanvas {
             trouble: HashMap::new(),
             troubles: Vec::new(),
             unread: false,
+            contest: Contest::default(),
         })
     }
 
@@ -198,7 +200,7 @@ impl WinCanvas {
             self.hide(); // Python ends here; an old picture would stay with working buttons at an old place
             return done;
         }
-        let stacked = stack(game, &area, &drawing.window, &controls.window);
+        let stacked = stack(game, &area, &drawing.window, &controls.window, &mut self.contest);
         if !self.visible {
             drawing.window.show(true);
             controls.window.show(true);
@@ -325,7 +327,7 @@ fn above(handle: HWND, own: bool) -> Above {
 }
 
 /// Puts both windows where they belong among the others. An error is for the log: they stay where they were, and the next drawing tries again.
-fn stack(game: HWND, area: &Rect, drawing: &Own, controls: &Own) -> Result<(), String> {
+fn stack(game: HWND, area: &Rect, drawing: &Own, controls: &Own, contest: &mut Contest) -> Result<(), String> {
     // SAFETY: both only ask, and take any number for a window.
     let step = |from: isize| unsafe { GetWindow(window(from), GW_HWNDPREV) }.ok().map(number).filter(|&found| found != 0);
     // SAFETY: as above.
@@ -335,7 +337,8 @@ fn stack(game: HWND, area: &Rect, drawing: &Own, controls: &Own) -> Result<(), S
     };
     let own = [drawing.number(), controls.number()];
     let found: Vec<Above> = found.into_iter().map(|handle| above(window(handle), own.contains(&handle))).collect();
-    place(moved(&found, area, is_topmost(game), drawing.number(), controls.number()), number(game), drawing, controls);
+    let decided = moved(&found, area, is_topmost(game), drawing.number(), controls.number());
+    place(contest.eased(decided, &found, area, (drawing.number(), controls.number()), Instant::now()), number(game), drawing, controls);
     Ok(())
 }
 
