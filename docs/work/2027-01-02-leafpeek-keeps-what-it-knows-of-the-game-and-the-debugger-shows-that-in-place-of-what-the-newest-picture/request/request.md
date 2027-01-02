@@ -85,3 +85,7 @@ So this is a measure of the design too:
 - **It is tried in practice.** Plugins are worked on while the core is rebuilt. Each time that one has to wait for the other is written down here, as a sign of a gap in the interface.
 
 **Known so far:** the plugins' part of the full item table waits. Its rules for an item that is not certain exist in the Progression Tracker and Party Quester alone, since the core does not keep what it knew.
+
+## Added 2027-01-02: for applications too, and not for plugins alone
+
+The owner wants people to use LeafPeek's core in an application of their own, without a plugin (`2027-01-02-other-applications-use-leafpeek-s-core-to-read-the-game-without-writing-a-plugin`). So what is known is an interface of the core itself, which applications and plugins get in the same form. Plugins are one way to use it. Nothing in it may need a plugin's frame, settings or drawing.
