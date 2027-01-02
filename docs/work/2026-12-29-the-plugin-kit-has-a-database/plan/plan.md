@@ -352,7 +352,7 @@ Built on 1 January 2027 in three commits: SQLite's program among the reader's fi
 - **The guard's budget** is not counted by database. One of LeafPeek's own with a database simply has 185 MB in place of 5, three times of it in 10 seconds as before. One from a file keeps 5 MB for all it has. The kit keeps back one whole room for the goodbye.
 - **The wish to be started anew** is taken back by a piece of a hand-over alone, and not by a small file.
 - **The database's part of the kit is a script of its own,** as step 5's mends had it. It needed the kit to get the databases handed in, and nothing more.
-- **In the browsers the shared cases run without four:** the one with a room of 200,000 bytes, and those in which somebody else writes into the file (`over`, `damaged`, `journal`). No plugin can write such a file past the reader. The files of criterion 6 are laid into the browser's storage before LeafPeek starts, and a full database has a test of its own.
+- **In the browsers the shared cases run without four:** the one with a room of 200,000 bytes, and those in which somebody else writes into the file (`over`, `damaged`, `journal`). No plugin can write such a file past the reader. The files of criterion 6 are laid into the browser's storage before LeafPeek starts, and a full database has a test of its own. **Not so any more since the review, 1 January 2027:** all cases run in all three browsers, as criterion 2 of the spec says now.
 - **The case of an endless change** adds few rows now. In a browser the old one filled 178 MB within 5 seconds and ended with `"full"`.
 
 **What the tests found**
