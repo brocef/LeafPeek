@@ -91,7 +91,7 @@ This is how it works today (`rust/host/src/plugins/loaded.rs`), and it stays. Th
 
 - **Reports and suggestions.** `detailsOf` leaves out the entries of such plugins, and their settings. In their place goes `from_files: { count, instead_of }`: how many were on, and the names of LeafPeek's own that one stood in for. `readDetails` takes only names of LeafPeek's own there, so the server cannot be given another word by mistake. Of the log a report holds only how often which part of LeafPeek had an error, and places in LeafPeek's own files (`errorsIn`), so a plugin's words do not get in by that way. The test tries it with a plugin that logs lines which look like LeafPeek's. The form shows the player the details before sending, as today. It says: "Is it about a plugin that you loaded from a file? Then please write to whoever made it. We cannot repair it."
 - **The party.** `ownIn` counts Party Quester as not running when it is from a file. The party's page says: "Your Party Quester is from a file, so its numbers are not shared. Go back to LeafPeek's own to share them."
-- **Nothing else goes there.** The file is read by the page and handed to the worker. A test watches every request between choosing the file and the plugin's removal, and looks for the plugin's name, title and a word from its code.
+- **Nothing else goes there.** The file is read by the page and handed to the worker. An error's message is the one text of a plugin that the page itself handles, so it is no part of any request either. A test watches every request between choosing the file and the plugin's removal, and looks for the plugin's name, title and a word from its code, also after the plugin has thrown an error whose text holds these: at its start, in `draw` and in a function for an event.
 
 ### 7. The kit's number
 
@@ -125,10 +125,13 @@ Points for the owner's specialist, and no wording:
 
 - **What is not there, or holds no plugin, is an error at the start.** Today a missing folder is passed over silently (`rust/host/src/plugins/manifest.rs`, `find`), which is right for the data folder and wrong for what somebody has typed.
 - **They come before the data folder's.** Of two with one name the first counts, and the terminal names the other.
-- **One with the name of LeafPeek's own is not started,** as today (`rust/leafpeek/src/own_plugins.rs:76`). It would write into the real data of that plugin. The message points to the small page, where a stand-in can be tried.
-- **`--alone`** starts only the plugins that `--plugins` names, none of LeafPeek's own and none of the data folder. Without `--plugins` it is an error. The name rule above holds here too.
+- **One with the name of LeafPeek's own is not started,** as today (`rust/leafpeek/src/own_plugins.rs:76`): beside LeafPeek's own it would write into the real data of that plugin. The message says: "Start it with `--alone`."
+- **`--alone`** starts only the plugins that `--plugins` names, none of LeafPeek's own and none of the data folder. Without `--plugins` it is an error.
+  - **It has data of its own:** settings, plugins' data and logs lie in `alone/` in the data folder, whoever wrote the plugin. So nothing that is tried there can spoil what the developer has as a player. `Options` takes the folder and the settings' folder apart already (`rust/leafpeek/src/making.rs`). The core's settings are copied there at each start, so that the game is read as always. Recordings and learned pictures stay where they are.
+  - **So the name of one of LeafPeek's own is allowed there.** Whoever works on one of the four runs `leafpeek run --plugins plugins/party_quester --alone` in the copy of the repository. It runs as a plugin of somebody else's would: what only LeafPeek's own may do is refused there too, which shows early where one still needs it.
+  - **The data stay** for the next run with `--alone`. To begin anew, one deletes the folder, and the terminal names it at the start.
 - **The log on the terminal:** the lines that plugins named by `--plugins` log also go to the terminal, with the plugin's name before them, and so does each reason why one was not taken or has ended. The log files stay as they are. Control characters are left out, since a log can hold any text.
-- **Loaded anew when the file changes:** once a second LeafPeek looks at the time and size of each `.js` file from `--plugins`. When both are the same twice in a row after a change, it reads the file and puts it in the place of the old one with `Host::put` (`rust/host/src/core/mod.rs:675`), which the browser uses for an update. The old one has two seconds to save. If the new file is refused, the old one goes on, and the terminal says why. Plugins with a `command` are not watched: LeafPeek does not know which files are theirs.
+- **Loaded anew when the file changes:** once a second LeafPeek looks at the time and size of each `.js` file from `--plugins`. When both are the same twice in a row after a change, it reads the file and puts it in the place of the old one with `Host::put` (`rust/host/src/core/mod.rs:675`), which the browser uses for an update. For a project's folder that file is `built/<name>.js`, so after each `npm run build` the new one runs. The guide for plugin authors names this as the best way to work on one. The old one has two seconds to save. If the new file is refused, the old one goes on, and the terminal says why. Plugins with a `command` are not watched: LeafPeek does not know which files are theirs.
 - **No protection,** and `--help` says so: "a plugin there runs with all your rights".
 
 ### 10. What the separation rests on
@@ -148,7 +151,7 @@ Points for the owner's specialist, and no wording:
 7. Without the setting no page or text of the site speaks of plugins from files, and one that was loaded earlier does not start.
 8. Before a share and while prices are looked up, "Manage plugins" says what to do first. Where a browser does not keep plugins apart, it offers no button and says why.
 9. `leafpeek run --plugins` takes each of the four kinds of path; a wrong path ends it with an error that names the path.
-10. `--alone` starts nothing else. What the plugin logs stands on the terminal.
+10. `--alone` starts nothing else, also for a project with the name of one of LeafPeek's own, and writes nothing into the settings and data that a run without it uses. What the plugin logs stands on the terminal.
 11. After a saved change the new version draws without a new start. A broken file leaves the old one running and says why.
 12. The documents that the plan names tell of it. `tcw validate`, `leafpeek check-rules`, the full tests and the site's are clean.
 

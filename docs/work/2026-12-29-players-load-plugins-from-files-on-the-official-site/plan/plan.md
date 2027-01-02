@@ -46,7 +46,7 @@ Each step's files are in the worktree of the one who builds it. Nothing here tur
   - **a whole life:** choose the file, no code of it has run, "Load", it draws; a new visit, and it runs without a question; off and on; a newer one that asks for more; removed with its data, loaded again, and it begins at nothing;
   - **the rest of the spec's table:** a file with another title under the same name warns; removed without its data and loaded again; one with Party Quester's name takes its place, the party gets no counts, and "Go back" brings LeafPeek's own with everything as it was;
   - **one that goes wrong:** it never answers, is off at the first time, pictures are read on; after a new share and before "Start" it is removed;
-  - **the server:** `Front` notes every request and its body. From the choice of the file to its removal, a sent report and a shared party among them, none holds the plugin's name, title, setting or a marked word from its code;
+  - **the server:** `Front` notes every request and its body. From the choice of the file to its removal, a sent report, a shared party and three errors whose text holds the marked word (at the start, in `draw`, at an event) among them, none holds the plugin's name, title, setting or a marked word from its code;
   - **a file that names a source map** (`sourceMappingURL` with an address on a server of the test), loaded while the browser's developer tools are open over the DevTools protocol, with the debugger on and scripts reported: nothing arrives at that server. A script of the page that names one is the control. If the control brings no request either, the test proves nothing and says so, and the case goes to the QA plan;
   - **"Delete my data" and "Delete my account":** nothing is left in the browser's private files;
   - **the switch at "off"** after a plugin was kept: no page, and the plugin does not run.
@@ -65,9 +65,10 @@ Each step's files are in the worktree of the one who builds it. Nothing here tur
 ### 7. `--alone`, and the log on the terminal
 
 - `words.rs`: `--alone`, which is refused without `--plugins`.
-- `rust/leafpeek/src/own_plugins.rs`, `with`: takes whether LeafPeek's own are left out. The refusal of their names stays either way.
+- `rust/leafpeek/src/own_plugins.rs`, `with`: takes whether LeafPeek's own are left out. Then their names are free, and without `--alone` they are refused as today, with the new sentence.
+- `run.rs`: with `--alone` the host's folder, its settings and the plugins' logs are in `alone/` of the data folder; the core's settings are copied there first. The recorder, the learned pictures and the lock on the settings keep their places, and `alone/` is held by a lock of its own.
 - New `rust/leafpeek/src/log_on_terminal.rs`: a `PluginLog` that writes to the file's log and to `around.out`, as `<name>: <line>`, without control characters. `making.rs:179` puts it around the log of the named ones alone. What the core says of a named plugin at the start goes to the terminal too.
-- Tests: in `log_on_terminal.rs` (control characters, a cut line, a closed log); in `tests/run.rs`: only the named plugin is there, and its line is on the output.
+- Tests: in `log_on_terminal.rs` (control characters, a cut line, a closed log); in `tests/run.rs`: only the named plugin is there, and its line is on the output; a file with the name `party_quester` runs with `--alone` and is refused without; after a run with `--alone` every file of the usual settings and data is as it was, byte for byte.
 - **Proves it:** the same command. Criterion 10.
 
 ### 8. Loaded anew when its file changes
@@ -89,7 +90,7 @@ Written with the steps, checked here as one block.
 | `README.md` [Public-CLI-API] | Does not fire: `leafpeek-overlay` stays |
 | `docs/for-developers.md` [Developer-CLI] | `leafpeek run --plugins` and `--alone`, in the table of commands |
 | `docs/for-developers.md` [Building-On-LeafPeek] | `files: false`, `aboutHelp` and `apart`, where `BrowserReader` and `App` are shown |
-| `docs/plugins.md` [Public-Plugin-API] | "Trying it": the new way with `--plugins`, `--alone` and the log; what a player sees on the site |
+| `docs/plugins.md` [Public-Plugin-API] | "Trying it": the new way with `--plugins`, `--alone` and the log; what a player sees on the site. In `docs/build-a-plugin.md`, if the item on the projects is in main by then, the best way to work on a project; else that item writes it |
 | `docs/displays.md` [Public-Display-API] | `reader.plugins` (`apart`, `tries`), the option `files`, the prop `aboutHelp` |
 | `docs/privacy.md` [Privacy] | `--plugins` in "One in the developers' program"; what a report says of plugins from files. "LeafPeek's own site does not have it yet" stays until it is on |
 | `docs/bundled-plugins.md` [Bundled-Plugins] | Party Quester: one from a file does not share its counts |
