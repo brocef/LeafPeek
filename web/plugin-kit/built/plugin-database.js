@@ -5,7 +5,7 @@
 // 48849066b9eb55ede85987681e5df5935683bde0afb1a43fc0b17bdb70fa4002 web/plugin-kit/src/database-opening.ts
 // c9faaf627a2aebebb02b40c400f3faafed6bd313b460fb17b219889e469eec9a web/plugin-kit/src/database-program.ts
 // 794a803444a905d0f2451cbfd243760eff9196f55941689acbace65b8e479291 web/plugin-kit/src/database-saving.ts
-// 390f490b7579e84c2d37a62008b362810d6e0a582e46173599c0a06cbc186072 web/plugin-kit/src/database.ts
+// 80654d3e66b2bd015e8345fee955e1dc272b76238384f6070b8ff212dd4a4ddc web/plugin-kit/src/database.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
 // e4f449008146acdb50eba4a482aa6e86ebc7433854e4da46a7f8c92fd669fa87 web/plugin-kit/src/files.ts
@@ -14,7 +14,7 @@
 // 52f0158d5fade7bd3c4863441152b14d6d889401703a2c5a96df95c032b04009 web/plugin-kit/src/panels.ts
 // 60cb1861a58208ba498bb3b971864e13923d3e04ea641d42da3f2dbfe49126ec web/plugin-kit/src/shut-in/database-script.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// 3d59eeac97a5af90bae18b18886cda47635670ee3060a836c420bc0ef0b233d8 the rest of this file
+// 31fe510c6a9934abcfe7723410cdf7ded768c4aa72d2ae38576d68c0f2641e06 the rest of this file
 (function() {
 	// src/database-error.ts
 	/** An error for the plugin: the sentence for its author, and the kind for the plugin itself. */
@@ -1184,7 +1184,7 @@
 					if (saving.made !== made) return looksAtMemory();
 					if (!hasTooMuch()) return;
 					told = "yes";
-					inTurn(() => place.startAnew(name)).then((will) => {
+					inTurn(async () => over !== null || saving.made !== made || place.startAnew(name)).then((will) => {
 						if (!will) told = "never";
 					}, () => {
 						if (told === "yes") told = "no";
