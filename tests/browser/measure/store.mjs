@@ -15,6 +15,7 @@ import { makeStore } from "../../../tools/build-store.mjs";
 import { Stop } from "../../../tools/program-parts.mjs";
 import { madeDatabase, PAGE } from "../../made-database.mjs";
 import { putIn, startStore } from "../../plugin-store.mjs";
+import { TABLES, visit } from "./visits.mjs";
 
 const SIZES = [15, 118, 180], MB = 1_000_000;
 const ROUNDS = 100; // hand-overs of one visit each
@@ -28,30 +29,22 @@ function timed(does) {
   return [performance.now() - from, gives];
 }
 
-/** As much as a plugin writes of one visit to a shop: a row, and 12 rows in each of two tables with an index. */
-function visit(store, id) {
+function visited(store, id) {
   store.begin();
-  store.change("insert into visits values (?, ?, ?)", id, `Made-up seller ${id % 3000}`, 1_798_700_000 + id);
-  for (let n = 1; n <= 12; n += 1) {
-    const item = `Made-up item ${(id * 7919 + n * 104_729) % 1200}`;
-    store.change("insert into listings values (?, ?, ?, ?)", id, n, item, n * 999);
-    store.change("insert into slots values (?, ?, ?, ?)", id, n, item, 1_798_700_000 + id);
-  }
+  visit((sql, values) => store.change(sql, ...values), id);
   store.commit();
 }
 
 function measured(module, size) {
   const made = madeDatabase(Math.round((size * MB) / PAGE)), store = startStore(module);
   const [opening] = timed(() => store.open(made, made.length + 60 * MB)), [checking] = timed(() => store.check());
-  store.run(`create table visits (id integer primary key, seller text, seen real); create index by_seller on visits(seller);
-    create table listings (visit integer, at integer, item text, price integer); create index listed on listings(item);
-    create table slots (visit integer, at integer, item text, seen real); create index stocked on slots(item);`);
-  for (let id = 1; id <= 1000; id += 1) visit(store, id);
+  store.run(TABLES);
+  for (let id = 1; id <= 1000; id += 1) visited(store, id);
   let file = putIn(made, store.look());
   store.taken();
   const times = [], parts = [];
   for (let id = 1001; id <= 1000 + ROUNDS; id += 1) {
-    visit(store, id);
+    visited(store, id);
     const [time, look] = timed(() => store.look());
     times.push(time);
     parts.push(look.parts.length);

@@ -487,7 +487,7 @@ The guide for authors says so: who must know that something is kept waits for `s
 
 - **So 120 MB of records cost about 165 MB in the plugin,** and some 120 more in LeafPeek. That is less than the 186 reckoned below.
 - **LeafPeek's program keeps what a large hand-over took.** The parts gather beside the file. After a change to every row it grew from 133 to 238 MB, and stays so until the page is loaded anew. The plugin's new start gives back the plugin's memory alone.
-- **180 MB were not measured,** nor Windows, nor another browser. What stands below for 180 MB is reckoned.
+- **Measured here with 120 MB at most.** What stands below for 180 MB is reckoned. Step 7 has measured 179 MB since (section 8), and on the Mac alone.
 
 **What was reckoned before that:**
 
@@ -506,7 +506,7 @@ The guide for authors says so: who must know that something is kept waits for `s
   - SQLite's program and the copy: measured in Node with the program of step 1 on 1 January 2027; the first three rows with the trial's, and 120 MB reckoned.
   - The process: 61 MB more than these two, which is what the first trial had beside SQLite (one run in Chromium). So that column is reckoned.
   - The reader's copy: the file's size. While a hand-over gathers there, its parts lie beside that.
-  - For 1 and 120 MB the table above has what was measured. Step 7 measures the others.
+  - For 1 and 120 MB the table above has what was measured. Section 8 has what step 7 measured, also for 179 MB.
 - **With one visit at a time it is well below 400 MB. After a change to nearly all records it can be above, and stay so.**
   - The copy goes once the reader has taken it.
   - What SQLite's program once took stays as long as the plugin runs, since WebAssembly gives no memory back. So after every row of 175 MB has changed, 419 MB stay (358 and 61), and not 247. A large sort does the same, also with a small file.
@@ -581,12 +581,45 @@ The reader could do without its copy if it only passed the parts on. Then a faul
 
 | | Chromium | Firefox | WebKit | Node | Windows PC |
 |---|---|---|---|---|---|
-| opening 120 and 180 MB | yes | yes | yes | yes | Chrome |
+| opening 14, 120 and 179 MB | yes | yes | yes | yes | Chrome |
 | a hand-over, and how long the reader stands still for it | yes | yes | yes | writing the file | Chrome |
 | memory of plugin and reader together | yes | no | no | yes | Chrome |
 | a slowed processor (the browser's own setting, 4 times) | yes | no | no | no | no |
 
 Limits: opening 120 MB within 2 seconds; a hand-over of one visit in 120 MB within 50 ms in the plugin and 20 in the reader (95 of 100); the plugin's process below 400 MB with one visit at a time (question 4); what it takes after the large changes of section 6, and has after it was started anew, is written down beside it. They hold for the Mac. The other numbers are written down.
+
+**Measured on 1 January 2027** by `tests/browser/measure/database.mjs`, on an Apple M5 Max, three runs each, the load 2.4 to 4.0 before each, the smallest and the largest. MB of memory have 1,048,576 bytes. Windows is not measured yet.
+
+| | Limit | 14 MB, a year of summed up records | 120 MB | 179 MB |
+|---|---|---|---|---|
+| opening, Chromium | 2,000 ms | 41 to 42 | 198 to 199 | 280 to 286 |
+| opening, Firefox | 2,000 ms | 40 to 41 | 295 to 313 | 440 to 462 |
+| opening, WebKit | 2,000 ms | 31 to 34 | 181 to 188 | 244 to 254 |
+| opening, Node | 2,000 ms | 38 | 170 to 176 | 244 to 252 |
+| opening, Chromium slowed four times, SQLite's part | 20 s | 126 to 159 | 629 to 689 | 908 to 952 |
+| one visit handed over, 95 of 100, Chromium | 50 ms | 1.7 to 1.8 | 11.9 to 12.1 | 17.4 to 18.0 |
+| the same, Firefox | 50 ms | 2 to 3 | 13 | 19 to 20 |
+| the same, WebKit | 50 ms | 2 | 12 | 17 to 18 |
+| the same, slowed, without the way to the reader | none | 6.3 to 6.5 | 47.4 to 49.0 | 70.7 to 73.0 |
+| one visit written to the disk, the longest of 10, Node | none | 14 to 15 | 75 to 78 | 112 to 114 |
+| the reader stands still for a visit, 95 of 100, Chromium | 20 ms | 0.3 | 0.3 | 0.3 |
+| the same, Firefox and WebKit, whose clocks count whole ms | 20 ms | 1 to 2 | 0 to 1 | 1 |
+| every row changed, Chromium | none | 21 | 261 to 279 | 434 to 439 |
+| these changes handed over, Chromium | none | 11 | 119 to 129 | 200 to 205 |
+| memory of the plugin after 100 visits, Chromium | 400 MB | 63 | 164 | 220 |
+| the same after a change of every row | none | 73 to 74 | 279 | 393 |
+| the same after its new start | none | no new start | 163 to 164 | 220 |
+| memory of the page with the reader, after 100 visits | none | 73 to 74 | 176 to 177 | 235 to 236 |
+| the same after a change of every row | none | 95 to 96 | 430 to 433 | 619 |
+| the same after the plugin's new start | none | no new start | 303 to 305 | 422 |
+| memory of the plugin with Node, after 10 visits | 400 MB | 140 to 141 | 343 to 344 | **456, above** |
+| of it in use | none | 32 | 133 | 190 |
+
+- **Every limit is held but one:** with Node and 179 MB the system counts 456 MB for the plugin's program, where 400 was the limit. Node uses 190 of them. The rest it has given back after reading the file, and the system has not taken it yet, since nobody wanted it. With 120 MB it is within the limit. Only who develops a plugin runs it so.
+- **With 14 MB, the usual size, nothing comes near a limit.**
+- **The browser gives the memory back when the plugin is started anew** (section 6): from 279 to 164 MB, and from 393 to 220.
+- **LeafPeek's own program keeps what a change of every row took,** until the page is loaded anew: 303 to 305 MB in place of 176 with 120 MB.
+- **On a slowed processor** the look for one visit with 120 MB takes up to 49 ms, all in the plugin's own worker.
 
 **One number decides before that,** at the end of step 1: a look with its bytes for one visit more in 180 MB, on the Windows PC, 100 hand-overs in Node 24, which has Chrome's engine. Above 100 ms at 95 of 100 the file layer takes the place of the checksums (section 3). Step 6 looks at it once more in Chrome there.
 

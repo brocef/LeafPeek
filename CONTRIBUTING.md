@@ -83,7 +83,7 @@ A plugin gets it in a browser, in a test (`leafpeek.database` with `playInTurn`)
 - **The whole way in a browser** is in `tests/browser/plugin-database.test.mjs`, in Chromium, Firefox and WebKit: the same cases, ends in the middle, a full database, and one of 120 MB.
 - **How changes reach LeafPeek** is played in orders by chance, with LeafPeek's own reader at the other end (`leafpeek-dev kit-reader`) and with a folder of the disk, as with Node, in `web/plugin-kit/test/database-orders.test.ts`. After a change of `database-saving.ts` or of the reader's side
   (`rust/web/src/shut_in/own_files/database.rs`) play it for a minute with other orders, in `web/plugin-kit/`: `LEAFPEEK_DATABASE_SECONDS=60 npx vitest run test/database-orders.test.ts`. A failure names its `LEAFPEEK_DATABASE_SEED`.
-- **After a change there** run both. `node tests/browser/measure/store.mjs` measures how long it takes to find the changed parts of a large database.
+- **After a change there** run both. `node tests/browser/measure/store.mjs` measures how long it takes to find the changed parts of a large database, and `node tests/browser/measure/database.mjs` the whole way in each browser and with Node.
 
 ### Node, for web work
 

@@ -404,9 +404,19 @@ So a player without such a plugin loads about 2,600 bytes less than after step 5
 
 ### 7. Measured in the browsers
 
-- **New:** `tests/browser/measure/database.mjs`, run by hand, and its line in `docs/browser-reader.md`. The large stores are made by `tests/made-database.mjs`, which gets sizes of 120 and 180 MB.
+- **New:** `tests/browser/measure/database.mjs`, run by hand, and its line in `docs/browser-reader.md`. The stores are made by `tests/made-database.mjs`: 14 MB as the usual size, since old market records are summed up (decided on 1 January 2027), and 120 and 179 MB as the large ones. Not 180, since the visits need some room too.
 - **What:** the table in S8, without its column for Node, which step 9 measures. And the memory after a change to every row, before and after the plugin was started anew (S6): that the browser gives it back is only assumed so far. Three runs each, load below 4 before each, the smallest and the largest written down.
 - **Done when** the numbers are a comment on this item and on the Market Analyzer's, with each limit held or named as missed (C16).
+
+#### As it was built
+
+1 January 2027. The numbers are in the spec, section 8.
+
+- **Node's column is measured here too,** by the same file, and not in step 9. So one run gives all.
+- **The reader's time** is taken around each message about a file, until the browser can give the reader's worker something else. Beside it stands the longest pause of any kind, with the reading of pictures: 10 ms at most.
+- **Memory is counted after clearing up,** in the plugin, the page and the reader's worker. Without that the page seemed to have 200 MB more.
+- **The data are laid in by a browser of their own,** which ends before the measured one begins.
+- **For Windows:** `node tests/browser/measure/database.mjs`, after `npm ci`, `npm run build` and `npm run build:kit`. It was not run there. WebKit is left out there, and the load is not known. With Node each visit writes the whole file, so three runs write some 10 GB.
 
 ### 8. Example, documents, records
 
