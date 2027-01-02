@@ -5,6 +5,7 @@ import { comparedWith, lastFinished, shopOf } from "../market_analyzer/store/bef
 import { sumUp } from "../market_analyzer/store/days.js";
 import { FILE } from "../market_analyzer/store/opening.js";
 import { makeTables } from "../market_analyzer/store/tables.js";
+import { writeStocked } from "../market_analyzer/store/writing.js";
 import { opened } from "./market-database.js";
 import { ANOTHER, Folder, Game, ME, OTHER, START, type Shown, shop } from "./market-reader.js";
 
@@ -701,4 +702,87 @@ test("a look and a channel that are refused for good: the one is told and counte
   visit.channel = 7;
   again.records.place([visit], again.now);
   expect([again.records.lost, again.log.length, again.log[0]!.startsWith("a shop visit could not be written")]).toEqual([0, 1, true]);
+});
+
+describe("what single rows say", () => {
+  const OLD = [`insert into seller(name) values ('${OTHER}'); insert into world(name) values ('Scania'); insert into seller_world values (1, 1); insert into item(name, category) values ('Opal', 'Etc')`,
+    `insert into visit(seller, world, started, seen, finished, title, pages) values (1, 1, ${START - 200}, ${START - 200}, 1, 'Wares', 1)`];
+  async function after(rows: readonly string[], now: Shown): Promise<Folder> {
+    const folder = await laid(...OLD, ...rows), game = await Game.start(folder);
+    await game.look(now, 4);
+    await game.goodbye();
+    expect(game.records.lost).toBe(0);
+    return folder;
+  }
+  const WAS = "select price, was from offer where visit = 2 order by n";
+
+  test.each([["a whole record", "900, 1, 9, 0, 1", 900], ["a price that is none", "'much', 1, 9, 0, 1", null], ["a bundle that is none", "900, 'x', 9, 0, 1", null], ["a count that is none", "900, 1, 'x', 0, 1", null], ["more rows than any shop has", "900, 1, 9, 0, 1001", null],
+    ["rows that are none", "900, 1, 9, 0, 'x'", null]] as const)("the old price of an item, by %s", async (_, offer, was) => {
+    expect(await (await after([`insert into offer values (1, 1, 1, ${offer}, null)`, `insert into place values (1, 1, '[[1, "Opal", 900, 1, 9, 0, 0]]')`], other(9))).asked(WAS)).toEqual([[800, was]]);
+  });
+
+  test("the old price of a stack of throwing stars is the lowest of the visit before, and none while one of its prices is still there", async () => {
+    const stars = (...prices: number[]): Shown => shop(OTHER, prices.map((price) => ["Subi Throwing-Stars", 700 + price / 1000, { id: 2_070_000, category: "Use", price }] as const));
+    const wasOf = async (...prices: number[]): Promise<unknown[][]> => {
+      const folder = new Folder(), game = await Game.start(folder);
+      await game.look(stars(9000, 8000), 4);
+      await game.close(ANOTHER);
+      await game.look(stars(...prices), 4);
+      await game.goodbye();
+      return folder.asked(WAS);
+    };
+    expect([await wasOf(10_000), await wasOf(10_000, 9000)]).toEqual([[[10_000, 8000]], [[10_000, null], [9000, null]]]);
+  });
+
+  const SLOT = "insert into slot values", OPAL = "(1, 1, 1, 1, 800, 1, 8, 0, 5, null)";
+  test.each([["both rows are whole", "50, 1, 3, 0", []], ["a price that is none stands for a row that did not read", "'x', 1, 3, 0", [["Opal", 2]]], ["a bundle that is none too", "50, 'x', 3, 0", [["Opal", 2]]]] as const)("the slots of an older record: %s", async (_, garnet, sold) => {
+    const folder = await after(["insert into item(name, category) values ('Garnet', 'Etc')", "insert into offer values (1, 1, 1, 800, 1, 8, 0, 1, null)", `${SLOT} ${OPAL}, (1, 2, 2, 1, ${garnet}, 5, null)`], shop(OTHER, [["Opal", 6], ["Topaz", 4]]));
+    expect(await folder.sold()).toEqual(sold);
+  });
+
+  test("a row that an older record has as sold is not sold again", async () => {
+    const row = shop(OTHER, [["Opal", 8, { sold: true }], ["Garnet", 2, { price: 50 }]]), garnet = ["insert into item(name, category) values ('Garnet', 'Etc')", "insert into offer values (1, 1, 1, 800, 1, 8, 1, 1, null), (2, 1, 2, 50, 1, 3, 0, 1, null)"];
+    expect(await (await after([...garnet, `${SLOT} (1, 1, 1, 1, 800, 1, 8, 1, 5, null), (1, 2, 2, 1, 50, 1, 3, 0, 5, null)`], row)).sold()).toEqual([["Garnet", 1]]);
+  });
+
+  test("an item stands in its table once, whether a row, a place or both name it", async () => {
+    const folder = new Folder(), game = await Game.start(folder);
+    await game.look(shop(OTHER, [["Opal", 9], ["Subi Throwing-Stars", 700, { id: 2_070_000, category: "Use" }]]), 8);
+    await game.goodbye();
+    expect([await folder.asked("select name, number, category from item order by id"), await folder.asked("select item from offer order by n"), await folder.asked("select slot, item from slot")])
+      .toEqual([[["Opal", null, "Etc"], ["Subi Throwing-Stars", 2_070_000, "Use"]], [[1], [2]], [[1, 1], [2, 2]]]);
+  });
+
+  test("of two items with one name, a place names the first", async () => {
+    const folder = await after(["insert into item(name, category) values ('Opal', 'Use')", "delete from item where id = 1", "insert into item(id, name, category) values (9, 'Opal', 'Etc'), (1, 'Opal', 'Cash')", "insert into offer values (9, 1, 1, 800, 1, 9, 0, 1, null)"], other(9));
+    expect([await folder.asked("select item from offer where visit = 2"), await folder.asked("select item from slot where visit = 2")]).toEqual([[[9]], [[1]]]);
+  });
+
+  test("a shop that opens, or is stocked again, takes away the notes that can be of it, and no others", async () => {
+    const { db } = await opened(), all = [[ME, "Scania"], [ME, "Bera"], [ME, null], [OTHER, "Scania"], [OTHER, null]] as const;
+    makeTables(db);
+    const left = (server: string | null): unknown[][] => {
+      db.change("delete from stocked");
+      for (const [seller, world] of all) db.change("insert into stocked values (?, ?)", [seller, world]);
+      writeStocked(db, { seller: ME, server });
+      return db.ask("select seller, world from stocked order by rowid").map((row) => Object.values(row));
+    };
+    expect(left("Scania")).toEqual([[ME, "Bera"], [OTHER, "Scania"], [OTHER, null], [ME, "Scania"]]);
+    expect(left(null)).toEqual([[OTHER, "Scania"], [OTHER, null], [ME, null]]);
+  });
+
+  /** The first record's sale of 2 is left out where it is of the same evening. Else all that sold since the opening and that nobody has stored is found: 2 and 3. */
+  test.each([["the same world", 1, 0, [3]], ["a world that did not read", null, 0, [3]], ["another world", 2, 0, [5]], ["5 seconds before", 1, -5, [3]], ["5 seconds after", 1, 5, [3]], ["6 seconds before", 1, -6, [5]], ["6 seconds after", 1, 6, [5]]] as const)(
+    "a second record of an evening in an old store: %s", async (_, world, later, pieces) => {
+      for (const keeps of [true, false]) {
+        const opening = START - 100, visit = (id: number, where: number | null, started: number): string => `insert into visit(id, seller, world, started, seen, finished, own, title) values (${id}, 1, ${where}, ${started}, ${started + 50}, 1, 1, 'Wares')`;
+        const folder = await laid(`insert into seller(name) values ('${ME}'); insert into world(name) values ('Scania'), ('Bera'); insert into seller_world values (1, 1); insert into item(name, category) values ('Opal', 'Etc')`,
+          visit(1, world, opening + later), visit(2, 1, opening), ...(keeps ? [`insert into counted values (1, ${opening + later}, '[["Opal", 800.0, 2]]')`] : []), `insert into counted values (2, ${opening}, '[["Opal", 800.0, 2]]')`, "insert into sale values (1, 5, 1, 1, 800, 2)",
+          `insert into place values (1, 1, '[[1, "Opal", 800, 1, 7, 0, 0]]'), (2, 1, '[[1, "Opal", 800, 1, 7, 0, 0]]')`, "insert into offer values (1, 1, 1, 800, 1, 9, 0, 1, null), (1, 2, 1, 800, 1, 9, 0, 1, null)");
+        const game = await Game.start(folder);
+        await game.look(own(4), 4);
+        await game.goodbye();
+        expect([keeps, await folder.asked("select pieces from sale where visit = 3")]).toEqual([keeps, pieces.map((one) => [one])]);
+      }
+    });
 });
