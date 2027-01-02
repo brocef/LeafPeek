@@ -8,7 +8,7 @@ import { makeTables } from "../market_analyzer/store/tables.js";
 import { type Fields, bookFrom, storeNow } from "./market-book.js";
 import { opened } from "./market-database.js";
 import { LEAFPEEK } from "./market-leafpeek.js";
-import { type Laid, comeOver, madeWith, oldStore } from "./market-new-form.js";
+import { type Laid, comeOver, isOdd, madeWith, oldStore } from "./market-new-form.js";
 import { OLD_ROWS, asAsked } from "./market-old-rows.js";
 
 const { items } = LEAFPEEK;
@@ -241,7 +241,6 @@ const ODD: Record<string, number[]> = {
   "test_market_page.py::test_a_wrong_field_in_the_store_refuses_no_drawing[update visits set seen = 1e300] (1)": [1, 2, 3, 4, 5],
   "test_market_page.py::test_one_wrong_field_shows_as_a_dash_and_costs_nothing_else[update listings set count = 9e300-0] (1)": [1, 2, 3, 4],
 };
-const isOdd = (value: unknown): boolean => typeof value === "bigint" || (typeof value === "number" && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value))));
 
 /** The store without the visits that have such a number, and their numbers. */
 function withoutOdd({ schema, rows }: Laid): { laid: Laid; odd: number[] } {

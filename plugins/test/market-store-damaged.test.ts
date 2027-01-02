@@ -180,7 +180,7 @@ test("the damaged file is set aside, and the new one cannot be made: the log nam
   expect((await folder.visits()).length).toBe(1);
 });
 
-describe("rows that are looked through one by one", () => {
+describe("rows of which some cannot be read", () => {
   const shape = { a: (value: unknown): value is number => typeof value === "number" };
   /** A database that refuses the whole answer, and the rows at these places. `asked`: every question. */
   function refusing(many: number, wrong: readonly number[], why: DatabaseProblem = "refused", whyOne = why): { db: Asked; asked: string[] } {
@@ -188,10 +188,11 @@ describe("rows that are looked through one by one", () => {
     return { asked, db: { ask: ((sql: string) => {
       asked.push(sql);
       if (sql.startsWith("select count(*)")) return [{ many }];
-      const at = /offset (\d+)$/.exec(sql)?.[1];
-      if (at === undefined) throw databaseError(why, "made up");
-      if (wrong.includes(Number(at))) throw databaseError(whyOne, "made up, for one");
-      return [{ a: Number(at) }];
+      const [, some, from] = (/limit (\d+) offset (\d+)$/.exec(sql) ?? []).map(Number);
+      if (some === undefined || from === undefined) throw databaseError(why, "made up");
+      const its = Array.from({ length: some }, (_, at) => from + at);
+      if (its.some((at) => wrong.includes(at))) throw databaseError(whyOne, "made up, for one");
+      return its.map((a) => ({ a }));
     }) as Asked["ask"] } };
   }
 
@@ -201,9 +202,17 @@ describe("rows that are looked through one by one", () => {
     expect(asked).toHaveLength(6);
   });
 
-  test("no more than 1,000 are looked at", () => {
-    const { db, asked } = refusing(1_000_000, []);
-    expect(readable<{ a: number }>(db, shape, "select a from t").rows).toHaveLength(1000);
+  test("a few among many cost a few questions, and the only row none", () => {
+    const { db, asked } = refusing(3000, [7, 8, 2999]), { rows, isAll } = readable<{ a: number }>(db, shape, "select a from t");
+    expect([rows.length, isAll, rows.some(({ a }) => [7, 8, 2999].includes(a)), rows.every(({ a }, at) => at === 0 || rows[at - 1]!.a < a)]).toEqual([2997, false, false, true]);
+    expect(asked.length).toBeLessThan(60);
+    const one = refusing(1, [0]);
+    expect([readable<{ a: number }>(one.db, shape, "select a from t"), one.asked.length]).toEqual([{ rows: [], isAll: false }, 2]);
+  });
+
+  test("no more than 1,000 questions are asked for them", () => {
+    const { db, asked } = refusing(3000, Array.from({ length: 3000 }, (_, at) => at));
+    expect(readable<{ a: number }>(db, shape, "select a from t")).toEqual({ rows: [], isAll: false });
     expect(asked).toHaveLength(1002);
   });
 

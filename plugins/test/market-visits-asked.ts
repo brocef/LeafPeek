@@ -35,6 +35,9 @@ const toldCounted = (rows: Counted<Row>): Json => rows.entries().map(([row, time
 const toldSales = (sales: readonly Sale[]): Json => sales.map(({ name, id, category, each, items, time }) => [name, id, category, each, items, time]);
 const toldSight = ({ places, pages }: Sight): Json => ({ places: [...places].map(([number, place]) => [number, place && [...toldKind(place.kind), place.count, place.sold, place.whole]]), pages });
 
+/** What a stored visit saw, as `market-store` tells it. */
+export const toldRecord = (record: VisitRecord | null): Json => record && { rows: toldCounted(record.rows), ...(toldSight(record.sight) as Record<string, Json>), by_places: record.byPlaces };
+
 /** All that a visit says, and all that it keeps. */
 function toldVisit(visit: Visit): Record<string, Json> {
   return {

@@ -260,7 +260,7 @@ settings:
     expect(Math.min(...clocks)).toBeGreaterThan(978_307_200); // 2001
   }, 120_000);
 
-  test("differ nowhere yet on purpose", () => {
-    expect(WANTED).toEqual([]);
+  test("differ on purpose only in the store's own book, each time with a reason", () => {
+    expect(WANTED.filter(({ book, reason }) => book !== "market-store" || reason === "")).toEqual([]);
   });
 });

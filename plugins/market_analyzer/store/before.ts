@@ -17,13 +17,13 @@ import { problemOf } from "./problem.js";
 export type Asked = Pick<Database, "ask">;
 
 // What a column of a stored record has to hold
-const isText = (value: unknown): value is string => typeof value === "string";
-const isNumber = (value: unknown): value is number => Number.isFinite(value) && Math.abs(value as number) <= Number.MAX_SAFE_INTEGER; // a larger one could not be asked for again
-const isWhole = (value: unknown): value is number => Number.isSafeInteger(value);
-const orNull = <Value>(is: (value: unknown) => value is Value) => (value: unknown): value is Value | null => value === null || is(value);
+export const isText = (value: unknown): value is string => typeof value === "string";
+export const isNumber = (value: unknown): value is number => Number.isFinite(value) && Math.abs(value as number) <= Number.MAX_SAFE_INTEGER; // a larger one could not be asked for again
+export const isWhole = (value: unknown): value is number => Number.isSafeInteger(value);
+export const orNull = <Value>(is: (value: unknown) => value is Value) => (value: unknown): value is Value | null => value === null || is(value);
 
-/** So many rows are looked through one by one at most. No record has as many. */
-const MOST_TO_LOOK_THROUGH = 1000;
+/** So many more questions are asked at most to find the rows that cannot be read: some 50 of them in a list of 1,000, and all of those of one visit. What is not found by then is left out too. */
+const MOST_TO_ASK = 1000;
 
 /**
  * The rows that a question gives of stored records, and whether those are all. One that holds something else than it should is left out.
@@ -44,14 +44,20 @@ export function readable<Row extends object>(db: Asked, shape: { readonly [Name 
     // Wrong SQL is refused here once more, and is an error of the plugin's
     const [{ many } = { many: 0 }] = db.ask<{ many: number }>(`select count(*) as many from (${sql})`, values);
     isAll = false;
-    all = Array.from({ length: Math.min(many, MOST_TO_LOOK_THROUGH) }, (_, at) => at).flatMap((at) => {
+    let asked = 0;
+    /** What can be read of so many rows from this place on. Those that are refused are halved, until each that is at fault stands alone. */
+    const part = (from: number, many: number): readonly Row[] => {
+      if (many === 0 || asked >= MOST_TO_ASK) return [];
+      asked += 1;
       try {
-        return db.ask<Row>(`${sql} limit 1 offset ${at}`, values);
+        return db.ask<Row>(`${sql} limit ${many} offset ${from}`, values);
       } catch (wrong) {
         if (problemOf(wrong) !== "refused") throw wrong;
-        return [];
+        return many === 1 ? [] : halves(from, many);
       }
-    });
+    };
+    const halves = (from: number, many: number): readonly Row[] => { const half = Math.ceil(many / 2); return [...part(from, half), ...part(from + half, many - half)]; };
+    all = many === 1 ? [] : halves(0, many);
   }
   const rows = all.filter(isSound);
   return { rows, isAll: isAll && rows.length === all.length };

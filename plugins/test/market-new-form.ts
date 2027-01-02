@@ -190,6 +190,9 @@ export function comeOver(old: DatabaseSync, db: Database, { items, placesSince =
 /** What a book lays in place of a database: the statements that make it, and for each table its rows, each with its number first. */
 export interface Laid { schema: string[]; rows: Record<string, unknown[][]> }
 
+/** A number that the kit refuses, in an answer and as a value: a whole one above 2 to the power of 53, or one without an end. */
+export const isOdd = (value: unknown): boolean => typeof value === "bigint" || (typeof value === "number" && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value))));
+
 const isTrigger = (sql: string): boolean => /^\s*create trigger\b/i.test(sql);
 
 /** An old store in memory with what a book lays. */
