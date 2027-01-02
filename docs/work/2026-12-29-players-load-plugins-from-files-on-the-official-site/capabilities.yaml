@@ -1,0 +1,14 @@
+new: []
+changed:
+  - leafpeek.capabilities/official-web-app/plugin-pages
+  - leafpeek.capabilities/official-web-app/kept-between-visits
+  - leafpeek.capabilities/official-web-app/feedback
+  - leafpeek.capabilities/official-web-app/party
+  - leafpeek.capabilities/plugins/load-from-file
+  - leafpeek.capabilities/plugins/write-one
+  - leafpeek.capabilities/host/manage-apps
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: Players load plugins from files on the official site
-stage: request
+stage: spec
 priority: high
 blocked-by:
 - leafpeek.work/2026-12-30-players-run-leafpeek-in-the-browser-plugins-stand-apart-from-the-core-and-the-overlay-only-draws
