@@ -59,10 +59,10 @@ export function databasesOnDisk({ disk, folder, after, now, sum, program, room }
 
   const isSame = (about: About, one: Pick<Seen, "size" | "changed">): boolean => about.size === one.size && about.mtimeMs === one.changed;
 
-  /** The checksums of a file after these parts were put in. A file whose last part is a short one, as only an old SQLite elsewhere makes it, has none. */
+  /** The checksums of a file after these parts were put in. The last part is a short one where SQLite's pages are small. */
   function sumsOf(size: number, old: Uint8Array | null, parts: Iterable<[number, Uint8Array]>): Uint8Array | null {
-    if (!old || size % PART !== 0) return null;
-    const long = sum(new Uint8Array()).length, sums = new Uint8Array((size / PART) * long);
+    if (!old) return null;
+    const long = sum(new Uint8Array()).length, sums = new Uint8Array(Math.ceil(size / PART) * long);
     sums.set(old.subarray(0, sums.length));
     for (const [part, bytes] of parts) sums.set(sum(bytes), part * long);
     return sums;

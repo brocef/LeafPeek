@@ -13,7 +13,7 @@
 // c9faaf627a2aebebb02b40c400f3faafed6bd313b460fb17b219889e469eec9a web/plugin-kit/src/database-program.ts
 // 857c15ecc9256544c4018f66129308d151501eeb9c503b3be4b34d62103c485d web/plugin-kit/src/database-saving.ts
 // f2a6884a375c3fad92da3ff7aa3d44e32958742011fb9b6a9cfa69078362ea6b web/plugin-kit/src/database.ts
-// 58d4d0e393f2ae974cf613545d7495f91c3c4a920bd341dd32f06c51d2fd4566 web/plugin-kit/src/databases-on-disk.ts
+// 5649aa29fddfa3691f98eaeba5fd068e7eec12d69b2ed90506d7fc512ec54bda web/plugin-kit/src/databases-on-disk.ts
 // 9de99af92fb9a0b2c137794633e29b51ea8564877dbfcb69a40fc111d474dca8 web/plugin-kit/src/described.ts
 // 4427d354d7f85b087f08caa9c558e1377fbab9c8f19e5d65b71a78effa29d3ac web/plugin-kit/src/equipment.ts
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
@@ -54,7 +54,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// 076a3120cd01df867a3230775442e59500d6ff8e0e3b83ddbfb29d00e606fd1c the rest of this file
+// c1d31f8f1233245533828ebd3422b6251f0c720f286bec4a09e34a6d8b7ecaab the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -1873,10 +1873,10 @@ function databasesOnDisk({ disk, folder, after, now, sum, program, room }) {
 	let last = 0, gathers = null;
 	let wrote = null;
 	const isSame = (about, one) => about.size === one.size && about.mtimeMs === one.changed;
-	/** The checksums of a file after these parts were put in. A file whose last part is a short one, as only an old SQLite elsewhere makes it, has none. */
+	/** The checksums of a file after these parts were put in. The last part is a short one where SQLite's pages are small. */
 	function sumsOf(size, old, parts) {
-		if (!old || size % 4096 !== 0) return null;
-		const long = sum(/* @__PURE__ */ new Uint8Array()).length, sums = new Uint8Array(size / PART * long);
+		if (!old) return null;
+		const long = sum(/* @__PURE__ */ new Uint8Array()).length, sums = new Uint8Array(Math.ceil(size / PART) * long);
 		sums.set(old.subarray(0, sums.length));
 		for (const [part, bytes] of parts) sums.set(sum(bytes), part * long);
 		return sums;

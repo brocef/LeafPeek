@@ -812,6 +812,28 @@ describe.runIf(store)("a database on a disk", () => {
     expect(await numbersAt(end)).toEqual([1, 2, 3, 4, 5]);
   });
 
+  test("the same with a file whose last part is a short one, as another SQLite with small pages makes it", async () => {
+    const { end, kit, db, names } = await withRow(), at = join(end.at, DB);
+    await db.close();
+    fs.rmSync(at);
+    const other = new DatabaseSync(at);
+    other.exec("pragma page_size = 1024; create table a (b); create table c (d); insert into a values (1)");
+    other.close();
+    expect(fs.statSync(at).size % 4096).toBe(3072);
+    const again = await kit.databases.databases.open(DB);
+    fs.utimesSync(at, 1000, 1000);
+    again.change("insert into a values (2)"); // not in the last page
+    await again.saved();
+    fs.utimesSync(at, 2000, 2000);
+    again.change("insert into c values (3)"); // in the last one
+    await again.saved();
+    fs.utimesSync(at, 3000, 3000);
+    again.change("insert into a values (4)");
+    await again.close();
+    expect([await numbersAt(end), names(), kit.log]).toEqual([[1, 2, 4], [DB], []]);
+    expect(fs.statSync(at).size % 4096).toBe(3072);
+  });
+
   test("the time of the new file is taken once it is closed, since Windows may set it only then", async () => {
     const written = new Set<number>();
     let time = 0;
