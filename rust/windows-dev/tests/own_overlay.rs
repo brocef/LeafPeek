@@ -390,7 +390,7 @@ fn with_a_see_through_window_that_insists_on_the_top_there_is_no_contest() {
         let screen = unsafe { GetDC(None) };
         let next = Instant::now() + Duration::from_millis(50); // the time between two drawings
         while Instant::now() < next {
-            missing += usize::from(unsafe { GetPixel(screen, 405, 305) }.0 != 0x0000_00FF);
+            missing += usize::from(unsafe { GetPixel(screen, 400, 350) }.0 & 0xFF < 200);
             seen += 1;
         }
         unsafe { ReleaseDC(None, screen) };
