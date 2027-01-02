@@ -29,9 +29,8 @@ type One =
   | { readonly does: "note" | "channel"; readonly what: Visit }
   | { readonly does: "look"; readonly what: OneLook };
 
-/** Visits and notes in the order in which they came, then looks, then channels: those only of visits that the store has. */
-const RANK = { visit: 0, note: 0, look: 1, channel: 2 } as const;
-const isSame = (one: One, other: One): boolean => one.what === other.what && (one.does === other.does || RANK[one.does] + RANK[other.does] === 0);
+/** Whether the newer one makes the older one needless. A channel alone does not say what its visit does. */
+const isSame = (one: One, other: One): boolean => one.what === other.what && (one.does === "channel") === (other.does === "channel");
 
 /** One that was written. */
 interface Written { readonly one: One; /** How many writes there were with this one. */ readonly made: number }
@@ -146,7 +145,7 @@ export class Records {
     if (many > 0) this.#of.log(`${many} shop visit${many === 1 ? "" : "s"} could not be kept`);
   }
 
-  /** One that waits already comes to the end, as in Rust. */
+  /** One that waits already comes to the end. */
   #wait(one: One): void {
     this.#waits = [...this.#waits.filter((other) => !isSame(one, other)), one];
     this.#lost = this.#lost.filter((what) => what !== one.what); // it is tried again
@@ -169,7 +168,7 @@ export class Records {
 
   /** Writes all that waits, up to the first that has to wait on. */
   #writes(db: Database): void {
-    for (const one of [...this.#waits].sort((first, second) => RANK[first.does] - RANK[second.does])) {
+    for (const one of this.#waits) {
       try {
         this.#write(db, one);
       } catch (error) {

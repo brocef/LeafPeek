@@ -61,13 +61,11 @@ export interface Since {
   readonly sold: Counts;
 }
 
-/** null where nobody saw the opening. */
+/** null where nobody saw the opening, and for a damaged record: the visit is then compared as that of any shop. In Rust it was an error, and no later visit to the own shop could be written. */
 export function sinceOpening(db: Asked, number: number): Since | null {
   const [its] = db.ask<{ opened: number; sold: string }>("select opened, sold from counted where visit = ?", [number]);
-  if (!its) return null;
-  const sold = Counts.read(its.sold);
-  if (!sold) throw new Error("the table counted holds something else than sales");
-  return { opened: its.opened, sold };
+  const sold = its ? Counts.read(its.sold) : null;
+  return its && sold ? { opened: its.opened, sold } : null;
 }
 
 /** Seconds that two records of one opening can lie apart: in an old store two programs can have seen it. Nobody opens a shop, closes it, and stocks and opens another so fast. */

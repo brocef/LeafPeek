@@ -346,7 +346,7 @@ describe("the store is opened", () => {
     if (what === "a folder in its place") { folder.files.delete(FILE); folder.folders.add(FILE); }
     const game = await Game.start(folder);
     await game.look(other(7), 60);
-    expect([game.records.db, game.records.unsaved, game.log.length]).toEqual([null, 1, 1]);
+    expect([game.records.db, game.records.unsaved, game.log.length, game.records.trouble]).toEqual([null, 1, 1, what === "a newer form" ? "not opened" : "refused"]);
     if (what === "a newer form") expect([folder.files.size, folder.files.get(FILE)]).toEqual([1, file]);
     else expect(folder.files.size).toBe(0);
     await game.goodbye();
@@ -419,6 +419,8 @@ describe("the visit before, by rows that are laid", () => {
   });
 
   test("a glimpse is passed over, but not into another opening", async () => {
+    expect(before(await store([{ opened: 50 }, { shown: "[]", opened: 55 }]), "Scania")).toBe(1);
+    expect(before(await store([{ opened: 56 }, { shown: "[]", opened: 50 }]), "Scania")).toBe(2); // the clock was set back
     expect(before(await store([{}, { shown: "[]" }, { shown: "[]" }]), "Scania")).toBe(1);
     expect(before(await store([{ opened: 50 }, { shown: "[]", opened: 54 }]), "Scania")).toBe(1);
     expect(before(await store([{ opened: 50 }, { shown: "[]", opened: 56 }]), "Scania")).toBe(2);
@@ -490,12 +492,34 @@ describe("a record that is damaged", () => {
     return [await folder.sold(), (await folder.visits()).length, game.records.lost];
   };
 
-  test.each([["a number that the kit does not give", "(1, 1, 1, 9223372036854775807, 1, 9, 0, 1, null)"], ["a text for a number", "(1, 1, 1, 'much', 1, 9, 0, 1, null)"], ["more rows than any shop has", "(1, 1, 1, 800, 1, 9, 0, 100000, null)"]])("%s: the next visit is written all the same", async (_, offer) => {
+  test.each([["a number that the kit does not give", "(1, 1, 1, 9223372036854775807, 1, 9, 0, 1, null)"], ["the first number that the kit does not give", "(1, 1, 1, 9007199254740992, 1, 9, 0, 1, null)"], ["the same below 0", "(1, 1, 1, -9007199254740992, 1, 9, 0, 1, null)"], ["a text for a number", "(1, 1, 1, 'much', 1, 9, 0, 1, null)"], ["more rows than any shop has", "(1, 1, 1, 800, 1, 9, 0, 100000, null)"]])("%s: the next visit is written all the same", async (_, offer) => {
     expect(await after(before(offer, PLACES))).toEqual([[["Opal", 3]], 2, 0]);
   });
 
   test.each(["'[['", "'{}'", "'[1]'", `'[["one"]]'`, `'[[1, 5, 800, 1, 9, 0, 0]]'`, `'[[1, "Opal", "800", 1, 9, 0, 0]]'`, `'[[99, "Opal", 800, 1, 9, 0, 0]]'`])("places that say %s say nothing, and no sale is made up", async (shown) => {
     expect(await after(before("(1, 1, 1, 800, 1, 9, 0, 1, null)", shown))).toEqual([[], 2, 0]);
+  });
+
+  /** Each says something of Opal, and the damage lies beside it. */
+  test.each([["a slot that is none", '[["one"], [1, "Opal", 800, 1, 9, 0, 0]]', []], ["an item without a name", '[[1, "Opal", 800, 1, 9, 0, 0], [2, 5, 50, 1, 3, 0, 0]]', []], ["a price that is a text", '[[1, "Opal", 800, 1, 9, 0, 0], [2, "Garnet", "50", 1, 3, 0, 0]]', []],
+    ["a slot beyond every shop", '[[1, "Opal", 800, 1, 9, 0, 0], [61, "Garnet", 50, 1, 3, 0, 0]]', [["Opal", 3]]], ["no damage: a place that did not read can have been the row", '[[1, "Opal", 800, 1, 9, 0, 0], [2]]', []], ["no damage: the same without it", '[[1, "Opal", 800, 1, 9, 0, 0]]', [["Opal", 3]]],
+  ] as const)("%s", async (_, shown, sold) => {
+    expect(await after(before("(1, 1, 1, 800, 1, 9, 0, 1, null)", `'${shown}'`))).toEqual([sold, 2, 0]);
+  });
+
+  test("a count that did not read is no count of 0", async () => {
+    const folder = await laid(...before("(1, 1, 1, 800, 1, 9, 0, 1, null)", `'[[1, "Opal", 800, 1, null, 0, 0], [2, "Garnet", 50, 1, 3, 0, 0]]'`, "insert into item(name, category) values ('Garnet', 'Etc'); insert into offer values (2, 1, 2, 50, 1, 3, 0, 1, null)")), game = await Game.start(folder);
+    await game.look(shop(OTHER, [["Opal", 6], ["Garnet", 1, { price: 50 }]]), 4);
+    await game.goodbye();
+    expect(await folder.sold()).toEqual([["Garnet", 2]]);
+  });
+
+  test("what a record of the own shop's opening has as sold is damaged: later visits are written, and what sold since is found", async () => {
+    const folder = await laid(...before("(1, 1, 1, 800, 1, 9, 0, 1, null)", PLACES, `insert into counted values (1, ${START - 200}, '{}'); update seller set name = '${ME}'; update visit set own = 1`)), game = await Game.start(folder);
+    await game.look(own(6), 4);
+    await game.look(own(5), 4);
+    await game.goodbye();
+    expect([await folder.sold(), game.records.lost, game.log]).toEqual([[["Opal", 3], ["Opal", 1]], 0, []]);
   });
 
   test("a record without places, as an older LeafPeek wrote it, is compared by its slots, and without those by its rows", async () => {
@@ -549,6 +573,24 @@ describe("how often, and in which order", () => {
     for (let n = 0; n < 8; n += 1) await game.show(other(10), 0.5);
     expect(game.records.unsaved).toBe(0);
     expect(game.calls - calls).toBeLessThan(150);
+  });
+
+  test("one that waits stands there once", async () => {
+    const game = await Game.start(new Folder()), elsewhere = await Game.start(new Folder());
+    await elsewhere.look(other(10), 3);
+    const visit = elsewhere.visits.open!, waiting = async (times: number): Promise<number> => {
+      game.refuses = "full";
+      for (let n = 0; n < times; n += 1) game.records.take([[visit, false]], null, game.now);
+      game.refuses = null;
+      game.now += AGAIN;
+      const { calls } = game;
+      game.records.take([], null, game.now);
+      await game.passes(1);
+      expect(game.records.unsaved).toBe(0);
+      return game.calls - calls;
+    };
+    await waiting(1);
+    expect(await waiting(40)).toBe(await waiting(1));
   });
 
   test("a picture with nothing new asks nothing of the database", async () => {
@@ -619,6 +661,18 @@ describe("the goodbye", () => {
     await game.look(other(10), 3);
     await game.goodbye();
     expect([game.log.length, game.log[0]!.startsWith("the newest records could not be kept"), game.log.at(-1), await folder.visits()]).toEqual([2, true, "1 shop visit could not be kept", []]);
+  });
+
+  test("it ends also where the database is over each time, and where nothing was seen no file is tried for it", async () => {
+    const folder = await laid(), game = await Game.start(folder);
+    await game.look(other(10), 3);
+    folder.onHandOver = (isTaken) => { if (!isTaken) folder.touch(); };
+    game.visits.open!.seen += 1;
+    await game.goodbye();
+    expect([game.log.length, game.log.at(-1)]).toEqual([2, "1 shop visit could not be kept"]);
+    const idle = await Game.start(await laid("pragma user_version = 3"));
+    await idle.goodbye();
+    expect([idle.tries, idle.log.length]).toEqual([1, 1]);
   });
 
   test("nothing is written after it", async () => {
