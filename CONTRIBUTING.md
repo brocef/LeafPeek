@@ -42,7 +42,7 @@ LeafPeek is written in Rust, and its web pages in TypeScript.
 
 1. Install Rust with [rustup](https://rustup.rs). The exact version stands in `rust/rust-toolchain.toml`, and rustup fetches it by itself at the first command.
 2. Get the repository with Git. On Windows, allow long file names first, for Windows and for Git: some paths in `docs/work/` are too long otherwise.
-3. **On Windows** install the "Desktop development with C++" part of Microsoft's Build Tools too, which Rust links with. A short build folder on a drive with room helps: set `CARGO_TARGET_DIR`.
+3. **On Windows** install the "Desktop development with C++" part of Microsoft's Build Tools too, which Rust links with. A short build folder on a drive with room helps: set `CARGO_TARGET_DIR`. Each Git worktree needs a build folder of its own: in a shared one, cargo may go on using the tables and pictures of the other worktree.
 
 Run every command of this page **in the folder `rust/`**, unless it says otherwise. Only there do cargo and rustup see which compiler and which options count.
 
