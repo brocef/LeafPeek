@@ -885,6 +885,11 @@ describe("the own shop's opening is known, and what is kept of it is damaged", (
     expect(await later(rows, 4, 3)).toEqual([[1], 0]);
   });
 
+  test("one of an evening's sales is damaged, and what sold is known: the next sales count, and that one is not stored again", async () => {
+    const rows = [visit(1, opening), visit(2, opening + 30), `insert into counted values (1, ${opening}, '[["Opal", 800, 3]]'), (2, ${opening}, '[["Opal", 800, 5]]')`, "insert into sale values (1, 5, 1, 1, 800, 3), (1, 6, 2, 1, 800, 'x')", places(1, 14), places(2, 9)];
+    expect(await later(rows, 6, 4)).toEqual([[3, 2], 0]);
+  });
+
   test("one LeafPeek, whose later part is damaged: at most that part's next sale is left out, and the ones after it count", async () => {
     const rows = [visit(1, opening), visit(2, opening + 30), `insert into counted values (1, ${opening}, '[["Opal", 800, 10]]'), (2, ${opening}, '{}')`, "insert into sale values (1, 5, 1, 1, 800, 10), (1, 6, 2, 1, 800, 5)", places(1, 14), places(2, 9)];
     expect(await later(rows, 6)).toEqual([[], 0]);
@@ -1040,7 +1045,7 @@ describe("an answer of a database that is over comes late, when another is open 
     let comes = (): void => undefined;
     await game.look(other(10), 1);
     await game.passes(AGAIN);
-    game.holds = { [which]: new Promise<void>((done) => { comes = done; }) };
+    game.holds = { [which]: new Promise<void>((done) => { comes = done; }), ...(which === "close" && { savedLater: new Promise<void>(() => undefined) }) }; // the new one has not said yet that it has all
     game.visits.open!.seen += 1;
     if (which === "saved") {
       game.records.take([[game.visits.open!, false]], null, game.now);
@@ -1058,7 +1063,6 @@ describe("an answer of a database that is over comes late, when another is open 
     } else {
       folder.touch();
       const ends = game.records.close([[game.visits.open!, true]], null, game.now);
-      game.holds = { saved: new Promise<void>(() => undefined) }; // and the new one has not said yet that it has all
       await game.passes(0);
       expect(game.openings).toBe(2);
       comes();

@@ -695,9 +695,10 @@ What holds 6a to Rust instead:
 | `store/before.ts` | the worlds that a shop's visits can have, its last finished visit, the one that a visit is compared with, and what that one saw (`VisitRecord`). It only asks |
 | `store/writing.ts` | a visit with all its rows, a look, a note that a shop is being stocked, a channel learned later. Each is one `whole` |
 | `store/opening.ts` | opens the file, makes the tables, sets a damaged one aside, ends visits that were left open, and gives the notes on stocked shops |
+| `store/problem.ts` | the word by which the kit says what went wrong |
 | `store.ts` | the class `Records`: what waits, what is written and not yet saved, and what is done after each refusal |
 
-**New elsewhere:** `plugins/test/market-store.test.ts` (rules, refusals), `market-store-ends.test.ts` (an end at every point), `market-written.test.ts` with `market-written-asked.ts` and `market-written-cases.jsonl.gz` (against Rust), `market-reader.ts` (the stand-in for what the kit hands over to); `rust/market/src/proof/written.rs`; `rust/dev/src/market_questions/written.rs`; `resources/2027-01-02-step-6a-planted-faults.md`.
+**New elsewhere:** `plugins/test/market-store.test.ts` (rules, refusals), `market-store-damaged.test.ts` (a damaged value in every column), `market-store-ends.test.ts` (an end at every point), `market-written.test.ts` with `market-written-asked.ts` and `market-written-cases.jsonl.gz` (against Rust), `market-reader.ts` (the stand-in for what the kit hands over to); `rust/market/src/proof/written.rs`; `rust/dev/src/market_questions/written.rs`; `resources/2027-01-02-step-6a-planted-faults.md`.
 
 **Changed:** `store/tables.ts` (`autoincrement`), `visit.ts` and `visits.ts` (`first` goes), `slot-sales.ts` (`mostSold` goes), their tests; `rust/dev/src/market_questions.rs` (`market-questions written <seed> <how many> <file>`), `rust/market/src/proof.rs`, `store/reading.rs` (the old price of stars for a test); `CONTRIBUTING.md`.
 
@@ -717,6 +718,7 @@ What holds 6a to Rust instead:
 | The kit says | What `Records` does |
 |---|---|
 | "full", "too long", "too much" at a change | that one and all after it wait, in order. Tried again after 10 seconds |
+| "too long" or "too much" for one thing alone | after three more tries what is behind it is tried. If a visit or a look of those can be written, the first is dropped and counted as lost. Else all waits on |
 | "full" at the hand-over | nothing is given up. The next change says "full" too, and waits. `saved()` is asked again every 10 seconds |
 | "not saved" | the same, and changes go on |
 | "over" | what is not saved goes back before what waits, in the order in which it was written. The file is opened again after the drawing, at once, but not twice within 10 seconds. The notes on stocked shops are told anew (`toldLate`), then all is written |
@@ -773,7 +775,7 @@ What holds 6a to Rust instead:
 - **A name of a world or seller, and its pair,** is there before the visit that names it. A test's trigger that refuses a seller's visits asks for the seller's name.
 - **Texts that are compared as texts** have Python's form, with a blank after each comma: `place.shown` and `stats.text`. `counted.sold` is read, and has JavaScript's.
 - **The order of rows** within a visit is part of the answer, and `n` keeps it.
-- **A damaged record** can have a number beyond 2 to the power of 53, for which the kit refuses the whole answer. The question leaves such rows out, or one record would stop every later visit to that shop.
+- **A damaged record** can have a number beyond 2 to the power of 53, a text that is no UTF-8, or bytes. The kit then refuses the whole answer, and one record would stop every later visit to that shop. So stored records are read in one place, `readable` in `store/before.ts`: what cannot be read is left out there, and who asks says what that means.
 - **Times** go into the file by the computer's clock. `Records` is told the time and never asks for it.
 
 ### What it must not touch
@@ -786,7 +788,7 @@ The two answers are proven, 10,000 steps are answered without a difference that 
 
 ### What came of it
 
-- **Steps by chance:** 80,000 steps from eight seeds have the same rows as Rust, and no answer differs. Five of their sequences are kept with Rust's answers (526 lines).
+- **Steps by chance:** 80,000 steps from eight seeds have the same rows as Rust, and no answer differs. After the reviews 100,000 steps from ten seeds were asked again, and only the fifth difference below came up. Five of their sequences are kept with Rust's answers (526 lines).
 - **An end at every point:** an evening of 450 calls of the database and every hand-over in it. What is refused at the goodbye has no later try: the shop that is still open then can lack its last 10 seconds, and the player's log says so.
 - **The file does not grow by writing a visit many times.** 60 days with 100 visits each, and all older than 40 days summed up:
 
@@ -797,7 +799,13 @@ The two answers are proven, 10,000 steps are answered without a difference that 
 | 60 times | 11.9 MB | 0.09 MB |
 
 - **One write takes 0.4 milliseconds** on the Mac, and 95 of 100 take less than 0.6. That is without the hand-over to LeafPeek.
-- **A fourth difference on purpose:** where the table `counted` holds something damaged, the visit is compared as that of any shop. In Rust it is an error, and no later visit to the own shop can be written.
+- **No damaged value in a stored record stops a later visit.** Every column of every table that is read was given 13 such values, one at a time. In Rust some are an error each time, and no later visit to that shop can be written. That is a fourth difference on purpose.
+- **A damaged row of `counted` is not a missing one** (decided 2027-01-02):
+  - It still marks an opening. Nothing passes over it into the evening before.
+  - What the evening has stored already is not stored again.
+  - At worst the next part lacks a sale. None is made up.
+- **A fifth difference on purpose:** a visit can be written as of one shop, and turn out to be of another once its world reads. What its record had of the first shop's opening then goes with its other rows. Rust keeps it, and makes up sales by it: 51 for 1 in a played case. It came up once in 100,000 steps by chance.
+- **What waits in memory:** a visit with 12 rows takes 24 KB, one with 18 rows 35 KB. Eight hours without room, with a new shop every 15 seconds, are 1,920 visits and 46 to 67 MB. `Records` sets no limit of its own. The limit is the browser's for a plugin's memory. Chrome 159 on the Mac names 3.76 GB for a page, and says nothing for a plugin's part.
 - **What was wrong here:** `wrote` and `rows` prove nothing of writing (above), and what loses sales after a clock set back is `before_it`, not `without_others`.
 
 **Windows:** the plugins' tests, and the questions with another seed.
@@ -853,6 +861,8 @@ What each waits for stands in the table above, and the criteria that it covers i
 - **Rust tests:** `opening.rs`.
 - **Traps:** one database at a time, so reading and writing take turns. The old file is never written to: columns that it lacks are "not known". It is counted before anything new is written. Its 14 days are counted from a date kept in the new one. An end is tried after every statement.
 - **A pause after each day** (2027-01-02), and a shop that opens meanwhile is served in between. In step 2, 325 days took 12 seconds without one.
+- **A shop can be open while days are summed up.** Its visit was compared with an older one. If that one goes, the next write of the open visit finds nothing to compare with, and deletes sales that it has stored. Played: 10 on day 0, 6 on day 45, and the 4 that sold are gone. Step 8 needs a rule for it, and a test with this case.
+- **After "full" at the hand-over the kit takes no change, not even a delete.** So summing up cannot make room in the open database. It has to close it, open it anew and remove rows first, as `docs/plugins.md` says. Meanwhile the visits that wait stay in memory (step 6a says how much that is).
 - **What waits brings its places** when an old store comes over (the spec's section 7): every day with a visit whose number is higher than the lowest of those kept whole and not dated after now. Without the last words one early evening with a clock a year ahead makes nearly all old visits bring their places (195 of 200 in a played case, and not 40). `comeOver` in `plugins/test/market-new-form.ts` does it so.
 
 ### 9. The page and the card

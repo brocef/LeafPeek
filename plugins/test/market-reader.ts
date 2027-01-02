@@ -96,8 +96,8 @@ export class Game {
   refuses: DatabaseProblem | null = null;
   /** The same for the visit alone that has this title. */
   refusesTitle: { readonly title: string; readonly what: DatabaseProblem } | null = null;
-  /** What `saved()` and `close()` of a database wait for before they say what came of them. */
-  holds: { readonly saved?: Promise<void>; readonly close?: Promise<void> } = {};
+  /** What `saved()` and `close()` of a database wait for before they say what came of them. `savedLater`: `saved()` of every one but the first. */
+  holds: { readonly saved?: Promise<void>; readonly savedLater?: Promise<void>; readonly close?: Promise<void> } = {};
   /** The calls after a whole is kept: there SQLite can only be over, or the program. */
   readonly afterwards = new Set<number>();
   isGone = false;
@@ -199,7 +199,7 @@ export class Game {
         call(() => undefined);
         return gave as never;
       },
-      saved: () => later(() => db.saved(), this.holds.saved), close: () => later(() => db.close(), this.holds.close),
+      saved: () => later(() => db.saved(), this.openings > 1 ? this.holds.savedLater : this.holds.saved), close: () => later(() => db.close(), this.holds.close),
       get size() { return db.size; }, get most() { return db.most; },
     };
   }
