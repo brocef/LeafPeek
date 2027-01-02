@@ -80,7 +80,7 @@ export class Counts {
     for (const one of list as unknown[]) {
       if (!Array.isArray(one) || one.length !== 3) return null;
       const [name, each, items] = one as unknown[];
-      if (typeof name !== "string" || typeof each !== "number" || !Number.isSafeInteger(items)) return null;
+      if (typeof name !== "string" || typeof each !== "number" || !Number.isFinite(each) || !Number.isSafeInteger(items)) return null;
       found.push([{ name, each }, items as number]);
     }
     return new Counts(found);

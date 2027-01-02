@@ -52,3 +52,10 @@ Lines are those of `plugins/market_analyzer/` at the end of step 3. "Kept" means
 - **`slot-sales.ts:206`,** `kinds.length === 0`. Then nothing of the first sight is known, and any list can have come from it. So there is always a way, the answer is never null, and without kinds it is empty. That both sights are equal does matter here, and is noticed.
 - **`spot-price.ts:31`,** `paid !== null`. `null > 1` is false in JavaScript. The type check refuses it.
 - **`names.ts:77`,** `<` against `<=`. It is asked only of a visit that does not stand by itself. The last visit always does: the oldest are summed up first, and 100 stay (`APART`; another number comes only from a test, and only 0 would matter).
+
+## What the review found, and the questions by chance had not
+
+- **Two pictures of unequal length** (`filled`, and `over`, `at` and `without` of `Waiting`). Rust cuts the longer one, and the TypeScript did not. The questions by chance had cut both to one length themselves, so they could not show it. A quarter of them no longer does.
+- **A price without an end in a damaged record of counts** (`Counts.read`). No question had one.
+
+Both answer as Rust does now, with kept questions.

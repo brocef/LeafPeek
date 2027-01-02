@@ -386,7 +386,10 @@ fn waiting(chance: &mut Chance) -> Value {
         let view = view(chance, rows, unread);
         with_end(chance, view)
     });
-    // Rows that wait are put together only where there are as many places
+    // Rows that wait should be put together only where there are as many places. What becomes of others is asked too
+    if chance.percent(25) {
+        return json!({"one": one, "other": other, "top": top, "view": seen, "now": 10.0, "before": 3.0});
+    }
     let places = [&one, &other].map(|rows| rows.as_array().map_or(0, Vec::len)).into_iter().min().unwrap_or(0);
     for rows in [&mut one, &mut other] {
         if let Some(rows) = rows.as_array_mut() {
@@ -623,7 +626,7 @@ fn counts(chance: &mut Chance) -> Value {
         0 => "[[\"Opal\", 1000.0, 3.0]]".to_owned(),
         1 => "[[\"Opal\", 1000.0, 3.5]]".to_owned(),
         2 => "[[\"Opal\", 1000.0]]".to_owned(),
-        3 => of(chance, &["[[\"Opal\", \"1000\", 3]]", "[[5, 1000.0, 3]]", "[[\"Opal\", 1000.0, 3, 1]]", "[5]", "[null]", "[\"Opal\"]"]).to_owned(),
+        3 => of(chance, &["[[\"Opal\", \"1000\", 3]]", "[[5, 1000.0, 3]]", "[[\"Opal\", 1000.0, 3, 1]]", "[[\"Opal\", 1e999, 1]]", "[5]", "[null]", "[\"Opal\"]"]).to_owned(),
         4 => "{\"Opal\": 3}".to_owned(),
         5 => "[[\"Opal\", 1000.0, 3]".to_owned(),
         _ => Value::from(sold_items(chance)).to_string(),

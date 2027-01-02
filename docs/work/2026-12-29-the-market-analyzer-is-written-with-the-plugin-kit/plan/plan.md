@@ -216,7 +216,7 @@ Reckoned from today's books, in MB, gzipped: `market-visits-now` 1.6, `market-pl
 
 **All that the trial used is in `resources/trial/`,** now also `made.rs`, `plus.py`, `one.py` and `spots.tsv`. It is only read: our own code is what the table names, and opens no file there. A missing file is an error, and never passed over.
 
-**Node does not find `days.ts` under `./days.js`,** as plugins name their files. So `tools/market-year.mjs` builds `market-new-form.ts`, with what it imports, into a scratch folder by Vite, as `plugins/scripts/build.mjs` does, and loads that.
+**Node does not find `days.ts` under `./days.js`,** as plugins name their files. So `tools/market-year.mjs` builds `market-new-form.ts`, with what it imports, into a scratch folder by Vite, as `plugins/scripts/build.mjs` does, and loads that. Plain Node cannot import `spot-price.ts` either, since its class declares a field in the constructor; `runnerImport` of Vite, which is installed, loads it as it is.
 
 ### Tests, in the order in which they are written
 

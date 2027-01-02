@@ -98,10 +98,13 @@ export function confirmed(top: Picture | null, held: Picture, now: Picture): Pic
   return view;
 }
 
-/** The picture, with what `other` reads at the places that it does not. Both have as many places. */
-export const filled = (picture: Picture, other: Picture): Picture => picture.map((row, at) => row ?? other[at] ?? null);
+/** The places that both pictures have. Two that are put together should have as many; of others the longer one is cut, as in Rust, so that a place which one of them does not have is never told as read, nor as news. */
+const shared = (picture: Picture, other: Picture): Picture => picture.slice(0, other.length);
 
-/** Rows read and not confirmed yet, place by place, each with the time since when it was read so. Two that are put together have as many places. */
+/** The picture, with what `other` reads at the places that it does not. */
+export const filled = (picture: Picture, other: Picture): Picture => shared(picture, other).map((row, at) => row ?? other[at] ?? null);
+
+/** Rows read and not confirmed yet, place by place, each with the time since when it was read so. There are never fewer times than rows. */
 export class Waiting {
   private constructor(readonly rows: Picture, readonly since: readonly number[]) {}
 
@@ -114,15 +117,16 @@ export class Waiting {
       const row = this.rows[at], old = older.rows[at];
       return !row || (!!old && showsAs(old, row));
     };
-    return new Waiting(filled(this.rows, older.rows), this.since.map((since, at) => (keeps(at) ? older.since[at] ?? since : since)));
+    const rows = filled(this.rows, older.rows);
+    return new Waiting(rows, this.since.slice(0, rows.length).map((since, at) => (keeps(at) ? older.since[at] ?? since : since)));
   }
 
   /** Only what lies at the places that the picture reads. */
-  at(picture: Picture): Waiting { return new Waiting(this.rows.map((row, at) => (picture[at] ? row : null)), this.since); }
+  at(picture: Picture): Waiting { return new Waiting(shared(this.rows, picture).map((row, at) => (picture[at] ? row : null)), this.since); }
 
   /** Only what lies at the places that the picture does not read, or null when that is no news for the view. */
   without(picture: Picture, top: Picture | null): Waiting | null {
-    const rest = this.rows.map((row, at) => (picture[at] ? null : row));
+    const rest = shared(this.rows, picture).map((row, at) => (picture[at] ? null : row));
     return rest.some((row) => row !== null) && isNews(top, rest) ? new Waiting(rest, this.since) : null;
   }
 

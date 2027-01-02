@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { play, state } from "@leafpeek/plugin-kit/testing";
 import { expect, test } from "vitest";
+import { Counts } from "../market_analyzer/counts.js";
 import { compareFields, divided } from "../market_analyzer/field.js";
 import marketAnalyzer from "../market_analyzer/index.js";
 import { type Name, idOf, together } from "../market_analyzer/names.js";
@@ -103,6 +104,13 @@ test("what a value does not have is null, and never missing", () => {
   expect(rowOf({ ...row, id: null, category: null })).toStrictEqual(known);
   expect(rowText(rowOf(row)!)).toBe(rowText(known));
   expect(lookOf({})).toStrictEqual({ seller: null, title: null, rows: [], firstRowVisible: null, lastRowVisible: null, scrollPosition: null, button: "not asked", buyItem: false });
+});
+
+// --- counts.rs ---
+
+test.each(['[["Opal",1e999,1]]', '[["Opal",-1e999,1]]', '[["Opal",5,1e999]]'])("a number without an end is in no record but a damaged one: %s", (text) => {
+  expect(Counts.read(text)).toBe(null);
+  expect(Counts.read(text.replace(/-?1e999/, "1e9"))?.entries()).toHaveLength(1);
 });
 
 // --- sold.rs ---
