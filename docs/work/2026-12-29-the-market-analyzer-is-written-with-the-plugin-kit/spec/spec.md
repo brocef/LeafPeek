@@ -57,6 +57,9 @@ Showing the sums; sharing records; a way back to an older LeafPeek. `leafpeek pr
 6. **Your own shop, open for more than 40 days,** counts as one whose opening nobody saw.
 7. **Equipment that asks for no second hover:** a check from more than 40 days ago counts only if a later visit took it over, as visits usually do.
 8. **A clock that is ahead on three evenings or more** (2027-01-02) lets real visits be summed up too early, since the age then counts from its dates: a year ahead, all that was whole before. Their prices are then gone from the market values, which fill again with new visits. One or two such evenings sum up nothing early (section 5).
+9. **Sold equipment after an evening with a wrong clock** (2027-01-02). Today the date of a sale is put right by the seller's visits before and after it. Once those before are summed up, nothing shows that it was wrong.
+   - **A clock that was ahead:** such a piece counts as sold until its false date is 30 days ago, so for a year after a clock that was a year ahead. Played with one such evening, nothing differed after 30 days. After 42 days 2 of 109 prices of sold equipment did (578,799 in place of 578,749), and there were 4 more answers about single pieces. Step 6 of the plan is to mend this for dates that are still in the future. Until then it holds in full.
+   - **A clock that was behind:** a sale can keep its date where today's LeafPeek moves it weeks back. In the made-up store these were 16 answers about four pieces, and in each the new date was the true one. And a shop last seen on that evening can ask for one more hover, since it seems to have been away for weeks.
 
 **Known, and left as it is** (2027-01-02). The first three touch the sums of a day alone, which nothing shows yet:
 
@@ -64,7 +67,8 @@ Showing the sums; sharing records; a way back to an older LeafPeek. `leafpeek pr
 - **After a clock that was behind,** its visits get no sum: they wait, and then lie before days that are done.
 - **Some more days get none if LeafPeek is not started** while the calendar passes those dates, since they are then summed up only after the false ones stand in the way.
 - **While days wait, more visits are whole** than the setting says: up to 169 in place of 86 in the played case, with one visit a day.
-- **A day that waits keeps all its visits,** while later ones of the same shops can be gone. A shop that is seen again more than 40 days after its last visit is then held against such an older one, and not taken as new. So sales that were noticed already can count again. It needs a clock that was behind, and a shop that stands that long.
+- **A day that waits keeps all its visits,** while later ones of the same shops can be gone. A shop that is seen again more than 40 days after its last visit is then held against such an older one, and not taken as new. So sales that were noticed already can count again. It needs a wrong clock, and a shop that stands that long. The same holds for a visit that a clock ahead has dated, since that stays whole until its date is old. Step 6 of the plan is to leave such older visits out.
+- **After a break of more than some ten days,** a first evening with a clock that is behind can be summed up while it is young, in the played cases 3 and 13 days later, and its prices go with it. No visit from shortly before shows that its date is wrong. The same can happen on a new player's first evening, and on two evenings whose clocks were behind by very different numbers of days.
 
 ### 2. The tables
 
@@ -135,7 +139,7 @@ On six days of the made-up year today's Rust code worked out every price twice, 
 - **One day at a time, the oldest first,** by the statements of `resources/one-day.sql` in one `whole`. That takes some 15 ms.
 - **Only while no shop is open.** When one opens, at most the day in hand is finished.
 - **A day that fails or waits stops all days after it,** or a sold row could count twice. It waits when one of its visits was written in this run. The next start tries again, the log says so, and recording goes on.
-- **One kind of day waits alone** (2027-01-02): one with a visit that was written after another whose date is within the days kept whole. A clock that was behind dated it, and a price can need it still. It holds up no later day. It goes when every visit written before it that is dated within those days is old too, and so **a visit can stay longer than it has to, but none goes too early**. By then later days are done, so it gets no sum (below). Visits and looks without a seller go by their own numbers.
+- **One kind of day waits alone** (2027-01-02): one with a visit that was written after another whose date is within the days kept whole. A clock that was behind dated it, and a price can need it still. It holds up no later day. It goes when every visit written before it that is dated within those days is old too, and so **a visit can stay longer than it has to, but after one evening with a clock that was behind none goes too early**, as long as there are visits from the days before it (section 1, "Known"). By then later days are done, so it gets no sum (below). Visits and looks without a seller go by their own numbers.
 - **An end in the middle** takes the day back whole, in the browser's storage too.
 - **A wrong clock must not sum up everything.** So age counts from the earlier of now and the third-newest date that has visits. With fewer than three dates nothing is summed up.
 - **A visit dated into a day already summed up** goes at a later start, by the same statements without the three that make sums (parts 4 and 5 of the file).
