@@ -2,8 +2,10 @@
 import type { Database } from "@leafpeek/plugin-kit";
 import type { VisitRecord } from "../market_analyzer/visits.js";
 import { comparedWith, knownWorlds, recordOf, shopOf } from "../market_analyzer/store/before.js";
+import { type CheckedListing, type Listing, checkedListings, listingsOf, newestListings, ownHad, ownListings, unnamedOf } from "../market_analyzer/store/listings.js";
 import { type Item, counts, identity, items, lastSeen, listingCount, newestWorld, worlds } from "../market_analyzer/store/names.js";
 import type { Fields, Playing } from "./market-book.js";
+import { toldCheck } from "./market-checks-asked.js";
 import { LEAFPEEK } from "./market-leafpeek.js";
 import type { Json } from "./market-listed-asked.js";
 import { type Laid, comeOver, isOdd, oldStore } from "./market-new-form.js";
@@ -13,6 +15,10 @@ import { toldRecord } from "./market-visits-asked.js";
 type Given = any;
 
 const toldItem = ({ name, id, category, seen, listings }: Item): Json => ({ name, id, category, seen, listings });
+
+const toldListing = ({ name, id, category, price, perBundle, count, sold, rows, was, visit, seller, title, server, channel, map, time, own, each }: Listing): Record<string, Json> =>
+  ({ name, id, category, price, per_bundle: perBundle, count, sold, rows, was, visit, seller: seller ?? "", title, server, channel, map, time, own, each });
+const toldChecked = ({ checks, alike, ...row }: CheckedListing): Json => ({ ...toldListing(row), checks: checks.map(({ check, slot }) => [toldCheck(check), slot]), alike });
 
 /** The record that a visit is compared with, asked for a visit that the book describes. */
 function previous(db: Database, { seller, server, number }: { seller: string; server: string | null; number: number | null }): VisitRecord | null {
@@ -30,6 +36,12 @@ export const ASKED: Readonly<Record<string, (db: Database, given: Given) => Json
   last_seen: (db) => lastSeen(db),
   items: (db, { since }) => items(db, since).map(toldItem),
   identity: (db, { name }) => { const { id, category } = identity(db, name); return [id, category]; },
+  // Nobody but the book asks for all listings since then
+  listings: (db, { name, since, newest, offset, world }) => (name !== null ? listingsOf(db, name, since, world) : newest !== null ? newestListings(db, newest, offset) : newestListings(db, listingCount(db), 0).filter(({ time }) => time >= since)).map(toldListing),
+  checked_listings: (db, { name, since, world }) => checkedListings(db, name, since, world).map(toldChecked),
+  unnamed_of: (db, { name, since, world }) => unnamedOf(db, name, since, world).map(toldListing),
+  own_listings: (db, { name, world }) => { const its = ownListings(db, name, world); return its && [its.seen, its.rows.map(({ price, perBundle, sold, category, id }) => [price, perBundle, sold, category, id])]; },
+  own_had: (db, { name, world }) => ownHad(db, name, world),
   previous: (db, { visit }) => toldRecord(previous(db, visit)),
 };
 

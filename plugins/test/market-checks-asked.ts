@@ -58,7 +58,7 @@ export const sorted = (them: readonly Json[]): Json => {
 const toldPage = (page: ShopPage): string => String(page);
 export const toldSpot = (spot: Spot | null): Json => spot && [toldPage(spot.page), spot.row];
 const toldKey = ({ kind, sold }: Key): readonly Json[] => [...toldKind(kind), sold];
-const toldCheck = (check: Check | null): Json => check && [
+export const toldCheck = (check: Check | null): Json => check && [
   check.name, check.id, check.price, check.perBundle, check.stats, check.slots, check.improved, check.gender, check.typeShown, check.read, check.sold, check.ended, toldSpot(check.spot), check.soldHere,
 ];
 const toldShown = ({ what, certain, check }: Shown): readonly Json[] => [what && toldKey(what), certain, toldCheck(check)];

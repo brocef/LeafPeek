@@ -2,6 +2,7 @@
 import type { Database } from "@leafpeek/plugin-kit";
 import { describe, expect, test } from "vitest";
 import { sumUp } from "../market_analyzer/store/days.js";
+import { type Listing, checkedListings, inPlaces, listingsOf, newestListings, ownHad, ownListings, unnamedOf } from "../market_analyzer/store/listings.js";
 import { counts, identity, items, lastSeen, listingCount, newestWorld, worlds } from "../market_analyzer/store/names.js";
 import { makeTables } from "../market_analyzer/store/tables.js";
 import { opened } from "./market-database.js";
@@ -112,5 +113,100 @@ describe("worlds", () => {
   test("before the first visit", async () => {
     const db = await store();
     expect([counts(db), listingCount(db), lastSeen(db), items(db, 0), worlds(db), newestWorld(db)]).toEqual([{ visits: 0, rows: 0 }, 0, null, [], [], null]);
+  });
+});
+
+/** What a visit has of a piece: `item` 4 is the glove. */
+const looked = (id: number, n: number, { price = 700, slot = null as number | null, read = 5, ended = null as number | null, sold = 0 } = {}): string =>
+  `insert into looked values (4, ${id}, ${n}, ${price}, 1, 1, 7, 0, null, null, ${read}, ${ended}, ${sold}, ${slot})`;
+const STATS = ["insert into totals values (1, '[[\"STR\",5]]')", `insert into stats values (1, '[["STR", 5, 0]]', 1)`];
+const place = (id: number, slot: number, { item = 4, price = 700, sold = 0 } = {}): string => `insert into slot values (${id}, ${slot}, ${item}, 1, ${price}, 1, 1, ${sold}, 5, null)`;
+const where = (rows: readonly Listing[]): unknown[] => rows.map(({ visit: of, price }) => [of, price]);
+
+describe("listings", () => {
+  test("of two visits last seen at one moment the older one comes first, also when it was written again after the younger one", async () => {
+    // Rust goes by its rows' numbers, which visit 1 got anew when it was written again: it shows visit 2 first
+    const db = await store(visit(1, on(190)), visit(2, on(190), { seller: 2 }), visit(3, on(191)), offer(2, 2, { price: 20 }), offer(2, 3, { price: 30 }), offer(2, 1, { price: 11 }), offer(2, 1, { n: 2, price: 12 }));
+    const all = [[3, 30], [1, 11], [1, 12], [2, 20]];
+    expect([where(listingsOf(db, "Opal", 0, null)), where(newestListings(db, 9, 0)), where(newestListings(db, 2, 1))]).toEqual([all, all, all.slice(1, 3)]);
+  });
+
+  test("the look-back begins at its moment, and neither rows that were not seen nor bundles of 0 are listed", async () => {
+    const db = await store(visit(1, on(190)), visit(2, on(191)), offer(2, 1), offer(2, 2), offer(2, 2, { n: 2, rows: 0 }), offer(2, 2, { n: 3, bundle: 0 }), offer(3, 2, { n: 4, price: 800, bundle: 100 }));
+    expect([where(listingsOf(db, "Opal", on(190), null)), where(listingsOf(db, "Opal", on(190) + 0.5, null))]).toEqual([[[2, 700], [2, 800], [1, 700]], [[2, 700], [2, 800]]]);
+    expect(listingsOf(db, "Opal", on(191), null).map(({ each, id, category }) => [each, id, category])).toEqual([[700, 7, "Etc"], [8, 8, "Use"]]);
+  });
+
+  test("a clock that was set back: a visit that came later and is dated before the look-back is no answer, and the one behind it is", async () => {
+    const db = await store(visit(1, on(190)), visit(2, on(100)), visit(3, on(191)), ...[1, 2, 3].map((id) => offer(2, id)));
+    expect(where(listingsOf(db, "Opal", on(150), null))).toEqual([[3, 700], [1, 700]]);
+  });
+
+  test("a world's prices: its own visits, those of sellers who were seen there alone, and those of whom nobody knows a world", async () => {
+    // Seller A was seen in Windia, Seller B in both, and the hero in none
+    const db = await store(visit(1, on(190)), visit(2, on(190), { world: null }), visit(3, on(190), { seller: 2 }), visit(4, on(190), { seller: 2, world: 2 }), visit(5, on(190), { seller: 2, world: null }), visit(6, on(190), { seller: 3, world: null }),
+      ...[1, 2, 3, 4, 5, 6].map((id) => offer(2, id)), look(1, on(190)), look(2, on(190), 2), look(3, on(190), null), ...[1, 2, 3].map((id) => lookOffer(2, id)));
+    const visits = (world: string | null): unknown[] => [...listingsOf(db, "Opal", 0, world), ...unnamedOf(db, "Opal", 0, world)].map(({ visit: of }) => of);
+    expect(["Windia", "Bera", "Scania", null].map(visits)).toEqual([[1, 2, 3, 6, -1, -3], [4, 6, -2, -3], [6, -3], [1, 2, 3, 4, 5, 6, -1, -2, -3]]);
+    expect(listingsOf(db, "Opal", 0, "Windia").map(({ server }) => server)).toEqual(["Windia", null, "Windia", null]);
+  });
+
+  test("a shop without a seller: the number below 0, no seller, and not the own one", async () => {
+    const db = await store(look(1, on(190)), look(2, on(191), null, "More"), lookOffer(2, 2), lookOffer(2, 1, { rows: 2 }), lookOffer(2, 1, { n: 2, rows: 0 }));
+    expect(unnamedOf(db, "Opal", 0, null)).toEqual([
+      { name: "Opal", id: 7, category: "Etc", price: 700, perBundle: 1, count: 1, sold: false, rows: 1, was: null, visit: -2, seller: null, title: "More", server: null, channel: 3, map: "Market", time: on(191), own: false, each: 700 },
+      { name: "Opal", id: 7, category: "Etc", price: 700, perBundle: 1, count: 1, sold: false, rows: 2, was: null, visit: -1, seller: null, title: "Ores", server: "Windia", channel: 3, map: "Market", time: on(190), own: false, each: 700 },
+    ]);
+    expect(unnamedOf(db, "Opal", on(191), null)).toHaveLength(1);
+  });
+});
+
+describe("listings with their checks", () => {
+  test("the checks go to the first of alike rows, those of a slot first, and none that ended", async () => {
+    const db = await store(STATS, visit(1, on(190)), offer(4, 1), offer(4, 1, { n: 2, count: 2 }), offer(4, 1, { n: 3, sold: 1 }), looked(1, 1, { read: 4 }), looked(1, 2, { slot: 9 }), looked(1, 3, { slot: 2, read: 6 }), looked(1, 4, { ended: 7 }), looked(1, 5, { sold: 1 }));
+    const found = checkedListings(db, "Blue Avenger", 0, null);
+    expect(found.map(({ checks, alike }) => [checks.map(({ slot, check }) => [slot, check.read]), alike])).toEqual([[[[2, 6], [9, 5], [null, 4]], 3], [[], 1], [[[null, 5]], 1]]);
+    expect(found[0]!.checks[0]!.check).toEqual({ name: "Blue Avenger", id: null, price: 700, perBundle: 1, stats: [["STR", 5, 0]], slots: 7, improved: 0, gender: null, typeShown: null, read: 6, sold: false, ended: null, spot: null, soldHere: false });
+  });
+
+  test("how many alike rows there are on all pages: as many as places showed them, without those that sold meanwhile", async () => {
+    const db = await store(visit(1, on(190)), offer(4, 1, { rows: 3 }), offer(4, 1, { n: 2, sold: 1 }), place(1, 1), place(1, 2), place(1, 7), place(1, 8), place(1, 9, { sold: 1 }), place(1, 10, { sold: 1 }), visit(2, on(191)), offer(4, 2), place(2, 1, { sold: 1 }));
+    expect(checkedListings(db, "Blue Avenger", 0, null).map(({ visit: of, sold, alike }) => [of, sold, alike])).toEqual([[2, false, 0], [1, false, 4], [1, true, 2]]);
+  });
+
+  test("rows of visits by the places, but of the own shop by the rows alone", async () => {
+    const db = await store(visit(1, on(190)), visit(2, on(191), { seller: 3, own: 1 }), ...[1, 2].flatMap((id) => [offer(4, id), offer(4, id, { n: 2, price: 800, rows: 2 }), place(id, 1), place(id, 2), place(id, 7), place(id, 8, { price: 800 })]));
+    const places = inPlaces(db, "Blue Avenger", 0), rows = listingsOf(db, "Blue Avenger", 0, null);
+    expect(places.rows(rows, () => "all")).toEqual([{ by: "all", visit: 2, rows: 3 }, { by: "all", visit: 1, rows: 5 }]);
+    expect(places.rows(rows, ({ price }) => String(price))).toEqual([{ by: "700", visit: 2, rows: 1 }, { by: "800", visit: 2, rows: 2 }, { by: "700", visit: 1, rows: 3 }, { by: "800", visit: 1, rows: 2 }]);
+  });
+
+  test("a place of a visit in whose rows the item is not says nothing", async () => {
+    const db = await store(visit(1, on(190)), place(1, 1));
+    expect(inPlaces(db, "Blue Avenger", 0).of({ visit: 1, price: 700, perBundle: 1, sold: false })).toBe(0);
+  });
+});
+
+describe("the player's own last price", () => {
+  const MINE = { seller: 3, own: 1 };
+  test("is that of the newest record with the item, also of rows that were only stocked, and not one for the shop's place", async () => {
+    const db = await store("update item set spot = 100000 where name = 'Opal'", visit(1, on(189), MINE), visit(2, on(190), MINE), visit(3, on(191), MINE), visit(4, on(192)), offer(2, 1), offer(2, 2, { price: 800, rows: 0 }), offer(3, 2, { n: 2, price: 900, sold: 1 }),
+      offer(2, 2, { n: 3, price: 100_000 }), offer(2, 3, { price: 100_000 }), offer(2, 4, { price: 5 }));
+    const rows = [{ price: 800, perBundle: 1, sold: false, category: "Etc", id: 7 }, { price: 900, perBundle: 1, sold: true, category: "Use", id: 8 }];
+    expect([ownListings(db, "Opal", null), ownHad(db, "Opal", null)]).toEqual([{ seen: on(190), rows }, true]);
+    expect([ownListings(db, "Blue Avenger", null), ownHad(db, "Blue Avenger", null)]).toEqual([null, false]);
+    // Only for the place: the shop had it, and no price is known
+    for (const id of [1, 2]) db.change(`delete from offer where visit = ${id}`);
+    expect([ownListings(db, "Opal", null), ownHad(db, "Opal", null)]).toEqual([null, true]);
+  });
+
+  test("is the same after its day is summed up, in each world, and a newer whole visit goes before it", async () => {
+    const db = await store(visit(1, on(100), MINE), visit(2, on(101), { ...MINE, world: 2 }), visit(3, on(150)), offer(2, 1), offer(3, 1, { n: 2, price: 710 }), offer(2, 2, { price: 800 }));
+    const told = (): unknown => [null, "Windia", "Bera", "Scania"].map((world) => [ownListings(db, "Opal", world), ownHad(db, "Opal", world)]), before = told();
+    expect(before).toEqual([[{ seen: on(101), rows: [expect.objectContaining({ price: 800 })] }, true], [{ seen: on(100), rows: [expect.objectContaining({ price: 700 }), expect.objectContaining({ price: 710 })] }, true], [{ seen: on(101), rows: [expect.anything()] }, true], [null, false]]);
+    for (const day of [100, 101]) sumUp(db, day, NOW);
+    expect(told()).toEqual(before);
+    for (const sql of [...visit(4, on(150), MINE), offer(2, 4, { price: 900 })]) db.change(sql);
+    expect([ownListings(db, "Opal", "Windia"), ownListings(db, "Opal", "Bera")]).toEqual([{ seen: on(150), rows: [expect.objectContaining({ price: 900 })] }, { seen: on(101), rows: [expect.objectContaining({ price: 800 })] }]);
   });
 });
