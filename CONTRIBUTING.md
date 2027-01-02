@@ -248,6 +248,9 @@ The last, `debugger-pictures.jsonl.gz`, holds what the Debugger drew from pictur
 - `cargo dev test` plays the Market Analyzer's again. When it is to answer otherwise, look at each difference (`cargo dev played rust/books/market-played.jsonl.gz --show`, and `cargo dev market-now` for the last two), then
   write the book anew and commit it with the change.
 - A new situation goes into `rust/dev/src/played/market/`, and the book is written anew.
+- **Questions by chance, where the books are thin.** `cargo dev market-questions listed <seed> <how many> <file.jsonl>` asks the Market Analyzer in Rust about a shop's list, and writes each question with its answer. In `plugins/`,
+  `LEAFPEEK_MARKET_QUESTIONS=<file.jsonl> npx vitest run test/market-listed.test.ts` asks the version in TypeScript the same. Write the file outside the repository and never commit it. The shortest question that notices a fault
+  which the book does not goes into `plugins/test/market-listed-cases.jsonl`; `cargo dev market-questions --answer` reads such lines on its input and writes them with Rust's answers.
 - **Every version of a book stays in Git for good.** So write into a folder outside the repository while you work (`--into <folder>`), and commit a book once. A test refuses one that is larger than was reckoned with.
 - `rust/books/faults-played.md` says which planted faults they notice, and why not the others.
 

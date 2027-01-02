@@ -1,5 +1,5 @@
 // Turns the questions of an answer book on a shop's list into calls of the Market Analyzer, and what it says into the book's form. It is the counterpart of rust/market/src/proof.rs and proof/listed.rs, whose order of fields
-// it has. The questions are those of the book `market-visits`, and those by chance of `cargo dev market-questions`.
+// it has. The questions are those of the book `market-visits-now`, and those by chance of `cargo dev market-questions`.
 import type { ItemsTable } from "@leafpeek/plugin-kit";
 import { Counts, type Times } from "../market_analyzer/counts.js";
 import { Dates, type Visited, sameShop } from "../market_analyzer/dates.js";
