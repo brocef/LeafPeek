@@ -69,7 +69,7 @@ export const bySpot = <V>(them: Keyed<Spot, V>, form: (one: V) => Json): Json =>
 const byPage = <V>(them: ReadonlyMap<ShopPage, V>, form: (one: V) => Json): Json => [...them].sort(([one], [other]) => comparePages(one, other)).map(([page, one]) => [toldPage(page), form(one)]);
 const maybeRow = (row: Row | null): Json => row && toldRow(row);
 
-const toldEarlier = ({ slots, loose, listings, ended, sold, pages, gives }: Earlier): Json => ({
+export const toldEarlier = ({ slots, loose, listings, ended, sold, pages, gives }: Earlier): Json => ({
   slots: [...slots].map(([slot, shown]) => [slot, ...toldShown(shown)]), loose: loose.map(toldCheck), listings: listings.entries().map(([kind, rows]) => [...toldKind(kind), rows]), ended: toldPieces(ended), sold: toldPieces(sold),
   pages, gives,
 });

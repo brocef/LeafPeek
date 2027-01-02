@@ -4,8 +4,9 @@ import type { VisitRecord } from "../market_analyzer/visits.js";
 import { comparedWith, knownWorlds, recordOf, shopOf } from "../market_analyzer/store/before.js";
 import { type CheckedListing, type Listing, checkedListings, listingsOf, newestListings, ownHad, ownListings, unnamedOf } from "../market_analyzer/store/listings.js";
 import { type Item, counts, identity, items, lastSeen, listingCount, newestWorld, worlds } from "../market_analyzer/store/names.js";
+import { earlierOf, had } from "../market_analyzer/store/earlier.js";
 import type { Fields, Playing } from "./market-book.js";
-import { toldCheck } from "./market-checks-asked.js";
+import { toldCheck, toldEarlier } from "./market-checks-asked.js";
 import { LEAFPEEK } from "./market-leafpeek.js";
 import type { Json } from "./market-listed-asked.js";
 import { type Laid, comeOver, isOdd, oldStore } from "./market-new-form.js";
@@ -42,6 +43,8 @@ export const ASKED: Readonly<Record<string, (db: Database, given: Given) => Json
   unnamed_of: (db, { name, since, world }) => unnamedOf(db, name, since, world).map(toldListing),
   own_listings: (db, { name, world }) => { const its = ownListings(db, name, world); return its && [its.seen, its.rows.map(({ price, perBundle, sold, category, id }) => [price, perBundle, sold, category, id])]; },
   own_had: (db, { name, world }) => ownHad(db, name, world),
+  earlier: (db, { visit }) => earlierOf(db, { ...visit, server: visit.server ?? null }, visit.number ?? Infinity).map(toldEarlier),
+  _had: (db, { seller, name }) => had(db, seller, name),
   previous: (db, { visit }) => toldRecord(previous(db, visit)),
 };
 

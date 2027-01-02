@@ -101,7 +101,7 @@ export const isOfShop = (db: Asked, { seller, worlds }: StoredShop, number: numb
 /**
  * Whether a visit with a higher number than this one is gone. Only summing up takes visits away, and no number is given twice (tables.ts). So a visit that was written later than this one is summed up already.
  */
-const isOneGoneSince = (db: Asked, number: number): boolean =>
+export const isOneGoneSince = (db: Asked, number: number): boolean =>
   db.ask<{ gone: number }>("select (select seq from sqlite_sequence where name = 'visit') - ?1 > (select count(*) from visit where id > ?1) as gone", [number])[0]?.gone === 1;
 
 /**

@@ -2,6 +2,7 @@
 import type { Database } from "@leafpeek/plugin-kit";
 import { describe, expect, test } from "vitest";
 import { sumUp } from "../market_analyzer/store/days.js";
+import { type Now, earlierOf, had } from "../market_analyzer/store/earlier.js";
 import { type Listing, checkedListings, inPlaces, listingsOf, newestListings, ownHad, ownListings, unnamedOf } from "../market_analyzer/store/listings.js";
 import { counts, identity, items, lastSeen, listingCount, newestWorld, worlds } from "../market_analyzer/store/names.js";
 import { makeTables } from "../market_analyzer/store/tables.js";
@@ -208,5 +209,46 @@ describe("the player's own last price", () => {
     expect(told()).toEqual(before);
     for (const sql of [...visit(4, on(150), MINE), offer(2, 4, { price: 900 })]) db.change(sql);
     expect([ownListings(db, "Opal", "Windia"), ownListings(db, "Opal", "Bera")]).toEqual([{ seen: on(150), rows: [expect.objectContaining({ price: 900 })] }, { seen: on(101), rows: [expect.objectContaining({ price: 800 })] }]);
+  });
+});
+
+describe("earlier visits of a shop", () => {
+  const NOW_THERE: Now = { seller: "Seller A", server: "Windia", title: "Wares", map: "Market", started: on(192) };
+  /** When each of them began, as far as the checks that were hovered in them say it. */
+  const reads = (db: Database, now: Partial<Now> = {}, below = Infinity): unknown[] => earlierOf(db, { ...NOW_THERE, ...now }, below).map(({ loose }) => loose.map(({ read }) => read));
+  /** Three visits of one shop, a day apart, with one check each. */
+  const three = (...more: (string | readonly string[])[]): Promise<Database> =>
+    store(STATS, ...[1, 2, 3].flatMap((id) => [...visit(id, on(188 + id)), `update visit set title = 'Wares', map = 'Market' where id = ${id}`, offer(4, id), looked(id, 1, { read: on(188 + id) })]), ...more);
+
+  test("the last one first, and only those with a lower number and of the same shop", async () => {
+    const db = await three(), [one, two, last] = [1, 2, 3].map((id) => [on(188 + id)]);
+    expect([reads(db), reads(db, {}, 3), reads(db, {}, 1)]).toEqual([[last, two, one], [two, one], []]);
+    expect([reads(db, { title: "Others" }), reads(db, { title: "" }), reads(db, { server: "Bera" }), reads(db, { seller: "Nobody" }), reads(db, { started: on(199) })]).toEqual([[], [], [], [], []]);
+    db.change("update visit set title = 'Others' where id = 2");
+    expect(reads(db)).toEqual([last]);
+  });
+
+  test("they end before one that is older than a visit that was summed up", async () => {
+    const db = await three(visit(4, on(100), { seller: 2 }), visit(5, on(191))), all = reads(db);
+    expect(all).toHaveLength(4);
+    for (const [gone, left] of [[4, 1], [2, 1]] as const) { db.change(`delete from visit where id = ${gone}`); expect(reads(db)).toHaveLength(left); }
+    db.change("delete from visit where id = 5");
+    expect(reads(db)).toEqual([]);
+  });
+
+  test("they end before one of which anything cannot be read: an older check could stand on another piece", async () => {
+    const damages = [
+      "update visit set title = x'00' where id = 2", "update visit set seen = 'x' where id = 2", "update visit set finished = 'x' where id = 2", "update visit set pages = 'x' where id = 2", "update looked set price = 'x' where visit = 2",
+      "update looked set ended = 'x' where visit = 2", "update looked set stats = 9 where visit = 2", "insert into slot values (2, 1, 4, 1, 'x', 1, 1, 0, 5, null)", "insert into slot values (2, 1, 77, 1, 700, 1, 1, 0, 5, null)",
+      "insert into slot values (2, 35184372088832, 4, 1, 700, 1, 1, 0, 5, null)", "update offer set rows = 'x' where visit = 2", "update offer set price = 9223372036854775807 where visit = 2", "update offer set item = 77 where visit = 2",
+      "update looked set left = 9223372036854775807 where visit = 2",
+    ];
+    for (const damage of damages) expect([damage, reads(await three(damage))]).toEqual([damage, [[on(191)]]]);
+    expect(reads(await three("update offer set count = 'x', was = 'x' where visit = 2"))).toHaveLength(3); // nobody asks for these
+  });
+
+  test("had: in rows, checks or places, of this seller alone", async () => {
+    const db = await store(STATS, visit(1, on(190)), visit(2, on(190), { seller: 2 }), "insert into item(id, name) values (9, 'Garnet')", offer(2, 1), looked(1, 1), place(1, 1, { item: 9 }));
+    expect(["Opal", "Blue Avenger", "Garnet", "Nothing"].map((name) => [had(db, "Seller A", name), had(db, "Seller B", name)])).toEqual([[true, false], [true, false], [true, false], [false, false]]);
   });
 });
