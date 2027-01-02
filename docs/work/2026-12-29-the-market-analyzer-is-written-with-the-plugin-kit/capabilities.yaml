@@ -1,10 +1,12 @@
-# Only the part about the records. The move to TypeScript adds its own when it is specified.
+# The records (spec/spec.md) and the move to TypeScript (spec/the-move.md).
 new: []
 changed:
   - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/plugins/write-one
   - leafpeek.capabilities/official-web-app/kept-between-visits
   - leafpeek.capabilities/official-web-app/privacy-notice
-removed: []
+removed:
+  - leafpeek.capabilities/tools/price
 taxonomy:
   new:
     - leafpeek.taxonomy/market-day-sum
