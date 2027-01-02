@@ -12,6 +12,8 @@ import type { FileError } from "./own-files.js";
 
 /** Bytes that SQLite's program has beyond the size of the file, after which a new start of the plugin is worth it. */
 const TOO_MUCH = 100_000_000;
+/** Milliseconds without a change before LeafPeek is asked for that. A plugin that changes its tables in steps would else be ended between two of them, and what it then has to hand over at the goodbye can be more than LeafPeek takes. */
+const QUIET = 5000;
 /** After these SQLite may have taken back a whole by itself. */
 const TAKES_BACK: readonly DatabaseProblem[] = ["full", "too long", "too much"];
 const isPromise = (given: unknown): given is PromiseLike<unknown> => typeof (given as { then?: unknown } | null | undefined)?.then === "function";
@@ -112,7 +114,7 @@ export class DatabasesOfPlugin implements Databases {
     /** Why no statement is taken any more. */
     let over: DatabaseError | null = null;
     /** Within `whole`. `back`: why all of it is taken back, whatever the function does then. */
-    let whole: { back: DatabaseError | null; changes: boolean } | null = null;
+    let whole: { back: DatabaseError | null; changes: boolean; lacks: boolean } | null = null;
     let closing: Promise<void> | undefined;
     const ends = (error: DatabaseError): void => {
       over = error;
@@ -126,11 +128,28 @@ export class DatabasesOfPlugin implements Databases {
 
     /** Whether LeafPeek was told that the plugin has too much memory, since the last change: each hand-over takes that back. "never": it has started it anew before, and does so once. */
     let told: "no" | "yes" | "never" = "no";
-    /** What a large change or question took stays with SQLite's program for as long as the plugin runs. So LeafPeek is asked to start it anew, once everything is kept. */
+    /** Whether it is waited for that the plugin changes nothing for a while. */
+    let waits = false;
+    /** Whether the plugin has too much memory, and LeafPeek has everything. Nothing hangs on it but a new start, so a failure of the program's here is no answer to anybody. */
+    function hasTooMuch(): boolean {
+      try {
+        return told === "no" && !over && !whole && program.memory > TOO_MUCH && !saving.hasUnsaved && program.memory - program.size > TOO_MUCH;
+      } catch {
+        return false;
+      }
+    }
+    /** What a large change or question took stays with SQLite's program for as long as the plugin runs. So LeafPeek is asked to start it anew, once everything is kept and nothing was changed for a while. */
     function looksAtMemory(): void {
-      if (told !== "no" || over || whole || program.memory <= TOO_MUCH || saving.hasUnsaved || program.memory - program.size <= TOO_MUCH) return;
-      told = "yes";
-      inTurn(() => place.startAnew(name)).then((will) => { if (!will) told = "never"; }, () => { if (told === "yes") told = "no"; });
+      if (waits || !hasTooMuch()) return;
+      waits = true;
+      const { made } = saving;
+      place.after(() => {
+        waits = false;
+        if (saving.made !== made) return looksAtMemory();
+        if (!hasTooMuch()) return;
+        told = "yes";
+        inTurn(() => place.startAnew(name)).then((will) => { if (!will) told = "never"; }, () => { if (told === "yes") told = "no"; });
+      }, QUIET);
     }
 
     /** An error anew each time, so that its trace leads to the call that failed. */
@@ -150,7 +169,10 @@ export class DatabasesOfPlugin implements Databases {
           saving.end(said);
           ends(said);
         }
-        if (said.kind === "full" && !saving.isFull) void saving.wantsRoom();
+        if (said.kind === "full" && !saving.isFull) {
+          if (whole) whole.lacks = true;
+          else void saving.lacksRoom();
+        }
         if (whole && TAKES_BACK.includes(said.kind)) whole.back = said;
         throw fails(from, said);
       } finally {
@@ -183,7 +205,13 @@ export class DatabasesOfPlugin implements Databases {
       // What such a function does after its first `await` would be kept change by change. So it does not even begin
       if (Object.prototype.toString.call(given) === "[object AsyncFunction]") throw fails(from, databaseError("refused", `the function is async, and a whole waits for nothing. So it did not even begin. ${waits}`));
       does(from, () => program.begin());
-      const its: NonNullable<typeof whole> = whole = { back: null, changes: false };
+      const its: NonNullable<typeof whole> = whole = { back: null, changes: false, lacks: false };
+      /** All of it is taken back. Only now it can be told how much room there is without it. */
+      const takesBack = (): void => {
+        if (over) return;
+        does(from, () => program.takeBack());
+        if (its.lacks) void saving.lacksRoom();
+      };
       let gave: Given;
       try {
         gave = given();
@@ -194,7 +222,7 @@ export class DatabasesOfPlugin implements Databases {
         if (its.back) throw fails(from, its.back);
       } catch (error) {
         whole = null;
-        if (!over) does(from, () => program.takeBack());
+        takesBack();
         throw error;
       }
       whole = null;
@@ -202,7 +230,8 @@ export class DatabasesOfPlugin implements Databases {
       try {
         does(from, () => program.keep());
       } catch (error) {
-        if (!over) does(from, () => program.takeBack());
+        its.lacks ||= isDatabaseError(error) && error.kind === "full";
+        takesBack();
         throw error;
       }
       if (its.changes) changed();
@@ -221,9 +250,9 @@ export class DatabasesOfPlugin implements Databases {
         await saving.saved();
       } catch (error) {
         const why = error as DatabaseError;
-        if (why.kind !== "over") log(`leafpeek.database: ${name} was closed, and its last changes are lost: ${why.kind === "full" ? "there was no room for them" : "LeafPeek could not take them"}`);
+        if (why.kind !== "over") log(`leafpeek.database: ${name} was closed, and its last changes are lost: ${saving.why}`);
         if (why.kind === "full") await tellsGaveUp();
-        throw fails("close", databaseError(why.kind, why.kind === "over" ? why.message : `${name} is closed, and its last changes are lost: ${why.kind === "full" ? "there was no room for them" : "LeafPeek could not take them"}`, why.cause));
+        throw fails("close", databaseError(why.kind, why.kind === "over" ? why.message : `${name} is closed, and its last changes are lost: ${saving.why}`, why.cause));
       } finally {
         saving.end(over);
         ends(over);

@@ -360,6 +360,16 @@ Built on 1 January 2027 in three commits: SQLite's program among the reader's fi
 - **The state's lock was held while a plugin started,** since a value was read within the call. Two older tests of the host stood still. Mended.
 - **Two statements of 5 seconds in one turn end the plugin:** it owes its drawing for 10 seconds. That is the rule for every plugin, and `docs/plugins.md` says so already.
 
+**What the second review found,** each mended with a test that was seen failing
+
+- **A refused hand-over was lost without a word** when the tab was closed, the browser was killed or LeafPeek broke. The note is now written at the first refusal and goes when a later hand-over is taken. While the plugin runs, its page speaks only of the missing room. An older loss that nobody has seen stays.
+- **The kit kept the whole file a second time after `open`.** The queue of its files kept the last result, and the answer of LeafPeek stayed until the next one. With 120 MB the plugin had 276 MB, and has 161 now. A test with a `WeakRef` holds it. The guard, the frame and the library's side keep nothing.
+- **"No room" went with any hand-over that was taken.** Now each says what the plugin still has no room for (`wants`), until it has deleted something or there is more room.
+- **The new start came between two steps of a plugin that changes its tables.** It waits until nothing was changed for 5 seconds. And the log says why a hand-over was not taken.
+- **Three rules that no test held:** what is kept back for the goodbye, the last hand-over in the answer to `stands`, and the larger room for LeafPeek's own alone.
+- **The page** says of a plugin with a database that new records are not being kept, and what the player can do (`no_room_for_records` in the view).
+- **A failure while the kit looks at its memory** takes the place of no answer and stops no saving.
+
 **Criteria, and where they are tested** (in `tests/browser/plugin-database.test.mjs` where nothing else stands)
 
 | | |

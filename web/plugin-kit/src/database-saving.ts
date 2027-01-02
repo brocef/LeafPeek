@@ -14,6 +14,8 @@ const EVERY = 1000;
 /** Milliseconds until it is tried again after one that was refused. A change that is made meanwhile, and `saved()`, do not wait for it. */
 const AGAIN = 10_000;
 
+/** What LeafPeek's side answers once the plugin ends and has handed over as much as LeafPeek takes in a while (shut-in/files.ts). */
+const AT_THE_END = "at the end";
 /** The words by which LeafPeek says that there is no room. */
 const NO_ROOM = ["no room", "too many"];
 
@@ -55,6 +57,10 @@ export class Saving {
   #timer: { soon: boolean } | null = null;
   /** Whether the log says already that the last changes were not taken. */
   #told = false;
+  /** Pages that there were for more when a change failed for want of room. Until there are more than these, there is still none for it. */
+  #lacks: number | null = null;
+  /** Why the last hand-over was not taken, where that is known and it was not for want of room. */
+  #why = "LeafPeek could not take them";
 
   constructor(of: Saves) {
     this.#of = of;
@@ -66,6 +72,10 @@ export class Saving {
   /** LeafPeek had no room for the last changes. Until it has, or the database is opened again, no other change is taken. */
   get isFull(): boolean { return this.#isFull; }
   get hasUnsaved(): boolean { return this.#made > this.#kept; }
+  /** How many changes there were. */
+  get made(): number { return this.#made; }
+  /** For a log: why the last changes are lost. */
+  get why(): string { return this.#isFull ? "there was no room for them" : this.#why; }
 
   /** Something was changed, and is committed. */
   changed(): void {
@@ -81,13 +91,28 @@ export class Saving {
     return waits;
   }
 
-  /** A change had no room. Perhaps there is some by now; if not, LeafPeek tells the player. */
-  async wantsRoom(): Promise<void> {
+  /** A change had no room, and nothing of it is there any more. Perhaps LeafPeek has some by now; if not, it tells the player. */
+  async lacksRoom(): Promise<void> {
+    this.#does(() => { this.#lacks = this.#pagesLeft(); });
     if (this.#asks) return;
     this.#asks = true;
-    const stands = await this.#stands(this.#most + PART);
+    await null; // the plugin may delete something at once
+    const wants = this.#over ? undefined : this.#stillWants();
+    const stands = wants === undefined ? null : await this.#stands(wants);
     this.#asks = false;
     if (stands && !this.#over) this.#mayBecome(stands.mayBecome);
+  }
+
+  #pagesLeft(): number {
+    const { size, freePages } = this.#of.program;
+    return Math.floor((this.#most - size) / PART) + freePages;
+  }
+
+  /** Bytes that the file would need for the change that failed, or nothing once there is more room than then. */
+  #stillWants(): number | undefined {
+    if (this.#lacks === null) return undefined;
+    this.#does(() => { if (this.#pagesLeft() > this.#lacks!) this.#lacks = null; });
+    return this.#lacks === null ? undefined : this.#most + PART;
   }
 
   /** Ends all of it at once. Nothing more is handed over, not even the rest of a hand-over that has begun. */
@@ -129,14 +154,17 @@ export class Saving {
       return this.#fails(error);
     }
     if (!look) return this.#has(made);
-    const { size, parts, pieces } = look;
+    const { size, parts, pieces } = look, wants = this.#stillWants();
+    if (this.#over) return false;
+    this.#why = "LeafPeek could not take them";
     const sent: Sent = this.#sent = { number: this.#of.next(), rests: this.#version, size, made, noRoom: false };
     for (let before = 0, piece = pieces.shift(); piece; before += piece.parts, piece = pieces.shift()) {
-      const came = await this.#hands(sent, parts, before, piece.bytes);
+      const came = await this.#hands(sent, parts, before, piece.bytes, wants);
       if (this.#over) return false;
       if (pieces.length === 0 && came?.version !== undefined) return this.#taken(sent, came.version, came.mayBecome);
       if (!came || came.refused !== undefined) {
         sent.noRoom = NO_ROOM.includes(came?.refused ?? "");
+        this.#why = came?.refused === AT_THE_END ? "the plugin ended just after it had handed over as much as LeafPeek takes in 10 seconds" : came?.refused ? `LeafPeek refused them ("${came.refused}")` : "LeafPeek gave no answer that could be read";
         break;
       }
     }
@@ -145,9 +173,9 @@ export class Saving {
   }
 
   /** null where no answer came, or one that says only that something failed. */
-  async #hands({ number, rests: version, size }: Sent, parts: number, before: number, bytes: Uint8Array<ArrayBuffer>): Promise<PieceCame | null> {
+  async #hands({ number, rests: version, size }: Sent, parts: number, before: number, bytes: Uint8Array<ArrayBuffer>, wants?: number): Promise<PieceCame | null> {
     try {
-      return await this.#of.place.change({ name: this.#of.name, number, version, size, parts, before, bytes });
+      return await this.#of.place.change({ name: this.#of.name, number, version, size, parts, before, ...(wants !== undefined && { wants }), bytes });
     } catch {
       return null;
     }

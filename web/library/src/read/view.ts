@@ -46,6 +46,8 @@ export interface ViewPlugin {
   started_again: number;
   /** It wanted to keep a file for which there is no room, neither its own nor LeafPeek's. */
   no_room: boolean;
+  /** That file is its database: new records are not being kept. */
+  no_room_for_records: boolean;
   /** Its database had no room for what came in after this moment (UTC seconds since 1970, and null where nothing was ever kept), and that is lost. The view says so until it gets `{"type": "seen", "plugin": …}`. Null where nothing is missing. */
   not_kept: { since: number | null } | null;
   /** It keeps a database, and has not begun for some seconds since it opens that. No problem. False also from a host that does not say it. */
@@ -182,7 +184,7 @@ function plugin(entry: Dict, view: Dict): ViewPlugin | null {
   const explains = new Set(Array.isArray(entry.explains) ? entry.explains : []);
   const excerpt = explains.size === 0 || !Array.isArray(entry.panel) ? panel : read({ ...entry, panel: entry.panel.filter((_, at) => !explains.has(at)) }).panel;
   return {
-    name, title: s(entry.title) ?? name, from: sourceOf(entry, view), on: b(entry.on), problem: s(entry.problem) ?? "", started_again: again(entry.started_again), no_room: b(entry.no_room), not_kept: notKept(entry.not_kept), starting: b(entry.starting), without_game: b(entry.without_game), takes: again(entry.takes) || null, own_page: b(entry.own_page),
+    name, title: s(entry.title) ?? name, from: sourceOf(entry, view), on: b(entry.on), problem: s(entry.problem) ?? "", started_again: again(entry.started_again), no_room: b(entry.no_room), no_room_for_records: b(entry.no_room_for_records), not_kept: notKept(entry.not_kept), starting: b(entry.starting), without_game: b(entry.without_game), takes: again(entry.takes) || null, own_page: b(entry.own_page),
     settings: dict(entry.settings), entry, panel, excerpt, web_panel, overview,
   };
 }

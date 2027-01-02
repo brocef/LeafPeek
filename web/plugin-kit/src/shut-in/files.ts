@@ -40,7 +40,9 @@ export class FilesOfLeafPeek {
 
   /** What LeafPeek answered. */
   answered(answer: FileAnswer): void {
-    this.#answer?.(answer);
+    const hears = this.#answer;
+    this.#answer = undefined; // else the answer would stay until the next one, and it can hold a whole database
+    hears?.(answer);
   }
 
   /** The plugin was told goodbye. */

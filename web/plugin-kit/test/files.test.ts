@@ -3,6 +3,8 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { join } from "node:path";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { FILES_COUNT_OVER, GUARD_COUNTS_OVER, Allowed, READER_COUNTS_OVER, ROOM } from "../../library/src/reader/plugins/allowed.js";
 import { type Folder, filesIn, refusal, wrongName } from "../src/files.js";
@@ -443,6 +445,26 @@ describe("the databases in a page", () => {
     files.ends();
     expect([await many, taken]).toEqual(["at the end", 15]); // five more: as much as the database can have
     await expect(place.stands("a.sqlite3")).rejects.toThrow("there is no time left for it");
+  });
+
+  test("nobody keeps the bytes of a file that was read, also while nothing more is asked for: a database is as large as 120 MB", async () => {
+    const reads: WeakRef<ArrayBuffer>[] = [];
+    const files: FilesOfLeafPeek = new FilesOfLeafPeek({ now: () => 0, after: never, room: ROOM, log: never, send: () => queueMicrotask(() => {
+      const bytes = new ArrayBuffer(1_000_000);
+      reads.push(new WeakRef(bytes));
+      files.answered({ file: '{"there": true, "version": 1, "may_become": 5000000}', bytes });
+    }) });
+    const place = files.databases(new ArrayBuffer(8)), { inTurn } = filesIn(files.folder);
+    expect((await inTurn(() => place.read("a.sqlite3"))).bytes).toHaveLength(1_000_000);
+    setFlagsFromString("--expose-gc");
+    const collect = runInNewContext("gc") as () => void;
+    for (let round = 0; round < 5; round += 1) { await new Promise((goes) => setImmediate(goes)); collect(); }
+    expect(reads.map((one) => one.deref())).toEqual([undefined]);
+  });
+
+  test("how the file stands comes with the last hand-over that was taken, by which the kit knows after a lost answer that nothing is lost", async () => {
+    const files: FilesOfLeafPeek = new FilesOfLeafPeek({ now: () => 0, after: never, room: ROOM, log: never, send: () => queueMicrotask(() => files.answered({ file: '{"version": 7, "size": 1, "may_become": 9, "taken": {"number": 3, "version": 7}}' })) });
+    expect(await files.databases(new ArrayBuffer(8)).stands("a.sqlite3")).toEqual({ version: 7, mayBecome: 9, taken: { number: 3, version: 7 } });
   });
 
   test("with what is kept back for small files alone there would not be", async () => {

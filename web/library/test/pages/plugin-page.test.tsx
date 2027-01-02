@@ -58,6 +58,12 @@ describe("a plugin that has no room for a file", () => {
     act(() => connection.set(view({ plugins: [pluginEntry(NAME)] })));
     expect(screen.queryByText(/no room/)).toBeNull();
   });
+
+  it("says of its database that new records are not being kept, and what the player can do", () => {
+    page([], NAME, { no_room: true, no_room_for_records: true });
+    expect(document.querySelector(".lp-banner-text")?.textContent).toBe("There is no room for new records of this plugin, so they are not being kept. To make room, delete older records on this page, if the plugin lets you.");
+    expect(screen.queryByText(/more files/)).toBeNull();
+  });
 });
 
 describe("a plugin whose last records were lost for want of room", () => {

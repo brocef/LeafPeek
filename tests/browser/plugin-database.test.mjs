@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { playInTurn, state } from "@leafpeek/plugin-kit/testing";
 import { playCase } from "../plugin-database.mjs";
+import { debugged } from "./debugged.mjs";
 import { COUNTS, DRAWS, notHere, opened, plugin } from "./beside-the-reader.mjs";
 import { OTHERS, WHOLE_CHROMIUM, without } from "./other-browsers.mjs";
 import { filesOf, folderFor, noLibrary, noReader, pageWith, played, reader, script, scripts, TESTS } from "./page.mjs";
@@ -117,12 +118,13 @@ for (const browser of [WHOLE_CHROMIUM, ...OTHERS]) {
 /** Plugins with a database beside LeafPeek's whole reader.
  * @param ours those that count as LeafPeek's own
  * @param files those from files
- * @param guard what stands in the place of the guard */
-const withThem = (t, { ours = {}, files = {}, guard }, does) => opened(t, { ours: Object.keys(ours), files: Object.fromEntries(Object.keys(files).map((name) => [name, ""])), change(its) {
+ * @param guard what stands in the place of the guard
+ * @param keep the name under which the browser keeps LeafPeek's folder, where it does */
+const withThem = (t, { ours = {}, files = {}, guard, keep }, does) => opened(t, { ours: Object.keys(ours), files: Object.fromEntries(Object.keys(files).map((name) => [name, ""])), change(its) {
   for (const [name, code] of Object.entries({ ...ours, ...files })) its[`${name}.js`] = withDatabase(name, code);
   its["plugin-database.js"] = `${script("plugin-database-around.js")}\n${its["plugin-database.js"]}`;
   if (guard) its["plugin-guard.js"] = guard;
-}, heap: 1000 }, does);
+}, heap: 1000, keep }, does);
 /** What these plugins do at a click. */
 const clicked = (code) => `leafpeek.clicked(async () => { try { ${code} } catch (error) { told.failed = String(error?.stack ?? error); } });`;
 const BUTTON = 'leafpeek.draw(() => [{ type: "row", pieces: [{ button: "Go", id: "go" }] }]);';
@@ -214,6 +216,7 @@ test("a full database says so, takes a deletion and goes on, and what was given 
     assert.deepEqual([full.kinds, lacks.kinds, lacks.refused, full.failed, lacks.failed], [["full"], ["full", "full"], 2100, undefined, undefined]);
     await until((now) => now.full.noRoom && now.lacks.noRoom, 30);
     assert.equal(state().lacks.notKept, null); // nothing is lost yet
+    assert.ok(state().full.noRoomForRecords && state().lacks.noRoomForRecords);
     for (const name of ["full", "lacks"]) await run(`click("${name}")`);
     assert.equal((await run('says("full", "freed")')).freed, 800);
     const after = await run('says("lacks", "after")');
@@ -231,6 +234,37 @@ test("a full database says so, takes a deletion and goes on, and what was given 
     await until((now) => now.lacks.notKept === null, 30);
   });
 });
+
+for (const how of ["LeafPeek breaks", "the tab is closed"]) {
+  test(`what had no room and was never taken is told also when ${how}, where nobody can say a last word`, { skip: notHere() }, async (t) => {
+    const LOSES = does(`const db = await database.open("rows.sqlite3"), all = () => db.ask("select count(*) as n from made")[0].n; db.run("create table if not exists made (id integer primary key, filling text)"); told.found = all();
+      if (told.found > 0) return; db.change("${ROWS}", [100]); await db.saved(); for (const name of ["a", "b", "c", "d"]) await files.write(name + ".txt", "x".repeat(1000000));
+      db.change("${ROWS}", [2000]); await db.saved().catch(({ kind }) => { told.kind = kind; });`);
+    await withThem(t, { files: { loses: LOSES }, keep: "a-made-up-part" }, async ({ run, until, state, tools, page, profile }) => {
+      assert.equal((await run('says("loses", "kind")')).kind, "full");
+      await until((now) => now.loses?.noRoomForRecords, 30);
+      assert.equal(state().loses.notKept, null); // it still has them
+      let other;
+      if (how === "LeafPeek breaks") await run("breaks()");
+      else {
+        await run("noted()");
+        const tab = await tools.tab(page.address);
+        while ((await page.get()).where !== "/loaded") ; // the first tab still tells of its plugins
+        await tools.closes();
+        other = await debugged(profile, page.address, tab);
+        await other.run('play.start("a-made-up-part")');
+      }
+      try {
+        await until((now) => now.loses?.notKept, 60);
+        assert.ok(Math.abs(state().loses.notKept.since - Date.now() / 1000) < 120);
+        const found = other ? await other.run('play.says("loses", "done")') : await run('gone("loses", "kind")');
+        assert.deepEqual([found.found, found.failed], [100, undefined]);
+      } finally {
+        other?.close();
+      }
+    });
+  });
+}
 
 test("a plugin whose sort took much memory is started anew once, and has all its rows", { skip: notHere() }, async (t) => {
   const SORTS = does(`const db = await database.open("rows.sqlite3"); db.run("create table if not exists made (id integer primary key)"); told.rows = db.ask("select count(*) as n from made")[0].n; db.change("insert into made values (null)"); await db.saved();

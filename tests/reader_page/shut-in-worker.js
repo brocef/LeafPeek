@@ -21,10 +21,13 @@ function drawn() {
   });
 }
 
-/** Tells the page of each database that goes to a plugin, and how many bytes go into the browser's storage. */
+/** Tells the page of each database that goes to a plugin, how many bytes go into the browser's storage, and when a note of what was not kept is there. */
 const storage = new BroadcastChannel("storage"), { put } = IDBObjectStore.prototype, { postMessage: posts } = MessagePort.prototype;
 IDBObjectStore.prototype.put = function (value, ...more) {
-  if (value instanceof Uint8Array) storage.postMessage({ put: value.length });
+  if (value instanceof Uint8Array) {
+    storage.postMessage({ put: value.length });
+    if (value.length < 300 && new TextDecoder().decode(value).includes('"since"')) this.transaction.addEventListener("complete", () => storage.postMessage({ noted: true }));
+  }
   return put.call(this, value, ...more);
 };
 MessagePort.prototype.postMessage = function (message, ...more) {

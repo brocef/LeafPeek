@@ -63,6 +63,12 @@ pub struct Lacks {
     pub is_made: bool,
 }
 
+impl Lacks {
+    pub fn is_of_a_database(&self) -> bool {
+        is_database(&self.name)
+    }
+}
+
 /// One plugin's folder.
 pub struct Folder {
     pub files: Arc<Memory>,

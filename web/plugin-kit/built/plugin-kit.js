@@ -16,7 +16,7 @@
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
-// de7ede3a3a0928f5edcbf93e25492149e9c9db5093d99bf9b920b4a0bf86a3e4 web/plugin-kit/src/files.ts
+// e4f449008146acdb50eba4a482aa6e86ebc7433854e4da46a7f8c92fd669fa87 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
 // bd12549e3047343fd95860a7f34a56325c7806f22a9697ba099f7c2eb7b99143 web/plugin-kit/src/helpers/covered.ts
@@ -44,14 +44,14 @@
 // e2cc42af4ad97a3ddfafc143f0ab843f0bdf2db288ac4c58f2d813dd84fa8680 web/plugin-kit/src/place.ts
 // ac1150ebc1fbf561eae28e7fcfec94d1f33e31471f7d0af3a900d0808f5993cb web/plugin-kit/src/room.ts
 // 6a33eabd2abc7b383c19c1f6d293345a7ce031601af4c4527fe936b2a1c1f5f6 web/plugin-kit/src/settings.ts
-// f0c7de545f34637d0a52c13d5b2e6249aa17a2b20bffdc18568ea488253748fc web/plugin-kit/src/shut-in/files.ts
+// 1d9df2563d237ae1379dfb8c9b363caf01fc90e660b888193491e8ba30e982fe web/plugin-kit/src/shut-in/files.ts
 // 8e096bbb5c490299f3d144fa47184e5f2a6c05d85e315dafd2d7bbacdf211655 web/plugin-kit/src/shut-in/kit-script.ts
 // 4490c9db5d228959eeeaa0a234ab1fa2f047862517b06442bd6ef642886bf136 web/plugin-kit/src/shut-in/log.ts
 // 6b847d3117ffb040f62b67c35dce98e282a0c7c2d9f60320a8b132931d3e8721 web/plugin-kit/src/shut-in/take-away.ts
 // 9de8c58654db9fd2b41a4d28d46afb5c1c39caf1ae06b4c2a492d9ed2d9063e6 web/plugin-kit/src/shut-in/worker.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
-// c5c6dffb95ce270dd9d323b97dbed4646eee3de256f4e3a00c727a7990a9b480 the rest of this file
+// a17ef8b16c8da5a947b6e7564a853b538a443210de88938cee46015fd5a0e046 the rest of this file
 (function() {
 	// ../library/src/reader/plugins/allowed.ts
 	/** The first message of a plugin that runs. The guard knows it by these very letters. */
@@ -1984,7 +1984,7 @@
 				await before;
 				return does();
 			})();
-			last = comes.catch(() => void 0);
+			last = comes.then(() => void 0, () => void 0);
 			return comes;
 		}
 		async function asks(from, wanted) {
@@ -4936,7 +4936,9 @@
 		}
 		/** What LeafPeek answered. */
 		answered(answer) {
-			this.#answer?.(answer);
+			const hears = this.#answer;
+			this.#answer = void 0;
+			hears?.(answer);
 		}
 		/** The plugin was told goodbye. */
 		ends() {

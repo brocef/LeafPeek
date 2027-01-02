@@ -395,6 +395,11 @@ impl Running {
         self.process().is_some_and(|process| process.no_room())
     }
 
+    /// Whether that file is its database.
+    pub fn no_room_for_records(&self) -> bool {
+        self.process().is_some_and(|process| process.no_room_for_records())
+    }
+
     /// What came in and was never kept, for want of room, until the player has seen it.
     pub fn gave_up(&self) -> Option<GaveUp> {
         if self.manifest.keeps_a_database() { self.given.starts.gave_up(&self.folder) } else { None }

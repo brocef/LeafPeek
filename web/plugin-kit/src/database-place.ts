@@ -22,6 +22,8 @@ export interface Piece {
   /** How many parts come in all, and how many came before this piece. */
   parts: number;
   before: number;
+  /** A change failed for want of room, and there is still none for it: bytes that the file would need. Else the player would read that all is well again, since the changes before it are taken. */
+  wants?: number;
   bytes: Uint8Array<ArrayBuffer>;
 }
 

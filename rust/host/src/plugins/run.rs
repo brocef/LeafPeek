@@ -126,6 +126,10 @@ pub trait Run: Send + Sync {
     fn no_room(&self) -> bool {
         false
     }
+    /// Whether that file is its database, so that new records are not being kept.
+    fn no_room_for_records(&self) -> bool {
+        false
+    }
     /// Whether it wants to be started anew, to give back the memory that a large change or question took. Only once it is ready, and not while a change of its database is handed over.
     fn wants_anew(&self) -> bool {
         false

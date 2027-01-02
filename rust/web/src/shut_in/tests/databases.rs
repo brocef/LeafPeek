@@ -537,6 +537,7 @@ fn how_large_a_database_may_become_is_how_large_it_can_be_made() {
             let told = played.told(&played.call(vec!["room_asked".into(), channel.into(), text.into()]));
             told.plugins[0].get("hand_over").is_some()
         };
+        assert!(!fits(&played, 4_000_000_000)); // from the first refusal on there is the note of it, which takes some bytes too
         let beside = most(&played);
         assert!(fits(&played, beside) && !fits(&played, beside + 1), "{channel}: {beside}");
         played.files.make_folders(&path(of, "")).unwrap();
@@ -586,6 +587,36 @@ fn a_database_that_is_taken_is_no_longer_said_to_have_no_room() {
     assert!(played.has_no_room("one"));
     played.changed(2, 2, None, &database(2, 1), &all(2));
     assert!(!played.has_no_room("one"));
+}
+
+/// The changes before the one that failed have room, and are handed over like any others. That says nothing of what the plugin could not change.
+#[test]
+fn a_hand_over_that_is_taken_leaves_the_word_of_no_room_for_as_long_as_the_plugin_still_lacks_it() {
+    let played = beside_a_store(180_000_000 - 50_000);
+    let for_records = || played.has_no_room("one") && played.entry("one").get("no_room_for_records").is_some();
+    let (new, count) = (database(2, 1), 2);
+    let hands = |number: i64, version: Option<i64>, wants: Option<i64>| {
+        let bytes = piece(&new, &all(2));
+        let text = Object::new().with("type", "file").with("does", "change").with("name", DB).with("number", number).with("version", version).with("size", new.len() as i64);
+        let text = text.with("parts", count).with("before", 0).with("bytes", bytes.len() as i64);
+        let text = if let Some(wants) = wants { text.with("wants", wants) } else { text };
+        played.wants(2, &Json::from(text).written(), &bytes).0
+    };
+    played.stands(2, DB, Some(60_000));
+    assert!(for_records());
+    let version = whole(&hands(1, None, Some(60_000)), "version");
+    assert!(version.is_some() && played.has_no_room("one"), "it is taken, and what failed still has no room");
+    let version = whole(&hands(2, version, Some(40_000)), "version");
+    assert!(!played.has_no_room("one"), "there is room for so much");
+    let version = whole(&hands(3, version, Some(60_000)), "version");
+    assert!(played.has_no_room("one"));
+    assert_eq!(why(&hands(4, version, Some(-1))), "failed");
+    assert!(played.has_no_room("one"));
+    whole(&hands(5, version, None), "version").unwrap();
+    assert!(!played.has_no_room("one"), "the plugin has deleted something, and lacks nothing any more");
+    // A small file without room is no record
+    played.wants(2, &wanted("write", "large.txt", Some(1_000_000)), &vec![b'x'; 1_000_000]);
+    assert!(played.has_no_room("one") && !for_records());
 }
 
 /// Plugins that keep a database, with the clock of their files. The first `ours` come with LeafPeek.
@@ -676,6 +707,52 @@ fn what_had_no_room_when_a_plugin_ends_is_told_however_it_ends_and_also_by_the_n
         let next = Played::among(played.files.clone(), NAMES_OF_OTHERS, &[file("one", "database: true\n")], 0, false);
         assert_eq!(not_kept(&next, "one"), should, "{how}, after the page was loaded again");
     }
+}
+
+/// The tab is closed, the browser is killed, or LeafPeek breaks: nobody is there any more to say that the changes are lost. So the note is there from the first refusal on.
+#[test]
+fn what_had_no_room_is_told_by_the_next_leafpeek_also_when_this_one_ends_without_a_word() {
+    let (played, time) = keeping(&["one"], 0);
+    let note = || played.files.read(Path::new("/leafpeek-data/loaded/one/data.not-kept.json")).ok();
+    let next = || Played::among(played.files.clone(), NAMES_OF_OTHERS, &[file("one", "database: true\n")], 0, false);
+    let version = played.changed(1, 1, None, &database(2, 1), &all(2));
+    played.says(1, READY);
+    let refused = |number| {
+        let mut new = database(2, 1);
+        new.resize(6_000_000 / PART * PART, 2);
+        let hands = Hands { name: DB, number, version: Some(version), size: new.len(), parts: new.len() / PART };
+        assert_eq!(why(&played.hands(1, &hands, 0, &new, &[0])), "no room");
+    };
+    assert!(note().is_none());
+    refused(2);
+    assert_eq!(not_kept(&played, "one"), None, "the plugin still has it, and it can be taken yet");
+    assert!(!played.log("plugins/one").contains("was not kept"));
+    assert_eq!(not_kept(&next(), "one"), Some(Json::Fraction(1.0)));
+    // However often it is refused, the note is written once
+    let about = || played.files.about(Path::new("/leafpeek-data/loaded/one/data.not-kept.json")).unwrap().changed;
+    let written = about();
+    *locked(&time) = 3000.0;
+    (3..9).for_each(refused);
+    assert_eq!(about(), written);
+    // It is taken after all
+    *locked(&time) = 7000.0;
+    let version = played.changed(1, 9, Some(version), &database(2, 3), &all(2));
+    assert!(note().is_none());
+    assert_eq!((not_kept(&played, "one"), not_kept(&next(), "one")), (None, None));
+    // An older loss that nobody has seen stays, through a refusal and what is taken after it
+    played.wants(1, &wanted("gave_up", DB, None), b"");
+    let older = note();
+    *locked(&time) = 9000.0;
+    let hands = |number, new: &[u8], numbers: &[usize]| played.changes(1, number, Some(version), new, numbers);
+    let mut large = database(2, 1);
+    large.resize(6_000_000 / PART * PART, 2);
+    assert_eq!(why(&hands(10, &large, &[0])), "no room");
+    assert_eq!((note(), not_kept(&played, "one")), (older.clone(), Some(Json::Fraction(7.0))));
+    // The player has seen that one. What waits now is another matter: it is not told yet, and the next LeafPeek would tell it
+    played.sends(r#"{"type": "seen", "plugin": "one"}"#);
+    assert_eq!((not_kept(&played, "one"), not_kept(&next(), "one")), (None, Some(Json::Fraction(7.0))));
+    let version = whole(&hands(11, &database(2, 4), &all(2)), "version");
+    assert!(version.is_some() && note().is_none());
 }
 
 #[test]

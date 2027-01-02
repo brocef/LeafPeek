@@ -180,6 +180,11 @@ export class Program {
     return new Uint32Array(this.call(SIZE).slice().buffer)[0]!;
   }
 
+  /** Pages of the file that nothing stands in, which SQLite uses before the file grows. */
+  get freePages(): number {
+    return Number(this.ask("pragma freelist_count", []).values[0]);
+  }
+
   /** What LeafPeek does not have, with a copy of its bytes, or null for nothing. Nothing else runs between the look and the copy. Afterwards `taken` or `notTaken` has to come. */
   look(): Look | null {
     try {

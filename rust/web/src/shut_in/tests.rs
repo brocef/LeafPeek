@@ -284,6 +284,17 @@ fn what_the_page_gets_to_start_one_is_what_its_manifest_says() {
     assert!(locked(&played.console).iter().any(|line| line.contains("cannot be used: the plugin's file does not begin with a manifest")));
 }
 
+/// Three times as much as this may come from a plugin within 10 seconds. So only LeafPeek's own gets the room of a large database there.
+#[test]
+fn only_one_of_leafpeek_s_own_with_a_database_may_hand_over_as_much_as_a_large_database() {
+    for (ours, more, room) in [(1, "database: true\n", 185_000_000), (1, "", 5_000_000), (0, "database: true\n", 5_000_000), (0, "", 5_000_000)] {
+        let played = Played::among(Arc::new(Memory::new(|| 0.0)), NAMES_OF_OTHERS, &[file("one", more)], ours, false);
+        let told = played.step();
+        let asks = told.plugins.iter().find(|one| one.get("start").is_some()).unwrap();
+        assert_eq!(asks.get("room"), Some(&Json::Whole(room)), "{ours} {more}");
+    }
+}
+
 #[test]
 fn the_view_waits_for_the_drawing_and_is_made_when_it_comes() {
     let played = running(&["one"]);

@@ -7,7 +7,7 @@ const tell = (where, what) => fetch(where, { method: "POST", body: JSON.stringif
 const frames = [];
 /** How often each plugin was started. */
 const starts = {};
-let guards = 0, reads = 0;
+let guards = 0, reads = 0, notes = 0;
 const worker = (address) => {
   const made = new Worker(address, { type: "module" });
   made.addEventListener("message", ({ data }) => {
@@ -20,15 +20,16 @@ const worker = (address) => {
 };
 const channel = new BroadcastChannel("breaks");
 const storage = new BroadcastChannel("storage");
-storage.addEventListener("message", ({ data }) => { if (data.read) reads += 1; });
+storage.addEventListener("message", ({ data }) => { if (data.read) reads += 1; if (data.noted) notes += 1; });
 const asks = (what) => new Promise((settle) => { channel.addEventListener("message", ({ data }) => settle(data), { once: true }); channel.postMessage(what); });
 
 let reader, before = "";
-const said = (view) => Object.fromEntries(view.plugins.map(({ name, on, problem, started_again: again, panel, from, no_room: noRoom, not_kept: notKept }) => [name, { on, problem, again: again ?? 0, draws: panel.length > 0, from, noRoom: noRoom ?? false, notKept: notKept ?? null }]));
+const said = (view) => Object.fromEntries(view.plugins.map(({ name, on, problem, started_again: again, panel, from, no_room: noRoom, no_room_for_records: noRoomForRecords, not_kept: notKept }) => [name, { on, problem, again: again ?? 0, draws: panel.length > 0, from, noRoom: noRoom ?? false, noRoomForRecords: noRoomForRecords ?? false, notKept: notKept ?? null }]));
 
 globalThis.play = {
-  start() {
-    reader = new BrowserReader("/reader/1-0/shut-in-worker.js", {}, worker);
+  /** @param keep the name under which LeafPeek's folder is kept in the browser's storage. Without one it is kept nowhere */
+  start(keep) {
+    reader = new BrowserReader("/reader/1-0/shut-in-worker.js", { ...(keep && { keep }) }, worker);
     reader.connection.subscribe(() => {
       const { view } = reader.connection.current();
       if (!view) return;
@@ -91,6 +92,8 @@ globalThis.play = {
   }),
   /** Settles once LeafPeek has given out a whole database so many times. */
   read: (times) => new Promise((settle) => { const look = () => { if (reads >= times) { storage.removeEventListener("message", look); settle(); } }; storage.addEventListener("message", look); look(); }),
+  /** Settles once the browser's storage has a note of what was not kept. One of its two copies is enough: LeafPeek reads the newer one. */
+  noted: () => new Promise((settle) => { const look = () => { if (notes >= 1) { storage.removeEventListener("message", look); settle(); } }; storage.addEventListener("message", look); look(); }),
   seen: (plugin) => reader.connection.send({ type: "seen", plugin }),
   starts: () => starts,
   /** LeafPeek's program breaks over the next picture. */

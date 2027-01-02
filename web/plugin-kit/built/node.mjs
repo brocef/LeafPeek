@@ -10,16 +10,16 @@
 // 8c83d143ab6099ff5500e2a9445a505946c2fc1dc65e8deccf18e537810e4aba web/plugin-kit/src/console.ts
 // e5322a6387c010d1137b99ba075297015c5f3a30c1ffb4300351b9e9e6070d75 web/plugin-kit/src/database-error.ts
 // 48849066b9eb55ede85987681e5df5935683bde0afb1a43fc0b17bdb70fa4002 web/plugin-kit/src/database-opening.ts
-// 1ed4655fc97e942e3939f87a1f7298ab9227ec6e1d37d3aca43be4e36a8d3e75 web/plugin-kit/src/database-program.ts
-// f5bd42642637073c541003e43f4d77d960e148565ebfc3d14c97218a72596b95 web/plugin-kit/src/database-saving.ts
-// 34faca2ee76fe0502a060954e8a540b6c0b18fec34afb5a91bf250b1b8270960 web/plugin-kit/src/database.ts
+// c9faaf627a2aebebb02b40c400f3faafed6bd313b460fb17b219889e469eec9a web/plugin-kit/src/database-program.ts
+// 794a803444a905d0f2451cbfd243760eff9196f55941689acbace65b8e479291 web/plugin-kit/src/database-saving.ts
+// 390f490b7579e84c2d37a62008b362810d6e0a582e46173599c0a06cbc186072 web/plugin-kit/src/database.ts
 // 9de99af92fb9a0b2c137794633e29b51ea8564877dbfcb69a40fc111d474dca8 web/plugin-kit/src/described.ts
 // 4427d354d7f85b087f08caa9c558e1377fbab9c8f19e5d65b71a78effa29d3ac web/plugin-kit/src/equipment.ts
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
 // f5b0ebf7d573b4383394f2a16f6fc2f3d20f4603e22298ff65f88c07ddc091af web/plugin-kit/src/files-on-disk.ts
-// de7ede3a3a0928f5edcbf93e25492149e9c9db5093d99bf9b920b4a0bf86a3e4 web/plugin-kit/src/files.ts
+// e4f449008146acdb50eba4a482aa6e86ebc7433854e4da46a7f8c92fd669fa87 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
 // bd12549e3047343fd95860a7f34a56325c7806f22a9697ba099f7c2eb7b99143 web/plugin-kit/src/helpers/covered.ts
@@ -52,7 +52,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// 864e5cc0564f4c3e48bbb53a5399022f8fbb1ed55889ce169e570c45ec53844d the rest of this file
+// 994f4f5ab2b583010f89c8ece2be969192407a9dfabe7c34045abc83c9bb17c0 the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -322,6 +322,10 @@ var Program = class {
 	get size() {
 		return new Uint32Array(this.call(SIZE).slice().buffer)[0];
 	}
+	/** Pages of the file that nothing stands in, which SQLite uses before the file grows. */
+	get freePages() {
+		return Number(this.ask("pragma freelist_count", []).values[0]);
+	}
 	/** What LeafPeek does not have, with a copy of its bytes, or null for nothing. Nothing else runs between the look and the copy. Afterwards `taken` or `notTaken` has to come. */
 	look() {
 		try {
@@ -395,6 +399,8 @@ function opened(module, { bytes, mayBecome }, now) {
 var EVERY = 1e3;
 /** Milliseconds until it is tried again after one that was refused. A change that is made meanwhile, and `saved()`, do not wait for it. */
 var AGAIN = 1e4;
+/** What LeafPeek's side answers once the plugin ends and has handed over as much as LeafPeek takes in a while (shut-in/files.ts). */
+var AT_THE_END = "at the end";
 /** The words by which LeafPeek says that there is no room. */
 var NO_ROOM = ["no room", "too many"];
 var Saving = class {
@@ -415,6 +421,10 @@ var Saving = class {
 	#timer = null;
 	/** Whether the log says already that the last changes were not taken. */
 	#told = false;
+	/** Pages that there were for more when a change failed for want of room. Until there are more than these, there is still none for it. */
+	#lacks = null;
+	/** Why the last hand-over was not taken, where that is known and it was not for want of room. */
+	#why = "LeafPeek could not take them";
 	constructor(of) {
 		this.#of = of;
 		this.#version = of.version;
@@ -429,6 +439,14 @@ var Saving = class {
 	}
 	get hasUnsaved() {
 		return this.#made > this.#kept;
+	}
+	/** How many changes there were. */
+	get made() {
+		return this.#made;
+	}
+	/** For a log: why the last changes are lost. */
+	get why() {
+		return this.#isFull ? "there was no room for them" : this.#why;
 	}
 	/** Something was changed, and is committed. */
 	changed() {
@@ -447,13 +465,30 @@ var Saving = class {
 		this.#go();
 		return waits;
 	}
-	/** A change had no room. Perhaps there is some by now; if not, LeafPeek tells the player. */
-	async wantsRoom() {
+	/** A change had no room, and nothing of it is there any more. Perhaps LeafPeek has some by now; if not, it tells the player. */
+	async lacksRoom() {
+		this.#does(() => {
+			this.#lacks = this.#pagesLeft();
+		});
 		if (this.#asks) return;
 		this.#asks = true;
-		const stands = await this.#stands(this.#most + PART);
+		await null;
+		const wants = this.#over ? void 0 : this.#stillWants();
+		const stands = wants === void 0 ? null : await this.#stands(wants);
 		this.#asks = false;
 		if (stands && !this.#over) this.#mayBecome(stands.mayBecome);
+	}
+	#pagesLeft() {
+		const { size, freePages } = this.#of.program;
+		return Math.floor((this.#most - size) / PART) + freePages;
+	}
+	/** Bytes that the file would need for the change that failed, or nothing once there is more room than then. */
+	#stillWants() {
+		if (this.#lacks === null) return void 0;
+		this.#does(() => {
+			if (this.#pagesLeft() > this.#lacks) this.#lacks = null;
+		});
+		return this.#lacks === null ? void 0 : this.#most + PART;
 	}
 	/** Ends all of it at once. Nothing more is handed over, not even the rest of a hand-over that has begun. */
 	end(error) {
@@ -493,7 +528,9 @@ var Saving = class {
 			return this.#fails(error);
 		}
 		if (!look) return this.#has(made);
-		const { size, parts, pieces } = look;
+		const { size, parts, pieces } = look, wants = this.#stillWants();
+		if (this.#over) return false;
+		this.#why = "LeafPeek could not take them";
 		const sent = this.#sent = {
 			number: this.#of.next(),
 			rests: this.#version,
@@ -502,11 +539,12 @@ var Saving = class {
 			noRoom: false
 		};
 		for (let before = 0, piece = pieces.shift(); piece; before += piece.parts, piece = pieces.shift()) {
-			const came = await this.#hands(sent, parts, before, piece.bytes);
+			const came = await this.#hands(sent, parts, before, piece.bytes, wants);
 			if (this.#over) return false;
 			if (pieces.length === 0 && came?.version !== void 0) return this.#taken(sent, came.version, came.mayBecome);
 			if (!came || came.refused !== void 0) {
 				sent.noRoom = NO_ROOM.includes(came?.refused ?? "");
+				this.#why = came?.refused === AT_THE_END ? "the plugin ended just after it had handed over as much as LeafPeek takes in 10 seconds" : came?.refused ? `LeafPeek refused them ("${came.refused}")` : "LeafPeek gave no answer that could be read";
 				break;
 			}
 		}
@@ -514,7 +552,7 @@ var Saving = class {
 		return became === "not taken" ? this.#fails(null, sent.noRoom) : became === "taken";
 	}
 	/** null where no answer came, or one that says only that something failed. */
-	async #hands({ number, rests: version, size }, parts, before, bytes) {
+	async #hands({ number, rests: version, size }, parts, before, bytes, wants) {
 		try {
 			return await this.#of.place.change({
 				name: this.#of.name,
@@ -523,6 +561,7 @@ var Saving = class {
 				size,
 				parts,
 				before,
+				...wants !== void 0 && { wants },
 				bytes
 			});
 		} catch {
@@ -1230,7 +1269,7 @@ function filesIn(folder, isOpen = () => false) {
 			await before;
 			return does();
 		})();
-		last = comes.catch(() => void 0);
+		last = comes.then(() => void 0, () => void 0);
 		return comes;
 	}
 	async function asks(from, wanted) {
@@ -1309,6 +1348,8 @@ function filesIn(folder, isOpen = () => false) {
 // src/database.ts
 /** Bytes that SQLite's program has beyond the size of the file, after which a new start of the plugin is worth it. */
 var TOO_MUCH = 1e8;
+/** Milliseconds without a change before LeafPeek is asked for that. A plugin that changes its tables in steps would else be ended between two of them, and what it then has to hand over at the goodbye can be more than LeafPeek takes. */
+var QUIET = 5e3;
 /** After these SQLite may have taken back a whole by itself. */
 var TAKES_BACK = [
 	"full",
@@ -1414,15 +1455,32 @@ var DatabasesOfPlugin = class {
 		});
 		/** Whether LeafPeek was told that the plugin has too much memory, since the last change: each hand-over takes that back. "never": it has started it anew before, and does so once. */
 		let told = "no";
-		/** What a large change or question took stays with SQLite's program for as long as the plugin runs. So LeafPeek is asked to start it anew, once everything is kept. */
+		/** Whether it is waited for that the plugin changes nothing for a while. */
+		let waits = false;
+		/** Whether the plugin has too much memory, and LeafPeek has everything. Nothing hangs on it but a new start, so a failure of the program's here is no answer to anybody. */
+		function hasTooMuch() {
+			try {
+				return told === "no" && !over && !whole && program.memory > TOO_MUCH && !saving.hasUnsaved && program.memory - program.size > TOO_MUCH;
+			} catch {
+				return false;
+			}
+		}
+		/** What a large change or question took stays with SQLite's program for as long as the plugin runs. So LeafPeek is asked to start it anew, once everything is kept and nothing was changed for a while. */
 		function looksAtMemory() {
-			if (told !== "no" || over || whole || program.memory <= TOO_MUCH || saving.hasUnsaved || program.memory - program.size <= TOO_MUCH) return;
-			told = "yes";
-			inTurn(() => place.startAnew(name)).then((will) => {
-				if (!will) told = "never";
-			}, () => {
-				if (told === "yes") told = "no";
-			});
+			if (waits || !hasTooMuch()) return;
+			waits = true;
+			const { made } = saving;
+			place.after(() => {
+				waits = false;
+				if (saving.made !== made) return looksAtMemory();
+				if (!hasTooMuch()) return;
+				told = "yes";
+				inTurn(() => place.startAnew(name)).then((will) => {
+					if (!will) told = "never";
+				}, () => {
+					if (told === "yes") told = "no";
+				});
+			}, QUIET);
 		}
 		/** An error anew each time, so that its trace leads to the call that failed. */
 		const fails = (from, { kind, message, cause }) => databaseError(kind, `database.${from}: ${message}`, cause);
@@ -1440,7 +1498,10 @@ var DatabasesOfPlugin = class {
 					saving.end(said);
 					ends(said);
 				}
-				if (said.kind === "full" && !saving.isFull) saving.wantsRoom();
+				if (said.kind === "full" && !saving.isFull) {
+					if (whole) whole.lacks = true;
+					else saving.lacksRoom();
+				}
 				if (whole && TAKES_BACK.includes(said.kind)) whole.back = said;
 				throw fails(from, said);
 			} finally {
@@ -1471,7 +1532,14 @@ var DatabasesOfPlugin = class {
 			does(from, () => program.begin());
 			const its = whole = {
 				back: null,
-				changes: false
+				changes: false,
+				lacks: false
+			};
+			/** All of it is taken back. Only now it can be told how much room there is without it. */
+			const takesBack = () => {
+				if (over) return;
+				does(from, () => program.takeBack());
+				if (its.lacks) saving.lacksRoom();
 			};
 			let gave;
 			try {
@@ -1483,7 +1551,7 @@ var DatabasesOfPlugin = class {
 				if (its.back) throw fails(from, its.back);
 			} catch (error) {
 				whole = null;
-				if (!over) does(from, () => program.takeBack());
+				takesBack();
 				throw error;
 			}
 			whole = null;
@@ -1491,7 +1559,8 @@ var DatabasesOfPlugin = class {
 			try {
 				does(from, () => program.keep());
 			} catch (error) {
-				if (!over) does(from, () => program.takeBack());
+				its.lacks ||= isDatabaseError(error) && error.kind === "full";
+				takesBack();
 				throw error;
 			}
 			if (its.changes) changed();
@@ -1509,9 +1578,9 @@ var DatabasesOfPlugin = class {
 				await saving.saved();
 			} catch (error) {
 				const why = error;
-				if (why.kind !== "over") log(`leafpeek.database: ${name} was closed, and its last changes are lost: ${why.kind === "full" ? "there was no room for them" : "LeafPeek could not take them"}`);
+				if (why.kind !== "over") log(`leafpeek.database: ${name} was closed, and its last changes are lost: ${saving.why}`);
 				if (why.kind === "full") await tellsGaveUp();
-				throw fails("close", databaseError(why.kind, why.kind === "over" ? why.message : `${name} is closed, and its last changes are lost: ${why.kind === "full" ? "there was no room for them" : "LeafPeek could not take them"}`, why.cause));
+				throw fails("close", databaseError(why.kind, why.kind === "over" ? why.message : `${name} is closed, and its last changes are lost: ${saving.why}`, why.cause));
 			} finally {
 				saving.end(over);
 				ends(over);

@@ -42,9 +42,9 @@ export type FromPlugin =
 /** What it wants of its files, one thing at a time and also before it has started. With a number of `bytes` the text is followed by a message that holds them. A program writes into its folder by itself. */
 export type OfFiles = { type: "file"; does: "read" | "write" | "append" | "move" | "remove" | "list"; name?: string; to?: string; bytes?: number } | OfDatabase;
 
-/** What the kit wants of the plugin's database, in a web page (database-place.ts). `change`: one piece of a hand-over, whose bytes follow. `start_anew`: SQLite has taken much memory, which only a new start of the plugin gives back. */
+/** What the kit wants of the plugin's database, in a web page (database-place.ts). `change`: one piece of a hand-over, whose bytes follow; `wants`: bytes that the file would need for a change that failed for want of room, where that is still so. `start_anew`: SQLite has taken much memory, which only a new start of the plugin gives back. */
 export type OfDatabase = { type: "file"; name: string } & (
-  | { does: "change"; number: number; version: number | null; size: number; parts: number; before: number; bytes: number }
+  | { does: "change"; number: number; version: number | null; size: number; parts: number; before: number; bytes: number; wants?: number }
   | { does: "stands"; wants?: number }
   | { does: "gave_up" | "start_anew" }
 );

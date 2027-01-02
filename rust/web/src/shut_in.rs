@@ -21,7 +21,7 @@
 pub mod own_files;
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
@@ -368,7 +368,7 @@ impl Starts for ShutIn {
             keeps_a_database: manifest.keeps_a_database(),
             files: own_files,
             lacks: Mutex::new(None),
-            not_taken: Mutex::new(None),
+            not_taken: Mutex::default(),
             wants_anew: Mutex::new(false),
             written: self.written.clone(),
             intake: Intake::new(manifest, start.on_collect, start.hide, start.core_log, start.clock.clone()),
@@ -397,6 +397,9 @@ impl Starts for ShutIn {
     }
 
     fn gave_up(&self, folder: &Path) -> Option<GaveUp> {
+        if self.all().iter().any(|run| run.files.path == folder && run.may_still_be_taken()) {
+            return None;
+        }
         let path = not_kept_of(folder);
         let bytes = if self.held.is_file(&path) { self.held.read(&path).ok()? } else { return None };
         let found = Json::parse_bytes(&bytes).ok()?;
@@ -409,6 +412,7 @@ impl Starts for ShutIn {
             let removed = self.held.remove(&path);
             debug_assert!(removed.is_ok(), "{removed:?}");
         }
+        self.all().iter().filter(|run| run.files.path == folder).for_each(|run| run.notes_what_is_not_taken()); // what waits now is no part of what was seen
     }
 
     fn barred(&self, manifest: &Manifest) -> Option<String> {
@@ -539,6 +543,14 @@ impl State {
     }
 }
 
+/// The databases for whose last changes there was no room.
+#[derive(Default)]
+struct NotTaken {
+    names: BTreeSet<String>,
+    /// The one of them that the note beside the folder is about. None where there is no note, or an older one, of a loss that the player has not seen yet.
+    noted: Option<String>,
+}
+
 /// One run of a plugin that is shut in.
 struct Shut {
     channel: i64,
@@ -549,8 +561,8 @@ struct Shut {
     files: own_files::Folder,
     /// The last file for which there was no room, until there is.
     lacks: Mutex<Option<own_files::Lacks>>,
-    /// The name of its database for whose last changes there was no room. If the plugin ends before they are taken, they are lost.
-    not_taken: Mutex<Option<String>>,
+    /// For which databases' last changes there was no room. If the plugin ends before they are taken, they are lost.
+    not_taken: Mutex<NotTaken>,
     /// It wants to be started anew, and has begun no hand-over since.
     wants_anew: Mutex<bool>,
     written: Written,
@@ -648,19 +660,19 @@ impl Shut {
             *locked(&self.wants_anew) = wants;
         }
         if let Some(gave_up) = gave_up {
-            locked(&self.not_taken).take_if(|name| *name == gave_up.file);
             locked(&self.lacks).take_if(|lacked| lacked.name == gave_up.file);
             self.was_not_kept(&gave_up);
         }
         if let Some(lacks) = lacks.as_ref().filter(|lacks| lacks.is_made) {
-            *locked(&self.not_taken) = Some(lacks.name.clone());
-        } else if settled.is_some() {
-            locked(&self.not_taken).take_if(|name| Some(&*name) == settled.as_ref());
+            locked(&self.not_taken).names.insert(lacks.name.clone());
+            self.notes_what_is_not_taken();
+        } else if let Some(name) = &settled {
+            self.is_taken_after_all(name);
         }
         if lacks.is_some() {
             *locked(&self.lacks) = lacks;
         } else if settled.is_some() {
-            locked(&self.lacks).take_if(|lacked| Some(&lacked.name) == settled.as_ref()); // it goes on with what has room
+            locked(&self.lacks).take_if(|lacked| Some(&lacked.name) == settled.as_ref()); // the plugin says with each hand-over what it still has no room for
         }
         let mut answer = Object::new().with("answers", self.channel).with("text", told.written()).with("most", self.files.most() as i64);
         if let Some((path, size)) = read {
@@ -670,15 +682,58 @@ impl Shut {
         locked(&self.to_do).push(answer.into());
     }
 
-    /// There was no room for what came into its database lately, and nobody has it any more. It is written into a file, so that the player learns of it after the plugin's end and after LeafPeek's.
-    fn was_not_kept(&self, gave_up: &GaveUp) {
+    /// Whether the note is about changes that the plugin still has, so that they can be taken yet.
+    fn may_still_be_taken(&self) -> bool {
+        locked(&self.not_taken).noted.is_some()
+    }
+
+    /// There was no room for the last changes of a database. The note of it is written at once, and not only at the plugin's end: when the tab is closed, the browser is killed or LeafPeek breaks, nobody is there
+    /// to write one. For as long as the plugin runs no display is told of it (`ShutIn::gave_up`). It is written once, however often the same changes are refused.
+    fn notes_what_is_not_taken(&self) {
+        let mut not_taken = locked(&self.not_taken);
+        if not_taken.noted.is_none()
+            && let Some(name) = not_taken.names.first().cloned()
+            && self.writes_note(&self.files.without_the_last(&name))
+        {
+            not_taken.noted = Some(name);
+        }
+    }
+
+    /// The last changes of this database are there now. So nothing of them is lost, and the note of them goes.
+    fn is_taken_after_all(&self, name: &str) {
+        {
+            let mut not_taken = locked(&self.not_taken);
+            not_taken.names.remove(name);
+            if not_taken.noted.take_if(|noted| *noted == name).is_none() {
+                return;
+            }
+            let removed = self.files.files.remove(&not_kept_of(&self.files.path));
+            debug_assert!(removed.is_ok(), "{removed:?}");
+        }
+        self.notes_what_is_not_taken(); // of another one
+    }
+
+    /// Whether it wrote one. The first stays, since it reaches back the furthest.
+    fn writes_note(&self, gave_up: &GaveUp) -> bool {
         let path = not_kept_of(&self.files.path);
-        if !self.files.files.is_file(&path) {
+        let is_new = !self.files.files.is_file(&path);
+        if is_new {
             let text = Json::from(Object::new().with("file", gave_up.file.as_str()).with("since", gave_up.since)).written();
             let above = path.parent().map_or(Ok(()), |folder| self.files.files.make_folders(folder));
             let written = above.and_then(|()| self.files.files.write(&path, text.as_bytes()));
             debug_assert!(written.is_ok(), "{written:?}"); // it lies in memory, where only a folder of this name could be in the way
         }
+        is_new
+    }
+
+    /// There was no room for what came into its database lately, and nobody has it any more. The note of it is for the player from now on, who so learns of it after the plugin's end and after LeafPeek's.
+    fn was_not_kept(&self, gave_up: &GaveUp) {
+        {
+            let mut not_taken = locked(&self.not_taken);
+            not_taken.names.remove(&gave_up.file);
+            not_taken.noted = None;
+        }
+        self.writes_note(gave_up);
         let log = locked(&self.log).clone();
         if let Some(log) = log {
             let after = gave_up.since.map_or_else(|| "What came in".to_owned(), |since| format!("What came in after {}", (self.written)(since)));
@@ -849,8 +904,8 @@ impl Shut {
     fn over(&self, how: &str) {
         self.tell_left_out(); // before the host's own words on the end
         self.files.let_go();
-        let not_taken = locked(&self.not_taken).take();
-        if let Some(name) = not_taken {
+        let not_taken = std::mem::take(&mut *locked(&self.not_taken)).names;
+        for name in not_taken {
             self.was_not_kept(&self.files.without_the_last(&name));
         }
         let afterwards = {
@@ -910,6 +965,10 @@ impl Run for Shut {
 
     fn no_room(&self) -> bool {
         locked(&self.lacks).is_some()
+    }
+
+    fn no_room_for_records(&self) -> bool {
+        locked(&self.lacks).as_ref().is_some_and(own_files::Lacks::is_of_a_database)
     }
 
     fn wants_anew(&self) -> bool {

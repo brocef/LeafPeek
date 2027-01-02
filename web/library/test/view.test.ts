@@ -68,7 +68,7 @@ describe("readView", () => {
     });
     const panel = [{ type: "row", pieces: [{ text: "12" }], mono: false, mark: "auto", colour: null, tone: "neutral" }];
     expect(view.plugins).toEqual([{
-      name: "kills", title: "Kill Counter", from: "leafpeek", on: true, problem: "", started_again: 0, no_room: false, not_kept: null, starting: false, without_game: false, takes: null, own_page: false,
+      name: "kills", title: "Kill Counter", from: "leafpeek", on: true, problem: "", started_again: 0, no_room: false, no_room_for_records: false, not_kept: null, starting: false, without_game: false, takes: null, own_page: false,
       settings: { started: true, kills_counted: 10 }, entry, panel, excerpt: panel, web_panel: null, overview: null,
     }]);
     expect(view.reading).toEqual({ state: "reading", reason: null, per_second: 4, missed: false });
@@ -96,6 +96,7 @@ describe("readView", () => {
     expect([12, 0, -1, 1.5, "12", null].map(takes)).toEqual([12, null, null, null, null, null]);
     const given = (fields: object) => readView({ plugins: [{ name: "a", ...fields }] }).plugins[0].no_room;
     expect([{ no_room: true }, {}, { no_room: false }, { no_room: null }].map(given)).toEqual([true, false, false, false]);
+    expect([{ no_room_for_records: true }, {}].map((fields) => readView({ plugins: [{ name: "a", ...fields }] }).plugins[0].no_room_for_records)).toEqual([true, false]);
     const lost = (not_kept?: unknown) => readView({ plugins: [{ name: "a", not_kept }] }).plugins[0].not_kept;
     expect([{ since: 1_798_000_000.5 }, { since: null }, { since: "then" }, { since: 1e20 }, undefined, null, true].map(lost)).toEqual([{ since: 1_798_000_000.5 }, { since: null }, { since: null }, { since: null }, null, null, null]);
     const starts = (starting?: unknown) => readView({ plugins: [{ name: "a", starting }] }).plugins[0].starting;

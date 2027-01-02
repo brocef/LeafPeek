@@ -331,7 +331,9 @@ describe("the plugin's worker", () => {
   const HELLO = { type: "hello", leafpeek: "1.0.0", settings: {} }, STATE = { type: "state", time: 5, values: {}, unread: [], areas: {} };
   const browsers = vi.fn(), lines = vi.fn();
   /** The kit with a plugin whose file gives this, after LeafPeek's first messages. */
-  async function made(plugin: unknown, ...messages: object[]) {
+  const made = (plugin: unknown, ...messages: object[]) => madeWith({}, plugin, ...messages);
+  /** @param more what it is given beside that */
+  async function madeWith(more: object, plugin: unknown, ...messages: object[]) {
     const sent: { type: string; [name: string]: unknown }[] = [], handed: unknown[] = [], hears = new Map<string, (event: object) => void>();
     const scope = {
       set onmessage(does: (event: object) => void) { hears.set("message", does); }, postMessage: (data: unknown) => void (typeof data === "string" ? sent.push(JSON.parse(data)) : handed.push(data)), performance: { now: () => 0 }, setTimeout: () => { throw new Error("it waits"); }, console: { error: browsers, log: lines },
@@ -339,7 +341,7 @@ describe("the plugin's worker", () => {
     };
     pluginIn(scope as never, async () => ({ default: plugin }));
     const says = (data: unknown) => hears.get("message")!({ data });
-    says({ file: "", name: "made_up", manifest: { events: [], reads: [], localSettings: [] }, tables: {}, room: ROOM });
+    says({ file: "", name: "made_up", manifest: { events: [], reads: [], localSettings: [] }, tables: {}, room: ROOM, ...more });
     for (const message of [HELLO, ...messages]) says(JSON.stringify(message));
     await vi.waitFor(() => expect(sent.length).toBeGreaterThan(0));
     return { sent, hears, handed, says };
@@ -379,6 +381,20 @@ describe("the plugin's worker", () => {
     await vi.waitFor(() => expect(files().at(-1)).toMatchObject({ name: "last.txt" }));
     answers();
     await vi.waitFor(() => expect(sent.at(-1)).toEqual({ type: "bye" }));
+  });
+
+  test("of a plugin with a database as much is kept back for its end as the whole database can be, and else one large file", async () => {
+    type Kit = import("../src/index.js").LeafPeek;
+    for (const [more, most] of [[{}, 213], [{ store: new ArrayBuffer(8) }, 152]] as const) { // three times the room is 228 of them
+      let count = 0, waited = "";
+      const { sent, says } = await madeWith(more, ({ files }: Kit) => { void (async () => { for (; ; count += 1) await files.write("a.txt", ""); })().catch((error: Error) => { waited = error.message; }); });
+      let answered = 0;
+      while (!waited) {
+        if (sent.filter(({ type }) => type === "file").length > answered) { answered += 1; says({ file: "{}" }); }
+        await new Promise((over) => setImmediate(over));
+      }
+      expect([count, waited]).toEqual([most, expect.stringContaining("it waits")]);
+    }
   });
 
   test.each([["an object without anything", Object.create(null)], ["an error whose trace fails", Object.defineProperty(new Error("x"), "stack", { get() { throw new Error("no trace"); } })]])("says that a plugin could not start that throws %s", async (_, thrown) => {
