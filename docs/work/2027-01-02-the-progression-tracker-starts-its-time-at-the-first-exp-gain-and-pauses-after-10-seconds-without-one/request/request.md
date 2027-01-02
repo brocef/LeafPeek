@@ -48,3 +48,11 @@ For the spec:
 - **Which signs mean fighting.** Read today: EXP gained, MP that falls, HP that falls. Today's pause also takes opening a window, a shop and moving about as signs; those are no fighting. MP falls for skills that are no attack too, and HP by a fall. Damage numbers on the screen would be the plainest sign, also for a boss and for somebody who uses no MP, but they are not read, and other players' numbers look alike.
 - **Somebody who fights a boss without using MP** and is not hit gives none of today's signs. What the tracker does then has to be said.
 - **How long a sign holds** is to be measured on the recordings of grinding, with the owner's 10 seconds as the first idea. Whether the player can set it is open.
+
+## Added 2027-01-02: the time goes on by itself, and the button
+
+Both are the owner's words of 2 January 2027, passed on by the Mac session through the Windows session.
+
+- "The clock should restart once fighting begins again though". **A requirement:** after a pause for idling the time goes on by itself at the next sign of fighting, in the same session and without a press. The numbers so far stay, and the clock does not begin at zero.
+- On a session that the player paused with the button, which stays paused until the button is pressed: "That's what the button is for." **A requirement,** and no longer an assumption. No sign of fighting ends such a pause.
+- The panel shows which of the two it is, in the overlay and on the page.
