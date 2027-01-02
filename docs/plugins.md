@@ -487,6 +487,7 @@ export default async ({ clock, database, draw, settings }) => {
 
 - **From a file a plugin has 5 MB** for its database and its other files together, and in a browser sometimes less, as said under ["Files"](#files).
 - **Removing rows makes room for new ones.** The file itself does not become smaller. Only one that another program made with `auto_vacuum = full` does.
+- **What you delete or change is overwritten** in the file. So something like another player's name is no longer in it after the next save. This is so for what your plugin itself deletes: in a file that another program made, text that was deleted there can still stand in free room until that room is used again.
 
 **Open it while the plugin starts.** The whole file is checked first. With `database: true` a plugin has 60 seconds until its own function is over, and 10 for everything later.
 
@@ -532,7 +533,7 @@ export default async ({ clock, database, draw, settings }) => {
 - **`?/2` with a whole number** gives a whole number: 7 becomes 3. Write `?/2.0`.
 - **One question for all rows** is much quicker than one for each. Ask when something has changed, and not at each drawing.
 - **Not allowed** are `attach`, `vacuum`, virtual tables, `begin` (there is `whole`), and every `pragma` but `table_info`, `index_list`, `index_info`, `user_version`, `page_count`, `freelist_count` and `quick_check`. `references` is a note and is not checked. A pattern for `like` has at most 100 letters.
-- **A row has at most 1 MB,** which is 1,000,000 bytes for all its texts together and a few of SQLite's own. A larger one is `"too much"`, and the error says "string or blob too big". "Change fewer rows at once" does not help then: divide the texts into several rows. A single text of more than 1,000,000 bytes is `"refused"` as a value, and so is a statement as long as that.
+- **A row has at most 1 MB,** which is 1,000,000 bytes for all its texts together and a few of SQLite's own. A larger one is `"too much"`, and the error says so: "a text or a row would have more than 1,000,000 bytes". Changing fewer rows at once does not help then: divide the texts into several rows. A single text of more than 1,000,000 bytes is `"refused"` as a value, and so is a statement as long as that.
 - **A text that is no valid UTF-8** can lie in a file that another program wrote. An answer with one is refused. `select distinct hex(name) from …` finds them, and `update … set name = null where hex(name) = ?` takes one away.
 
 ### When something goes wrong
@@ -824,6 +825,10 @@ test("two caps are worth 600 mesos", () => {
 ```
 
 - **`playBook(plugin, text)`** plays an answer book, a file that holds many messages with the drawing that has to follow each. LeafPeek's own plugins are tested so. **`await playBookInTurn(plugin, text)`** does the same for a plugin with files: it waits as `playInTurn` does, lays the files that the book names, and compares what the plugin left there. The system's own words in a notice such as "could not save the session: Is a directory" are not compared: `leftOut` of what it gives has them, for your test to look at.
+- **A book of a plugin with a database** needs its file's name: `await playBookInTurn(plugin, text, { database: { file: "scans.sqlite3" } })`. In a line of the book `database` has, for each table that changes, the rows that are `gone` and `new`, each with its rowid first. After each message all tables have to hold what the book has by then.
+  - **`laid`** of a line can put a database there first: `{"scans.sqlite3": {"database": {"schema": [the statements that make it], "rows": {table: [each row, with its rowid first]}}}}`. Triggers are made after the rows are in.
+  - **When your plugin's tables are others than the book's,** such as after you changed them, `asks` has for each table of the book a question that gives its rows from yours. Its first column is the row's number in the book, which has to be a whole one, or the question leaves it out. Then the rows are compared by what stands first after it, and their order counts only where that is alike. `made` makes the file's bytes of what the book lays.
+- **LeafPeek's own clock is not the computer's.** `ahead` in the first line of a book's run says by how many whole seconds the computer's is ahead. Then `clock.seconds()` is so much more than a state's `time`, as it is when LeafPeek runs, and just `ahead` from the start until the first state. Without it both are the same, and nobody notices when a plugin mixes them up.
 
 ## The kit's helpers
 

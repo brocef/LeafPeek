@@ -12,7 +12,7 @@
 // 8199f4d6a3eda47e7884b43200bb3ae0fe502ba241ab7e3a1af6da6387e2621a web/plugin-kit/src/database-opening.ts
 // c9faaf627a2aebebb02b40c400f3faafed6bd313b460fb17b219889e469eec9a web/plugin-kit/src/database-program.ts
 // 857c15ecc9256544c4018f66129308d151501eeb9c503b3be4b34d62103c485d web/plugin-kit/src/database-saving.ts
-// f2a6884a375c3fad92da3ff7aa3d44e32958742011fb9b6a9cfa69078362ea6b web/plugin-kit/src/database.ts
+// 3aace5642627f1c4a9e4095cfd7933d9f1edf4cacbbb4a9149a121ac581af5ca web/plugin-kit/src/database.ts
 // 5649aa29fddfa3691f98eaeba5fd068e7eec12d69b2ed90506d7fc512ec54bda web/plugin-kit/src/databases-on-disk.ts
 // 9de99af92fb9a0b2c137794633e29b51ea8564877dbfcb69a40fc111d474dca8 web/plugin-kit/src/described.ts
 // 4427d354d7f85b087f08caa9c558e1377fbab9c8f19e5d65b71a78effa29d3ac web/plugin-kit/src/equipment.ts
@@ -54,7 +54,7 @@
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// c1d31f8f1233245533828ebd3422b6251f0c720f286bec4a09e34a6d8b7ecaab the rest of this file
+// 3dd468d5396db109605ee5f8721f68a353265207db93a51b00de0bcd0dbd3a98 the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -1370,7 +1370,10 @@ function inWords$1({ kind, message }, name, { most, isFull }, from, isWithin) {
 	switch (kind) {
 		case "full": return isFull ? `${NO_ROOM_LEFT(name)}. close() and a new open() go back to what LeafPeek has, without those changes, and there rows can be deleted` : `there is no room for this: ${name} may have ${most.toLocaleString("en-US")} bytes now.${back} Delete rows that are no longer needed: the room that this frees is used again`;
 		case "too long": return `the statement took longer than 5 seconds, and was ended.${back} ${less}, or make an index for it`;
-		case "too much": return `${message.replace(/\. Ask for less at once$/, "")}.${back} ${less}`;
+		case "too much": {
+			const [what, helps = less] = message.split(/\. (?=[A-Z])/);
+			return `${what}.${back} ${helps}`;
+		}
 		case "over": return `${message}. What LeafPeek had taken before is kept. leafpeek.database.open opens it again`;
 		default: return message;
 	}

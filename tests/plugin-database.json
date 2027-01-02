@@ -151,7 +151,9 @@
       { "does": "ask", "sql": "with recursive m(x) as (select 1 union all select x + 1 from m limit 1500000) select count(y) as n from (select hex(zeroblob(150)) || x as y from m order by y desc limit -1 offset 1)", "kind": "too much" },
       { "does": "run", "sql": "create table a (b, c)" },
       { "does": "change", "sql": "insert into a values (hex(zeroblob(240000)), hex(zeroblob(240000)))", "gives": { "changed": 1, "last": 1 } },
-      { "does": "change", "sql": "insert into a values (hex(zeroblob(260000)), hex(zeroblob(260000)))", "kind": "too much" },
+      { "does": "change", "sql": "insert into a values (hex(zeroblob(260000)), hex(zeroblob(260000)))", "kind": "too much", "says": "database.change: a text or a row would have more than 1,000,000 bytes. Nothing of it was kept. Divide it into several rows" },
+      { "does": "whole", "steps": [{ "does": "change", "sql": "insert into a values (hex(zeroblob(260000)), hex(zeroblob(260000)))", "kind": "too much", "says": "more than 1,000,000 bytes. The whole was taken back. Divide it into several rows" }], "kind": "too much" },
+      { "does": "ask", "sql": "select hex(zeroblob(260000)) || hex(zeroblob(260000)) as b", "kind": "too much", "says": "a text or a row would have more than 1,000,000 bytes. Divide it into several rows" },
       { "does": "ask", "sql": "select count(*) as n from a", "gives": [{ "n": 1 }] }
     ] },
     { "what": "\"not saved\": the changes stay, and go with the next hand-over", "steps": [

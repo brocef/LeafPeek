@@ -3,7 +3,9 @@
 mod chance;
 mod earlier;
 mod evening;
+mod refused;
 mod situations;
+mod started_again;
 
 use types::Object;
 
@@ -17,8 +19,10 @@ fn settings(good_deal_percent: i64, bad_deal_percent: i64, lookback_days: i64) -
 pub fn runs() -> Result<Vec<Run>, String> {
     let mut runs = earlier::runs()?;
     runs.extend(situations::runs());
+    runs.extend(started_again::runs());
     runs.extend(chance::KEPT.iter().map(|&number| chance::evening(number)));
     Ok(runs)
 }
 
 pub use chance::evening as by_chance;
+pub use refused::{by_chance as refused_by_chance, runs as refused};

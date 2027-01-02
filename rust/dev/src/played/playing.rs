@@ -14,15 +14,18 @@ use types::{Json, Object};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Of {
     Market,
+    /// The same plugin on a database that refuses each visit of one shop.
+    Refused,
 }
 
 impl Of {
-    pub const ALL: [Self; 1] = [Self::Market];
+    pub const ALL: [Self; 2] = [Self::Market, Self::Refused];
 
     /// As the first line of the book has it.
     pub fn book(self) -> &'static str {
         match self {
             Self::Market => "plugin market",
+            Self::Refused => "plugin market refused",
         }
     }
 
@@ -30,20 +33,21 @@ impl Of {
     pub fn file(self) -> &'static str {
         match self {
             Self::Market => "market-played.jsonl.gz",
+            Self::Refused => "market-refused.jsonl.gz",
         }
     }
 
     /// The name of its folder among LeafPeek's plugins.
     pub fn plugin(self) -> &'static str {
         match self {
-            Self::Market => "market_analyzer",
+            Self::Market | Self::Refused => "market_analyzer",
         }
     }
 
     /// The folder that a `hello` names, which is only made up.
     pub fn folder(self) -> &'static str {
         match self {
-            Self::Market => "/leafpeek/plugin-data/market_analyzer",
+            Self::Market | Self::Refused => "/leafpeek/plugin-data/market_analyzer",
         }
     }
 }
@@ -53,7 +57,7 @@ pub const DATABASE: &str = "scans.sqlite3";
 /// What a message is told with, beside itself.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Beside {
-    /// The computer's clock from here on. A state sets it to its own time otherwise.
+    /// The computer's clock from here on. A state sets it otherwise, by its own time.
     pub clock: Option<f64>,
     /// What somebody else puts into the plugin's folder before: by its name null for what is taken away, `{"folder": true}`, or `{"database": …}`.
     pub laid: Object,
@@ -78,14 +82,18 @@ pub struct Playing {
     folder: Folder,
     /// The rows of a database that was laid.
     known: Option<Json>,
-    clock: Rc<Cell<f64>>,
+    /// The computer's.
+    pub(super) clock: Rc<Cell<f64>>,
+    /// Seconds that the computer's clock is ahead of LeafPeek's.
+    ahead: i64,
     log: Arc<Mutex<Vec<String>>>,
 }
 
 impl Playing {
-    pub fn new() -> Result<Self, String> {
-        let (clock, log) = Default::default();
-        Ok(Self { send: None, watched: None, folder: Folder::new("played")?, known: None, clock, log })
+    /// `ahead`: seconds that the computer's clock is ahead of LeafPeek's. LeafPeek's own begins at 0, so the computer's says just that until a state or a `clock` comes.
+    pub fn new(ahead: i64) -> Result<Self, String> {
+        let (clock, log) = (Rc::new(Cell::new(ahead as f64)), Arc::default());
+        Ok(Self { send: None, watched: None, folder: Folder::new("played")?, known: None, clock, ahead, log })
     }
 
     /// The plugin as it is when LeafPeek starts it.
@@ -123,7 +131,7 @@ impl Playing {
     /// Hands the plugin a message as the host does, and says what became of it. A `hello` starts it anew, on the folder as it is.
     pub fn tell(&mut self, beside: &Beside, message: &Json) -> Result<Became, String> {
         let kind = message.get("type").and_then(Json::text).unwrap_or_default();
-        let its_own = message.get("time").and_then(Json::number).filter(|_| kind == "state");
+        let its_own = message.get("time").and_then(Json::number).filter(|_| kind == "state").map(|time| time + self.ahead as f64);
         if let Some(clock) = beside.clock.or(its_own) {
             self.clock.set(clock);
         }

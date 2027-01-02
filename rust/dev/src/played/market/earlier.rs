@@ -132,6 +132,17 @@ fn shown(state: &Json, before: &Whereabouts, last_picture: Option<f64>) -> Optio
     Some(Some(shown))
 }
 
+/// The settings as a host hands them over. It takes none beyond the limits of plugin.yaml, where some of those tests chose one: the nearest that it takes is in its place.
+fn allowed(settings: &Object) -> Object {
+    let within = |name: &str, value: i64| match name {
+        "good_deal_percent" => value.clamp(-100, 0),
+        "bad_deal_percent" => value.clamp(0, 1000),
+        "lookback_days" => value.clamp(1, 30),
+        _ => value,
+    };
+    settings.iter().map(|(name, value)| (name, value.whole().map_or_else(|| value.clone(), |whole| within(name, whole).into()))).collect()
+}
+
 /// One evening while it is put together.
 struct Making {
     writing: Writing,
@@ -159,7 +170,7 @@ impl Making {
             "event" => self.at.since = message.get("event")?.get("data")?.get("since").and_then(Json::number),
             "settings" => {
                 let mut all = settings(-10, 10, 7);
-                all.update(message.get("settings")?.object()?.clone());
+                all.update(allowed(message.get("settings")?.object()?));
                 self.writing.beside().clock = Some(at);
                 self.writing.message(send::settings(all));
             }
@@ -173,7 +184,7 @@ impl Making {
     }
 }
 
-fn run(name: &str, begun: &Json, lines: &[Json]) -> Option<Run> {
+pub fn run(name: &str, begun: &Json, lines: &[Json]) -> Option<Run> {
     let start = lines.first()?.get("at")?.number()?;
     let mut writing = Writing::new(Of::Market, name);
     writing.beside().clock = Some(start);
@@ -191,16 +202,15 @@ fn run(name: &str, begun: &Json, lines: &[Json]) -> Option<Run> {
     Some(making.writing.done())
 }
 
+/// The evenings of such a book of Python's, each with its name, its first line and its messages.
+pub fn evenings(file: &Path, kind: &str) -> Result<Vec<(String, Json, Vec<Json>)>, String> {
+    let lines = crate::book::lines(file, kind)?.iter().map(|line| Json::parse(line)).collect::<Result<Vec<_>, _>>()?;
+    let evenings = lines.chunk_by(|_, next| next.get("evening").is_none()).filter_map(<[Json]>::split_first);
+    Ok(evenings.map(|(begun, steps)| (begun.get("evening").and_then(Json::text).unwrap_or_default().to_owned(), begun.clone(), steps.to_vec())).collect())
+}
+
 pub fn runs() -> Result<Vec<Run>, String> {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../books/market.jsonl.gz");
-    let lines = crate::book::lines(&file, "market")?.iter().map(|line| Json::parse(line)).collect::<Result<Vec<_>, _>>()?;
-    let mut found = Vec::new();
-    for evening in lines.chunk_by(|_, next| next.get("evening").is_none()) {
-        let Some((begun, steps)) = evening.split_first() else { continue };
-        let name = begun.get("evening").and_then(Json::text).unwrap_or_default();
-        if name != LEFT_OUT {
-            found.push(run(&format!("before: {name}"), begun, steps).ok_or(format!("{name}: a message has another form than is known here"))?);
-        }
-    }
-    Ok(found)
+    let evenings = evenings(&file, "market")?.into_iter().filter(|(name, ..)| name != LEFT_OUT);
+    evenings.map(|(name, begun, steps)| run(&format!("before: {name}"), &begun, &steps).ok_or(format!("{name}: a message has another form than is known here"))).collect()
 }

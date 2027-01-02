@@ -1,4 +1,5 @@
 // Plays an answer book: the messages of many runs, each with what the plugin drew. rust/dev/src/changes.rs reads the same form.
+import { type BookDatabase, DatabaseOfRun } from "./book-database.js";
 import { BookFolder } from "./book-files.js";
 import type { Plugin } from "./leafpeek.js";
 import { withoutOldRows } from "./old-rows.js";
@@ -110,12 +111,16 @@ interface Line {
   answer?: unknown;
   /** In a run's first line: whether it is in a web page. */
   web?: boolean;
+  /** In a run's first line: whole seconds that the computer's clock is ahead of LeafPeek's own. */
+  ahead?: number;
   date?: string;
   clock?: number;
   /** What somebody else puts into the plugin's folder before the message, by the files' names. */
   laid?: Fields;
   /** The files that change through the plugin, in the same form. */
   files?: Fields;
+  /** Of the plugin's database, for each table that changes: the rows that are `gone` and `new`, each with its number first. */
+  database?: unknown;
   log?: string[];
 }
 
@@ -125,6 +130,12 @@ type Given = Omit<With, "where" | "date" | "files"> & {
   sha256?: (text: string) => string;
   /** Changes each answer of the plugin before it is compared, for a book that is older than the forms in which the kit answers. Only LeafPeek's own tests use it. */
   turned?: (answer: Fields) => Fields;
+};
+
+/** What a book of a plugin that waits for something is played with. */
+type GivenInTurn = Given & {
+  /** For a book that tells of the plugin's database: where its rows are to be found. */
+  database?: BookDatabase;
 };
 
 /**
@@ -158,32 +169,39 @@ function withBooksWords(book: unknown, now: unknown, tells: (at: string, book: s
 }
 
 /** Why a line cannot be played by this function, or nothing. */
-function unplayable(line: Line, inTurn: boolean): string | undefined {
-  if ("database" in line) return "has database: a book with a database cannot be played yet";
+function unplayable(line: Line, inTurn: boolean, database: BookDatabase | undefined): string | undefined {
+  const told = "database" in line || Object.values(line.laid ?? {}).some((what) => isFields(what) && "database" in what);
+  if (told && !inTurn) return 'has a database: playBook waits for nothing, and a plugin with a database does. Use: await playBookInTurn(plugin, text, { database: { file: "scans.sqlite3" } }), with the name of its file';
+  if (told && !database) return 'has a database: playBookInTurn needs to know which file of the plugin it is, as in { database: { file: "scans.sqlite3" } }';
   const files = inTurn ? undefined : ["laid", "files"].find((name) => name in line);
   return files && `has ${files}: playBook waits for nothing, and a plugin with files does. Use: await playBookInTurn(plugin, text)`;
 }
 
 /** Plays a book, and hands out each promise that has to be kept before it goes on. There are some only with `inTurn`. */
-function* played(plugin: Plugin | PluginFile, text: string, { sha256, turned, ...given }: Given, inTurn: boolean): Generator<Promise<unknown>, PlayedInTurn, void> {
+function* played(plugin: Plugin | PluginFile, text: string, { sha256, turned, database: ofDatabase, ...given }: GivenInTurn, inTurn: boolean): Generator<Promise<unknown>, PlayedInTurn, void> {
   const [first = "", ...lines] = text.split("\n").filter((line) => line !== "");
   const head = JSON.parse(first || "null") as Fields | null;
   if (head?.format !== 1) throw new Error("this is no answer book of format 1");
   const found: PlayedInTurn = { runs: 0, messages: 0, different: [], leftOut: [] };
   let [run, stage, folder]: [string | undefined, Stage | undefined, BookFolder | undefined] = [undefined, undefined, undefined];
+  let rows: DatabaseOfRun | undefined, ahead = 0;
   let [state, answer]: unknown[] = [null, null];
   for (const [at, one] of lines.entries()) {
     const line = JSON.parse(one) as Line;
     const number = at + 2;
     if (line.run === undefined || line.given === undefined || line.answer === undefined) throw new Error(`line ${number} lacks run, given or answer`);
-    const wrong = unplayable(line, inTurn);
+    const wrong = unplayable(line, inTurn, ofDatabase);
     if (wrong) throw new Error(`line ${number} ${wrong}`);
     if (line.run !== run || !stage || !folder) {
       run = line.run;
       found.runs += 1;
       stage = new Stage(plugin, { ...given, where: line.web === true ? "page" : "program" });
-      folder = new BookFolder(stage);
-    }
+      folder = new BookFolder(stage, ofDatabase?.file);
+      rows = ofDatabase && new DatabaseOfRun(stage, ofDatabase);
+      ahead = line.ahead ?? 0;
+      if (!Number.isSafeInteger(ahead)) throw new Error(`line ${number} has an ahead that is no whole number`);
+      stage.seconds = ahead; // LeafPeek's own clock begins at 0, and the plugin may look at the computer's while it starts
+    } else if (line.ahead !== undefined) throw new Error(`line ${number} has ahead, which belongs into the first line of a run`);
     found.messages += 1;
     const message = changed(state, line.given) as ToPlugin;
     if (message.type === "state" || message.type === "now") state = message;
@@ -194,8 +212,11 @@ function* played(plugin: Plugin | PluginFile, text: string, { sha256, turned, ..
     if (line.answer !== null && checksum === undefined) expected = unpacked((answer = changed(answer, line.answer)));
     if (found.different.at(-1)?.run === run) continue;
     try {
-      folder.lays(line.laid ?? {});
+      const laid = Object.entries(line.laid ?? {}), isDatabase = (name: string): boolean => rows !== undefined && name.endsWith(".sqlite3");
+      folder.lays(Object.fromEntries(laid.filter(([name]) => !isDatabase(name))));
+      for (const [name, what] of laid) if (isDatabase(name)) yield rows!.lays(name, what);
       folder.changes(line.files ?? {});
+      if (line.database !== undefined) rows!.changes(line.database);
     } catch (error) {
       throw new Error(`line ${number}: ${(error as Error).message}`);
     }
@@ -203,8 +224,8 @@ function* played(plugin: Plugin | PluginFile, text: string, { sha256, turned, ..
     let now: unknown;
     try {
       const told = unpacked(message) as ToPlugin;
-      // A book names the clock where it is another than the time of the state
-      stage.seconds = line.clock ?? (told.type === "state" || told.type === "now" ? told.time : stage.seconds);
+      // A book names the clock where it does not go along with the time of the state
+      stage.seconds = line.clock ?? (told.type === "state" || told.type === "now" ? told.time + ahead : stage.seconds);
       if (inTurn && !stage.running && told.type !== "hello") stage.tell({ type: "hello", settings: given.settings, development: given.development });
       if (inTurn && stage.running?.starting && told.type !== "hello") yield stage.running.starting;
       now = stage.tell(told);
@@ -231,7 +252,9 @@ function* played(plugin: Plugin | PluginFile, text: string, { sha256, turned, ..
       if (!isFields(now)) return "answer: nothing was drawn";
       return sha256(textForChecksum(now)).startsWith(checksum) ? log : `answer: another checksum; now ${JSON.stringify(now)}`;
     })();
-    if (why) found.different.push({ line: number, run, why });
+    let inDatabase: string | undefined;
+    if (!why && rows && (line.database !== undefined || rows.hasChanged)) yield rows.compared(difference).then((its) => { inDatabase = its; });
+    if (why ?? inDatabase) found.different.push({ line: number, run, why: (why ?? inDatabase)! });
   }
   for (const what of ["runs", "messages"] as const) if (head[what] !== undefined && head[what] !== found[what]) throw new Error(`the book's first line says ${head[what]} ${what}, and it has ${found[what]}`);
   return found;
@@ -240,7 +263,8 @@ function* played(plugin: Plugin | PluginFile, text: string, { sha256, turned, ..
 /**
  * Plays every run of a book with the plugin. `text`: the whole book, unpacked. One whose first line says how many `runs` and `messages` it has is refused where it has others.
  *
- * The clocks are the book's: `seconds` says the time of the last state, unless a line names another. Numbers are compared as numbers, so 1.0 is 1. It waits for nothing, so a book of a plugin with files is for `playBookInTurn`.
+ * The clocks are the book's: `seconds` says the time of the last state, unless a line names another. Numbers are compared as numbers, so 1.0 is 1. It waits for nothing, so a book of a plugin with files or a database is for `playBookInTurn`. A run's first line can say how many
+ * seconds the computer's clock is `ahead` of LeafPeek's own: then `seconds` is so much more than the time of the last state, and just that before the first one.
  */
 export function playBook(plugin: Plugin | PluginFile, text: string, given: Given = {}): PlayedBook {
   const { value, done } = played(plugin, text, given, false).next();
@@ -250,12 +274,14 @@ export function playBook(plugin: Plugin | PluginFile, text: string, given: Given
 }
 
 /**
- * As `playBook`, for a plugin that waits for something, as one with files does: gives it a message only when it is done with the one before.
+ * As `playBook`, for a plugin that waits for something, as one with files or a database does: gives it a message only when it is done with the one before.
  *
  * It lays the files that the book lays into the plugin's folder, and after each message compares what lies there with the book: in `.json` the value counts, and in `.jsonl` that of each line, but lines that were laid there stay as
  * they are to the letter. Rows from before there were parts, in an answer of the book, count as the parts that LeafPeek makes of them. The system's own words in a notice about a file do not count, and `leftOut` has them.
+ *
+ * With `database` it does the same for the rows of the plugin's database: it lays those that the book lays, and after each message that changed something all tables have to hold what the book has by then. Numbers compare by their value.
  */
-export async function playBookInTurn(plugin: Plugin | PluginFile, text: string, given: Given = {}): Promise<PlayedInTurn> {
+export async function playBookInTurn(plugin: Plugin | PluginFile, text: string, given: GivenInTurn = {}): Promise<PlayedInTurn> {
   const playing = played(plugin, text, given, true);
   for (let step = playing.next(); ;) {
     if (step.done) return step.value;
