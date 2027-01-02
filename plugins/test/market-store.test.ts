@@ -302,6 +302,7 @@ describe("one visit alone is refused", () => {
   test("it is dropped and told, the next shop has a number of its own, and the others are written", async () => {
     const folder = await laid(REFUSED), game = await Game.start(folder);
     await game.look(shop("Seller B", [["Garnet", 5]]), 2);
+    expect([game.visits.open!.seller, game.visits.open!.number]).toEqual(["Seller B", null]);
     await game.look(other(10), 2);
     await game.look(shop("Seller B", [["Garnet", 5]]), 2);
     await game.close(ANOTHER);
@@ -769,6 +770,18 @@ describe("what single rows say", () => {
     };
     expect(left("Scania")).toEqual([[ME, "Bera"], [OTHER, "Scania"], [OTHER, null], [ME, "Scania"]]);
     expect(left(null)).toEqual([[OTHER, "Scania"], [OTHER, null], [ME, null]]);
+  });
+
+  /** The first record knows of more than the second, or has more stored than both know. */
+  test.each([["it knows of 4, and 2 are stored", 4, 2, [3]], ["it knows of 6, and 2 are stored", 6, 2, [4]], ["6 are stored", 2, 6, []], ["as many are stored as sold", 2, 5, []]] as const)("sales of an evening in an old store: %s", async (_, knows, stored, pieces) => {
+    const opening = START - 100, visit = (id: number, started: number): string => `insert into visit(id, seller, world, started, seen, finished, own, title) values (${id}, 1, 1, ${started}, ${started + 1}, 1, 1, 'Wares')`;
+    // The first is a later part: it began long after the opening, and knows that by 5 seconds otherwise
+    const folder = await laid(`insert into seller(name) values ('${ME}'); insert into world(name) values ('Scania'); insert into seller_world values (1, 1); insert into item(name, category) values ('Opal', 'Etc')`, visit(1, opening + 50), visit(2, opening + 60),
+      `insert into counted values (1, ${opening + 5}, '[["Opal", 800.0, ${knows}]]'), (2, ${opening}, '[["Opal", 800.0, 2]]')`, `insert into sale values (1, 5, 1, 1, 800, ${stored})`, `insert into place values (1, 1, '[[1, "Opal", 800, 1, 7, 0, 0]]'), (2, 1, '[[1, "Opal", 800, 1, 7, 0, 0]]')`);
+    const game = await Game.start(folder);
+    await game.look(own(4), 4);
+    await game.goodbye();
+    expect(await folder.asked("select pieces from sale where visit = 3")).toEqual(pieces.map((one) => [one]));
   });
 
   /** The first record's sale of 2 is left out where it is of the same evening. Else all that sold since the opening and that nobody has stored is found: 2 and 3. */

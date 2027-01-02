@@ -49,7 +49,7 @@ class ItemNumbers {
       () => ["insert into item(name, number, category, spot) values (?, ?, ?, ?)", [name, id, category, SpotPrices.of(name, this.#items).from]]);
   }
 
-  /** The same for a check or a slot, of which the store never had the category: the first item with that name and number. */
+  /** The same for a check or a slot, of which the store never had the category: the first item with that name and number. One that is in no row yet is added without a category, and the row's own item comes beside it. */
   like({ name, id }: Pick<Row, "name" | "id">): number {
     const [its] = this.#db.ask<{ id: number }>("select id from item where name = ?1 and ifnull(number, -1) = ifnull(?2, -1) order by id limit 1", [name, id]);
     return its?.id ?? this.of({ name, id, category: null });

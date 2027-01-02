@@ -795,6 +795,7 @@ Written out when 6a is merged. What can be seen now:
 - **Rust tests:** `reading.rs`, and the rest of `unnamed_store.rs`.
 - **What is asked anew and what is kept:** Rust keeps names and worlds in memory, and reads them again when another program wrote. Here only this program writes. Whether anything has to be kept at all, the time at the end of step 7 says.
 - **An item that no record has any more** can stay in the table `item`: one picture misread a name, and the next write of the visit no longer has it. No question may show an item without an offer, a look or a sum.
+- **An item can stand there twice,** once without its category: a place or a description can name it before it is among the visit's rows, and neither says the category. Places and descriptions are asked by name and number alone. What the page shows as an item's category has to come from rows, never from the first item of that name.
 - **From the comparison of step 2** (2027-01-02):
   - `stack_was` is not ported as a question: `offer.was` has the old price of throwing stars, worked out once as the visit is written. Laid stores of the book come over with that price, where the book's rows have what was stored (`STARS` in `market-new-form.test.ts` counts them).
   - These questions could be asked only of Rust's own code, over the kept rows: `previous`, `earlier`, `had`, `counts`, `listing_count`. That the plugin asks them rightly shows here. `counts` adds `total`; `previous` has to find nothing where the last visit is gone.

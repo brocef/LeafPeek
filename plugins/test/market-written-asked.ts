@@ -23,6 +23,15 @@ const read = (table: string, rows: Rows): Rows => (table === "counted" ? rows.ma
 /** All tables of a store, in the old form. */
 export const tablesOf = (db: Pick<Database, "ask">): Record<string, Rows> => Object.fromEntries(Object.entries(OLD_ROWS).map(([table, question]) => [table, read(table, db.ask(question).map((row) => Object.values(row)))]));
 
+const ROWS = ["offer", "sale", "looked"] as const;
+/** What the old form does not have, and no answer of Rust's shows: visits whose columns do not say what their rows do, and rows whose numbers do not run from 1 on. Empty when all is right. */
+export const disagreeing = (db: Pick<Database, "ask">): unknown[] => [
+  ...db.ask(`select v.id, v.last, v.reads, v.certain from visit v left join slot s on s.visit = v.id group by v.id
+    having v.last is not ifnull(max(s.slot), 0) or v.reads is not count(s.item) or v.certain is not ifnull(min(s.certain), 1)`),
+  ...ROWS.flatMap((table) => db.ask(`select '${table}' as rows, visit from ${table} group by visit having min(n) <> 1 or max(n) <> count(*)`)),
+  ...db.ask("select unnamed from unnamed_offer group by unnamed having min(n) <> 1 or max(n) <> count(*)"),
+];
+
 /** The questions with Rust's rows as `OLD_ROWS` gives them. */
 export const inTheirForm = ({ name, lines }: Book): Book => ({
   name,
@@ -46,6 +55,8 @@ export function writtenRun(db: Database): Playing {
   };
   /** The tables that Rust tells of, and whichever else changed here. */
   const changed = (asked: Record<string, unknown>): Record<string, Rows> => {
+    const wrong = disagreeing(db);
+    if (wrong.length > 0) throw new Error(`the rows do not agree: ${JSON.stringify(wrong)}`);
     const now = tablesOf(db), its = Object.entries(now).filter(([table, rows]) => table in asked || JSON.stringify(rows) !== JSON.stringify(before[table]));
     before = now;
     return Object.fromEntries(its);
