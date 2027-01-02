@@ -239,7 +239,7 @@ Four rules say when a slot may have changed unseen: `Pointing` (more than one sl
 
 ## 6. What binds a design
 
-- **Older plugins.** The protocol is at 1 (`types/protocol.rs:31`). Design 7.3 says that a plugin made with an older kit ignores a new field of the state, but fails on one of a value. **Today's code does not show that:** both the kit (`kit/fields.ts:39`) and Rust (`types/record.rs:185`) let an unknown field pass. Rust fails on a field that is missing. Older kits were not looked at.
+- **Older plugins.** The protocol is at 1 (`types/protocol.rs:31`). Design 7.3 says that a plugin made with an older kit ignores a new field of the state, but fails on one of a value. **Today's code does not show that:** both the kit (`kit/fields.ts:39`) and Rust (`types/record.rs:185`) let an unknown field pass. Rust fails on a field that is missing. The sentence fits the kit for Python, which ended with version 0.3 (doc, `docs/plugins.md:1133`).
 - **The answer books** hold what version 0.3 answered, and are closed. `engine.jsonl.gz` has 1,172 cases, among them 201 for the state, 224 for world and channel, 120 for the learner and 1 for `Pointing`. Another answer must be named in `rust/dev/src/otherwise.jsonl` with its reason (386 lines today).
 - **Lists of observations are replayed** without pictures in `web/proof/engine.rs:245`, `rust/engine/tests/own_rules.rs`, `rust/engine/tests/glance.rs` and `rust/dev/src/played/seen.rs`. They call `GameState::observe` with readings and `Beside { again, unseen, unneeded }`.
 - **Other books play whole evenings** of the Market Analyzer and the Tracker, message by message. A covered row that is filled in would change what these count.
@@ -259,11 +259,89 @@ Four rules say when a slot may have changed unseen: `Pointing` (more than one sl
 - A slot that the hand covers in part can have a `name` but no `could_be`.
 - **Two more rules of memory come with it:** in the Tracker an uncertain place keeps what it had until the tab closes, and Party Quester gets three cases in which a place is unchanged.
 
-## 7. Not settled by reading
+## 7. The border between the core and plugins today
+
+The owner's measure: plugins can be worked on while the core is rebuilt.
+
+### What a plugin sees of the core
+
+| What | Where | What of the core shows through |
+|---|---|---|
+| Messages, as lines of JSON | `types/protocol/send.rs`, `types/protocol.rs`; the kit's side `kit/messages.ts` | `state` or `now`, `event`, `hello`, settings |
+| Values | `kit/values.ts` | The readers' own lists: null for a covered row, `covered`, `could_be`, `text_in_view`, `scroll_position` |
+| Names of panels, readers and values | `kit/panels.ts`, written by a command from the core's lists | One name for each reader, such as `exp_text` and `level_badge` |
+| Areas with a reason | `kit/messages.ts:32` | Pixels of the picture; the readers' reasons, also `not_needed` |
+| Unread parts | `kit/messages.ts:43` | Reader, part, code, facts, place |
+| Times | `kit/messages.ts:53` | When pictures were taken, and which were sent again |
+| Helpers, tables, settings, files, database | `kit/leafpeek.ts:16` | Helpers see nothing but states and events |
+
+- **A plugin gets the values and unread parts of the panels that it names** under `reads`, and the areas of all (`host/plugins/portion.rs:1`).
+- **There is no name for "what is known"** apart from what a reader gave. The value in the message is the reader's value.
+
+### Where a plugin depends on how the core works
+
+Two questions for each. **Inside:** does it break if the core's state is rebuilt and the messages stay as they are? **Filled in:** does it break if known parts are put into today's values, such as a covered slot with its old name?
+
+| Plugin | It relies on | Where | Inside | Filled in |
+|---|---|---|---|---|
+| Party Quester | A slot with a `name` that has look-alikes is under the mouse now | `plugins/party_quester/stacks.ts:294` | no | **yes:** a kept name looks like the mouse staying there, and its own rules for a moved stack are passed over |
+| Party Quester | Null, `covered` and `could_be` tell covered, unknown and "one of" apart | `plugins/party_quester/stacks.ts:306` | no | **yes** |
+| Party Quester, Tracker | `inventory` and `inventory_part` are of one look; each look comes once | `plugins/party_quester/index.ts:95`, `plugins/progression_tracker/looks.ts:73` | no, if times keep their meaning | yes, if an old slot has the new time |
+| Tracker | A slot without a name and not surely in view was not read, so it keeps its own memory | `plugins/progression_tracker/looks.ts:107` | no | **yes:** a covered stack would count as seen now, with its old number |
+| Tracker | A shop is open while an area has its name | `plugins/progression_tracker/looks.ts:67` | no | only if areas are kept too |
+| Tracker | Rows 15 and 166 of the scroll bar are a tab's top and end | `plugins/progression_tracker/bag/places.ts:36` | no | no |
+| Tracker | `exp_text` and `level_badge` with an empty reason; an EXP that is `visible` but old was refused | `panel.ts:181`, `tracker.ts:293` in `plugins/progression_tracker/` | no, if refused values still show so | yes, if `visible` changes its meaning |
+| Debugger | Covered parts are null, so that its own memory fills them | `plugins/debugger/memory.ts:82` | no | **yes:** old is drawn as read now |
+| Debugger | Every reader's parts, codes and facts, in words of its own | `plugins/debugger/unread.ts:51` to `77` | no | no; a new code gets general words |
+| Debugger | Which values a picture between may replace | `plugins/debugger/between.ts:76` | no, if `now` stays | yes |
+| Market Analyzer | Null rows were not read: sales, checks and ties count read rows alone | `market/rows.rs:130`, `market/analyzer/checking.rs:75` | no | **yes:** wrong sales and ties |
+| Market Analyzer | `covered`, `text_in_view` and `price_end_covered` say what lies over the list | `market/analyzer/checking.rs:77`, `shop.rs:155`, `:182` | no | **yes** |
+| Market Analyzer | Codes: `coin_hidden`, and those of descriptions | `market/analyzer/window_name.rs:145`, `market/under_mouse.rs:39`, `:165` | no, if the codes stay | no |
+| Market Analyzer | Two looks that agree, by `looked_at` | `market/analyzer.rs:457`, `market/analyzer/checking.rs:67` | no, if times keep their meaning | yes, if an old row has the new time |
+| Market Analyzer | Places in pixels: rows 40 apart, the mouse's two points, `mouse` | `market/analyzer/checking.rs:39` to `63` | no | no |
+| Market Analyzer | Item pictures in `dragged_item`, compared from look to look | `market/to_sell.rs:112` | no | yes, if kept over looks |
+| Market Analyzer in Rust | Code of the reader itself: item tables, and `name_box` for letters of a name | `market/analyzer/window_name.rs:17`, `market/Cargo.toml` | **yes, while building:** it is compiled with the reader and, by `helpers`, with the engine | no |
+
+- **The three plugins in TypeScript use the kit alone.** Nothing in them names a part of the engine. So a rebuilt state behind unchanged messages breaks none of them.
+- **The Development plugin** reads no values, but is compiled with the host (`rust/development/src/panel.rs:4`).
+- **Of the 17, six would break by filling in,** and six more depending on what becomes of times, areas and `visible`. Their own memories need gaps to show as gaps.
+- **Hidden in the values are the readers' rules.** Another reader for the inventory that could not tell "covered" from "unknown" would change what plugins count.
+
+### Code that stands twice, in Rust and in the kit
+
+| Helper | Rust, lines | Kit, lines |
+|---|---|---|
+| `covered` | 127 | 112 |
+| `RememberedShop` | 642 | 557 |
+| `ShopSlots` | 263 | 249 |
+| Shop's window, points of the mouse | 77 | 26 |
+| `Presence` | 169 | 163 |
+| `RateTracker`, `OwnRate` | 100 | 94 |
+| `Stretches` | 84 | 90 |
+| World and channel in words | 12 | 17 |
+
+- `rust/books/helpers.jsonl` holds both to equal answers, so a change is made twice.
+- **In Rust only the Market Analyzer uses** `covered`, `RememberedShop` and `ShopSlots`. They lie in one package with the engine's own helpers (`helpers/lib.rs:31`).
+- The Market Analyzer itself stands twice until its move ends.
+
+### Versions
+
+- **The protocol** has the number 1, sent in `hello` (`types/protocol/send.rs:11`).
+- **The kit** has the number 1 too (`kit/manifest.ts:4`, `host/plugins/package.rs:19`). A manifest names it, and a LeafPeek with a lower one refuses the plugin. It grows only when something goes or changes its meaning, not when something is added (`docs/plugins.md:91`).
+- **Filling old parts into today's values changes their meaning,** and so would raise it by that rule.
+- **The kit comes with LeafPeek,** not with the plugin (`page/plugins/files.ts:41`), so all plugins on a page have the same one.
+- **Values have no version.** What is newer is asked for with `in` (`docs/plugins.md:93`).
+- **Tests hold the kit's types to what the core sends,** by messages that `cargo dev kit-states` writes.
+
+### Where one waits for the other already
+
+The plugins' part of the full item table. Its rules for an uncertain item are in the Tracker and Party Quester alone, since the core does not keep what it knew (doc, the item's request).
+
+## 8. Not settled by reading
 
 1. Whether the arrows or the button of the player's shop also stand in other windows, and what a search for them in the whole picture costs.
 2. What the hand's search costs without row 2.
 3. How much longer a state with slot pictures takes on its way to a plugin.
-4. Whether any plugin made with an older kit is in use, and what it does with a new field in a value.
+4. Whether anybody has a plugin that speaks the messages itself, in another language, and how it takes a new field.
 5. How often `Pointing` names a slot that a stage working from values alone would not. One case in the books is too few to tell.
 6. What it costs to look for the Cash Shop in every picture. Today that is done only where it can end a known world.
