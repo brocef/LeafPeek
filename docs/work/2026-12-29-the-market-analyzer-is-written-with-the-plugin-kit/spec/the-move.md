@@ -149,8 +149,16 @@ All four with a year's records are measured too, without a limit. If a limit fai
 | "full", at the hand-over | leaves the database open: it can be read, so prices stay right, but nothing can be changed or deleted in it. New visits wait as above; the kit tries again | the same | what waits or was not handed over, if the page is closed |
 | "not saved" | goes on; the kit tries again | how many are not saved | the same |
 | "over": the file was changed by others, or SQLite broke | shows no market values, opens it again after the drawing, looks for each waiting visit by number and start, brings it up to date or adds it | that the records cannot be read now | nothing, while the page stays open |
-| "too long", "too much" | leaves the value out and asks again after 10 seconds; a visit waits as above | that the records cannot be read now, or how many are not saved | as above, for a visit |
+| "too long", "too much" | leaves the value out and asks again after 10 seconds; a visit waits as above, but not for ever (below) | that the records cannot be read now, or how many are not saved | as above, for a visit, or one that is given up |
 | "refused", for one visit | drops it and writes the others | that it could not be saved | that visit |
+
+**A visit that alone takes "too long" or "too much" is given up at last,** or it would keep all behind it from being written:
+
+- It was tried three times, 10 seconds apart, and fails once more.
+- At that same time a visit or a look behind it can be written. If none can, all wait on. The cause can pass by itself, and then all are written in their order.
+- It counts as lost, and the plugin's log says so.
+- It cannot wait on while others pass it. It would get a higher number than they have, a later visit would be compared with the wrong one, and sales would be stored twice.
+- "full" never gives anything up.
 
 **Started anew while a shop is open,** after a failure or because much memory was used: the shop gets a second record, as with Rust after a new start. The number of visits is one higher, and no price changes.
 

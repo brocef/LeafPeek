@@ -68,8 +68,8 @@ export class Records {
   #unsaved: { readonly when: number; readonly why: Trouble } | null = null;
   /** When it was opened last, or was tried to be. */
   #tried = -Infinity;
-  /** What took too long or too much memory last, and how many times one after the other. */
-  #stuck: { readonly what: One["what"]; readonly times: number } | null = null;
+  /** How many times each took too long or too much memory since the last one that could be written. */
+  readonly #tries = new Map<One["what"], number>();
   /** What was dropped and did not come again. */
   #lost: One["what"][] = [];
   #isClosed = false;
@@ -179,8 +179,8 @@ export class Records {
 
   /** Writes all that waits, up to the first that has to wait on. */
   #writes(db: Database): void {
-    /** One that is passed over, to see whether one behind it can be written. It still waits. */
-    let passed: One | null = null;
+    /** Those that are passed over, to see whether one behind them can be written. They still wait. */
+    const passed: One[] = [];
     for (const one of [...this.#waits]) {
       try {
         this.#write(db, one);
@@ -189,8 +189,8 @@ export class Records {
         if (why === "over") return this.#ends();
         if (why === "full" || why === "too long" || why === "too much") {
           this.#refused = { when: this.#now, why };
-          if (why === "full" || passed || !this.#isStuck(one)) return;
-          passed = one;
+          if (why === "full" || !this.#isStuck(one)) return;
+          passed.push(one);
           continue;
         }
         this.#drops(one, String(error));
@@ -198,17 +198,19 @@ export class Records {
       }
       this.#waits = this.#waits.filter((other) => other !== one);
       // A note or a channel is so small that it says nothing of the rest
-      if (passed && (one.does === "visit" || one.does === "look")) {
-        this.#drops(passed, `it alone is refused: "${this.#refused?.why ?? ""}"`);
-        [passed, this.#refused, this.#stuck] = [null, null, null];
-      }
+      if (one.does === "note" || one.does === "channel") continue;
+      // Later ones are there now. Those that are passed over cannot wait on: with a higher number they would be compared with a visit that came after them, and sales would be stored twice
+      for (const its of passed.splice(0)) this.#drops(its, `it takes too long or too much memory, and one after it did not: "${this.#refused?.why ?? ""}"`);
+      this.#refused = null;
+      this.#tries.clear();
     }
   }
 
-  /** Whether this was tried often enough, one time after the other. */
+  /** Counts one more try, and says whether there were enough. */
   #isStuck({ what }: One): boolean {
-    this.#stuck = { what, times: this.#stuck?.what === what ? this.#stuck.times + 1 : 1 };
-    return this.#stuck.times > TRIES;
+    const times = (this.#tries.get(what) ?? 0) + 1;
+    this.#tries.set(what, times);
+    return times > TRIES;
   }
 
   #drops(one: One, why: string): void {

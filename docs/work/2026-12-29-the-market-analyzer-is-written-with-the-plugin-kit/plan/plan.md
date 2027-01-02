@@ -718,7 +718,7 @@ What holds 6a to Rust instead:
 | The kit says | What `Records` does |
 |---|---|
 | "full", "too long", "too much" at a change | that one and all after it wait, in order. Tried again after 10 seconds |
-| "too long" or "too much" for one thing alone | after three more tries what is behind it is tried. If a visit or a look of those can be written, the first is dropped and counted as lost. Else all waits on |
+| "too long" or "too much" for one thing alone | each one's tries are counted. After three, what is behind it is tried in the same moment. If a visit or a look of those can be written, those before it are dropped and counted as lost. Else all waits on |
 | "full" at the hand-over | nothing is given up. The next change says "full" too, and waits. `saved()` is asked again every 10 seconds |
 | "not saved" | the same, and changes go on |
 | "over" | what is not saved goes back before what waits, in the order in which it was written. The file is opened again after the drawing, at once, but not twice within 10 seconds. The notes on stocked shops are told anew (`toldLate`), then all is written |

@@ -978,6 +978,41 @@ describe("one visit alone takes too much", () => {
     }
   });
 
+  test("a shop that stays open and could be written meanwhile has its three tries again", async () => {
+    const folder = new Folder(), game = await Game.start(folder), Large = shop(OTHER, [["Opal", 10]], { title: "Large" }), refuses = (): void => { game.refusesTitle = { title: "Large", what: "too much" }; };
+    refuses();
+    await game.look(Large, 45); // tried at once and 2 times more
+    game.refusesTitle = null;
+    await game.look(Large, 24); // written, and a second later it is handed over
+    expect([(await folder.visits()).length, game.records.lost]).toEqual([1, 0]);
+    refuses();
+    await game.look(Large, 24);
+    await small(game);
+    await game.show(null, AGAIN);
+    await game.show(null, 1);
+    expect([(await folder.visits()).length, game.records.lost, game.records.trouble]).toEqual([1, 0, "too much"]);
+  });
+
+  const large = (count: number): Shown => shop("Seller D", [["Garnet", count]], { title: "Large" });
+
+  test("two that take too much: both are given up together, and only when each was tried often enough", async () => {
+    const both = async (game: Game): Promise<void> => { await game.close(1); await game.look(large(5), 2); await game.close(1); await small(game); }, after: unknown[] = [];
+    for (let many = 1; many <= 9; many += 1) {
+      const { game, folder } = await tries("too much", many, both);
+      after.push([many, (await folder.visits()).map(([seller]) => seller), game.records.lost]);
+    }
+    expect(after).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map((many) => (many < 7 ? [many, [], 0] : [many, ["Seller C"], 2]))); // the second is tried for the first time together with the fourth of the first
+  });
+
+  test("two that take too much and nothing behind them: both wait, and go in their order once it works again", async () => {
+    const { game, folder } = await tries("too much", 12, async (its) => { await its.close(ANOTHER); await its.look(large(5), 2); });
+    expect([await folder.visits(), game.records.lost, game.records.unsaved]).toEqual([[], 0, 2]);
+    game.refusesTitle = null;
+    await game.show(null, AGAIN);
+    await game.show(null, 1);
+    expect([(await folder.visits()).map(([seller]) => seller), game.records.lost, game.records.unsaved]).toEqual([[OTHER, "Seller D"], 0, 0]);
+  });
+
   test("for want of room nothing is given up, also where a smaller one behind it would fit in", async () => {
     const { game, folder } = await tries("full", 9, small);
     expect([await folder.visits(), game.records.lost, game.records.unsaved, game.records.trouble]).toEqual([[], 0, 2, "full"]);

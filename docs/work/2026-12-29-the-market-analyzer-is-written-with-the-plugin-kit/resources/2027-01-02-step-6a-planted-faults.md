@@ -29,7 +29,7 @@ Lines are those of `plugins/market_analyzer/` after the mends that followed the 
 | The first of two items with one name | without the order | rules |
 | A channel goes to its own seller's visit | the seller is not looked at | rules |
 | One that waits keeps its place | it goes to the end | rules |
-| One thing that is refused for its own sake | one try less; also for "full"; also by a channel behind it | rules |
+| One thing that is refused for its own sake | one try less; also for "full"; also by a channel behind it; only the first of two is given up; the tries are not counted anew after a write | rules |
 | Both errors are told | the second alone | rules |
 | A late answer of a database that was given up | `close` and `saved()` do not look which one it was | rules |
 
