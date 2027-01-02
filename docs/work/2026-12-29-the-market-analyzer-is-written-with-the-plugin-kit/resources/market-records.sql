@@ -1,5 +1,5 @@
 -- The tables of the new form, as tried on the made-up year on 1 January 2027: 14.9 MB with visits whole for 30 days, 16.7 with 40.
--- Not in this trial: the price from which an item's offers are for a spot, a table of its own in the plugin.
+-- Not in this trial: the price from which an item's offers are for a spot, and the worlds of a seller in one row (the spec, section 2).
 -- user_version is 2. `day` is a whole day (UTC), `world` 0 where nobody knows it. `sold` in day_piece: 1 for what sold.
 -- own_price.spot: 1 for the newest visit that had the item only for the shop's spot, 0 for the newest with a real price.
 create table item(id integer primary key, name text not null, number integer, category text, seen real not null default 0, unique(name, number, category));
@@ -21,6 +21,7 @@ create table day_offer(item integer, world integer, day integer, shops integer, 
 create table day_sale(item integer, world integer, day integer, shops integer, rows integer, pieces integer, lowest real, middle real, highest real, primary key(item, world, day)) without rowid;
 create table day_piece(item integer, world integer, stats integer, left integer, day integer, sold integer, shops integer, rows integer, lowest real, middle real, highest real, primary key(item, world, stats, left, day, sold)) without rowid;
 create table total(what text primary key, many integer);
+insert into total values ('visits', 0), ('rows', 0);
 create index offer_by_visit on offer(visit); create index sale_by_visit on sale(visit); create index looked_by_visit on looked(visit);
 create index slot_by_item on slot(item, visit); create index visit_by_seller on visit(seller, finished); create index visit_by_seen on visit(seen); create index visit_by_start on visit(started);
 create index unnamed_rows_by_item on unnamed_rows(name, unnamed); create index unnamed_rows_by_look on unnamed_rows(unnamed); create index unnamed_by_seen on unnamed(seen);
