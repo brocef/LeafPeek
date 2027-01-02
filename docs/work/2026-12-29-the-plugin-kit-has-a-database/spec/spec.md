@@ -588,7 +588,7 @@ The reader could do without its copy if it only passed the parts on. Then a faul
 
 Limits: opening 120 MB within 2 seconds; a hand-over of one visit in 120 MB within 50 ms in the plugin and 20 in the reader (95 of 100); the plugin's process below 400 MB with one visit at a time (question 4); what it takes after the large changes of section 6, and has after it was started anew, is written down beside it. They hold for the Mac. The other numbers are written down.
 
-**Measured on 1 January 2027** by `tests/browser/measure/database.mjs`, on an Apple M5 Max, three runs each, the load 2.4 to 4.0 before each, the smallest and the largest. MB of memory have 1,048,576 bytes. Windows is not measured yet.
+**Measured on 1 January 2027** by `tests/browser/measure/database.mjs`, on an Apple M5 Max, three runs each, the load 2.4 to 4.0 before each, the smallest and the largest. MB of memory have 1,048,576 bytes. On Windows there was only a first look, with step 6: in Edge a file of 179 MB opened in 486 to 531 ms.
 
 | | Limit | 14 MB, a year of summed up records | 120 MB | 179 MB |
 |---|---|---|---|---|

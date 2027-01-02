@@ -132,7 +132,7 @@ What such a reader keeps for the player lies there twice where the browser has s
 
 | Where | Host system | Mark | Note | Evidence |
 |---|---|---|---|---|
-| Chrome, Edge | Mac, Windows | Supported | Tried in Chromium 159 without a window. On Windows the tests ran on 2027-01-01. Not tried in Chrome itself. | [in a page][t-database] |
+| Chrome, Edge | Mac, Windows | Supported | Tried in Chromium 159 without a window. On Windows the tests ran in Edge on 2027-01-01. Not tried in Chrome itself. | [in a page][t-database] |
 | Firefox | Mac | Supported | The same in Playwright's Firefox 159. | [in a page][t-database] |
 | Safari | Mac | Supported | The same in Playwright's WebKit 27.2, for LeafPeek's own plugins alone, since plugins from files are not loaded there. Not tried in Safari itself. | [in a page][t-database] |
 | `leafpeek run`, with Node 24 | Mac | Supported | | [with Node][t-database-node] |
