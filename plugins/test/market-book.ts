@@ -42,7 +42,10 @@ export interface Asked {
   answers: Answers;
   /** How many answers of each kind are compared at least, from 1 on. A kind that is played and has no number here counts as wrong. */
   least: Record<string, number>;
-  /** The kinds of runs and the functions that nothing answers yet, each with the step of the plan in which it comes. A single step of a run cannot come later, since what follows it would be asked of another state. */
+  /**
+   * The kinds of runs and the functions that nothing answers yet, each with the step of the plan in which it comes. A single step of a run cannot come later, since what follows it would be asked of another state. But for a "store"
+   * run: a question changes nothing there, nor does what is done to a page, which is made from the store and never the other way round. Its steps `rows` and `wrote` do, and have to be played.
+   */
   later?: Record<string, string>;
   wanted?: readonly Wanted[];
 }
@@ -118,7 +121,10 @@ function differences(book: unknown, now: unknown, at: string): Difference[] {
 const said = (value: unknown): string => { const text = value === undefined ? "nothing" : JSON.stringify(value, (_, one: unknown) => typeof one === "bigint" || one === Infinity ? String(one) : one); return text.length > 300 ? `${text.slice(0, 300)}…` : text; };
 
 /** What a question of a run is counted as. */
-const kindOf = (of: string, line: Fields): string => of === "store" ? typeof line.ask === "string" ? line.ask : `page: ${String(line.do)}` : `${of}: ${String(line.do)}`;
+const kindOf = (of: string, line: Fields): string => of === "store" ? typeof line.ask === "string" ? line.ask : "page" in line ? `page: ${"new" in line ? "new" : String(line.do)}` : `store: ${Object.keys(line).filter((name) => name !== "at").join()}` : `${of}: ${String(line.do)}`;
+
+/** Whether what follows a step is asked of the same store without it: a question, or what is done to a page. */
+const leavesAll = (of: string, line: Fields): boolean => of === "store" && ("ask" in line || "page" in line) && !("rows" in line) && !("wrote" in line);
 
 /** Plays the book, and says what was right and what was not. A test wants `wrong` to be empty. */
 export function played(book: Book, { answers, least, later = {}, wanted = [] }: Asked): Played {
@@ -172,8 +178,9 @@ export function played(book: Book, { answers, least, later = {}, wanted = [] }: 
     } else if (playing) {
       const its: Playing = playing, kind = kindOf(of, line);
       if (kind in later) {
-        wrong.push(`line ${number}, ${kind}: a step cannot come later, only a whole run or a function`);
         met.add(kind);
+        if (leavesAll(of, line)) continue;
+        wrong.push(`line ${number}, ${kind}: a step cannot come later, only a whole run or a function`);
         playing = undefined;
         continue;
       }

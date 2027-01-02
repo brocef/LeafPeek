@@ -128,6 +128,23 @@ describe("the player of the books", () => {
     expect(wrongOf({ answers: { functions: RIGHT.functions }, least: { twice: 2 }, later: { shops: "5", "shops: sell": "6" } })).toEqual(["shops: sell is to come later, and the book does not ask it"]);
   });
 
+  test("a question of a store and what is done to a page can come later, and a step that changes the store cannot", () => {
+    const LATER = { values: "7", "page: parts": "9", "page: new": "9" };
+    const book = (...more: unknown[]): Book => bookFrom(packed([{ run: "one" }, { at: 1, rows: { visits: { new: [[1]] } } }, { at: 1, ask: "values", given: {}, answer: 5 }, { at: 1, page: 0, new: true }, { at: 1, page: 0, do: "parts", answer: [] },
+      { at: 1, ask: "counts", given: {}, answer: 1 }, ...more, { at: 2, ask: "counts", given: {}, answer: 1 }]));
+    const asked: string[] = [];
+    const store = () => { let many = 0; return { step: (line: Fields) => { asked.push(String(line.ask ?? Object.keys(line)[1])); if ("rows" in line) many += 1; return "ask" in line ? many : null; } }; };
+    const asks = (later: Record<string, string>, its = book()) => played(its, { answers: { runs: { store } }, least: { counts: 2 }, later }).wrong;
+    expect(asks(LATER)).toEqual([]);
+    expect(asked).toEqual(["rows", "counts", "counts"]);
+    // What only prepares is no question: it may not be left out in silence either
+    for (const [kind, step] of [["store: rows", { at: 2, rows: {} }], ["store: wrote", { at: 2, wrote: {} }]] as const) {
+      expect(asks({ ...LATER, [kind]: "6" }, book(step))).toContain(`line ${kind === "store: rows" ? 3 : 8}, ${kind}: a step cannot come later, only a whole run or a function`);
+    }
+    // Nor behind the name of a question that can wait
+    expect(asks(LATER, book({ at: 2, ask: "values", rows: {} }))).toContain("line 8, values: a step cannot come later, only a whole run or a function");
+  });
+
   test("a wanted difference is let through at its line, its place and with its value alone, and has to be there", () => {
     const answers = { ...RIGHT, functions: { twice: (given: unknown) => twice(given) === 8 ? 9 : twice(given) } };
     const one: Wanted = { book: "small", line: 7, at: "answer", now: 9, reason: "so" };
