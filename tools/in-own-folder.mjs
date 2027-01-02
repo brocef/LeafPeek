@@ -7,13 +7,13 @@
 // A second program removes the folder (`--removes`), since one that is killed does nothing any more. It notices the end of this one, however that came, by its standard input, which closes then.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync } from "node:fs";
+import { lstatSync, mkdtempSync, readdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { constants, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ITSELF = fileURLToPath(import.meta.url);
+const ITSELF = fileURLToPath(import.meta.url), NAME = "leafpeek-web-";
 
 /** What the tests should have removed themselves, such as "2 leafpeek-browser-". What a browser or npm leaves there has other names. */
 function leftIn(folder) {
@@ -25,9 +25,13 @@ function leftIn(folder) {
   return [...found].sort().map(([kind, many]) => `${many} ${kind}`).join(", ");
 }
 
+/** Whether this is a folder as `runs` makes it: with such a name, right in the temporary folder, and no link to another place. */
+const isOfARun = (folder) => dirname(folder) === tmpdir() && /^[A-Za-z0-9]{6}$/.test(basename(folder).slice(NAME.length)) && basename(folder).startsWith(NAME) && lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() === true;
+
 async function removes(folder) {
   process.stdin.resume();
   await once(process.stdin, "end");
+  if (!isOfARun(folder)) throw new Error(`${folder} is no temporary folder of a run, so nothing is removed`);
   // Ctrl+C in a terminal reaches this program too, and it has its work still to do
   const left = leftIn(folder);
   if (left) console.error(`The tests left these in the run's temporary folder: ${left}. They are removed with it.`);
@@ -41,7 +45,7 @@ async function removes(folder) {
 async function runs(script, words) {
   const npm = process.env.npm_execpath;
   if (!script || !npm) throw new Error("npm starts this, by a script of a package.json: node tools/in-own-folder.mjs <another script>");
-  const folder = mkdtempSync(join(tmpdir(), "leafpeek-web-"));
+  const folder = mkdtempSync(join(tmpdir(), NAME));
   // Started by one that ends at once: whoever stops this program on Windows together with all that it started finds no way to the remover then. That one has the same ways in and out, and "close" waits for both.
   // The way in is a fourth one, since Node closes the usual one as soon as the first of them has ended
   const remover = spawn(process.execPath, [ITSELF, "--starts", folder], { windowsHide: true, stdio: ["ignore", "pipe", "inherit", "pipe"] }), open = remover.stdio[3];

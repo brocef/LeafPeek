@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -77,6 +77,27 @@ test("it goes also when the run is asked to stop", { skip: process.platform === 
   child.kill("SIGTERM");
   assert.equal(await over, 128 + 15);
   assert.deepEqual(readdirSync(within), []);
+});
+
+test("it removes nothing but a folder that a run made", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "leafpeek-in-own-")), system = join(home, "system"), kept = join(home, "leafpeek-web-abcdef");
+  t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 10 }));
+  const others = [kept, join(system, "leafpeek-web-"), join(system, "leafpeek-web-abcdefg"), join(system, "another-abcdef"), join(system, "leafpeek-web-within", "leafpeek-web-abcdef"), system];
+  for (const folder of others) {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "file"), "");
+  }
+  const link = join(system, "leafpeek-web-linked");
+  symlinkSync(kept, link, "junction"); // for which Windows asks no rights
+  for (const folder of [...others, link, join(system, "leafpeek-web-abcdef", "..", "..", "leafpeek-web-abcdef"), join(system, "leafpeek-web-nobody"), ""]) {
+    const child = spawn(process.execPath, [TOOL, "--removes", folder], { env: { ...process.env, TMPDIR: system, TMP: system, TEMP: system }, stdio: ["ignore", "ignore", "pipe"] });
+    let said = "";
+    child.stderr.setEncoding("utf8").on("data", (text) => { said += text; });
+    assert.equal((await once(child, "close"))[0], 1, folder);
+    assert.match(said, /is no temporary folder of a run, so nothing is removed/, folder);
+    for (const one of others) assert.ok(existsSync(join(one, "file")), one);
+    assert.ok(existsSync(link));
+  }
 });
 
 test("without npm it says how it is started", async () => {
