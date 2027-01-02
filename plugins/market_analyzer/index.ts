@@ -4,6 +4,7 @@
 // - rows.ts, slot-sales.ts, stocking.ts, pictures.ts: a shop's list, as pictures show it. sold.ts, dates.ts, counts.ts: what sold, and which visits are of one shop. pairing.ts: the row that a description is under.
 // - spot-price.ts, stacks.ts, shops.ts, worlds.ts, names.ts: what an item, a shop and a world are to the prices.
 // - checks.ts, later.ts: what was read of a piece of equipment when the player pointed at it, to which row it belongs, and which checks of earlier visits still stand. groups.ts: the pieces that share a price.
+// - hovers.ts, under-mouse.ts: which row the description under the mouse belongs to, and what the player is told of it.
 // - spot.ts: a row's place by the scroll bar.
 // - ordered.ts, small.ts, field.ts: maps, counts and values.
 import type { Plugin } from "@leafpeek/plugin-kit";

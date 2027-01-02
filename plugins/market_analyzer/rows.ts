@@ -53,13 +53,14 @@ export const compareLeft = (one: Row, other: Row): number => (one.sold === other
 /** How many a row for sale has in stock. A whole stack is one, whatever number stands on its picture. */
 export const itemsOf = ({ id, count, perBundle }: Row): number => (isWholeStack(id) ? 1 : count * perBundle);
 
-const whole = (value: unknown): number | null => (Number.isSafeInteger(value) ? (value as number) : null);
-const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
+// What a field holds that can be damaged, or come from an older LeafPeek: null where it is not of this kind.
+export const whole = (value: unknown): number | null => (Number.isSafeInteger(value) ? (value as number) : null);
+export const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
 const truth = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
 
 /** An object whose fields are not known, such as a value of an older LeafPeek that lacks some. */
 type Loose = Readonly<Record<string, unknown>>;
-const isLoose = (value: unknown): value is Loose => typeof value === "object" && value !== null;
+export const isLoose = (value: unknown): value is Loose => typeof value === "object" && value !== null;
 
 /** A row of a `player_shop` value, or null when it is unreadable, lacks a field or says something that no row can. */
 export function rowOf(value: unknown): Row | null {
