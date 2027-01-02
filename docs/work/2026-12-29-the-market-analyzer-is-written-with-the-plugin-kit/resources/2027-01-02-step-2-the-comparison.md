@@ -150,7 +150,7 @@ A look at only the next 7 days, in place of all later ones, is noticed by tests 
 | 4 years | 45.8 MB | |
 | 5 years | 55.0 MB | 65 MB |
 
-Before shops stood for weeks it was 19.0 and 59.5 MB. A day's work took 16 ms in the middle, 17 ms for 95 of 100 days, and 19 ms at the longest, in Node on the Mac.
+Before shops stood for weeks it was 19.0 and 59.5 MB. A day's work took 16 ms in the middle, 19 ms for 95 of 100 days, and 24 ms at the longest, in Node on the Mac.
 
 **Each visit is written once here.** In play a shop that stays open is written many times, which can leave free room in the file. Step 6 measures that.
 
