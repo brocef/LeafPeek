@@ -91,7 +91,7 @@
 
 - **Reading:** the store of each run is changed into the new form first.
 - **Writing:** one query for each old table gives back what TypeScript wrote, in the book's order. What these cannot show is looked at after each run.
-- **Summing up:** in none of the 272 evenings, and in at most five of the 113 stores, would a day be due, so the books show nothing of it. So the made-up year and the first part's second store are asked in both languages: Rust before they are summed up, TypeScript afterwards. All items and the newest listings, three worlds, noon of six days. Only the seven named exceptions may differ.
+- **Summing up:** in none of the 272 evenings, and in at most five of the 113 stores, would a day be due, so the books show nothing of it. The made-up year and the first part's second store are asked in both languages: Rust before they are summed up, TypeScript afterwards. All items and the newest listings, three worlds, noon of six days. Only the seven named exceptions may differ.
 
 ### 3. What the kit lacks
 
@@ -146,7 +146,7 @@ All four with a year's records are measured too, without a limit. If a limit fai
 | "full", at a change | keeps that visit and all after it waiting, in order, and tries every 10 seconds | how many are not saved, and which button makes room | what waits, if the page is closed |
 | "full", at the hand-over | leaves the database open: it can be read, so prices stay right, but nothing can be changed or deleted in it. New visits wait as above; the kit tries again | the same | what waits or was not handed over, if the page is closed |
 | "not saved" | goes on; the kit tries again | how many are not saved | the same |
-| "over": the file was changed by others, or SQLite broke | shows no market values, opens it again after the drawing, looks by number and start which of the waiting visits are there already, and writes the others | that the records cannot be read now | nothing, while the page stays open |
+| "over": the file was changed by others, or SQLite broke | shows no market values, opens it again after the drawing, looks for each waiting visit by number and start, brings it up to date or adds it | that the records cannot be read now | nothing, while the page stays open |
 | "too long", "too much" | leaves the value out and asks again after 10 seconds; a visit waits as above | that the records cannot be read now, or how many are not saved | as above, for a visit |
 | "refused", for one visit | drops it and writes the others | that it could not be saved | that visit |
 
@@ -208,7 +208,7 @@ On which data each one fails if the code is wrong, stands in the lists for build
 14. **Without a game** the two panels are not there, and prices can be looked up. Both come with the first picture. This is tested with its own change, right after step 12.
 15. **The owner's own records,** on their computer: both versions give the same values. Only counts leave the computer.
 16. **After step 13** nothing in `rust/` uses the plugin's code. All tests pass, the site's full ones too.
-17. **Refusals.** Each row of section 5's second table, and a new start while a shop is open, has a test. It compares records and prices afterwards, and once more after another start: each visit and sale is there once.
+17. **Refusals.** Each row of section 5's second table, and a new start while a shop is open, has a test. It compares records and prices afterwards, and once more after another start: what section 5 keeps is there once.
 
 ## Risks
 
