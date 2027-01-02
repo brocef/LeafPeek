@@ -13,10 +13,14 @@
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.ts",
     "site": "node scripts/site.ts",
-    "test": "vitest run --project plain && npm run typecheck",
-    "test:full": "npm run build && vitest run --project build && vitest run --project database && vitest run --project browser && vitest run --project dev --no-file-parallelism",
-    "test:container": "vitest run --project container --no-file-parallelism",
-    "pictures": "vitest run --project pictures",
+    "test": "node ../tools/in-own-folder.mjs test:within",
+    "test:within": "vitest run --project plain && npm run typecheck",
+    "test:full": "node ../tools/in-own-folder.mjs test:full:within",
+    "test:full:within": "npm run build && vitest run --project build && vitest run --project database && vitest run --project browser && vitest run --project dev --no-file-parallelism",
+    "test:container": "node ../tools/in-own-folder.mjs test:container:within",
+    "test:container:within": "vitest run --project container --no-file-parallelism",
+    "pictures": "node ../tools/in-own-folder.mjs pictures:within",
+    "pictures:within": "vitest run --project pictures",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

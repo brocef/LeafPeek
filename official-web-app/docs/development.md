@@ -15,6 +15,8 @@ Setting it up is in the [README](../README.md), "For developers". Run every comm
 | `npm run build` | builds the app's pages | Node only |
 | `npm run pictures` | makes the pictures of the site that the README shows (below) | `npm run build` before it, Docker, and what the browser tests need |
 
+The tests of each of these runs have a temporary folder of the run, which is removed at its end (`tools/in-own-folder.mjs` of the repository).
+
 After any change here, run `npm test` and `npm run test:full`. After a change to the container's files or images, and before a release, run
 `npm run test:container` too.
 
