@@ -136,7 +136,7 @@ What such a reader keeps for the player lies there twice where the browser has s
 | Firefox | Mac | Supported | The same in Playwright's Firefox 159. | [in a page][t-database] |
 | Safari | Mac | Supported | The same in Playwright's WebKit 27.2, for LeafPeek's own plugins alone, since plugins from files are not loaded there. Not tried in Safari itself. | [in a page][t-database] |
 | `leafpeek run`, with Node 24 | Mac | Supported | | [with Node][t-database-node] |
-| `leafpeek run`, with Node 24 | Windows | Untested | | |
+| `leafpeek run`, with Node 24 | Windows | Supported | The plugin's program was tried by itself on 2027-01-01, also with its file held by other programs, and not yet under `leafpeek run` with the game. | [with Node][t-database-node] |
 
 ### Learning items, the overlay and plugins
 

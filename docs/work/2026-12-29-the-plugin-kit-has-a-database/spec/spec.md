@@ -592,7 +592,7 @@ The reader could do without its copy if it only passed the parts on. Then a faul
 
 Limits: opening 120 MB within 2 seconds; a hand-over of one visit in 120 MB within 50 ms in the plugin and 20 in the reader (95 of 100); the plugin's process below 400 MB with one visit at a time (question 4); what it takes after the large changes of section 6, and has after it was started anew, is written down beside it. They hold for the Mac. The other numbers are written down.
 
-**Measured on 1 January 2027** by `tests/browser/measure/database.mjs`, on an Apple M5 Max, three runs each, the load 2.4 to 4.0 before each, the smallest and the largest. MB of memory have 1,048,576 bytes. On Windows there was only a first look, with step 6: in Edge a file of 179 MB opened in 486 to 531 ms.
+**Measured on 1 January 2027** by `tests/browser/measure/database.mjs`, on an Apple M5 Max, three runs each, the load 2.4 to 4.0 before each, the smallest and the largest. MB of memory have 1,048,576 bytes. Windows stands below the table.
 
 | | Limit | 14 MB, a year of summed up records | 120 MB | 179 MB |
 |---|---|---|---|---|
@@ -625,6 +625,23 @@ Limits: opening 120 MB within 2 seconds; a hand-over of one visit in 120 MB with
 - **The browser gives the memory back when the plugin is started anew** (section 6): from 279 to 164 MB, and from 393 to 220.
 - **LeafPeek's own program keeps what a change of every row took,** until the page is loaded anew: 303 to 305 MB in place of 176 with 120 MB.
 - **On a slowed processor** the look for one visit with 120 MB takes up to 49 ms, all in the plugin's own worker.
+
+**On Windows, the same day:** Ryzen 7 9800X3D, Edge without a window, Node 24.24.0, three runs.
+
+| | Limit | 14 MB | 120 MB | 179 MB |
+|---|---|---|---|---|
+| opening, Edge | 2,000 ms | 60 to 69 | 308 to 332 | 444 to 454 |
+| opening, Node | 2,000 ms | 65 to 69 | 317 | 464 to 495 |
+| one visit handed over, 95 of 100, Edge | 50 ms | 2.5 | 15.2 to 15.9 | 22.1 to 22.8 |
+| the same, slowed four times, without the way to the reader | none | 8.7 to 8.9 | 73 to 74 | 109 to 111 |
+| the reader stands still for a visit, 95 of 100, Edge | 20 ms | 0.3 | 0.3 to 0.4 | 0.3 to 0.4 |
+| memory of the plugin after 100 visits, Edge | 400 MB | 61 to 64 | 162 to 165 | 220 to 222 |
+| memory of the page with the reader, after 100 visits | none | 76 to 78 | 179 to 182 | 238 to 241 |
+| the same after a change of every row, and the plugin's new start | none | no new start | 432 to 443 | 622 to 624 |
+| memory of the plugin with Node, after 10 visits | 400 MB | 74 to 75 | 178 | 235 |
+
+- **Every limit is held there.** Right after the opening Node's program has 404 to 405 MB with 179, and 235 once visits were written.
+- **LeafPeek's page keeps more there than on the Mac** after a change of every row, until it is loaded anew.
 
 **One number decides before that,** at the end of step 1: a look with its bytes for one visit more in 180 MB, on the Windows PC, 100 hand-overs in Node 24, which has Chrome's engine. Above 100 ms at 95 of 100 the file layer takes the place of the checksums (section 3). Step 6 looks at it once more in Chrome there.
 
