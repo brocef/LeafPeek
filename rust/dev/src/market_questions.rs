@@ -103,7 +103,7 @@ fn listed(seed: u64, many: usize) -> Result<String, String> {
 type Make = fn(&mut Chance) -> Value;
 
 /// What is asked, each as often as the others; those on which more depends stand here more than once.
-const FUNCTIONS: [(&str, Make); 35] = [
+const FUNCTIONS: [(&str, Make); 36] = [
     ("change", two_views),
     ("news", two_views),
     ("confirmed", two_views),
@@ -119,6 +119,7 @@ const FUNCTIONS: [(&str, Make); 35] = [
     ("pair", pair),
     ("pair", pair),
     ("looked_at", pair),
+    ("unread_place", one_place),
     ("shows", shown_names),
     ("dates", dates),
     ("dates", dates),
@@ -472,6 +473,10 @@ fn pair(chance: &mut Chance) -> Value {
     let [x, y] = [whole(chance, -1, 91), 10 + whole(chance, 0, many) * pitch + of(chance, &edges)];
     let points = if chance.percent(80) { vec![[x, y], [x, y - 24]] } else { vec![[x, y]] };
     json!({"points": points, "places": places, "name": "Blue Avenger"})
+}
+
+fn one_place(chance: &mut Chance) -> Value {
+    json!({"place": [0, 10 + 20 * chance.below(6), 90, 20]})
 }
 
 fn shown_names(chance: &mut Chance) -> Value {

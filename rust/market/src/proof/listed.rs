@@ -216,12 +216,13 @@ fn about_same_shop(given: &Json) -> Option<Json> {
     Some(all([whole(same_shop(&visits, given.get("title")?.text(), given.get("map")?.text(), now, &dates)), dates.right(5, now).into()]))
 }
 
+fn place_of(one: &Json) -> Option<Place> {
+    let [x, y, width, height, ..] = one.list()? else { return None };
+    Some(Place::new((x.number()?, y.number()?, width.number()?, height.number()?)))
+}
+
 fn about_places(given: &Json) -> Option<Json> {
-    let place = |one: &Json| {
-        let [x, y, width, height, ..] = one.list()? else { return None };
-        Some(Place::new((x.number()?, y.number()?, width.number()?, height.number()?)))
-    };
-    let places: Vec<Place> = given.get("places")?.list()?.iter().map(place).collect::<Option<_>>()?;
+    let places: Vec<Place> = given.get("places")?.list()?.iter().map(place_of).collect::<Option<_>>()?;
     let looked = |one: &Json| Some(all(pairing::looked_at(point(one)?, &places).into_iter().map(whole)));
     given.get("points")?.list()?.iter().map(looked).collect()
 }
@@ -242,6 +243,10 @@ pub(super) fn answer(name: &str, given: &Json) -> Result<Json, Wrong> {
         "shops" => about_shops(given),
         "waiting" => about_waiting(given),
         "looked_at" => about_places(given),
+        "unread_place" => {
+            let place = place_of(field(given, "place")?).ok_or("no place")?;
+            Some(all([place.name.into(), place.price.into(), place.sold.into(), place.equip.into()]))
+        }
         "shows" => {
             Some(all(list(given, "shown")?.iter().filter_map(Json::text).map(|shown| pairing::shows(shown, given.get("name").and_then(Json::text).unwrap_or_default()).into())))
         }

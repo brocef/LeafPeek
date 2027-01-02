@@ -227,6 +227,10 @@ export const answers = (items: ItemsTable): Readonly<Record<string, (given: Give
   },
   waiting: aboutWaiting,
   looked_at: ({ points, places }) => (points as Point[]).map((point) => lookedAt(point, (places as FullPlace[]).map(([x, y, width, height]) => unreadPlace([x, y, width, height])))),
+  unread_place: ({ place }) => {
+    const { name, price, sold, equip } = unreadPlace(place);
+    return [name, price, sold, equip];
+  },
   shows: ({ name, shown }) => (shown as string[]).map((one) => showsName(one, name)),
   spot_price: ({ name, prices }) => {
     const spots = SpotPrices.of(name, items);

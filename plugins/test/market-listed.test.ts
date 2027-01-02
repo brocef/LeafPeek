@@ -56,8 +56,8 @@ test("the book: 32 runs of the own shop's list, and nine functions", () => {
  */
 test("questions that notice what the book does not", () => {
   const least = {
-    "listed: take": 56, change: 1, confirmed: 2, counted: 3, counts: 8, dates: 4, divided: 2, fields: 2, limits: 8, look: 12, looked_at: 6, most_sold: 15, names: 6, pair: 3, pieces_sold: 5, row: 5, same_shop: 3, shops: 3, shows: 1,
-    sold_between: 3, spot_price: 5, texts: 3, two_rows: 5, waiting: 8, worlds: 5,
+    "listed: take": 60, change: 1, confirmed: 2, counted: 3, counts: 8, dates: 4, divided: 2, fields: 2, limits: 8, look: 12, looked_at: 6, most_sold: 16, names: 6, pair: 3, pieces_sold: 5, row: 5, same_shop: 3, shops: 3, shows: 1,
+    sold_between: 3, spot_price: 5, texts: 3, two_rows: 5, unread_place: 1, waiting: 8, worlds: 5,
   };
   expect(played(written("market-listed-cases", new URL("market-listed-cases.jsonl", import.meta.url)), { answers: ALL, least })).toEqual({ right: least, wrong: [] });
   expect(Object.keys(ANSWERS).filter((name) => !(name in BY_THE_BOOK) && !(name in least))).toEqual([]);

@@ -88,6 +88,12 @@ test("a name that an etc item and a piece of equipment share has none", () => {
   expect([from(item), from(item, gloves), from(gloves, item)]).toEqual([100_000, null, null]);
 });
 
+/** Today's table has no record with both kinds of number. */
+test("a record of which one ID is a throwing star's has none", () => {
+  const item = LEAFPEEK.items.named("Silver Ore")!, shared = { ...item, ids: [...item.ids, 2_070_000] };
+  expect(SpotPrices.of("Shared", { npcPrice: () => 80, allNamed: () => [shared] }).from).toBe(null);
+});
+
 // --- rows.rs ---
 
 test("what a value does not have is null, and never missing", () => {
