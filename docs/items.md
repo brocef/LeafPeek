@@ -67,7 +67,7 @@ to instead. The pictures are cropped slots and show no players. Many still show 
 height, or two rows higher when cut from a shop); tests that draw a count over one clear it first.
 All 106 known items have one since 2 January 2027, and a test fails when one is missing. The last five were Meba and Bronze Aroa Boots,
 from the owner's recordings, and Bazlud, Black Sneak Pants and Steel Fingerless Gloves, which `leafpeek run` had learned on the owner's
-computer. Before, a browser's pictures of these five had no name.
+computer. Before, a browser's pictures of these five had a name only where `leafpeek run` had learned them on the same computer.
 
 **Shipped and learned pictures together.** `leafpeek browser-app` compares a slot with the shipped pictures and with those in
 `~/LeafPeekData/items/` at once, by the same rule: the nearest one names the slot only when it is near enough and no other is nearly

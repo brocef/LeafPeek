@@ -1303,7 +1303,7 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   - **The game draws the item half see-through:** each pixel is the middle between the item's and what lies behind, give or take one step for rounding. The slot still shows the item meanwhile.
   - **A slot's item fits** when what would have to lie behind is a possible colour at every pixel. At least 30 pixels must be left beside the hand, the slot's shadow and the rows of the count.
   - **Where it is drawn:** 4 pixels above and 5 left of the closed hand's picture. At double size each of the two can be one more, since the hand and the item are rounded apart. So four places are tried there, and one at normal size.
-  - **Others can fit too.** Of the 101 item pictures that come with LeafPeek, 43 pairs can be taken for each other at some place, 62 with the four places. So the value names every slot that fits, and none as the one.
+  - **Others can fit too.** Of the 101 item pictures that came with LeafPeek when this was measured, 43 pairs can be taken for each other at some place, 62 with the four places. So the value names every slot that fits, and none as the one.
   - **A slot is ruled out only in plain sight:** its four corners have their own colours, which no item reaches. A window over a part of a slot covers a corner, and a cooldown's band darkens the lower two. Half of the frame round the slot, as first built, was not enough: a window over a third of a slot ruled it out.
   - **Only while a player's shop is in the picture,** since only there it matters.
   - **The picture in the description** is the slot's own, exactly doubled. It is read as well, so that one can tell whether the slot still holds the item that was described.
