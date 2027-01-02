@@ -1,0 +1,10 @@
+new: []
+changed:
+  - leafpeek.capabilities/plugins/write-one
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/plugin-project
+  changed:
+    - leafpeek.taxonomy/plugin-kit
+  removed: []
