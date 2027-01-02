@@ -140,7 +140,8 @@ export class Visits {
    * The shops that the store has as being stocked, known only now since it opened after shops were seen. The first visit of such a shop since then is no other than its opening, so what sold in it is not compared with the shop
    * before.
    *
-   * @param waiting the visits to write, the oldest first
+   * @param waiting every visit that is not saved yet, the oldest first, also one that was written: after the kit's "over" such a one can be lost, while the note that its shop is being stocked is there again. Without it the next
+   *   part would pass for the opening, and what sold in it would never be counted
    */
   toldLate(stocked: Iterable<Shop>, waiting: readonly Visit[]): void {
     const open = this.#open;

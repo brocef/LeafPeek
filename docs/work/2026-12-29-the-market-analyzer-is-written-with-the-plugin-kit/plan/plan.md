@@ -555,7 +555,8 @@ Two LeafPeeks can no longer have one database: a browser's part and a data folde
 | `Visit::shut`, `Visits::shut` | goes | It is only asked by `Store::others_opening`, to tell another program's opening from an old one |
 | `Visits::stocked`, `told` | stays | a shop stocked before a new start, and seen open after it, sells nothing at that moment |
 | `told_late`, `Visit::missed` | stays | the store can open after the first shop was seen: after "over", and while an old one is being changed |
-| `Visit::first`, `seen_sold`, `counted` | stays | the parts of one program's own visit |
+| `seen_sold`, `counted` | stays | the parts of one program's own visit |
+| `Visit::first` | stays for now | Only the rule for another LeafPeek's records reads it (`store/writing.rs:255`). After a new start the plugin's own older records count as another's there. Step 6 decides, and the field goes if that rule goes |
 
 **In the book** `shut` stands in most runs, and three runs have a step `seen before` that says what the other program saw. The test takes `shut` out of the book and says how often. Those three runs are asked of Rust again without that step, and kept: so they are still played to their ends.
 
@@ -630,6 +631,15 @@ What each waits for stands in the table above, and the criteria that it covers i
 - **The order between visits** shows in two cases that no kept book asks for (counted). Each gets a test, with an older visit written again after a younger one. Rust goes by the rows' numbers there; TypeScript takes the older visit first, and the test says so:
   - two visits last seen at one moment: the newest listings and the item's price (`reading.rs:309`, `:320`);
   - a name with two numbers or categories: which of them the page shows (`identity`, now `item.first`).
+- **Which rules for two programs stay.** Step 6 begins with a table like step 5's: each rule, whether it stays or goes, and why.
+  - **The rules:** in `store/writing.rs` `opened_before`, `others_opening`, `shared`, `shared_later`, `without_others`, `evening`, `not_mine` with `mine`, and `as_of` with `mostSold`; in `store/earlier.rs` `before_it`. If `shared_later` no longer asks for `Visit.first`, that field goes too, also from the comparison.
+  - **The trap:** `mine` has only what this run wrote. After a new start the plugin's own older records count as another LeafPeek's. Mostly that does no harm. But where the computer's clock was set back before the start, an older record was last seen after the new visit started, and sales are left out. This was read in the code, and not tried.
+- **`toldLate` gets every visit that is not saved yet,** the oldest first, and not only those that wait to be written. In Rust a written visit is stored. Here it is only once `saved()` says so. **The case that step 6 has to test,** with the own shop:
+  1. It is being stocked with 9 of an item, and the store notes that.
+  2. It opens. Part 1 is written, and the note goes with it. Neither is saved yet.
+  3. Two are sold. Part 1 ends, and part 2 begins.
+  4. The kit says "over". The database that is opened again has no part 1, and has the note "being stocked" again.
+  5. Part 2 has to be compared with part 1 (`compared` true, `missed` false), and the two that sold are counted once. With an empty list they never are.
 
 ### 7. Prices, and the cost to make; then the time
 
@@ -662,10 +672,12 @@ What each waits for stands in the table above, and the criteria that it covers i
 - **Rust tests:** `labels_follow.rs`, `buy_item_recordings.rs`, and the rest of `spot_price.rs`.
 - **Traps:** each label names the row and the look it was made from, by `follows` and `read_at`. The plugin answers a state at once, and never waits for `saved()`. Drawings are of the book's order.
 - **`known` must not throw.** `Visits.see` asks it in the middle of a picture, in which worlds a seller was seen.
-  - **In Rust** (`analyzer.rs`, `step`) a store that fails there counts as "in none", and `see` goes on to its end. But then `step` returns the error, and what `see` gave is dropped: a visit that ended with this picture is not written any more. This was read in the code, and not tried.
+  - **In Rust** (`analyzer.rs`, `step`) a store that fails there counts as "in none", and `see` goes on to its end. Where the database refused, nothing is lost. After another error, such as a damaged record, `step` returns it, and what `see` gave is dropped: a visit that ended with this picture is not written as ended.
+  - **What follows from that in Rust:** the record of that visit stays "not finished" until the next start, and only finished ones are compared with. So the shop's next visit is compared with an older one, and can store sales again that the record has already. All this was read in the code, and not tried.
   - **Here** the function that 10a hands in catches the error, answers with none and remembers it. What `see` gives goes to the waiting visits first, and the error is dealt with after that. So no visit is lost. **This is a difference from Rust on purpose,** and `spec/the-move.md` names it.
-  - **The case to test:** Seller B's shop, whose world is not known, is in sight. Seller A's comes at once after it, was seen a moment ago in a world that is known, and has none now, and the store fails at the question for its worlds. Seller B's visit is written as ended all the same, once the store takes it, and the error is told as any other.
+  - **The case to test:** Seller B's shop, whose world is not known, is in sight. Seller A's comes at once after it, was seen a moment ago in a world that is known, and has none now, and the store fails at the question for its worlds. Seller B's visit is written as ended all the same, once the store takes it, and the error is told as any other. Then Seller B's shop is seen once more: it is compared with that visit, and no sale that the visit has is stored a second time.
   - If it throws all the same, `see` throws too, and the visits that it had ended are lost. The next picture goes on as usual (`market-visits-rules.test.ts`).
+- **`toldLate`** gets every visit that is not saved yet, as step 6 says, and not only the queue of those to write.
 - **What is handed to the checks and the hovers** is kept there as it is, and not copied. So nobody may change it afterwards. `market-visits-rules.test.ts` holds that for what a visit hands over. 10a does the same for the rows, parts, spots and stats that it hands over itself.
 
 ### 10b. "To sell" and "Character Info"

@@ -112,7 +112,7 @@ Each was looked at by reading both versions.
 - **More than 500 visits without a channel.** A rule has it.
 - **Two sellers whose names differ in I and l alone,** other than the player. A seller is compared as read, in both versions.
 - **A time that is no number,** or has no end. Both clocks always give numbers.
-- **`known` that fails.** In Rust the visits that `see` had found are lost then, when the store fails in that moment (`analyzer.rs`). Here it may not throw: step 10a has to see to that.
+- **`known` that fails.** In Rust what `see` had found is lost then, where the store does more than refuse (`analyzer.rs`). Here it may not throw: step 10a has to see to that.
 - **What the hovers do** between the pictures. They read a visit's `checks` and `taken`: step 10a.
 - **Pages of a shop that do not fit its rows,** other than a few by hand.
 
