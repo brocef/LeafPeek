@@ -49,10 +49,10 @@ const earlierFrom = ({ slots, loose, listings, ended, sold, pages, gives }: Earl
 
 // --- Into the book's form ---
 
-/** As the book has a list whose order says nothing: by the texts of its entries, in which a letter beyond ASCII is written as its number. */
+/** As the book has a list whose order says nothing: by the texts of its entries. In them a letter beyond ASCII is written as its number, and a number without an end stands without quotation marks. */
 const sorted = (them: readonly Json[]): Json => {
   const text = (one: Json): string =>
-    JSON.stringify(one, (_, its: unknown) => (typeof its === "number" && !Number.isFinite(its) ? String(its) : its)).replace(/[^\0-\x7f]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    JSON.stringify(one, (_, its: unknown) => (typeof its === "number" && !Number.isFinite(its) ? `\0${its}` : its)).replace(/"\\u0000(-?Infinity)"/g, "$1").replace(/[^\0-\x7f]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`);
   return [...them].sort((one, other) => compareTexts(text(one), text(other)));
 };
 const toldPage = (page: ShopPage): string => String(page);
@@ -164,11 +164,14 @@ export function checksRun(): Playing {
 
 // --- Functions ---
 
+/** In the order in which they are found. */
+const toldMoves = ({ before, length, rows, maybe }: Given): number[][][] =>
+  moves(new Map((before as [number, ...KeyInBook][]).map(([k, ...key]) => [k, keyFrom(key)])), length, pictureFrom(rows), new Set(maybe as number[])).map((way) => [...way].map(([k, now]) => [k, now]));
+
 /** What answers each function: of the book `market-visits-now` the first thirteen, and by chance all of them. */
 export const answers = (equipment: EquipmentTable): Readonly<Record<string, (given: Given) => Json>> => ({
   same_page: ({ now, then }) => samePage(pictureFrom(now), pictureFrom(then)),
-  moves: ({ before, length, rows, maybe }) => {
-    const found = moves(new Map((before as [number, ...KeyInBook][]).map(([k, ...key]) => [k, keyFrom(key)])), length, pictureFrom(rows), new Set(maybe as number[]));
+  moves: (given) => {
     const order = (one: readonly number[][], other: readonly number[][]): number => {
       for (const [at, [k = 0, now = 0]] of one.entries()) {
         const its = other[at];
@@ -177,7 +180,7 @@ export const answers = (equipment: EquipmentTable): Readonly<Record<string, (giv
       }
       return one.length - other.length;
     };
-    return found.map((way) => [...way].map(([k, now]) => [k, now])).sort(order);
+    return toldMoves(given).sort(order);
   },
   changed: ({ then, now }) => changed(then && shownFrom(then), now && shownFrom(now)),
   ways: ({ before, now, total, most }) => { const found = ways(slotsFrom(before), slotsFrom(now), total, most); return found && [found[0], toldOrigins(found[1])]; },
@@ -194,6 +197,7 @@ export const answers = (equipment: EquipmentTable): Readonly<Record<string, (giv
   full: ({ group }) => full(groupFrom(group), equipment),
   needing_a_hover: ({ names }) => (names as string[]).filter((name) => needsHover(name, equipment)),
   // No book asks these
+  moves_in_order: toldMoves, // the book has the ways of `moves` sorted
   two_checks: ({ one: first, other: second }) => {
     const [one, other] = [checkFrom(first), checkFrom(second)], isSame = samePiece(pieceIn(one), pieceIn(other));
     if (Pieces.of([one]).has(pieceIn(other)) !== isSame) throw new Error("samePiece and Pieces say different things");

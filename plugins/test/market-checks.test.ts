@@ -27,9 +27,9 @@ test("the book: 70 runs of a visit's checks, and thirteen functions", () => {
  */
 test("questions that notice what the book does not", () => {
   const least = {
-    "checks: add": 33, "checks: ask": 23, "checks: before": 12, "checks: earlier": 25, "checks: follow": 46, "checks: hold": 11, "checks: look": 261, "checks: next part": 24, "checks: opened": 1,
-    "checks: part from": 7, "checks: seen_then": 16, "checks: together": 2, "checks: top now": 10, "checks: tried": 6, group_of: 2, groups: 6, moves: 2, origins: 5, piece: 3, taken_over: 6, two_checks: 13,
-    two_visits: 11, variation: 1, ways: 1,
+    "checks: add": 35, "checks: ask": 23, "checks: before": 12, "checks: earlier": 27, "checks: follow": 51, "checks: hold": 12, "checks: look": 276, "checks: next part": 25, "checks: opened": 1,
+    "checks: part from": 8, "checks: seen_then": 17, "checks: together": 2, "checks: top now": 10, "checks: tried": 6, group_of: 2, groups: 6, moves: 2, origins: 5, piece: 3, taken_over: 6, two_checks: 13,
+    two_visits: 11, variation: 1, ways: 2, moves_in_order: 1,
   };
   expect(played(written("market-checks-cases", new URL("market-checks-cases.jsonl.gz", import.meta.url)), { answers: ALL, least })).toEqual({ right: least, wrong: [] });
   expect(Object.keys(ANSWERS).filter((name) => !(name in BY_THE_BOOK) && !(name in least))).toEqual([]);
@@ -40,7 +40,7 @@ const QUESTIONS = process.env.LEAFPEEK_MARKET_QUESTIONS;
 test.skipIf(QUESTIONS === undefined)("10,000 questions by chance, which `cargo dev market-questions checks <seed> 10000 <file>` writes: left out without LEAFPEEK_MARKET_QUESTIONS=<file>", () => {
   // Far below what thirty seeds gave at the least: it holds that each was asked, whatever the seed
   const steps = { look: 1000, follow: 1000, add: 300, seen_then: 300, ask: 200, earlier: 80, tried: 40, hold: 20, together: 20, "next part": 20, "part from": 15, "top now": 15, before: 15, "ask again": 5, opened: 4 };
-  const least = { ...Object.fromEntries(Object.entries(steps).map(([name, many]) => [`checks: ${name}`, many])), ...Object.fromEntries(Object.keys(ANSWERS).map((name) => [name, 130])) };
+  const least = { ...Object.fromEntries(Object.entries(steps).map(([name, many]) => [`checks: ${name}`, many])), ...Object.fromEntries(Object.keys(ANSWERS).map((name) => [name, 100])) };
   const { right, wrong } = played(written("market-questions", QUESTIONS!), { answers: ALL, least });
   console.log(JSON.stringify(right));
   expect(wrong.slice(0, 5)).toEqual([]);

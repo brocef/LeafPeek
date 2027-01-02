@@ -436,7 +436,6 @@ fn place(chance: &mut Chance, row: &Ware, unread: usize) -> Value {
     json!([row.name, row.price, if star { 1 } else { row.per_bundle }, count, row.sold, star])
 }
 
-/// What a visit knows of this list: some of its pages, whose number can be unknown.
 /// What a visit knows that saw all of this list.
 fn whole_sight(rows: &[Ware]) -> Value {
     let place = |row: &Ware| json!([row.name, row.price, if is_star(row.name) { 1 } else { row.per_bundle }, row.count, row.sold, is_star(row.name)]);
@@ -444,6 +443,7 @@ fn whole_sight(rows: &[Ware]) -> Value {
     json!({"places": places, "pages": rows.len().div_ceil(ROWS).max(1)})
 }
 
+/// What a visit knows of this list: some of its pages, whose number can be unknown.
 fn sight_of(chance: &mut Chance, rows: &[Ware]) -> Value {
     let unread = of(chance, &[0, 0, 10, 40]);
     sight(chance, rows, unread)

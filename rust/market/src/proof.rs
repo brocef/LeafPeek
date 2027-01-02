@@ -901,7 +901,7 @@ pub fn answer(name: &str, given: &Json) -> Result<Json, Wrong> {
             let several: Vec<Kind> = list(given, "several")?.iter().map(several).collect::<Option<_>>().ok_or("no kinds")?;
             rows_moved_up(&need("before")?, &need("now")?, &several).into()
         }
-        "moves" => {
+        "moves" | "moves_in_order" => {
             let before = |one: &Json| {
                 if let [k, name, price, bundle, sold] = one.list()? { Some((usize::try_from(k.whole()?).ok()?, (kind_of(name, price, bundle)?, sold.truth()?))) } else { None }
             };
@@ -909,7 +909,9 @@ pub fn answer(name: &str, given: &Json) -> Result<Json, Wrong> {
             let maybe: BTreeSet<usize> = list(given, "maybe")?.iter().filter_map(|one| usize::try_from(one.whole()?).ok()).collect();
             let ways = moves(&before, place(given, "length")?, &need("rows")?, &maybe);
             let mut ways: Vec<Vec<(usize, i64)>> = ways.into_iter().map(|way| way.into_iter().collect()).collect();
-            ways.sort();
+            if name == "moves" {
+                ways.sort(); // the book's form; the other is no question of a book
+            }
             all(ways.into_iter().map(|way| all(way.into_iter().map(|(k, at)| all([whole(k), at.into()])))))
         }
         "pair" => {

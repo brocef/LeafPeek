@@ -110,7 +110,7 @@ export function moves(before: ReadonlyMap<number, Key>, length: number, rows: re
   // Nothing moved; one row can be another piece, or have a new price
   if (rows.length >= length && others.length < 2) ways.push(new Map(upTo(length).filter((k) => !others.includes(k)).map((k) => [k, k])));
   let taken: number[];
-  if (ways.length > 0 && others.length === 0) taken = [...maybe].filter((gone) => gone < length).map((gone) => (1 << gone) - 1);
+  if (ways.length > 0 && others.length === 0) taken = [...maybe].sort((one, other) => one - other).filter((gone) => gone < length).map((gone) => (1 << gone) - 1);
   else {
     // After a full page more rows can follow, and move up into it
     const can = (gone: number): boolean => {
@@ -273,7 +273,7 @@ export class Checks {
   /** Every check, those that ended and those taken over too. */
   all(): readonly Check[] { return [...this.now.held, ...this.over.values()]; }
 
-  /** The checks made by a hover in this visit, or in the part of the own shop's visit before it, those that ended too. */
+  /** The checks made by a hover in this visit, or in the part of the own shop's visit before it, those that ended too. The list itself: whoever keeps it copies it. */
   own(): readonly Check[] { return this.now.held; }
 
   /** Whether the bar was read in the last picture; else its rows can be another page's. */
@@ -715,7 +715,10 @@ export class Checks {
       part.now.firm = firm.copy();
       part.pages = pages;
     }
-    this.now.salesOnly((spot) => spot.page === "top" || (this.now.rows.get(spot)?.when ?? -Infinity) >= began);
+    this.now.salesOnly((spot) => {
+      const its = this.now.rows.get(spot);
+      return spot.page === "top" || (its !== undefined && its.when >= began);
+    });
     if (counts) {
       part.now.last = this.now.last.copy();
       part.now.firm = this.now.firm.copy();

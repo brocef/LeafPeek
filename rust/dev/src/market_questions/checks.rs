@@ -46,12 +46,13 @@ pub(super) fn questions(seed: u64, many: usize) -> Result<String, String> {
 }
 
 /// What is asked, each as often as the others; those on which more depends stand here more than once.
-const FUNCTIONS: [(&str, Make); 30] = [
+const FUNCTIONS: [(&str, Make); 31] = [
     ("same_page", two_pages),
     ("same_page", two_pages),
     ("moves", moved),
     ("moves", moved),
     ("moves", moved),
+    ("moves_in_order", moved),
     ("changed", two_slots),
     ("ways", two_lists),
     ("ways", two_lists),
@@ -571,7 +572,10 @@ fn moved(chance: &mut Chance) -> Value {
     let length = then.len().min(ROWS);
     let before: Vec<Value> =
         then.iter().take(ROWS).enumerate().filter(|_| !chance.percent(unread)).map(|(at, row)| json!([at, row.name, row.price, row.per_bundle, row.sold])).collect();
-    let maybe: Vec<usize> = (0..ROWS + 1).filter(|_| chance.percent(20)).collect();
+    let mut maybe: Vec<usize> = (0..ROWS + 1).filter(|_| chance.percent(20)).collect();
+    if chance.percent(50) {
+        maybe.reverse(); // the order in which it was filled says nothing
+    }
     json!({"before": before, "length": if chance.percent(5) { chance.below(7) } else { length }, "rows": page(chance, &now, unread), "maybe": maybe})
 }
 
