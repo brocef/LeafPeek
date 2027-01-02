@@ -723,7 +723,7 @@ What holds 6a to Rust instead:
 | "not saved" | the same, and changes go on |
 | "over" | what is not saved goes back before what waits, in the order in which it was written. The file is opened again after the drawing, at once, but not twice within 10 seconds. The notes on stocked shops are told anew (`toldLate`), then all is written |
 | "refused", or any error of the visit's own | it is dropped and counted, the others are written |
-| at opening: "damaged" | the file gets another name, and a new one begins |
+| at opening: "damaged", or a row whose own number is damaged | the file gets another name, and a new one begins |
 | at opening: all else, or a file of a newer form | it stays as it is, everything waits, and it is tried again every 10 seconds |
 
 ### Tests, in the order in which they are written
@@ -800,7 +800,8 @@ The two answers are proven, 10,000 steps are answered without a difference that 
 
 - **One write takes 0.4 milliseconds** on the Mac, and 95 of 100 take less than 0.6. That is without the hand-over to LeafPeek.
 - **No damaged value in a stored record stops a later visit.** Every column of every table that is read was given 13 such values, one at a time. In Rust some are an error each time, and no later visit to that shop can be written. That is a fourth difference on purpose.
-- **A row whose own number is damaged is taken out as the store is opened,** and the log says so. SQLite gives the next row the highest number plus one, and the kit gives no number beyond 2 to the power of 53. So nothing of that table could be written any more. Nothing can read such a row either.
+- **A file with a row whose own number is damaged is set aside whole** (decided 2027-01-02), as any damaged file is. SQLite gives the next row the highest number plus one, and the kit gives none beyond 2 to the power of 53. The kit has no way to copy a database, so taking out the row alone would have changed a player's only file.
+- **Known limit:** "too long" means 5 seconds for a statement. Two visits that both take too long, tried in one go, can take 10 seconds, after which a plugin is turned off. Nothing like it was ever seen.
 - **A damaged row of `counted` is not a missing one** (decided 2027-01-02):
   - It still marks an opening. Nothing passes over it into the evening before.
   - What the evening has stored already is not stored again.

@@ -22,7 +22,9 @@ Lines are those of `plugins/market_analyzer/` after the mends that followed the 
 | Mend | The fault | Noticed by |
 |---|---|---|
 | A failure at the question for the notes closes the database | the notes are asked for after the opening | rules, ends |
-| A damaged value stops no later visit | no row is looked at alone; a bundle of 0 counts; a number beyond 2 to the power of 53 is taken; a row with such a number of its own stays | damaged, rules |
+| A damaged value stops no later visit | no row is looked at alone; a bundle of 0 counts; a number beyond 2 to the power of 53 is taken | damaged, rules |
+| A file with a row whose own number is damaged is set aside | it is not looked for; only too high ones are; it is no "damaged"; the file is changed before | damaged |
+| The count of given numbers is set right | not at all; too low is right; each of the places that name a number is left out | damaged |
 | A damaged row of `counted` still marks an opening | it counts as missing | rules |
 | What the evening has stored is not stored again | the damaged part counts as nothing known | rules |
 | `counted` goes with the other rows | it stays | rules |
@@ -36,6 +38,8 @@ Lines are those of `plugins/market_analyzer/` after the mends that followed the 
 The code before the mends fails 30 of the tests that came with the mends.
 
 ## Faults planted by a script
+
+The script ran before files with a damaged number were set aside whole. What came after it was planted by hand (above).
 
 708 small changes in `store.ts` and the files in `store/` that 6a wrote, one at a time: a comparison turned, a part of a condition or a whole statement left out, a number one higher, an order left out.
 
@@ -100,9 +104,8 @@ A visit's columns `last`, `reads` and `certain`, which no answer of Rust's shows
 
 ### Why: `store/opening.ts` and `store/problem.ts`
 
-- **27, 28, the edges:** no store comes near 2 to the power of 52 rows. A table that is empty and has given no number has no row in `sqlite_sequence`.
-- **34:** both questions always give a row.
-- **36:** the sentence of an error.
+- **`upToDate`:** both questions always give a row. The sentence of an error.
+- **`countOn`, a new store without a count:** a count of 0 says the same as none.
 - **`problem.ts` 7:** every error of the kit is an `Error` with a word.
 
 

@@ -1,5 +1,5 @@
 // Opens the store, and makes a new one where there is none. After rust/market/src/store/opening.rs.
-import type { Database, LeafPeek } from "@leafpeek/plugin-kit";
+import type { Database, DatabaseProblem, LeafPeek } from "@leafpeek/plugin-kit";
 import type { Shop } from "../visits.js";
 import { stockedShops } from "./before.js";
 import { problemOf } from "./problem.js";
@@ -20,21 +20,33 @@ function nameBeside(taken: ReadonlySet<string>): string {
 
 /** No store comes near this number of a row. SQLite gives the next row the highest number plus one, and the kit gives none beyond 2 to the power of 53. */
 const HIGHEST = 2 ** 52;
+/** The tables whose rows get their numbers from SQLite. With a damaged one nothing more could be written into its table. */
+const NUMBERED = ["item", "world", "seller", "visit", "unnamed"];
+/** By table, where else its highest number can stand: those of rows that were summed up, and those that came from an old store. */
+const IN_USE = {
+  visit: ["select last from world", "select visit from own_price", "select first / 1000 from item", "select visit from came"],
+  unnamed: ["select unnamed from came"],
+};
 
-/** A row whose number is damaged would stop every later one of its table. Nothing can be read of it, so it goes. */
-function removeBeyond(db: Database, log: (line: string) => void): void {
-  let gone = 0;
-  for (const table of ["item", "world", "seller", "visit", "unnamed"]) gone += db.change(`delete from ${table} where id > ?1 or id < -?1`, [HIGHEST]).changed;
-  for (const table of ["visit", "unnamed"]) gone += db.change(`update sqlite_sequence set seq = (select ifnull(max(id), 0) from ${table}) where name = ?1 and not (typeof(seq) = 'integer' and seq between 0 and ?2)`, [table, HIGHEST]).changed;
-  if (gone > 0) log(`${FILE} had ${gone} row${gone === 1 ? "" : "s"} with a damaged number, which would have stopped all later records. What had it was taken out`);
+/** Sets right what SQLite keeps as the highest number that it ever gave, where that is damaged or lower than one in use. No row of the player's changes. */
+function countOn(db: Database): void {
+  for (const [table, others] of Object.entries(IN_USE)) {
+    const [{ most } = { most: 0 }] = db.ask<{ most: number }>(`select ifnull(max(id), 0) as most from (select id from ${table} union all ${others.join(" union all ")}) where typeof(id) = 'integer' and id between 0 and ?`, [HIGHEST]);
+    const [{ all, sound } = { all: 0, sound: 0 }] = db.ask<{ all: number; sound: number }>("select count(*) as 'all', ifnull(sum(typeof(seq) = 'integer' and seq between ? and ?), 0) as sound from sqlite_sequence where name = ?", [most, HIGHEST, table]);
+    if (all === sound && (all === 1 || most === 0)) continue;
+    db.change("delete from sqlite_sequence where name = ?", [table]);
+    db.change("insert into sqlite_sequence(name, seq) values (?, ?)", [table, most]);
+  }
 }
 
-/** Has the tables in it, and no visit that is still open. */
-function upToDate(db: Database, log: (line: string) => void): void {
+/** Has the tables in it, and no visit that is still open. An error with the kit's word "damaged" comes before anything is changed. */
+function upToDate(db: Database): void {
   const [{ version } = { version: null }] = db.ask<{ version: number }>("select user_version as version from pragma_user_version"), [{ tables } = { tables: null }] = db.ask<{ tables: number }>("select count(*) as tables from sqlite_schema");
   if (tables === 0) makeTables(db);
   else if (version !== VERSION) throw new Error(`${FILE} has the form ${version}, and this Market Analyzer knows ${VERSION} alone. It stays as it is`);
-  removeBeyond(db, log);
+  const wrong = NUMBERED.filter((table) => db.ask(`select 1 as one from ${table} where id not between -?1 and ?1 limit 1`, [HIGHEST]).length > 0);
+  if (wrong.length > 0) throw Object.assign(new Error(`a row in ${wrong.join(" and ")} has a number that no record can have`), { kind: "damaged" satisfies DatabaseProblem });
+  countOn(db);
   endVisits(db);
 }
 
@@ -45,36 +57,34 @@ export interface OpenStore {
   readonly stocked: readonly Shop[];
 }
 
-/** Gives a damaged file another name, and begins a new one. */
-async function setAside({ database, files }: Pick<LeafPeek, "database" | "files">, log: (line: string) => void): Promise<Database> {
-  const aside = nameBeside(new Set((await files.list()).map(({ name }) => name)));
-  await files.move(FILE, aside);
-  log(`${FILE} could not be read, so a new one was begun. The old one is kept as ${aside}`);
-  return database.open(FILE);
-}
-
-/**
- * The store, ready to be written. One that is damaged gets another name, and a new one begins. Whatever else is wrong with the file, it stays as it is, and the error says why.
- *
- * @param log one line for each thing that the player's log should have
- */
-export async function openStore(of: Pick<LeafPeek, "database" | "files">, log: (line: string) => void): Promise<OpenStore> {
-  let db: Database;
+async function opens({ database }: Pick<LeafPeek, "database">): Promise<OpenStore> {
+  const db = await database.open(FILE);
   try {
-    db = await of.database.open(FILE);
-  } catch (error) {
-    if (problemOf(error) !== "damaged") throw error;
-    try {
-      db = await setAside(of, log);
-    } catch (why) {
-      throw new Error(`${String(error)}. No new file was begun: ${String(why)}`, { cause: why }); // why it began is not hidden by what came of it
-    }
-  }
-  try {
-    upToDate(db, log);
+    upToDate(db);
     return { db, stocked: stockedShops(db) }; // asked here, since whatever fails has to close it: the kit opens nothing while one is open
   } catch (error) {
     await db.close().catch(() => undefined); // what was wrong before counts
     throw error;
+  }
+}
+
+/**
+ * The store, ready to be written. One that is damaged gets another name, and a new one begins. Nothing is taken out of it. Whatever else is wrong with the file, it stays as it is, and the error says why.
+ *
+ * @param log one line for each thing that the player's log should have
+ */
+export async function openStore(of: Pick<LeafPeek, "database" | "files">, log: (line: string) => void): Promise<OpenStore> {
+  try {
+    return await opens(of);
+  } catch (error) {
+    if (problemOf(error) !== "damaged") throw error;
+    try {
+      const aside = nameBeside(new Set((await of.files.list()).map(({ name }) => name)));
+      await of.files.move(FILE, aside);
+      log(`${FILE} is damaged, so a new one is begun. The old one is kept as ${aside}. What was wrong: ${String(error)}`);
+      return await opens(of);
+    } catch (why) {
+      throw new Error(`${String(error)}. No new file was begun: ${String(why)}`, { cause: why }); // why it began is not hidden by what came of it
+    }
   }
 }

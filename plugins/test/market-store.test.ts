@@ -332,7 +332,7 @@ describe("the store is opened", () => {
       await game.look(other(7), 2);
       await game.goodbye();
       expect([await folder.visits(), folder.files.size, folder.files.get(aside)]).toEqual([[[OTHER, 1]], 1 + number, damaged]);
-      expect(game.log).toEqual([`${FILE} could not be read, so a new one was begun. The old one is kept as ${aside}`]);
+      expect([game.log.length, game.log[0]]).toEqual([1, expect.stringContaining(`${FILE} is damaged, so a new one is begun. The old one is kept as ${aside}. What was wrong: `)]);
     }
   });
 

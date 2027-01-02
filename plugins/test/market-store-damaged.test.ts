@@ -27,7 +27,7 @@ describe("whatever one value of a stored record is, later visits are written", (
     makeTables(db);
     const columns = db.ask<{ name: string }>(`pragma table_info(${table})`).map(({ name }) => name);
     await db.close();
-    const wrong: unknown[] = [], SAID = new RegExp(`^${FILE} had (1 row|2 rows) with a damaged number, which would have stopped all later records. What had it was taken out$`);
+    const wrong: unknown[] = [], SAID = `${FILE} is damaged, so a new one is begun. `;
     for (const column of columns) for (const value of VALUES) {
       const folder = await laid(...STORE, `update or ignore ${table} set ${column} = ${value}`).catch(() => null); // SQLite itself takes only whole numbers as the number of a row
       if (!folder) continue;
@@ -43,19 +43,66 @@ describe("whatever one value of a stored record is, later visits are written", (
       const { lost, unsaved, trouble } = game.records;
       await game.goodbye();
       const many = (await folder.asked(`select count(*) from visit where started >= ${START}`))[0]![0] as number, looks = (await folder.asked(`select count(*) from unnamed where title = 'Ores' and started >= ${START}`))[0]![0] as number;
-      if (lost !== 0 || unsaved !== 0 || trouble !== null || many < 6 || game.log.some((line) => !SAID.test(line)) || looks < 1) wrong.push([column, value, { lost, unsaved, trouble, many, looks }, game.log]);
+      if (lost !== 0 || unsaved !== 0 || trouble !== null || many < 6 || game.log.some((line) => column !== "id" || !line.startsWith(SAID)) || looks < 1) wrong.push([column, value, { lost, unsaved, trouble, many, looks }, game.log]);
     }
     expect(wrong).toEqual([]);
   }, 60_000);
 });
 
-test("a row whose own number is damaged is taken out, and the log says so once", async () => {
-  const folder = await laid(...STORE, "update visit set id = 9223372036854775807 where id = 1"), [[before]] = await folder.asked("select count(*) from visit") as [[number]];
-  for (const line of [[`${FILE} had 1 row with a damaged number, which would have stopped all later records. What had it was taken out`], []]) {
+describe("a row whose own number is damaged", () => {
+  const ASIDE = "market-damaged.sqlite3";
+
+  test.each(["item", "world", "seller", "visit", "unnamed"].flatMap((table) => ["4503599627370497", "-9223372036854775808"].map((number) => [table, number] as const)))("%s, %s: the whole file is set aside as it was, once, and a new one begins", async (table, number) => {
+    const folder = await laid(...STORE, `update ${table} set id = ${number} where id = 1`), was = folder.files.get(FILE)!.slice();
+    for (const line of [[`${FILE} is damaged, so a new one is begun. The old one is kept as ${ASIDE}. What was wrong: Error: a row in ${table} has a number that no record can have`], []]) {
+      const game = await Game.start(folder);
+      await game.look(shop(OTHER, [["Opal", 6]]), 4);
+      await game.close(ANOTHER);
+      await game.goodbye();
+      expect([game.log, [...folder.files.keys()].sort(), game.records.lost]).toEqual([line, [ASIDE, FILE], 0]);
+    }
+    expect(folder.files.get(ASIDE)).toEqual(was);
+    expect(await folder.asked("select count(*) from visit")).toEqual([[2]]);
+  });
+
+  test("it cannot be set aside: nothing has changed, and both reasons are told", async () => {
+    const folder = await laid(...STORE, "update visit set finished = 0", "update visit set id = 9007199254740992 where id = 1"), was = folder.files.get(FILE)!.slice();
+    folder.failsToMove = true;
     const game = await Game.start(folder);
+    expect(game.records.trouble).toBe("not opened");
     await game.goodbye();
-    expect([game.log, await folder.asked("select count(*), max(id) < 1000 from visit")]).toEqual([line, [[before - 1, 1]]]);
-  }
+    expect([[...folder.files.keys()], folder.files.get(FILE)]).toEqual([[FILE], was]);
+    expect(game.log[0]).toMatch(/a row in visit has a number that no record can have\. No new file was begun: .*made up: it cannot be moved/);
+  });
+
+  test("the highest number that is none yet", async () => {
+    const folder = await laid(...STORE, "update world set id = 4503599627370496 where id = 2"), game = await Game.start(folder);
+    expect([game.log, [...folder.files.keys()]]).toEqual([[], [FILE]]);
+  });
+});
+
+describe("only the count of the numbers that were given is damaged", () => {
+  const counted = async (...changes: string[]): Promise<unknown> => {
+    const folder = await laid(...STORE, ...changes), rows = await folder.asked("select count(*) from visit"), game = await Game.start(folder);
+    await game.goodbye();
+    expect([game.log, [...folder.files.keys()], await folder.asked("select count(*) from visit")]).toEqual([[], [FILE], rows]);
+    return (await folder.asked("select name, seq from sqlite_sequence order by name")).map(([, seq]) => seq);
+  };
+
+  test.each(["9223372036854775807", "4503599627370497", "-1", "'x'", "null", "x'41'", "1.5", "3"])("%s: it is set to the highest visit", async (seq) => {
+    expect(await counted(`update sqlite_sequence set seq = ${seq} where name = 'visit'`)).toEqual([1, 4]);
+  });
+
+  test("one that is right stays, also where the newest visits are summed up", async () => {
+    expect(await counted("update sqlite_sequence set seq = 90 where name = 'visit'", "update sqlite_sequence set seq = 4503599627370496 where name = 'unnamed'")).toEqual([4503599627370496, 90]);
+  });
+
+  test.each([
+    ["update world set last = 70 where id = 1", 70], ["update item set first = 81003 where id = 1", 81], ["insert into own_price values (1, 1, 0, 92, 1, 5, 800, 1, 0)", 92],
+    ["insert into came values ('old', 1, 1, 1, null, 65, 33, 0)", 65], ["update world set last = 9007199254740992 where id = 1", 4],
+  ] as const)("a summed up visit still says its number: %s", async (change, seq) => {
+    expect(await counted(change, "delete from sqlite_sequence where name = 'visit'", "delete from sqlite_sequence where name = 'unnamed'")).toEqual([seq === 65 ? 33 : 1, seq]);
+  });
 });
 
 describe("rows that are looked through one by one", () => {

@@ -139,6 +139,13 @@ All four with a year's records are measured too, without a limit. If a limit fai
 | The old store is changed | as in the first part, a hundred visits at a time | goes on where it was |
 | "Delete market records" | **the old file first,** then the new one | no deleted visit comes back. The button works again. Visits that wait go too |
 
+**What counts as damaged:**
+
+- A file that the kit calls "damaged".
+- A file in which a row of an item, world, seller, visit or shop without a name has a number beyond 2 to the power of 52. Nobody wrote it, and nothing more could be written into that table, since SQLite goes on from the highest number.
+- Nothing is changed in such a file, or taken out of it. The plugin's log says what was wrong, and under which name the file is kept. If it cannot be given another name, nothing happens to it. The log then has both reasons, and it is tried again every 10 seconds.
+- **Not damaged:** a file in which only SQLite's own count of the numbers it gave (`sqlite_sequence`) is wrong. The count is set right, to the highest number that stands in a row or is still named by what was summed up. No record changes.
+
 **An open shop** is written every 10 seconds and handed over about one later, so at most 15 seconds are lost. The exception is the change of an old store: shops opened meanwhile wait in memory, and the panel says so.
 
 **When the database refuses.** A visit, a shop without a name or one being stocked counts as kept only once the kit's `saved()` says so. Until then it stays in memory too.
