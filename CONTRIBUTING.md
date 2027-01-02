@@ -263,8 +263,8 @@ After a change of the tables, of a day's sums, or of a rule for prices also run 
 node tools/market-year.mjs <folder outside the repository>
 ```
 
-- **It makes two stores,** a made-up year of 100 shops a day and a second one with what that lacks, such as prices for a shop's spot and sellers in two worlds (`rust/market/src/proof/year.rs`). They are the same on every computer, which their checksums show.
-- **On six days** it cuts each store at that moment, brings it into the new tables, sums up all that is older than 40 days, and asks the code in Rust the same of both. It ends with an error when one answer differs, and shows it.
+- **It makes two stores,** a made-up year of 100 shops a day and a second one with what that lacks, such as prices for a shop's spot, sellers in two worlds and evenings with a wrong clock (`rust/market/src/proof/year.rs`). They are the same on every computer, which their checksums show.
+- **On six days** it cuts each store at that moment, brings it into the new tables, sums up all that is older than 40 days, and asks the code in Rust the same of both. It ends with an error when one answer differs, and shows it. The few that may differ, as the spec's exceptions say, are counted apart.
 - **`--keep 25` or `--fault "delete from own_price"`** plants a fault, to see that the comparison notices. `--only second:240` asks one day of one store.
 - **`--sizes`** plays five years day by day, and says how large the file gets and how long a day's work takes.
 

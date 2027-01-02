@@ -4,44 +4,82 @@ Made by `node tools/market-year.mjs <folder>` with the two stores of `rust/marke
 
 | | Year: compared | differ | Second store: compared | differ |
 |---|---|---|---|---|
-| 1 beside a row, 14 days, listed | 3,572 | 0 | 3,578 | 0 |
-| 1 beside a row, 14 days, sold | 1,059 | 0 | 1,052 | 0 |
-| 1 beside a row, 30 days, listed | 5,796 | 0 | 5,899 | 0 |
-| 1 beside a row, 30 days, sold | 2,649 | 0 | 2,634 | 0 |
-| 1 beside a row, 7 days, listed | 1,821 | 0 | 1,845 | 0 |
-| 1 beside a row, 7 days, sold | 415 | 0 | 416 | 0 |
-| 10 own shops: sold since the opening | 120 | 0 | 120 | 0 |
+| 1 beside a row, 14 days, listed | 2,973 | 0 | 2,885 | 0 |
+| 1 beside a row, 14 days, sold | 935 | 0 | 823 | 0 |
+| 1 beside a row, 30 days, listed | 5,192 | 0 | 5,241 | 0 |
+| 1 beside a row, 30 days, sold | 2,378 | 0 | 2,251 | 0 |
+| 1 beside a row, 7 days, listed | 1,549 | 0 | 1,530 | 0 |
+| 1 beside a row, 7 days, sold | 314 | 0 | 296 | 0 |
+| 10 own shops: sold since the opening | 120 | 0 | 109 | 0 |
 | 10b own shops: being stocked | 0 | 0 | 6 | 0 |
-| 2 equipment by its stats, listed | 1,921 | 0 | 1,865 | 0 |
-| 2 equipment by its stats, sold | 643 | 0 | 544 | 0 |
-| 2b equipment, the few prices there are | 25,182 | 0 | 24,660 | 0 |
+| 11 how many visits and rows | 12 | 0 | 12 | 0 |
+| 12 the visit before | 18,324 | 0 | 20,117 | 0 |
+| 13 the visits before, for a second hover | 7,281 | 0 | 7,843 | 0 |
+| 14 whether a seller had an item | 21,618 | 0 | 22,887 | 0 |
+| 2 equipment by its stats, listed | 1,491 | 0 | 1,299 | 0 |
+| 2 equipment by its stats, sold | 551 | 0 | 452 | 0 |
+| 2b equipment, the few prices there are | 22,485 | 0 | 20,902 | 0 |
 | 3 page: an item in full, 7 days | 9,900 | 0 | 9,900 | 0 |
-| 3b page: a piece in full, 30 days | 31,388 | 0 | 31,279 | 0 |
-| 4 clean price for the cost to make, 30 days | 4,383 | 0 | 4,484 | 0 |
-| 4 clean price for the cost to make, 7 days | 1,148 | 0 | 1,197 | 0 |
+| 3b page: a piece in full, 30 days | 27,992 | 0 | 26,913 | 0 |
+| 4 clean price for the cost to make, 30 days | 3,788 | 0 | 3,837 | 0 |
+| 4 clean price for the cost to make, 7 days | 834 | 0 | 841 | 0 |
 | 5 your last price | 18,900 | 0 | 18,900 | 0 |
 | 5b whether your shop had it | 18,900 | 0 | 18,900 | 0 |
 | 6 page: the list of items | 6,300 | 0 | 6,300 | 0 |
 | 7 page: number and category | 9,900 | 0 | 9,900 | 0 |
 | 8 worlds | 18 | 0 | 18 | 0 |
-| 9 the newest listings | 120,000 | 0 | 120,000 | 0 |
-| **All prices** (1, 2 and 4) | 23,407 | 0 | 23,514 | 0 |
+| 9 the newest listings | 253,194 | 0 | 234,876 | 0 |
+| **All prices** (1, 2 and 4) | 20,005 | 0 | 19,455 | 0 |
+| Exception 2: a shop's next visit, more than 40 days after the last one |  | 11,043 |  | 12,256 |
+| Exception 3: equipment that stood sold for more than 40 days |  | 0 |  | 25 |
+| sold equipment, or a shop seen again, around an evening with a wrong clock |  | 0 |  | 16 |
 
-**46,921 prices were compared, and none differs.** Nor does any other answer. All twelve days took 70 seconds on the Mac, five side by side.
+**39,460 prices were compared, and none differs but for the named cases below.** Nor does any other answer. All twelve days took 97 seconds on the Mac, five side by side. There are fewer prices than in the first version of this page (46,921), since shops that stand for weeks are looked into again and again, and so fewer different ones are seen.
 
-- **The made-up year** has 36,683 visits, 412,632 offers, 46,056 sales and 128,651 checks, as in the trial, and the same 23,407 prices.
-- **The second store** has 23,514 prices, where the trial had 23,667. It also has what the trial's lacked: old prices, checks that ended, and places that are uncertain or did not read.
+- **The made-up year** has 36,683 visits, 386,628 offers, 42,646 sales and 121,971 checks. Some 100 of its shops are seen over more than 10 days, up to 60, and the player passes half of these by nearly each time.
+- **The second store** has what the year lacks: prices for the shop's spot, own shops in two worlds, sellers seen in both, old prices, checks that ended, and places that are uncertain or did not read. Also, every 30 days:
+  - **an evening on which the clock was 60 days behind,** and ten shops that sold one glove on it. Without the rule that such a day waits, the price "sold in 10 shops" is gone;
+  - **ten capes that stood sold for four weeks,** while the visits between did not show them.
 - **Visits, offers, rows and sales** are as many in both: the old store's count against what is kept and what stands in `total` together.
 - **What is stored of the own shops beside their visits** is the same too: what each has sold since it opened (`counted`), and which are being stocked. In these stores no own shop has sold anything since its opening, so `counted.sold` is empty everywhere. `market-new-form.test.ts` has one with a sale.
-- **18 more days** (16 of the second store between 41 and 345, and days 90 and 210 of the year) did not differ either.
-- **"Newest listings"** is asked no further back than visits are whole. That is the first of the spec's seven exceptions. Openings of own shops are compared as far back too, by the sixth. None of the other five shows in these stores.
+
+## What differs as the spec says
+
+The old store alone decides which answers these can be (`Excepted` in `rust/market/src/proof/same.rs`). Every other difference fails.
+
+| Exception | Shows here |
+|---|---|
+| 1. "Newest listings" | asked no further back than visits are whole |
+| 2. A shop seen again after more than 40 days | 23,299 shops whose last visit is summed up, and for these alone "the visit before" is another |
+| 3. A sold piece dated too late | 25 answers about the capes |
+| 6. An own shop open for more than 40 days | openings are compared as far back as visits are whole |
+| 7. Equipment that asks for no second hover | earlier visits are compared as far back as visits are whole |
+| Sold equipment, or a shop seen again, around an evening with a wrong clock | 16 answers, all in the second store. **Not in the spec yet,** see below |
+
+Exceptions 4, 5 and 8 do not show in these stores.
+
+**The old price of throwing stars** is the same in every row of "the newest listings": the new store keeps what Rust worked out while the visit before was there.
+
+**18 more days** did not differ otherwise either: fourteen of the second store between 52 and 355, and days 93, 105, 215 and 270 of the year. An earlier run of such days found two mistakes in the made-up store: looks that had ended were carried on by later visits, which Rust never writes, and looks from before an evening with a wrong clock had been given its time.
+
+## Open: sold equipment, and a clock that was wrong
+
+Rust corrects the date of a sold piece when the seller's visits before and after it both go by another clock (`Dates::right`, `rust/market/src/dates.rs`). Once the visits before are summed up, nothing shows that any more.
+
+- **A clock that was behind** can have misled Rust. Then the new answer is the better one. So it is with the one piece that was looked at closely (Mountain Crossbow, day 180).
+- **A clock that was ahead** is the worse case. With one evening of the year dated a year later, nothing differed 30 days afterwards. At 42 days 2 of 109 prices of sold equipment did (578,799 in 5 shops in place of 578,749 in 4), and some pieces showed a price where the old store shows none. Such a piece counts until its false date is 30 days ago.
+- **A shop last seen on an evening that was behind** seems to have been away for weeks. Rust sees by older visits that it was not. Without them its equipment asks for one more hover (day 235 of the second store, the player's own shop).
+
+## What step 6 has to show
+
+These questions were asked only of the code in Rust, over the rows that are kept: the visit before, the earlier ones of a shop, whether a seller had an item, and how many visits and listings there are. That the plugin in TypeScript asks them rightly is step 6's, and so is the old price of throwing stars as a visit is written.
 
 **The checksums** are the same on every computer, as long as the game's tables have the same items:
 
 | | Year | Second store |
 |---|---|---|
-| 365 days of 100 shops | `73534a9b3b468c23` | `b2e7a72f22dee9fb` |
-| 90 days of 20 shops, for `npm test` | `d167ba20a441b699` | `f676e8f676b59ec8` |
+| 365 days of 100 shops | `58eebd8b7928b2b1` | `b1820c0e67a96184` |
+| 90 days of 20 shops, for `npm test` | `5ecc572cc21d9797` | `dc5de10c5fccc00d` |
 
 ## What "older than 40 days" means here
 
@@ -49,17 +87,19 @@ The comparison counts from the moment asked, so as few visits as possible stay w
 
 ## Planted faults
 
-Each with the second store on day 240, of 43,506 answers:
+Each with the second store on day 240, of some 71,200 answers:
 
 | Fault | Differ |
 |---|---|
-| visits are whole for 25 days alone | 3,600 |
-| visits are whole for 30 days alone | 38, all of equipment by its stats |
-| `seller_world` is emptied | 218 |
-| `own_price` is emptied | 1,334 |
-| shops without a seller are left out | 494 |
+| visits are whole for 25 days alone | 2,926 |
+| visits are whole for 30 days alone | none but the named cases |
+| `seller_world` is emptied | 452 |
+| `own_price` is emptied | 1,262 |
+| shops without a seller are left out | 461 |
+| `place` is emptied | 1,388 |
+| the old prices in `offer.was` are left out | 2,617 |
 
-A look at only the next 7 days, in place of all later ones, is noticed by five tests in `plugins/test/market-days.test.ts`. `npm test` plants thirteen faults in the small store each time, at least one of them in each of `counted`, `stocked` and the four numbers of `total`.
+A look at only the next 7 days, in place of all later ones, is noticed by tests in `plugins/test/market-days.test.ts`. `npm test` plants nineteen faults in the small store each time, among them one where no day waits for a clock that was behind.
 
 ## The size
 
@@ -67,10 +107,16 @@ A look at only the next 7 days, in place of all later ones, is noticed by five t
 
 | After | The file | Limit (criterion 16) |
 |---|---|---|
-| 1 year | 19.0 MB | 20 MB |
-| 2 years | 29.1 MB | |
-| 3 years | 39.3 MB | |
-| 4 years | 49.4 MB | |
-| 5 years | 59.5 MB | 65 MB |
+| 1 year | 17.7 MB | 20 MB |
+| 2 years | 27.1 MB | |
+| 3 years | 36.4 MB | |
+| 4 years | 45.8 MB | |
+| 5 years | 55.0 MB | 65 MB |
 
-A day's work took 19 ms in the middle, 26 ms for 95 of 100 days, and 48 ms at the longest, in Node on the Mac.
+Before shops stood for weeks it was 19.0 and 59.5 MB. A day's work took 16 ms in the middle, 17 ms for 95 of 100 days, and 19 ms at the longest, in Node on the Mac.
+
+**Each visit is written once here.** In play a shop that stays open is written many times, which can leave free room in the file. Step 6 measures that.
+
+## A full store
+
+With room for no more bytes than the file has, a day is summed up, since the places go first. A day without any places, as older versions wrote them, can lack the room: then the day is taken back and the store stays as it was (`market-days.test.ts`, "a store that is full").
