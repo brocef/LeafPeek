@@ -30,9 +30,10 @@ Made by `node tools/market-year.mjs <folder>` with the two stores of `rust/marke
 | 8 worlds | 18 | 0 | 18 | 0 |
 | 9 the newest listings | 253,194 | 0 | 232,961 | 0 |
 | **All prices** (1, 2 and 4) | 20,005 | 0 | 19,400 | 0 |
-| Exception 2: a shop's next visit, more than 40 days after the last one |  | 11,043 |  | 12,530 |
+| Exception 2: a shop's next visit, more than 40 days after the last one |  | 11,043 |  | 12,133 |
+| Exception 2: the same, held against an older visit that a waiting day has kept |  | 0 |  | 397 |
 | Exception 3: equipment that stood sold for more than 40 days |  | 0 |  | 24 |
-| sold equipment, or a shop seen again, around an evening with a wrong clock |  | 0 |  | 38 |
+| Exception 9: sold equipment, or a shop seen again, after an evening with a wrong clock |  | 0 |  | 38 |
 
 **39,405 prices were compared, and none differs but for the named cases below.** Nor does any other answer. All twelve days took 101 seconds on the Mac, five side by side.
 
@@ -62,13 +63,24 @@ The old store alone decides which answers these can be (`Excepted` in `rust/mark
 | Exception | Shows here |
 |---|---|
 | 1. "Newest listings" | asked no further back than visits are whole |
-| 2. A shop seen again after more than 40 days | 23,573 shops whose last visit is summed up, and for these alone "the visit before" is another |
+| 2. A shop seen again after more than 40 days | 23,573 shops whose last visit is summed up. For 23,176 "the visit before" is nothing, as the spec says. For 397 it is an older one, see below |
 | 3. A sold piece dated too late | 24 answers about the capes |
 | 6. An own shop open for more than 40 days | openings are compared as far back as visits are whole |
 | 7. Equipment that asks for no second hover | earlier visits are compared as far back as visits are whole |
 | 9. Sold equipment after an evening with a wrong clock | 38 answers, all in the second store, see below |
 
 Exceptions 4, 5 and 8 do not show in these stores.
+
+**397 shops are held against an older visit,** all in the second store. A day that waits for a clock that was behind has kept it, while a newer visit of the shop is summed up. So sales can count again (the spec's section 1, "Known"). Step 6 of the plan brings this number to 0.
+
+**What the excused answers say is held too,** by a checksum over each one in both stores. `node tools/market-year.mjs` fails when one of them changes:
+
+| | Answers | Checksum |
+|---|---|---|
+| Exception 2, nothing | 23,176 | `395cd05e9b8cea36` |
+| Exception 2, an older visit | 397 | `e462d2921603be95` |
+| Exception 3 | 24 | `05ce57cb3c13c305` |
+| Exception 9 | 38 | `4bc7ec9c1396d43e` |
 
 **The old price of throwing stars** is the same in every row of "the newest listings": the new store keeps what Rust worked out while the visit before was there.
 
@@ -93,7 +105,7 @@ Rust corrects the date of a sold piece when the seller's visits before and after
 - **A clock that was ahead** is the worse case. With one evening of the year dated a year later, nothing differed 30 days afterwards. At 42 days 2 of 109 prices of sold equipment did (578,799 in 5 shops in place of 578,749 in 4), and there were 4 more answers about single pieces. Such a piece counts until its false date is 30 days ago. The stores have no such evening, since they are cut by their dates.
 - **A shop last seen on an evening that was behind** seems to have been away for weeks. Rust sees by older visits that it was not. Without them its equipment asks for one more hover (day 235 of the second store, the player's own shop).
 
-**`npm test` holds the exact numbers:** 355 answers by exception 2 in the small year; 376 by exception 2, 8 by exception 3 and 4 by a wrong clock in the second store. A price of the gloves that is wrong on the same evening is noticed, and does not change these numbers.
+**`npm test` holds the exact numbers:** 355 answers by exception 2 in the small year; 364 and 12 by exception 2, 8 by exception 3 and 4 by a wrong clock in the second store, each with its checksum. A price of the gloves that is wrong on the same evening is noticed, and does not change these numbers. Nor does a price nine times as high in a group that is excused already, of the capes or of the shoes, but its checksum shows it.
 
 ## What step 6 has to show
 

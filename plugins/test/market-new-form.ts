@@ -96,6 +96,8 @@ export interface Coming {
   items: Pick<ItemsTable, "allNamed" | "npcPrice">;
   /** Visits that were seen before this moment, and are summed up next, come without the places of their list. Those of a day that has to wait (`daysBefore`) bring them. */
   placesSince?: number;
+  /** The moment of the change-over, in seconds since 1970. A visit dated later, by a clock that was ahead, holds up no day, as in `daysBefore`. */
+  now?: number;
   /** Only visits that were seen from the first moment on, and before the second. By it a store can be filled day by day. */
   seen?: readonly [from: number, to: number];
 }
@@ -105,7 +107,7 @@ export interface Coming {
  *
  * How far it has come is not written down (`came`), nor what outlives the visits, since nothing is summed up yet.
  */
-export function comeOver(old: DatabaseSync, db: Database, { items, placesSince = -Infinity, seen: [from, to] = [-Number.MAX_VALUE, Number.MAX_VALUE] }: Coming): void {
+export function comeOver(old: DatabaseSync, db: Database, { items, placesSince = -Infinity, now = Infinity, seen: [from, to] = [-Number.MAX_VALUE, Number.MAX_VALUE] }: Coming): void {
   const rows = readerOf(old), there = (sql: string): [number, string][] => db.ask<{ id: number; key: string }>(sql).map(({ id, key }) => [id, key]);
   const [worlds, sellers, stats, totals] = ["name as key from world", "name as key from seller", "text as key from stats", "text as key from totals"].map((sql) => new Once(there(`select id, ${sql}`))) as [Once, Once, Once, Once];
   const known = new Set(there("select seller as id, seller || ',' || world as key from seller_world").map(([, key]) => key)), pairs = new Map<string, number>();
@@ -131,7 +133,7 @@ export function comeOver(old: DatabaseSync, db: Database, { items, placesSince =
     const counts = new Map<Value, number>();
     return its.map((row) => { const n = (counts.get(row[0]!) ?? 0) + 1; counts.set(row[0]!, n); return made(row, n); });
   };
-  const was = stackWas(old), [first] = old.prepare("select min(id) as id from visits where seen >= ?").all(placesSince);
+  const was = stackWas(old), [first] = old.prepare("select min(id) as id from visits where seen >= ? and seen <= ?").all(placesSince, now);
   const waiting = new Set(first!.id === null ? [] : old.prepare("select distinct cast(seen / 86400 as integer) as day from visits where seen < ? and id > ?").all(placesSince, first!.id!).map(({ day }) => day));
   const bringsPlaces = (seen: number): boolean => seen >= placesSince || waiting.has(Math.trunc(seen / 86_400));
   const names_ = (): void => {

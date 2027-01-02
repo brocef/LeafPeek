@@ -6,17 +6,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, test } from "node:test";
 import { notForTests } from "../../tools/build-store.mjs";
-import { SMALL, STORES, compareAt, faultsOf, hasCargo, makeStores } from "../../tools/market-year.mjs";
+import { SMALL, STORES, compareAt, excusedOf, faultsOf, hasCargo, makeStores } from "../../tools/market-year.mjs";
 
 const skip = hasCargo() ? (notForTests() ?? false) : "there is no cargo on this computer, which builds the Rust side of the comparison (CONTRIBUTING.md)";
 /** How many answers of a kind each store gives on both days together, at least. */
 const LEAST = { "1 beside a row, 30 days, listed": 200, "1 beside a row, 30 days, sold": 20, "2b equipment, the few prices there are": 500, "3 page: an item in full, 7 days": 2000, "5 your last price": 3000, "9 the newest listings": 5000, "10 own shops: sold since the opening": 1, "12 the visit before": 800, "13 the visits before, for a second hover": 200, "14 whether a seller had an item": 500 };
-/** How many of each store's answers are other ones as an exception of the spec says, or by a wrong clock. Exactly: one more is a fault, and not one more excuse. */
-const EXCEPTED = { year: { 2: 355 }, second: { 2: 376, 3: 8, clock: 4 } };
-const exceptedOf = (all) => {
-  const found = {};
-  for (const { kinds } of all) for (const { excepted } of Object.values(kinds)) for (const [number, many] of Object.entries(excepted)) found[number] = (found[number] ?? 0) + many;
-  return found;
+/** Of each store how many answers are other ones as an exception of the spec says, or by a wrong clock, and a checksum over what they say. Exactly: one more is a fault, and not one more excuse, and so is one that says something else. */
+const EXCUSED = {
+  year: { 2: [355, "7b792e3af420435c"] },
+  second: { 2: [364, "2b6e6e8062ca66ed"], older: [12, "37f54c5ae2670eb0"], 3: [8, "55738ce25adc58d3"], clock: [4, "894d98ee09ef3943"] },
 };
 let folder, sums;
 
@@ -37,7 +35,7 @@ for (const store of STORES) {
       const many = all.reduce((sum, { kinds }) => sum + (kinds[kind]?.compared ?? 0), 0);
       assert.ok(many >= least, `${kind}: ${many} answers were compared, and there are to be ${least}`);
     }
-    assert.deepEqual(exceptedOf(all), EXCEPTED[store]);
+    assert.deepEqual(excusedOf(all), EXCUSED[store]);
   });
 }
 
@@ -62,12 +60,22 @@ const PLANTED = {
 };
 test("a wrong price is noticed beside an evening with a wrong clock, whose own answers stay excused", { skip, timeout: 120_000 }, async () => {
   const day = SMALL.asked.at(-1), right = await compareAt(folder, "second", day, SMALL);
-  assert.ok(exceptedOf([right]).clock > 0);
+  assert.ok(excusedOf([right]).clock[0] > 0);
   // The gloves of the same evening: another piece than the shoes that the clock excuses
   const gloves = "(select o.item from offer o join visit v on v.id = o.visit join seller s on s.id = v.seller where s.name like 'Glover%' and o.price > 700000)";
   const wrong = await compareAt(folder, "second", day, { ...SMALL, fault: `update looked set price = price + 1000 where item in ${gloves}; update offer set price = price + 1000 where price > 700000 and item in ${gloves}; update slot set price = price + 1000 where price > 700000 and item in ${gloves}` });
   assert.ok(faultsOf(wrong).some((fault) => /equipment by its stats, sold: \d+ of/.test(fault)), faultsOf(wrong).join("\n") || "nothing differs");
-  assert.deepEqual(exceptedOf([wrong]), exceptedOf([right]));
+  assert.deepEqual(excusedOf([wrong]), excusedOf([right]));
+});
+
+test("a wrong price is noticed in a group that an exception excuses already", { skip, timeout: 120_000 }, async () => {
+  const day = SMALL.asked.at(-1), right = excusedOf([await compareAt(folder, "second", day, SMALL)]);
+  for (const [exception, sellers] of [["3", "Caper"], ["clock", "Booter"]]) {
+    const its = `price > 700000 and visit in (select v.id from visit v join seller s on s.id = v.seller where s.name like '${sellers}%')`;
+    const wrong = await compareAt(folder, "second", day, { ...SMALL, fault: ["looked", "offer", "slot"].map((table) => `update ${table} set price = price * 9 where ${its}`).join("; ") }), excused = excusedOf([wrong]);
+    assert.equal(excused[exception][0], right[exception][0], `${sellers}: as many as before`);
+    assert.notEqual(excused[exception][1], right[exception][1], `${sellers}: and they say something else`);
+  }
 });
 
 test("faults are noticed", { skip, timeout: 120_000, concurrency: 3 }, async (t) => {

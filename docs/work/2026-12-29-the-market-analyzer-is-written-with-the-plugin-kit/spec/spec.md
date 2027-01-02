@@ -68,8 +68,11 @@ Showing the sums; sharing records; a way back to an older LeafPeek. `leafpeek pr
 - **After a clock that was behind,** its visits get no sum: they wait, and then lie before days that are done.
 - **Some more days get none if LeafPeek is not started** while the calendar passes those dates, since they are then summed up only after the false ones stand in the way.
 - **While days wait, more visits are whole** than the setting says: up to 169 in place of 86 in the played case, with one visit a day.
-- **A day that waits keeps all its visits,** while later ones of the same shops can be gone. A shop that is seen again more than 40 days after its last visit is then held against such an older one, and not taken as new. So sales that were noticed already can count again. It needs a wrong clock, and a shop that stands that long. The same holds for a visit that a clock ahead has dated, since that stays whole until its date is old. Step 6 of the plan is to leave such older visits out.
-- **After a break of more than some ten days,** a first evening with a clock that is behind can be summed up while it is young, in the played cases 3 and 13 days later, and its prices go with it. No visit from shortly before shows that its date is wrong. The same can happen on a new player's first evening, and on two evenings whose clocks were behind by very different numbers of days.
+- **A day that waits keeps all its visits,** while later ones of the same shops can be gone. A shop that is seen again more than 40 days after its last visit is then held against such an older one, and not taken as new. So sales that were noticed already can count again. It needs a wrong clock, and a shop that stands that long. The same holds for a visit that a clock ahead has dated, since that stays whole until its date is old. Step 6 of the plan is to leave such older visits out, if it can show that only summing up leaves gaps in the visits' numbers. If it cannot, this becomes part of exception 9.
+- **"No recent visit goes" does not hold in three cases,** and no rule is added for them (decided 2027-01-02). A visit is then summed up while it is young, and its prices go with it. Nothing in the records shows that its date is wrong:
+  - **After a break of more than some ten days,** a first evening with a clock that is behind. In the played cases it went 3 days later (70 days away) and 13 days later (30 days away).
+  - **On a new player's first evening** with such a clock, 3 days later.
+  - **On two evenings whose clocks were behind by very different numbers of days,** in 36 of 576 played cases.
 
 ### 2. The tables
 
@@ -103,7 +106,7 @@ One row for each item, world and day (UTC).
 | `day_sale` | the middle of the prices at which it sold | how many shops, and sold rows at least; the pieces of noticed sales; the lowest, middle and highest |
 | `day_piece` | its lowest, for pieces with the same stats and enhancements left, for sale and sold apart | how many shops and rows; the lowest, middle and highest |
 
-- **The rules of today's values hold** for spots, throwing stars and worlds. A shop without a seller counts by its title, unless a seller had the item under that title in the same world on that day. A world that is not known fits every one (2027-01-02). The player's own shop takes none away, as today (`rust/market/src/prices.rs`, `Recorded`): others' shops can have its title, and a shop without a seller is never the own one, since its rows count only from pictures with "BUY ITEM", which the own shop never shows.
+- **The rules of today's values hold** for spots, throwing stars and worlds. A shop without a seller counts by its title, unless a seller had the item under that title in the same world on that day. A world that is not known fits every one (2027-01-02). So two looks at one title on one day, of which one did not read the world, are one shop, and the one with a world counts: of what is for sale by the item, of what sold by item, price and bundle. What only the other one shows still counts, without a world. Where the title stood in two worlds on that day, it gives way too: today it is no third shop beside them either. The player's own shop takes none away, as today (`rust/market/src/prices.rs`, `Recorded`): others' shops can have its title, and a shop without a seller is never the own one, since its rows count only from pictures with "BUY ITEM", which the own shop never shows.
 - **`day_piece` stays though nothing shows it:** `day_offer` has clean and scrolled gloves in one price, and that mix would say nothing later.
 - **Market values are never made from sums,** since a sum no longer knows its shops, and a shop of five days would count five times.
 
@@ -148,7 +151,7 @@ On six days of the made-up year today's Rust code worked out every price twice, 
 
 **A full store** (2027-01-02). The day's places go first, in the same `whole`, and the sums take the room that they leave. A day without places, as older versions wrote them, can lack that room all the same. Then it is taken back, the store stays as it was, and the days after it wait. Nothing is lost, and section 8 says what the player reads.
 
-**A bundle of 0,** which a damaged store can have, has no price for one and counts in no sum. The player's own last price keeps such a row, as today.
+**A bundle of 0,** which a damaged store can have, has no price for one and counts in no sum. Throwing stars are the exception, as in today's prices (`each` in `rust/market/src/store/reading.rs`): their price is that of the stack, whatever its bundle says, so such a row counts, with no pieces. The player's own last price keeps every such row, as today.
 
 **No name may stay in the file.** SQLite leaves deleted names in its pages. Two things together left none of 1,913 names and 9,707 titles: the day's work writes the table of sellers anew, and the kit has SQLite overwrite what it deletes (`pragma secure_delete`). That is one line in `rust/kit-store`, since a plugin may not set it. It cost no time that could be measured.
 

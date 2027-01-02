@@ -14,7 +14,7 @@ use rusqlite::Connection;
 use types::{Json, Object};
 
 use super::Wrong;
-use super::year::WORLDS;
+use super::year::{Sum, WORLDS};
 use crate::checks::needs_hover;
 use crate::dates::{Dates, Visited, same_shop};
 use crate::db::Trouble;
@@ -112,11 +112,13 @@ struct Excepted {
 }
 
 impl Excepted {
-    fn of(&self, key: &str) -> Option<&'static str> {
+    /// `new`: what the new store says. A shop whose last visit is summed up counts as new, so its visit before has to be "nothing". Where it is an older visit, which a day that waits has kept, that is counted apart: step 6 has to
+    /// bring this number to 0.
+    fn of(&self, key: &str, new: Option<&Said>) -> Option<&'static str> {
         let (kind, rest) = key.split_once('|')?;
         let is_of_sold = ["2 equipment by its stats, sold", "2b equipment, the few prices there are", "3b page: a piece in full, 30 days"].contains(&kind);
         match kind.split(' ').next()? {
-            "12" if self.second.contains(rest) => Some("2"),
+            "12" if self.second.contains(rest) => Some(if new.is_some_and(|new| new.words == "None") { "2" } else { "older" }),
             "13" if self.parted.contains(rest) => Some("clock"),
             _ if is_of_sold && self.third.contains(rest) => Some("3"),
             _ if is_of_sold && self.clock.contains(rest) => Some("clock"),
@@ -413,6 +415,13 @@ fn of_new(path: &Path, moments: (f64, f64), kept: &BTreeSet<i64>, shops: &[Shop]
     Ok(out)
 }
 
+/// Answers that may differ: how many, and a checksum over their keys and what both stores say, in the order of the keys. An answer that may be another one may not be any other, so the tests hold both numbers.
+#[derive(Debug, PartialEq)]
+struct Excused {
+    many: i64,
+    sum: Sum,
+}
+
 /// How the answers of one kind compare.
 #[derive(Debug, Default, PartialEq)]
 struct Kind {
@@ -426,7 +435,7 @@ struct Kind {
     /// By how many parts in a hundred a price is another one at most.
     most: f64,
     /// Those that differ as an exception of the spec says, by its number. They are in none of the numbers above but the first.
-    excepted: BTreeMap<&'static str, i64>,
+    excepted: BTreeMap<&'static str, Excused>,
     shown: Vec<String>,
 }
 
@@ -439,8 +448,10 @@ fn compared(old: &Found, new: &Found, excepted: &Excepted) -> BTreeMap<String, K
         if one == other {
             continue;
         }
-        if let Some(exception) = excepted.of(key) {
-            *kind.excepted.entry(exception).or_default() += 1;
+        if let Some(exception) = excepted.of(key, other) {
+            let its = kind.excepted.entry(exception).or_insert_with(|| Excused { many: 0, sum: Sum::default() });
+            its.many += 1;
+            its.sum.take(format!("{key}: {one:?}, {other:?}\n").as_bytes());
             continue;
         }
         match (one, other) {
@@ -472,7 +483,8 @@ pub fn same(old: &Path, new: &Path, now: f64, whole: f64, names: &[String]) -> R
     })?;
     let kind = |one: Kind| -> Json {
         let shown: Json = one.shown.into_iter().map(Json::from).collect();
-        let excepted = one.excepted.into_iter().fold(Object::new(), |all, (number, many)| all.with(number, many));
+        let excepted =
+            one.excepted.into_iter().fold(Object::new(), |all, (number, its)| all.with(number, Json::from(vec![Json::from(its.many), format!("{:016x}", its.sum.0).into()])));
         Object::new()
             .with("compared", one.compared)
             .with("price", one.price)
@@ -512,7 +524,7 @@ mod tests {
         let keys = ["Shoes|any world|Some(5 left)", "Shoes|any world|Some(4 left)", "Shoes|World A|Some(5 left)", "Gloves|any world|Some(5 left)"];
         let all = |price| keys.iter().flat_map(|key| [sold, listed].map(|kind| (format!("{kind}|{key}"), Said { price: Some(price), words: String::new() }))).collect::<Found>();
         let found = compared(&all(100.0), &all(90.0), &excepted);
-        let numbers: Vec<_> = found.iter().map(|(name, one)| (name.as_str(), one.price, one.excepted.get("clock").copied())).collect();
+        let numbers: Vec<_> = found.iter().map(|(name, one)| (name.as_str(), one.price, one.excepted.get("clock").map(|its| its.many))).collect();
         assert_eq!(numbers, [(listed, 4, None), (sold, 3, Some(1))]);
     }
 }

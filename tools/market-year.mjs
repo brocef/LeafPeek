@@ -12,13 +12,14 @@
 //
 // It needs cargo, `npm run build:kit` and `npm run build:store`. The tests have it with a small store (tests/node/market-records.test.mjs).
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 import { runnerImport } from "vite";
 
 const ITSELF = fileURLToPath(import.meta.url), TREE = join(import.meta.dirname, ".."), RUST = join(TREE, "rust"); // only there cargo sees which compiler counts
@@ -99,7 +100,7 @@ export async function compareAt(folder, store, day, { days, into, keep = 40, fau
     makeTables(db);
     // Counted from this moment alone, and not from the third-newest date with visits as `due` does it: so as few days as possible stay whole
     const first = dayOf(now) - keep;
-    comeOver(old, db, { items, placesSince: first * DAY });
+    comeOver(old, db, { items, placesSince: first * DAY, now });
     const summed = daysBefore(db, first, waits ? now : 0); // up to 1970 no visit was written, so no day waits for one
     for (const one of summed) sumUp(db, one, now);
     for (const sql of fault?.split(";").filter((one) => one.trim()) ?? []) db.change(sql);
@@ -115,9 +116,28 @@ export async function compareAt(folder, store, day, { days, into, keep = 40, fau
 
 const differs = ({ price, words, gone, new: added }) => price + words + gone + added;
 /** How many answers are other ones as this exception of the spec says. */
-const excepted = ({ excepted: its }, number) => its[number] ?? 0;
+const excepted = ({ excepted: its }, number) => its[number]?.[0] ?? 0;
 /** The exceptions that show in these stores. The first one, "Newest listings" going no further back than visits are whole, does not: nobody asks for more here. */
-const EXCEPTIONS = { 2: "a shop's next visit, more than 40 days after the last one", 3: "equipment that stood sold for more than 40 days", clock: "sold equipment, or a shop seen again, after an evening with a wrong clock" };
+const EXCEPTIONS = { 2: "a shop's next visit, more than 40 days after the last one", older: "the same, held against an older visit that a waiting day has kept", 3: "equipment that stood sold for more than 40 days", clock: "sold equipment, or a shop seen again, after an evening with a wrong clock" };
+
+/**
+ * Of each exception how many answers differ by it, and a checksum over what they say in both stores. An answer that may be another one may still not be any other.
+ *
+ * @param all comparisons, in any order
+ */
+export function excusedOf(all) {
+  const found = {};
+  for (const { store, day, kinds } of [...all].sort((one, other) => one.store.localeCompare(other.store) || one.day - other.day)) {
+    for (const [name, { excepted: its }] of Object.entries(kinds).sort(([one], [other]) => (one < other ? -1 : 1))) for (const [number, [many, sum]] of Object.entries(its)) {
+      found[number] ??= { many: 0, sums: [] };
+      found[number].many += many;
+      found[number].sums.push(`${store} ${day} ${name} ${many} ${sum}`);
+    }
+  }
+  return Object.fromEntries(Object.entries(found).map(([number, { many, sums }]) => [number, [many, createHash("sha256").update(sums.join("\n")).digest("hex").slice(0, 16)]]));
+}
+/** What these are in the whole comparison, in both stores. They change with the stores, and with each rule that an exception is about. */
+const EXCUSED = { 2: [23176, "395cd05e9b8cea36"], older: [397, "e462d2921603be95"], 3: [24, "05ce57cb3c13c305"], clock: [38, "4bc7ec9c1396d43e"] };
 
 /** What is wrong in this comparison, in words: each difference that no exception explains. */
 export function faultsOf({ store, day, summed, counts, kinds }) {
@@ -132,7 +152,7 @@ export function faultsOf({ store, day, summed, counts, kinds }) {
 function table(all) {
   const kinds = [...new Set(all.flatMap(({ kinds: its }) => Object.keys(its)))].sort(), sum = (name, of) => STORES.map((store) => all.filter((one) => one.store === store).reduce((many, one) => many + (one.kinds[name] ? of(one.kinds[name]) : 0), 0));
   const line = (name, compared, other) => `| ${[name, ...compared.flatMap((many, at) => [many.toLocaleString("en-US"), other[at].toLocaleString("en-US")])].join(" | ")} |`;
-  const except = Object.entries(EXCEPTIONS).map(([at, what]) => `| Exception ${at === "clock" ? 9 : at}: ${what} | ${STORES.flatMap((_, which) => ["", kinds.reduce((many, name) => many + sum(name, (one) => excepted(one, at))[which], 0).toLocaleString("en-US")]).join(" | ")} |`);
+  const except = Object.entries(EXCEPTIONS).map(([at, what]) => `| Exception ${{ clock: 9, older: 2 }[at] ?? at}: ${what} | ${STORES.flatMap((_, which) => ["", kinds.reduce((many, name) => many + sum(name, (one) => excepted(one, at))[which], 0).toLocaleString("en-US")]).join(" | ")} |`);
   const isPrice = (name) => /^[124] /.test(name), prices = kinds.filter(isPrice), total = (of) => prices.map((name) => sum(name, of)).reduce((one, other) => one.map((many, at) => many + other[at]), [0, 0]);
   return ["| | Year: compared | differ | Second store: compared | differ |", "|---|---|---|---|---|", ...kinds.map((name) => line(name, sum(name, (one) => one.compared), sum(name, differs))), line("**All prices** (1, 2 and 4)", total((one) => one.compared), total(differs)), ...except].join("\n");
 }
@@ -202,12 +222,13 @@ async function main() {
       if (code !== 0) throw new Error(`${one} ended with ${code}`);
       const its = JSON.parse(said);
       all.push(its);
-      console.log(`${one}: ${its.summed} days summed up, ${Object.values(its.kinds).reduce((many, kind) => many + kind.compared, 0)} answers compared, ${Object.values(its.kinds).reduce((many, kind) => many + differs(kind), 0)} differ, ${Object.values(its.kinds).reduce((many, kind) => many + Object.values(kind.excepted).reduce((one, other) => one + other, 0), 0)} more as an exception says, ${((performance.now() - from) / 1000).toFixed(0)} s`);
+      console.log(`${one}: ${its.summed} days summed up, ${Object.values(its.kinds).reduce((many, kind) => many + kind.compared, 0)} answers compared, ${Object.values(its.kinds).reduce((many, kind) => many + differs(kind), 0)} differ, ${Object.values(its.kinds).reduce((many, kind) => many + Object.values(kind.excepted).reduce((one, [other]) => one + other, 0), 0)} more as an exception says, ${((performance.now() - from) / 1000).toFixed(0)} s`);
     }
   };
   await Promise.all(Array.from({ length: Math.min(Number(values["at-once"]), left.length) }, runs));
-  const faults = all.flatMap(faultsOf);
-  console.log(`\n${table(all)}\n\n${faults.length ? faults.join("\n") : "No answer differs."}\nIt took ${((performance.now() - began) / 1000).toFixed(0)} s.`);
+  const faults = all.flatMap(faultsOf), excused = excusedOf(all);
+  if (!values.only && !values.fault && keep === 40 && !isDeepStrictEqual(excused, EXCUSED)) faults.push(`other answers differ by an exception than are written down: ${JSON.stringify(excused)}\n  written down: ${JSON.stringify(EXCUSED)}`);
+  console.log(`\n${table(all)}\n\n${faults.length ? faults.join("\n") : "No answer differs."}\nThose that differ by an exception: ${JSON.stringify(excused)}\nIt took ${((performance.now() - began) / 1000).toFixed(0)} s.`);
   process.exitCode = faults.length ? 1 : 0;
 }
 

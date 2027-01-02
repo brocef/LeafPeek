@@ -685,10 +685,26 @@ pub fn write(folder: &Path, size: Size) -> Result<(u64, u64), Wrong> {
     Ok((sum, of_second))
 }
 
+/// A checksum that is the same on every computer (FNV-1a).
+#[derive(Debug, PartialEq)]
+pub struct Sum(pub u64);
+
+impl Default for Sum {
+    fn default() -> Self {
+        Self(0xCBF2_9CE4_8422_2325)
+    }
+}
+
+impl Sum {
+    pub fn take(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|byte| self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01B3));
+    }
+}
+
 /// A number for all rows of all tables, with each row's place. Two stores with the same one have the same rows.
 fn checksum(db: &Connection) -> Result<u64, Wrong> {
-    let mut sum = 0xCBF2_9CE4_8422_2325_u64; // FNV-1a
-    let mut take = |bytes: &[u8]| bytes.iter().for_each(|byte| sum = (sum ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01B3));
+    let mut sum = Sum::default();
+    let mut take = |bytes: &[u8]| sum.take(bytes);
     for table in list(db, "select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by name", [], |row| row.get::<_, String>(0))? {
         take(table.as_bytes());
         let mut ask = db.prepare(&format!("select rowid, * from \"{table}\" order by rowid")).map_err(refused)?;
@@ -706,7 +722,7 @@ fn checksum(db: &Connection) -> Result<u64, Wrong> {
             }
         }
     }
-    Ok(sum)
+    Ok(sum.0)
 }
 
 #[cfg(test)]

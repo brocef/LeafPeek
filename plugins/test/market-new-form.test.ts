@@ -166,6 +166,20 @@ test("old visits can come without their places, and keep what these said of thei
   expect(gives("select visit from place order by visit")).toEqual([[3], [9], [12]]);
 });
 
+test("an early evening with a clock a year ahead makes no old visit bring its places", () => {
+  // 200 days with a visit each, of which the sixth is dated a year later
+  const day = (id: number): number => (id === 6 ? 371 : id), ids = Array.from({ length: 200 }, (_, at) => at + 1);
+  const old = oldStore({ schema: SCHEMA, rows: { visits: ids.map((id) => [id, id, "Hero A", "World A", 1, "m", "t", day(id) * 86_400, day(id) * 86_400 + 60, 1, 0, 1]), places: ids.map((id) => [id, id, 1, "[]"]) } });
+  const now = 200 * 86_400 + 100, limit = 161;
+  db.whole(() => { for (const name of tables) db.change(`delete from ${name}`); });
+  comeOver(old, db, { items, placesSince: limit * 86_400, now });
+  old.close();
+  // Those of the 40 whole days, and the one with the wrong date, which stays
+  const whole = [6, ...ids.filter((id) => id >= limit)];
+  expect(gives("select visit from place order by visit").flat()).toEqual(whole);
+  expect(daysBefore(db, limit, now)).toEqual(ids.filter((id) => id < limit && id !== 6));
+});
+
 test("a store that comes over in two parts is the same as in one, and what came before is not taken for new", () => {
   const all = back(oldRows()), old = oldStore(oldRows());
   db.whole(() => { for (const name of tables) db.change(`delete from ${name}`); });

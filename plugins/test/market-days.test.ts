@@ -468,6 +468,51 @@ describe("a clock that was wrong", () => {
   });
 });
 
+describe("two looks at a shop without a seller, where the world of one did not read", () => {
+  const sums = (): unknown[] => { store.all(); return [store.rows("select day, world, shops, rows, lowest from day_offer order by day, world"), store.rows("select day, world, shops, rows, lowest from day_sale order by day, world, lowest")]; };
+  const unread = { world: null };
+
+  test("are one shop: the one with a world counts", () => {
+    store.look("Cheap", 10, [offered(50), sold(1)]);
+    store.look("Cheap", 10, [offered(50), sold(1)], unread);
+    expect(sums()).toEqual([[[10, A, 1, 1, 50]], [[10, A, 1, 1, 100]]]);
+  });
+  test("also where that one was first, another offer asks less, and more was sold", () => {
+    store.look("Cheap", 10, [offered(40), sold(2)], unread);
+    store.look("Cheap", 10, [offered(50), sold(1)]);
+    expect(sums()).toEqual([[[10, A, 1, 1, 50]], [[10, A, 1, 1, 100]]]);
+  });
+  test("are one shop in each of two worlds, and no third", () => {
+    for (const world of [A, B, null]) store.look("Cheap", 10, [offered(50), sold(1)], { world });
+    expect(sums()).toEqual([[[10, A, 1, 1, 50], [10, B, 1, 1, 50]], [[10, A, 1, 1, 100], [10, B, 1, 1, 100]]]);
+  });
+  test("what only the one without a world shows still counts: another item, and a sale at another price or in another bundle", () => {
+    store.look("Cheap", 10, [{ ...offered(7), item: CAP }, sold(1, 90), { ...sold(1, 200), bundle: 2 }], unread);
+    store.look("Cheap", 10, [offered(50), sold(1)]);
+    store.all();
+    expect([store.rows("select item, world, lowest from day_offer order by item"), store.rows("select world, rows, lowest, highest from day_sale order by world")]).toEqual([[[MEAT, A, 50], [CAP, 0, 7]], [[0, 2, 95, 95], [A, 1, 100, 100]]]);
+  });
+  test.each<[string, () => void]>([
+    ["under another title", () => store.look("Dear", 10, [offered(50), sold(1)])],
+    ["on another day, for what is for sale", () => store.look("Cheap", 9, [offered(50)])],
+    ["that had it no more", () => store.look("Cheap", 10, [{ ...offered(50), rows: 0 }, { ...sold(1), rows: 0 }])],
+    ["without a world either", () => store.look("Cheap", 10, [], unread)],
+  ])("gives way to none %s", (_, other) => {
+    other();
+    store.look("Cheap", 10, [offered(50), sold(1)], unread);
+    store.all();
+    expect([store.rows("select rows from day_offer where day = 10 and world = 0"), store.rows("select rows from day_sale where day = 10 and world = 0")]).toEqual([[[1]], [[1]]]);
+  });
+  test("on two days: a sold row counts on the last, whichever of them read the world", () => {
+    store.look("Cheap", 10, [sold(1)], unread);
+    store.look("Cheap", 11, [sold(1)]);
+    store.look("Dear", 20, [sold(1)]);
+    store.look("Dear", 21, [sold(1)], unread);
+    store.all();
+    expect(store.rows("select day, world, rows from day_sale order by day")).toEqual([[11, A, 1], [21, 0, 1]]);
+  });
+});
+
 describe("a title in two worlds", () => {
   const both = [offered(50), sold(1)];
   test.each<[string, number | null, number | null, [world: number, shops: number][], [world: number, rows: number][]]>([
@@ -578,27 +623,33 @@ describe("a store that is full", () => {
 });
 
 test("3,000 stores by chance: a shop's sold rows at a price never sum up to more than one visit showed", () => {
-  const one = chance(1), tooHigh: unknown[] = [];
+  const one = chance(1), tooHigh: string[] = [];
   let [lower, several] = [0, 0];
   for (let number = 0; number < 3000; number += 1) {
     store.begin();
-    const most = new Map<string, number>(), seen: unknown[] = [];
+    // For each shop and price the most rows of one visit: in A, in B, and where the world did not read. In every third store there are shops in both
+    const most = new Map<string, number[]>(), seen: [what: string, seller: number, day: number, hour: number, rows: number, price: number, world: number | null][] = [], worlds = number % 3 === 0 ? [A, B, null] : [A, A, null];
     const days = Array.from({ length: 1 + one(9) }, () => 10 + one(40)).sort((a, b) => a - b);
     for (const day of days) {
       const seller = 1 + one(2), rows = one(4), price = [100, 120][one(2)]!, hour = one(24), its = rows ? [sold(rows, price)] : [];
-      const isLook = one(10) < 3, world = [A, A, null][one(3)]!;
-      if (isLook) store.look(`t${seller}`, day, its, { hour });
+      const isLook = one(10) < 5, world = worlds[one(3)]!;
+      if (isLook) store.look(`t${seller}`, day, its, { hour, world });
       else store.visit(seller, day, its, { hour, world });
       seen.push([isLook ? "look" : "visit", seller, day, hour, rows, price, world]);
-      most.set(`${seller} ${price}`, Math.max(most.get(`${seller} ${price}`) ?? 0, rows));
+    }
+    for (const [what, seller, , , rows, price, world] of seen) {
+      // A visit without a world is of the only one in which its seller was seen
+      const known = new Set(seen.filter((other) => other[0] === "visit" && other[1] === seller && other[6] !== null).map((other) => other[6])), its = world ?? (what === "visit" && known.size === 1 ? [...known][0]! : null);
+      const many = most.get(`${seller} ${price}`) ?? [0, 0, 0], at = [A, B, null].indexOf(its);
+      most.set(`${seller} ${price}`, many.map((one, place) => (place === at ? Math.max(one, rows) : one)));
     }
     store.all();
-    const rows = Number(store.rows("select coalesce(sum(rows), 0) as rows from day_sale")[0]![0]), wanted = [...most.values()].reduce((sum, some) => sum + some, 0);
-    if (rows > wanted) tooHigh.push({ rows, wanted, seen });
+    const rows = Number(store.rows("select coalesce(sum(rows), 0) as rows from day_sale")[0]![0]), wanted = [...most.values()].reduce((sum, [inA, inB, unread]) => sum + (inA! > 0 && inB! > 0 ? Math.max(inA!, unread!) + Math.max(inB!, unread!) : Math.max(inA!, inB!, unread!)), 0);
+    if (rows > wanted) tooHigh.push(`${rows} ${wanted} ${JSON.stringify(seen)}`);
     lower += Number(rows < wanted);
     several += Number(days.length > 2 && wanted > 2);
   }
-  expect(tooHigh.slice(0, 3)).toEqual([]);
+  expect(tooHigh.sort((a, b) => a.length - b.length).slice(0, 3)).toEqual([]);
   expect([lower < 150, several > 1500]).toEqual([true, true]);
 }, 120_000);
 

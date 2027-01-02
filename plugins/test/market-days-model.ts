@@ -62,7 +62,7 @@ export class Model {
     return worlds.size > 1 ? null : ([...worlds][0] ?? 0);
   }
 
-  /** The price for one, or null where a bundle has nothing in it. */
+  /** The price for one, or null where a bundle has nothing in it. Of throwing stars the stack is the one, whatever stands there as its bundle. */
   #each({ item, price, bundle }: { item: number; price: number; bundle: number }): number | null { return this.#items.get(item)!.isStack ? price : bundle === 0 ? null : price / bundle; }
   #isForSpot(item: number, each: number): boolean {
     const { spot } = this.#items.get(item)!;
@@ -74,6 +74,11 @@ export class Model {
     return one.title === other.title && here !== null && there !== null && (here === there || here === 0 || there === 0);
   }
 
+  /** Whether another look of the day shows this row under the same title and in a world that was read. Then that one counts, and a look whose world did not read is the same shop a second time. */
+  static #isShownWithWorld(look: ModelVisit, looks: readonly ModelVisit[], is: (row: ModelRow) => boolean): boolean {
+    return look.seller === null && look.world === null && looks.some((other) => other.world !== null && other.title === look.title && other.rows.some((row) => row.rows > 0 && is(row)));
+  }
+
   static #on(all: readonly ModelVisit[], day: number): ModelVisit[] { return all.filter(({ seen }) => seen >= day * DAY && seen < (day + 1) * DAY); }
   static #after(all: readonly ModelVisit[], day: number): ModelVisit[] { return all.filter(({ seen }) => seen >= (day + 1) * DAY); }
 
@@ -81,15 +86,15 @@ export class Model {
   static #rows(one: ModelVisit, is: (row: ModelRow) => boolean): number { return sum(one.rows.filter((row) => row.sold === 1 && is(row)).map(({ rows }) => rows)); }
 
   offers(day: number): Sums {
-    const visits = Model.#on(this.#visits, day), entries: { item: number; world: number; shop: string; each: number; rows: number; pieces: number }[] = [];
-    for (const one of [...visits, ...Model.#on(this.#looks, day)]) {
+    const visits = Model.#on(this.#visits, day), looks = Model.#on(this.#looks, day), entries: { item: number; world: number; shop: string; each: number; rows: number; pieces: number }[] = [];
+    for (const one of [...visits, ...looks]) {
       const world = this.#worldOf(one);
       if (world === null) continue;
       for (const row of one.rows) {
         const each = this.#each(row);
         if (row.sold || row.rows === 0 || each === null || this.#isForSpot(row.item, each)) continue;
         const hasSeller = one.seller === null && visits.some((other) => this.#isOneShop(other, one) && other.own !== 1 && other.rows.some(({ item, rows }) => item === row.item && rows > 0));
-        if (!hasSeller) entries.push({ item: row.item, world, shop: one.seller === null ? `title ${one.title}` : `seller ${one.seller}`, each, rows: row.rows, pieces: row.rows * row.count * row.bundle });
+        if (!hasSeller && !Model.#isShownWithWorld(one, looks, ({ item }) => item === row.item)) entries.push({ item: row.item, world, shop: one.seller === null ? `title ${one.title}` : `seller ${one.seller}`, each, rows: row.rows, pieces: row.rows * row.count * row.bundle });
       }
     }
     return grouped(entries, ({ item, world }) => [item, world]).map((its) => {
@@ -117,7 +122,7 @@ export class Model {
     const looks = Model.#on(this.#looks, day), own = looks.flatMap((look) => look.rows.filter((row) => row.sold === 1 && row.rows > 0).map((row) => ({ ...row, look, title: look.title, world: look.world ?? 0 })));
     for (const [{ item, price, bundle, title, world, look: its }] of grouped(own, (row) => [row.item, row.price, row.bundle, row.title, row.world]) as [typeof own[number]][]) {
       const itsSeller = visits.some((one) => this.#isOneShop(one, its) && one.own !== 1 && (Model.#rows(one, (row) => row.item === item) > 0 || one.sales.some((sale) => sale.item === item)));
-      if (itsSeller) continue;
+      if (itsSeller || Model.#isShownWithWorld(its, looks, (row) => row.sold === 1 && row.item === item && row.price === price && row.bundle === bundle)) continue;
       const many = (one: ModelVisit): number => Model.#rows(one, (row) => row.item === item && row.price === price && row.bundle === bundle);
       const more = most(looks.filter((look) => look.title === title && (look.world ?? 0) === world).map(many)) - most([...later.filter(({ own: isOwn }) => isOwn !== 1), ...laterLooks].filter((one) => this.#isOneShop(one, its)).map(many));
       if (more > 0) entries.push({ item, world, shop: `title ${title}`, each: this.#each({ item, price, bundle }), rows: more, pieces: 0 });

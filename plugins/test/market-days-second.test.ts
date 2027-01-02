@@ -19,7 +19,7 @@ function shops(one: (below: number) => number): ModelVisit[] {
   return Array.from({ length: 2 + one(10) }, (_, at) => {
     const isLook = one(3) === 0;
     return {
-      id: at + 1, seller: isLook ? null : 1 + one(3), world: pick([1, 1, 1, 2, null]), title: pick(isLook ? ["a", "b"] : ["a", "a", "b", null]), own: isLook ? null : pick([0, 0, 0, 1, null] as const),
+      id: at + 1, seller: isLook ? null : 1 + one(3), world: pick(isLook ? [1, 1, 2, null, null] : [1, 1, 1, 2, null]), title: pick(isLook ? ["a", "b"] : ["a", "a", "b", null]), own: isLook ? null : pick([0, 0, 0, 1, null] as const),
       // Also at the first and in the last moment of a day, and two at the same
       seen: (FIRST + one(days)) * DAY + pick([0, 3600, 3600, 50_000, DAY - 1]),
       rows: some(5, () => ({ item: pick(items), price: price(), bundle: bundle(), count: one(3), sold: pick([0, 1, 1] as const), rows: pick([0, 1, 1, 2]) })),
@@ -30,13 +30,15 @@ function shops(one: (below: number) => number): ModelVisit[] {
 }
 
 test(`${STORES} stores by chance: every sum, and everything that outlives the visits, is what a second reckoning says, after each day`, async () => {
-  const { db } = await opened(), one = chance(7), momentOf = (from: typeof one): number => [0, 3600, DAY - 1][from(3)]!, added = { offers: 0, sales: 0, pieces: 0, own: 0 };
+  const { db } = await opened(), one = chance(7), momentOf = (from: typeof one): number => [0, 3600, DAY - 1][from(3)]!, added = { offers: 0, sales: 0, pieces: 0, own: 0, "stacks in bundles of 0": 0, "looks without a world beside one with": 0 };
   makeTables(db);
   const tables = db.ask<{ name: string }>("select name from sqlite_schema where type = 'table' and name <> 'total'").map(({ name }) => name);
   const rows = (question: string): unknown[][] => db.ask(question).map((row) => Object.values(row)), sorted = (all: readonly unknown[][]): string[] => all.map((row) => JSON.stringify(row)).sort();
   let waited = 0;
   for (let store = 0; store < STORES; store += 1) {
     const all = shops(one), model = new Model(ITEMS, all), until = FIRST + 1 + one(5), now = (until + one(5)) * DAY + momentOf(one);
+    added["stacks in bundles of 0"] += Number(all.some(({ rows: its }) => its.some(({ item, bundle, sold, rows: many }) => ITEMS[item - 1]!.isStack && bundle === 0 && sold === 0 && many > 0)));
+    added["looks without a world beside one with"] += Number(all.some((look) => look.seller === null && look.world === null && all.some((other) => other.seller === null && other.world !== null && other.title === look.title && Math.floor(other.seen / DAY) === Math.floor(look.seen / DAY))));
     db.whole(() => {
       for (const name of tables) db.change(`delete from ${name}`);
       db.change("update total set many = 0");
@@ -75,5 +77,5 @@ test(`${STORES} stores by chance: every sum, and everything that outlives the vi
   }
   expect(waited).toBeGreaterThan(STORES / 10);
   // A store that gives no sums would compare nothing
-  for (const [name, many] of Object.entries(added)) expect(many, name).toBeGreaterThan(STORES);
+  for (const [name, many] of Object.entries(added)) expect(many, name).toBeGreaterThan(name.includes(" ") ? STORES / 10 : STORES);
 }, 120_000);

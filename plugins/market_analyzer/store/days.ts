@@ -20,7 +20,7 @@ const ITS_DAY = "cast(seen / 86400 as integer) - (seen < cast(seen / 86400 as in
 /** What is seen on the day ?1, and what is seen after it. Written so that SQLite finds it by the index on `seen`. */
 const onDay = (table: string): string => `${table}.seen >= ?1 * 86400.0 and ${table}.seen < (?1 + 1) * 86400.0`;
 const later = (table: string): string => `${table}.seen >= (?1 + 1) * 86400.0`;
-/** The price for one: of throwing stars that of the stack (stacks.ts). */
+/** The price for one: of throwing stars that of the stack, whatever its bundle says (stacks.ts). */
 const each = (row: string): string => `case when i.number between 2070000 and 2079999 then ${row}.price * 1.0 else ${row}.price * 1.0 / ${row}.per_bundle end`;
 /** Whether two worlds can be the same. 0 is one that is not known, and fits every one. A visit whose world can be one of several (-1) has to be left out before: it counts for no world. */
 const fits = (one: string, other: string): string => `(${one} = ${other} or ${one} = 0 or ${other} = 0)`;
@@ -29,6 +29,8 @@ const MIDDLE = "avg(case when at in ((n + 1) / 2, n / 2 + 1) then each end)";
 
 /** A visit of the day that is of the shop without a seller `u`. */
 const ITS_SHOP = `${onDay("v")} and v.world >= 0 and ${fits("v.world", "coalesce(u.world, 0)")} and v.title = u.title and v.own is not 1`;
+/** Another look of the day at the same shop without a seller, whose world was read, with the item of the row `l` in its row `b`. A look `u` whose world was not read gives way to it, or one shop would count twice: in that world, and in none. Where the title stood in two worlds it gives way too, as today it is no third shop beside them. */
+const WITH_WORLD = `select 1 from unnamed k cross join unnamed_offer b on b.item = l.item and b.unnamed = k.id where u.world is null and ${onDay("k")} and k.title = u.title and k.world is not null and b.rows > 0`;
 
 /**
  * Visits without a world whose seller was seen in several count in no sum (`world` is -1), as they count for no price of a world.
@@ -46,7 +48,7 @@ with o as (
     from unnamed u cross join unnamed_offer l on l.unnamed = u.id join item i on i.id = l.item
     where ${onDay("u")} and l.sold = 0 and l.rows > 0 and not exists (
       select 1 from counts v cross join offer b on b.item = l.item and b.visit = v.id
-      where ${ITS_SHOP} and b.rows > 0)),
+      where ${ITS_SHOP} and b.rows > 0) and not exists (${WITH_WORLD})),
   p as (select item, world, shop, min(each) as each, sum(rows) as rows, sum(pieces) as pieces from o where each is not null and (spot is null or each < spot) group by item, world, shop),
   r as (select *, row_number() over (partition by item, world order by each) as at, count(*) over (partition by item, world) as n from p)
 select item, world, ?1, n, sum(rows), sum(pieces), min(each), max(case when at = (n - 1) / 4 + 1 then each end), ${MIDDLE}, max(case when at = (3 * (n - 1) + 2) / 4 + 1 then each end)
@@ -72,6 +74,7 @@ with rows_of as (
       where ${onDay("u")} and l.sold = 1 and l.rows > 0
         and not exists (select 1 from counts v cross join offer b on b.item = l.item and b.visit = v.id where ${ITS_SHOP} and b.sold = 1 and b.rows > 0)
         and not exists (select 1 from counts v cross join sale t on t.visit = v.id where ${ITS_SHOP} and t.item = l.item)
+        and not exists (${WITH_WORLD} and b.sold = 1 and b.price = l.price and b.per_bundle = l.per_bundle)
       group by u.id, l.item, l.price, l.per_bundle) group by item, title, world, price, per_bundle),
   later_looks as materialized (
     select l.item, b.title, coalesce(b.world, 0) as world, l.price, l.per_bundle, sum(l.rows) as rows from unnamed b cross join unnamed_offer l on l.unnamed = b.id
