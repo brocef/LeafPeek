@@ -404,6 +404,10 @@ Lost are at most the changes of the last second, and with a page that closes tho
 - **Only the changed parts are written where the disk can copy a file without writing it** (built on 1 January 2027): the new file begins as such a copy of the old one. Elsewhere the whole of it is written.
 - **The room** is that of section 6, as far as the plugin's own folder goes: 5 MB with its small files, and 180 MB for one of LeafPeek's own. What other plugins have is not counted there.
 - Before each write, and once more right before the new file gets its name, it looks whether the file's size and time are still those it knows. If not, it writes nothing and closes with `"over"`.
+- **Where the time alone is another one,** as after a backup or a virus scanner, the bytes decide (changed after the reviews of 1 January 2027). The kit keeps a checksum for each part of the file, and reads the file once to compare them. That takes some 50 ms more when a file of 120 MB is opened, and next to nothing at a write.
+- **While a journal with something in it lies beside the file,** another SQLite is in the middle of a change. Then nothing is written and nothing decided: the changes stay, and it is tried again.
+- **A full disk is `"not saved"` and not `"full"`.** No other change is refused for it: the limit of section 6 is LeafPeek's own, and a disk can have room again at any moment. All changes stay in the open database until then.
+- **Each new file has a name of its own,** with the number of the program that writes it. So two runs on one folder never take each other's unfinished file. They can still lose changes of each other's, which the guide says: LeafPeek's own lock prevents two runs, and only some disks know none.
 - It looks at the new file's size and time before it renames it. So after an error while renaming it knows its own file again, which is here what the number is in the browser.
 - A journal of our own would save writes, but has to be right after every power cut, and Node is for who develops a plugin.
 
@@ -595,13 +599,13 @@ Limits: opening 120 MB within 2 seconds; a hand-over of one visit in 120 MB with
 | opening, Chromium | 2,000 ms | 41 to 42 | 198 to 199 | 280 to 286 |
 | opening, Firefox | 2,000 ms | 40 to 41 | 295 to 313 | 440 to 462 |
 | opening, WebKit | 2,000 ms | 31 to 34 | 181 to 188 | 244 to 254 |
-| opening, Node | 2,000 ms | 38 | 170 to 176 | 244 to 252 |
+| opening, Node | 2,000 ms | 43 to 45 | 221 to 225 | 323 to 325 |
 | opening, Chromium slowed four times, SQLite's part | 20 s | 126 to 159 | 629 to 689 | 908 to 952 |
 | one visit handed over, 95 of 100, Chromium | 50 ms | 1.7 to 1.8 | 11.9 to 12.1 | 17.4 to 18.0 |
 | the same, Firefox | 50 ms | 2 to 3 | 13 | 19 to 20 |
 | the same, WebKit | 50 ms | 2 | 12 | 17 to 18 |
 | the same, slowed, without the way to the reader | none | 6.3 to 6.5 | 47.4 to 49.0 | 70.7 to 73.0 |
-| one visit written to the disk, the longest of 10, Node | none | 14 to 15 | 75 to 78 | 112 to 114 |
+| one visit written to the disk, the longest of 10, Node | none | 19 to 20 | 83 to 88 | 118 to 135 |
 | the reader stands still for a visit, 95 of 100, Chromium | 20 ms | 0.3 | 0.3 | 0.3 |
 | the same, Firefox and WebKit, whose clocks count whole ms | 20 ms | 1 to 2 | 0 to 1 | 1 |
 | every row changed, Chromium | none | 21 | 261 to 279 | 434 to 439 |
@@ -612,10 +616,11 @@ Limits: opening 120 MB within 2 seconds; a hand-over of one visit in 120 MB with
 | memory of the page with the reader, after 100 visits | none | 73 to 74 | 176 to 177 | 235 to 236 |
 | the same after a change of every row | none | 95 to 96 | 430 to 433 | 619 |
 | the same after the plugin's new start | none | no new start | 303 to 305 | 422 |
-| memory of the plugin with Node, after 10 visits | 400 MB | 140 to 141 | 343 to 344 | **456, above** |
-| of it in use | none | 32 | 133 | 190 |
+| memory of the plugin with Node, after 10 visits | 400 MB | 144 to 145 | 350 | **463 to 464, above** |
+| of it in use | none | 27 | 128 | 186 |
 
-- **Every limit is held but one:** with Node and 179 MB the system counts 456 MB for the plugin's program, where 400 was the limit. Node uses 190 of them. The rest it has given back after reading the file, and the system has not taken it yet, since nobody wanted it. With 120 MB it is within the limit. Only who develops a plugin runs it so.
+- **Every limit is held but one:** with Node and 179 MB the system counts 464 MB for the plugin's program, where 400 was the limit. Node uses 186 of them. The rest it has given back after reading the file, and the system has not taken it yet, since nobody wanted it. With 120 MB it is within the limit. Only who develops a plugin runs it so.
+- **Node's rows were measured anew on 2 January 2027,** after the mending that the reviews asked for, with a load of 3.8 to 3.9. The checksums by which the kit knows a file again take some 50 ms at the opening of 120 MB. "In use" had counted memory that Node only held ready.
 - **With 14 MB, the usual size, nothing comes near a limit.**
 - **The browser gives the memory back when the plugin is started anew** (section 6): from 279 to 164 MB, and from 393 to 220.
 - **LeafPeek's own program keeps what a change of every row took,** until the page is loaded anew: 303 to 305 MB in place of 176 with 120 MB.

@@ -38,9 +38,9 @@ const LIMIT = 600; // seconds for one step of the page
 
 const say = (line = "") => process.stdout.write(`${line}\n`), own = (name) => readFileSync(new URL(name, import.meta.url)), isWindows = process.platform === "win32";
 
-/** `Math.around` has what a plugin does not get: a clock that is the same in the page, in all workers and in Node, and with Node the memory after it has cleared up: all that the system counts for it, also what it has given back and nobody else wanted yet, and what it uses. */
+/** `Math.around` has what a plugin does not get: a clock that is the same in the page, in all workers and in Node, and with Node the memory after it has cleared up: all that the system counts for it, also what it has given back and nobody else wanted yet, and what is in use of it. */
 const IN_WORKER = `{ const { timeOrigin } = performance, now = performance.now.bind(performance); Math.around = { now: () => timeOrigin + now() }; }\n`;
-const IN_NODE = `const { memoryUsage } = process, { timeOrigin } = performance, now = performance.now.bind(performance); Math.around = { now: () => timeOrigin + now(), memory: () => { gc(); const { rss, heapTotal, external } = memoryUsage(); return { plugin: rss, used: heapTotal + external }; } };`;
+const IN_NODE = `const { memoryUsage } = process, { timeOrigin } = performance, now = performance.now.bind(performance); Math.around = { now: () => timeOrigin + now(), memory: () => { gc(); const { rss, heapUsed, external } = memoryUsage(); return { plugin: rss, used: heapUsed + external }; } };`;
 
 /** Opens the database while it starts, and does the rest at a click. Each visit waits until LeafPeek has the one before. */
 const PLUGIN = `/* leafpeek-plugin
@@ -204,7 +204,7 @@ function rows(way, runs) {
   const all = [["opening, ms", runs.map(({ open }) => open), LIMITS.open, FINDING.usual], ["one visit's own changes, ms, middle", of(50, ({ change }) => change)],
     [`one visit ${way === "Node" ? "written to the disk" : "handed over"}, ms, middle`, of(50, ({ over }) => over)], [`the same, ${last[0]}`, of(last[1], ({ over }) => over), way === "Node" ? undefined : LIMITS.over]];
   if (way !== "Node") all.push(["the reader stands still for it at a time, ms, 95 of 100", of(95, ({ reader }) => Math.max(...reader)), LIMITS.reader], ["the same, all its steps together, 95 of 100", of(95, ({ reader }) => sum(reader)), LIMITS.reader]);
-  if (way !== "Node") all.push(["the reader's longest pause meanwhile, with the reading of pictures, ms", runs.map(({ held }) => held)]);
+  if (way !== "Node") all.push(["the reader's longest pause meanwhile, while no picture comes, ms", runs.map(({ held }) => held)]);
   all.push(["every row changed, ms", runs.map(({ rows }) => rows.change)], [way === "Node" ? "written to the disk, ms" : "handed over, ms", runs.map(({ rows }) => rows.over)]);
   if (runs[0].again !== null) all.push(["opening after its new start, ms", runs.map(({ again }) => again), undefined, FINDING.usual]);
   for (const [name, words] of [["opened", "opened"], ["visited", "after the visits"], ["changed", "after a change of every row"], ["anew", "after its new start"]]) {
