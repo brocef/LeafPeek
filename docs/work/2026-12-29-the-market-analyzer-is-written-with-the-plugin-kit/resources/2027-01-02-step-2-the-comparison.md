@@ -34,7 +34,18 @@ Made by `node tools/market-year.mjs <folder>` with the two stores of `rust/marke
 | Exception 3: equipment that stood sold for more than 40 days |  | 0 |  | 24 |
 | sold equipment, or a shop seen again, around an evening with a wrong clock |  | 0 |  | 38 |
 
-**39,405 prices were compared, and none differs but for the named cases below.** Nor does any other answer. All twelve days took 101 seconds on the Mac, five side by side. There are fewer prices than in the first version of this page (46,921), since shops that stand for weeks are looked into again and again, and so fewer different ones are seen.
+**39,405 prices were compared, and none differs but for the named cases below.** Nor does any other answer. All twelve days took 101 seconds on the Mac, five side by side.
+
+**Why there are fewer prices than in the first version of this page** (46,921). The stores changed, and the comparison asks for no less: on the old stores it gives 23,407 and 23,514 prices again, as before, and none differs.
+
+| | Year before | Year now | Second before | Second now |
+|---|---|---|---|---|
+| Visits | 36,683 | 36,683 | 36,683 | 36,683 |
+| Different shops | 10,937 | 9,283 | 10,940 | 9,550 |
+| Different offers of a shop | 131,597 | 112,061 | 134,820 | 117,821 |
+| Prices compared | 23,407 | 20,005 | 23,514 | 19,400 |
+
+Some shops stand for weeks now, and the same number of visits goes to them again and again. A price needs three shops, so fewer items have one. In the second store the planted shops also took the place of some 10 to 20 visits on certain days.
 
 - **The made-up year** has 36,683 visits, 386,628 offers, 42,646 sales and 121,971 checks. Some 100 of its shops are seen over more than 10 days, up to 60, and the player passes half of these by nearly each time.
 - **The second store** has what the year lacks: prices for the shop's spot, own shops in two worlds, sellers seen in both, old prices, checks that ended, and places that are uncertain or did not read. Also, every 30 days:
@@ -68,7 +79,17 @@ Exceptions 4, 5 and 8 do not show in these stores.
 Rust corrects the date of a sold piece when the seller's visits before and after it both go by another clock (`Dates::right`, `rust/market/src/dates.rs`). Once the visits before are summed up, nothing shows that any more. That is exception 9.
 
 - **Counted apart is only the group whose sale has another date:** the item, its stats and enhancements left, and the world. Of a shop seen again it is the shop. Another group of the same item is not excused.
-- **A clock that was behind:** 38 answers: 16 about four pieces that came about by chance, and 22 about the planted shoes on five of the asked days. In every one the new answer has the true date of the sale, held against the visits written around it, and Rust dates it weeks too early.
+- **A clock that was behind:** 38 answers. 22 are about the planted shoes on five of the asked days, and 16 about four pieces that came about by chance: each piece is asked for one world and for all, in two kinds of answer. The new answer is right in every one. The sale was seen on the date that it gives, and the visits of all shops written just before and after it have the same date:
+
+| Piece, asked on | Sold, truly on | Rust from the old store | From the new store | Right |
+|---|---|---|---|---|
+| Mountain Crossbow, day 180 | day 168.5, 1,230,799 | no price | sold at 1,230,799 | the new one |
+| Skull Shield, day 300 | day 291.3, 1,859,499 | only another shop's sale at 2,037,399 | both sales | the new one |
+| Blue Crusader Chainmail, day 300 | day 290.8, 338,199 | no price | sold at 338,199 | the new one |
+| Brown Training Shirt, day 364 | day 351.8, 1,030,099 | no price | sold at 1,030,099 | the new one |
+
+  In each case the seller's shop was seen again on an evening that was behind, and had been seen around that false date before. So Rust takes the visits between for the wrong ones, and dates the sale weeks back.
+
 - **A clock that was ahead** is the worse case. With one evening of the year dated a year later, nothing differed 30 days afterwards. At 42 days 2 of 109 prices of sold equipment did (578,799 in 5 shops in place of 578,749 in 4), and there were 4 more answers about single pieces. Such a piece counts until its false date is 30 days ago. The stores have no such evening, since they are cut by their dates.
 - **A shop last seen on an evening that was behind** seems to have been away for weeks. Rust sees by older visits that it was not. Without them its equipment asks for one more hover (day 235 of the second store, the player's own shop).
 

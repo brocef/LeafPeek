@@ -59,7 +59,8 @@ Showing the sums; sharing records; a way back to an older LeafPeek. `leafpeek pr
 8. **A clock that is ahead on three evenings or more** (2027-01-02) lets real visits be summed up too early, since the age then counts from its dates: a year ahead, all that was whole before. Their prices are then gone from the market values, which fill again with new visits. One or two such evenings sum up nothing early (section 5).
 9. **Sold equipment after an evening with a wrong clock** (2027-01-02). Today the date of a sale is put right by the seller's visits before and after it. Once those before are summed up, nothing shows that it was wrong.
    - **A clock that was ahead:** such a piece counts as sold until its false date is 30 days ago, so for a year after a clock that was a year ahead. Played with one such evening, nothing differed after 30 days. After 42 days 2 of 109 prices of sold equipment did (578,799 in place of 578,749), and there were 4 more answers about single pieces. Step 6 of the plan is to mend this for dates that are still in the future. Until then it holds in full.
-   - **A clock that was behind:** a sale can keep its date where today's LeafPeek moves it weeks back. In the made-up store these were 16 answers about four pieces, and in each the new date was the true one. And a shop last seen on that evening can ask for one more hover, since it seems to have been away for weeks.
+   - **A clock that was behind:** a sale can keep its date where today's LeafPeek moves it weeks back. In the made-up store these were 16 answers about four pieces, and in each the new date was the true one.
+   - **One more hover:** a shop that was last seen on an evening with a clock that was behind seems to have been away for weeks, also your own. So LeafPeek asks you to point at its equipment once more, though you have done so before.
 
 **Known, and left as it is** (2027-01-02). The first three touch the sums of a day alone, which nothing shows yet:
 
