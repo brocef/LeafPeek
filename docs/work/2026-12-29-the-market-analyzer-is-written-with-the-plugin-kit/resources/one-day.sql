@@ -14,30 +14,35 @@ select item, world, ?1, n, sum(rows), sum(pieces), min(each), max(case when at=(
 --   and the sum is never higher than the most that stood there at once. "Of the shop" is the same seller in the same world, or the same title where one of the two has no seller.
 --   A noticed sale counts as far as no sold row of that shop and price shows it, on that day or later. `pieces` are of noticed sales alone
 insert into day_sale
-with rows_of as (select l.item, v.seller, v.world, v.title, v.own, l.price, l.per_bundle, sum(l.rows) as rows
+with rows_of as (select l.item, v.seller, v.world, l.price, l.per_bundle, sum(l.rows) as rows
     from counts v cross join offer l on l.visit=v.id where v.seen>=?1*86400.0 and v.seen<(?1+1)*86400.0 and v.world>=0 and l.sold=1 and l.rows>0 group by v.id, l.item, l.price, l.per_bundle),
- seen as (select item, seller, world, max(title) as title, max(own) as own, price, per_bundle, max(rows) as rows from rows_of group by item, seller, world, price, per_bundle),
+ seen as (select item, seller, world, price, per_bundle, max(rows) as rows from rows_of group by item, seller, world, price, per_bundle),
  looks as (select item, title, world, price, per_bundle, max(rows) as rows from (select l.item, u.title, coalesce(u.world,0) as world, l.price, l.per_bundle, sum(l.rows) as rows
     from unnamed u cross join unnamed_offer l on l.unnamed=u.id where u.seen>=?1*86400.0 and u.seen<(?1+1)*86400.0 and l.sold=1 and l.rows>0
       and not exists (select 1 from visit v cross join offer b on b.item=l.item and b.visit=v.id where v.seen>=?1*86400.0 and v.seen<(?1+1)*86400.0 and v.title=u.title and v.own is not 1 and b.sold=1 and b.rows>0)
+      and not exists (select 1 from visit v cross join sale t on t.visit=v.id where v.seen>=?1*86400.0 and v.seen<(?1+1)*86400.0 and v.title=u.title and v.own is not 1 and t.item=l.item)
     group by u.id, l.item, l.price, l.per_bundle) group by 1,2,3,4,5),
+ later_looks as materialized (select l.item, b.title, l.price, l.per_bundle, sum(l.rows) as rows from unnamed b cross join unnamed_offer l on l.unnamed=b.id where b.seen>=(?1+1)*86400.0 and l.sold=1 and l.rows>0 group by b.id, l.item, l.price, l.per_bundle),
+ titles as materialized (select distinct v.seller, v.title from visit v where v.seen>=?1*86400.0 and v.seen<(?1+1)*86400.0 and v.own is not 1 and v.title is not null),
+ without as materialized (select t.seller, k.item, k.price, k.per_bundle, max(k.rows) as rows from later_looks k join titles t on t.title=k.title group by 1,2,3,4),
  left_over as materialized (
    select a.item, a.seller as shop, a.world, a.price, a.per_bundle, a.rows-max(
       coalesce((select max(r) from (select sum(l.rows) as r from counts b cross join offer l on l.item=a.item and l.visit=b.id where b.seller=a.seller and b.seen>=(?1+1)*86400.0 and b.world=a.world and l.sold=1 and l.price=a.price and l.per_bundle=a.per_bundle group by b.id)),0),
-      coalesce((select max(r) from (select sum(l.rows) as r from unnamed b cross join unnamed_offer l on l.item=a.item and l.unnamed=b.id where a.own is not 1 and b.title=a.title and b.seen>=(?1+1)*86400.0 and l.sold=1 and l.price=a.price and l.per_bundle=a.per_bundle group by b.id)),0)) as more from seen a
+      coalesce((select rows from without w where w.seller=a.seller and w.item=a.item and w.price=a.price and w.per_bundle=a.per_bundle),0)) as more from seen a
    union all select a.item, 'title '||a.title, a.world, a.price, a.per_bundle, a.rows-max(
       coalesce((select max(r) from (select sum(l.rows) as r from visit b cross join offer l on l.item=a.item and l.visit=b.id where b.title=a.title and b.own is not 1 and b.seen>=(?1+1)*86400.0 and l.sold=1 and l.price=a.price and l.per_bundle=a.per_bundle group by b.id)),0),
-      coalesce((select max(r) from (select sum(l.rows) as r from unnamed b cross join unnamed_offer l on l.item=a.item and l.unnamed=b.id where b.title=a.title and b.seen>=(?1+1)*86400.0 and l.sold=1 and l.price=a.price and l.per_bundle=a.per_bundle group by b.id)),0)) from looks a),
- noticed as (select t.item, v.seller, v.world, t.each, count(*) as sales, sum(t.pieces) as pieces from counts v cross join sale t on t.visit=v.id where v.seen>=?1*86400.0 and v.seen<(?1+1)*86400.0 and v.world>=0 group by 1,2,3,4),
+      coalesce((select max(k.rows) from later_looks k where k.title=a.title and k.item=a.item and k.price=a.price and k.per_bundle=a.per_bundle),0)) from looks a),
+ noticed as (select t.item, v.seller, v.world, t.each, count(*) as sales, sum(t.pieces) as pieces from counts v cross join sale t on t.visit=v.id where v.seen>=?1*86400.0 and v.seen<(?1+1)*86400.0 and v.world>=0 group by t.item, v.seller, v.world, t.each),
  e as (select a.item, a.shop, a.world, case when i.number between 2070000 and 2079999 then a.price*1.0 else a.price*1.0/a.per_bundle end as each, a.more as rows, 0 as pieces from left_over a join item i on i.id=a.item where a.more>0
-   union all select n.item, n.seller, n.world, n.each, max(0, n.sales-coalesce((select max(r) from (select sum(l.rows) as r from counts b cross join offer l on l.item=n.item and l.visit=b.id join item i on i.id=l.item
-      where b.seller=n.seller and b.seen>=?1*86400.0 and b.world=n.world and l.sold=1 and case when i.number between 2070000 and 2079999 then l.price*1.0 else l.price*1.0/l.per_bundle end=n.each group by b.id)),0)), n.pieces from noticed n),
+   union all select n.item, n.seller, n.world, n.each, max(0, n.sales-max(coalesce((select max(r) from (select sum(l.rows) as r from counts b cross join offer l on l.item=n.item and l.visit=b.id join item i on i.id=l.item
+      where b.seller=n.seller and b.seen>=?1*86400.0 and b.world=n.world and l.sold=1 and case when i.number between 2070000 and 2079999 then l.price*1.0 else l.price*1.0/l.per_bundle end=n.each group by b.id)),0),
+      coalesce((select max(w.rows) from without w join item i on i.id=w.item where w.seller=n.seller and w.item=n.item and case when i.number between 2070000 and 2079999 then w.price*1.0 else w.price*1.0/w.per_bundle end=n.each),0))), n.pieces from noticed n),
  d as (select e.item, e.world, e.shop, e.each, sum(e.rows) as rows, sum(e.pieces) as pieces from e join item i on i.id=e.item where i.spot is null or e.each<i.spot group by 1,2,3,4),
  q as (select *, row_number() over (partition by item, world, shop order by each) as at, count(*) over (partition by item, world, shop) as n from d),
  p as (select item, world, shop, avg(case when at in ((n+1)/2, n/2+1) then each end) as each, sum(rows) as rows, sum(pieces) as pieces from q group by 1,2,3),
  r as (select *, row_number() over (partition by item, world order by each) as at, count(*) over (partition by item, world) as n from p)
 select item, world, ?1, n, sum(rows), sum(pieces), min(each), avg(case when at in ((n+1)/2, n/2+1) then each end), max(each) from r group by item, world;
--- 3 equipment by all its numbers; of sold pieces the same count as above
+-- 3 equipment by all its numbers, of which no price is one for a spot (rust/market/src/spot_price.rs); of sold pieces the same count as above
 insert into day_piece
 with rows_of as (select k.item, v.seller, v.world, t.totals as stats, k.left, k.sold, k.price, k.per_bundle, count(*) as rows from counts v cross join looked k on k.visit=v.id join stats t on t.id=k.stats
     where v.seen>=?1*86400.0 and v.seen<(?1+1)*86400.0 and v.world>=0 and k.ended is null group by v.id, k.item, t.totals, k.left, k.sold, k.price, k.per_bundle),
@@ -80,4 +85,5 @@ insert into seller select id, name from kept;
 drop table kept;
 delete from seller_world where not exists (select 1 from seller where seller.id=seller_world.seller);
 delete from stats where id not in (select stats from looked);
-insert into day_done values (?1);
+-- a visit dated into a day that is done already goes by parts 4 and 5 alone
+insert or ignore into day_done values (?1);

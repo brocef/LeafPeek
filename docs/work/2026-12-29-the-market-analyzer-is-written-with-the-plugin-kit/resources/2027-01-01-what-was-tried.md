@@ -27,6 +27,8 @@ Visits, offers, rows and sales came to the same numbers on each day.
 
 **The second store** is the made-up year with 3,559 offers, 265 sales and 94 rows without a seller at prices for a spot; four own shops, in two worlds and without one; a twelfth of the sellers seen in both worlds; own rows that count as no listing; titles that a shop without a seller shares with one that has one. 23,667 values, none different, and nothing else either.
 
+After the last change of the statements for sold rows, which no value uses, days 60, 240 and 364 of the second store were compared once more, without a difference.
+
 **Planted faults,** day 240 of the second store:
 
 | Fault | Noticed |
@@ -44,19 +46,19 @@ Visits, offers, rows and sales came to the same numbers on each day.
 `trial/hand.py` has the days reckoned by hand and 3,000 stores made by chance, with visits with and without a world, and shops seen without their seller. None had a sum above the most that one visit showed; 65 had a lower one.
 
 - **Before:** with a look at only the next 7 days, 2, 1 and 2 rows, five days apart, came to 3.
-- **Found on the way:** one shop seen with its seller on one day and without on another counted twice. So a title counts too where one of the two has no seller.
+- **Found on the way, and by a review:** one shop seen with its seller on one day and without on another counted twice, also where the seller had two titles on a day, and where a sale was noticed first. So every title of the seller's day counts where one of the two has no seller.
 - **Time:** the longer look costs nothing that shows, since it goes by the seller's own visits.
 
 ## Time of a day's work
 
 | | Days | Middle | 95 of 100 | Longest |
 |---|---|---|---|---|
-| Played day by day, one year (Python) | 325 | 12.5 ms | 14.1 | 16.8 |
-| Over five years (Python) | 1,789 | 13.6 | 17.2 | 28.8 |
-| During the change of an old store, 122 MB (Python) | 325 | 22.5 | 28.6 | 33.9 |
-| The same in Chromium, by the kit | 325 | 26.8 | 36.0 | 41.1 |
+| Played day by day, one year (Python) | 325 | 13.3 ms | 15.2 | 17.6 |
+| Over five years (Python) | 1,789 | 14.3 | 17.8 | 24.5 |
+| During the change of an old store, 122 MB (Python) | 325 | 21.9 | 26.7 | 30.0 |
+| The same in Chromium, by the kit | 325 | 26.2 | 33.1 | 37.3 |
 
-Overwriting what is deleted made no difference: 12.5 ms in the middle with and without it. Each was run once or twice.
+Overwriting what is deleted made no difference: 12.5 ms in the middle with and without it, before the last change of the statements. Each was run once or twice.
 
 ## Size
 
@@ -90,10 +92,10 @@ LeafPeek's whole reader at commit e23be3202, with a plugin of its own that has t
 |---|---|---|---|---|---|
 | No records | | 88 | 29 | 26 | |
 | Play, 18.6 MB: 100 shops opened and written | | 158 three times, 140 | 107, 106, 107, 103 | 94 | opens in 0.1 s |
-| Change, 19.3 MB | 2,000 | 178, 192 | 248, 277 | 134, 145 | 4.2, 4.5 s |
+| Change, 19.3 MB | 2,000 | 178, 192, 180 | 248, 277, 339 | 134, 145, 145 | 4.2, 4.5, 4.4 s |
 | The same | 10,000 (all) | 172 | 276 | 115 | 4.7 |
 | The same, 2,000 rows a statement, no pause | 10,000 (all) | 182, 174 | 435, 435 | 123, 108 | 3.7, 3.6 |
-| Change, 121.9 MB | 2,000 | 638 | 450 | 117 | 24.5 |
+| Change, 121.9 MB | 2,000 | 638, 638 | 450, 451 | 117, 119 | 24.5, 24.5 |
 | The same | 5,000 | 616 | 433 | 122 | 21.3 |
 | The same, 2,000 rows a statement, no pause | 10,000 | 599 | 656 | 252 | 19.8 |
 

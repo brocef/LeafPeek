@@ -1,7 +1,7 @@
 -- The tables of the new form (spec, section 2). user_version is 2.
 -- `day` is a whole day (UTC). A world is its number in `world`; 0: its seller was seen in none; -1: in several.
 -- What outlives the visits (seen, first, last, own_price, total) is written only when a day is summed up. Until then the visits say it, and an answer takes both.
--- item.first: the visit and the place of its first record (visit * 1000 + n), by which one of several items with a name is shown. item.spot: from this price for one on, an offer is for the shop's spot.
+-- item.first: the visit and the place of its first record (visit * 1000 + n), by which one of several items with a name is shown; null for one that only shops without a seller had, where the lowest id is the first. item.spot: from this price for one on, an offer is for the shop's spot.
 create table item(id integer primary key, name text not null, number integer, category text, first integer, seen real, spot real);
 create unique index item_by_name on item(name, ifnull(number, -1), ifnull(category, '-'));
 -- last: the highest number of a visit that had it; null for a world that only shops without a seller had
@@ -34,7 +34,7 @@ create table day_done(day integer primary key);
 -- visits, offers (records), rows and sales that were summed up
 create table total(what text primary key, many integer not null);
 insert into total values ('visits', 0), ('offers', 0), ('rows', 0), ('sales', 0);
--- the old store: how much there was in all; the moment before which visits come without their places, and are summed up next whatever the setting says; the last visit and the last look that came over
+-- the old store: how much there was in all; the moment before which visits come without their places, and are summed up next whatever the setting says; the last visit and the last look that came over; done: 1 once all of it is there
 create table came(file text primary key, visits integer, offers integer, sales integer, cut real, visit integer, unnamed integer, done integer not null);
 create index offer_by_visit on offer(visit); create index sale_by_visit on sale(visit); create index looked_by_visit on looked(visit); create index slot_by_item on slot(item, visit);
 create index visit_by_seller on visit(seller, finished); create index visit_by_seen on visit(seen); create index visit_by_start on visit(started);

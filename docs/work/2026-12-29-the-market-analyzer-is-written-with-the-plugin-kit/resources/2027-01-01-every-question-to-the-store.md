@@ -24,7 +24,7 @@
 | `stack_was` | the old price of throwing stars | the visit before; exception 2 |
 | `last_seen` | the page | nothing: the newest visit is always whole |
 | `items` (`with_names`, `add_names_in_looks`) | the list of items | number, category and last sight: `item.seen` |
-| `identity`, `identity_in_looks` | an item's number and category, also in `leafpeek price` | its first record: `item.first` |
+| `identity`, `identity_in_looks` | an item's number and category, also in `leafpeek price` | its first record: `item.first`. For a name that only shops without a seller had, the lowest `item.id`, since items are written in the order in which they are met |
 | `own_listings`, `own_had` | your last price, "only for your spot" | `own_price` |
 | `worlds` | whether the page names worlds | `world.last` is not null |
 | `newest_world` | which world is meant, also in `leafpeek price` | the highest `world.last` |

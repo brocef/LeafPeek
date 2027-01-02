@@ -27,7 +27,7 @@ The store only grows. From 180 MB on nothing new is recorded, and the only way o
 1. Market values are the same with the old and the new store, but for the exceptions of section 1.
 2. At 100 shops a day the file has at most 20 MB after a year and 65 after five.
 3. Names of sellers and titles of shops go when their visits are summed up.
-4. An end at any moment loses nothing and counts nothing twice.
+4. An end at any moment loses nothing that was written, and counts nothing twice.
 5. An old store is changed without the player doing anything.
 
 ## Non-goals
@@ -101,7 +101,8 @@ One row for each item, world and day (UTC).
 | 1 on day 10, 2 on day 11 | 0 and 2 |
 | 2 on day 10, 1 on day 15, 2 on day 20 | 0, 0 and 2 |
 
-- **So the sum is never higher than the most that stood there at once,** and sometimes lower. This holds within the days kept whole. A row that still stands there after that counts once more, and only the seller's name could prevent it.
+- **So for a shop and price the sum is never higher than the most that stood there at once,** and sometimes lower. This holds within the days kept whole. A row that still stands there after that counts once more, and only the seller's name could prevent it.
+- **"That shop"** is the same seller in the same world, or the same title where one of the two visits has no seller.
 - **A noticed sale** counts only as far as no sold row of that shop and price shows it, on that day or later.
 
 ### 4. The same prices
@@ -127,7 +128,7 @@ On six days of the made-up year today's Rust code worked out every price twice, 
 - **A day that fails or waits stops all days after it,** or a sold row could count twice. It waits when one of its visits was written in this run. The next start tries again, the log says so, and recording goes on.
 - **An end in the middle** takes the day back whole, in the browser's storage too.
 - **A wrong clock must not sum up everything.** So age counts from the earlier of now and the third-newest date that has visits. With fewer than three dates nothing is summed up.
-- **A visit dated into a day already summed up** goes at a later start, by the same statements without the three that make sums.
+- **A visit dated into a day already summed up** goes at a later start, by the same statements without the three that make sums (parts 4 and 5 of the file).
 
 **No name may stay in the file.** SQLite leaves deleted names in its pages. Two things together left none of 1,913 names and 9,707 titles: the day's work writes the table of sellers anew, and the kit has SQLite overwrite what it deletes (`pragma secure_delete`). That is one line in `rust/kit-store`, since a plugin may not set it. It cost no time that could be measured.
 
@@ -145,11 +146,11 @@ More days hold from then on. Fewer take effect at the next start, so a slip whil
 
 The old file is `scans.sqlite3`, the new one `market.sqlite3`. The first records are of December 2026, so a store has some 8 MB today (reckoned).
 
-1. **At the first start all visits come over,** in the order of their numbers, a hundred in one transaction, which notes the last number. An end goes on from there.
+1. **At the first start all visits come over,** in the order of their numbers, a hundred in one transaction, which notes the last number. After an end it goes on from there.
 2. **Visits that are summed up next come without their places,** whatever the setting says by then. Else the new file would have 75 MB beside 122, and not 37.
 3. **The panel says** "Changing your records: 1,200 of 2,400 shop visits". No market values are shown meanwhile. Shops opened then wait in memory and are written afterwards; the panel says how many wait, since they are lost if the page is closed.
 4. **Then old visits are summed up** as in section 5.
-5. **At a later start the old file goes,** once the new one has opened well and has as many visits, offers and sales, those summed up included. Until then it is not opened. If something is missing it stays, and the log says so.
+5. **At a later start the old file goes,** once the new one has opened well and is known to have as many visits, offers and sales as the old one. They are counted right after the last hundred, before anything is summed up or a waiting shop is written, and `came.done` notes that they agree. Otherwise the old file stays, and the log says so. It is not opened again after the change.
 
 **The player reads** the setting's text, and in the release note: "The Market Analyzer now keeps each shop visit for 40 days; older ones are summed up by item and day, without their sellers, which cannot be undone, and market values stay as they are."
 
@@ -169,8 +170,8 @@ The file lies in memory, as the owner decided on 1 January 2027; the browser's p
 |---|---|---|---|
 | No records | 88 | 29 | 117 |
 | Play with a year's records, 19 MB | 158 | 107 | 265 |
-| Change of an old store of 19 MB | 192 | 277 | 469 |
-| The same with 122 MB, which nobody has yet | 638 | 450 | 1,088 |
+| Change of an old store of 19 MB | 192 | 339 | 519 |
+| The same with 122 MB, which nobody has yet | 638 | 451 | 1,089 |
 
 Small pieces keep this down: 2,000 visits a turn, 250 rows in one statement, a pause after each hundred visits.
 
@@ -185,7 +186,7 @@ Channel and map go with the names. An old store keeps its names until its file g
 3. **An evening is played** with a shop seen again after 35 days, whose places tell what sold. The sales are those of the Rust version. With places kept for 30 days it fails.
 4. **Stocked.** A shop of yours is stocked, LeafPeek starts again 50 days later, and the next visit counts as its opening: no sales are found.
 5. **Sums,** reckoned by hand: the table of section 3; a row seen twice on one day counts once, and so does a noticed sale whose sold row stands for two days; a price for the spot counts for nothing; a stack of stars has one price; two shops that ask the same are two; a shop without a seller counts by its title, and once together with the same shop under its seller.
-6. **Never too high.** In 3,000 stores made by chance, within 40 days, no sum of sold rows is higher than the most that one visit showed. With a look at only the next 7 days it fails.
+6. **Never too high.** In 3,000 stores made by chance, within 40 days, no shop's sold rows at a price sum up to more than one visit showed. With a look at only the next 7 days, the last row of the table in section 3 comes to 3, and the test fails.
 7. **All or nothing.** The program is ended after each statement of a day's work, and before and after each save. After the next start the store equals that of a run without an end.
 8. **In order.** Where day 10 fails or waits, day 11 is not summed up.
 9. **Never with an open shop:** when one opens, at most the day in hand is finished.
@@ -193,11 +194,11 @@ Channel and map go with the names. An old store keeps its names until its file g
 11. **No names.** A seller's name and a shop's title that only visits now summed up had are in no byte of the file.
 12. **Setting.** 39 and 366 are refused. With 90, visits of 89 days are whole. Set lower, nothing goes before the next start.
 13. **Worlds.** A visit without a world counts in its seller's only one, and in neither after a second was seen, also when the first visits were summed up. The page names worlds, and the last world is known, also when no whole visit has one.
-14. **Old store.** The folder of 0.4.0 in `tests/from_0_4_0` and the made-up year give the same values before and after. Ended within and after any hundred, it ends the same. A shop opened meanwhile is recorded once. The old file does not change, goes at a later start, and stays when one visit, offer or sale is missing in the new one.
+14. **Old store.** The folder of 0.4.0 in `tests/from_0_4_0` and the made-up year give the same values before and after. Ended within and after any hundred, it ends the same. A shop opened meanwhile is recorded once when the page stays open, and once or not at all when it is closed. The old file does not change, goes at a later start, and stays when one visit, offer or sale did not come over, also when new visits make up the number.
 15. **Full.** With room for a part of the change, the old file is untouched, settings are still saved, and the next start with more room completes it. The button deletes the market records and nothing else.
 16. **Size, as the file lies,** played day by day: at most 20 MB after the made-up year, and 65 after five.
 17. **Time,** in Chrome on the Windows PC: a day is summed up within 100 ms at 95 of 100, and the made-up year comes over within a minute.
-18. **Memory,** measured as in section 9, together: at most 300 MB in play with a year's records, 550 for the change of an old store of 20 MB, and 1,200 for one of 120.
+18. **Memory,** measured as in section 9, from the plugin's start until 100 shops are written or the change is over, both processes together at their most: 300 MB in play with a year's records, 600 for the change of an old store of 20 MB, and 1,200 for one of 120.
 
 ## Plan in steps
 
