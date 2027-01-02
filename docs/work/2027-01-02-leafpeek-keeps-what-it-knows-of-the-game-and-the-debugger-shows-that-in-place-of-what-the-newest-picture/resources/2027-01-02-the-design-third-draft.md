@@ -1,11 +1,11 @@
 # What LeafPeek knows: the design, third draft
 
-2 January 2027. It takes in three reviews of the [second draft](2027-01-02-the-design-second-draft.md): of its [evidence](2027-01-02-second-draft-review-evidence.md), its [interface](2027-01-02-second-draft-review-interface.md), and [from the plugins' side](2027-01-02-second-draft-review-plugins.md). It stands alone. The interface is written out in [interface/game.ts](interface/game.ts), with programs against it in [interface/examples.ts](interface/examples.ts); both compile. Not decided yet.
+2 January 2027. It takes in three reviews of the [second draft](2027-01-02-the-design-second-draft.md): of its [evidence](2027-01-02-second-draft-review-evidence.md), its [interface](2027-01-02-second-draft-review-interface.md), and [from the plugins' side](2027-01-02-second-draft-review-plugins.md). It stands alone. The interface is written out in [interface/game.ts](interface/game.ts), with programs against it in [interface/examples.ts](interface/examples.ts); both compile. Its own [last review](2027-01-02-third-draft-review.md) is worked in. Not decided yet.
 
 ## 1. The idea
 
 1. **Read:** `read(picture, setup)` gives a **snapshot**, what this one picture shows. It remembers nothing.
-2. **Apply:** `apply(state, snapshot, time)` gives the new **state** and **what happened**. Nothing else changes the state.
+2. **Apply:** `apply(state, what came, time)` gives the new **state** and **what happened**. What came is a snapshot, or a word about the pictures themselves: still, paused, lost. Nothing else changes the state.
 3. **Show:** everybody gets the same `game` and the same events: plugins, web pages, programs in other languages.
 
 | It needs | So it belongs in |
@@ -41,8 +41,8 @@ For each field of each part: `Read(value)`, `OneOf(group)`, `Empty`, `Unlisted` 
 | **missing** | not known. With a reason |
 
 - **Each field has its own.** An uncovered slot's count is sure again, and its name may still be "was".
-- **Time unseen has one limit,** N seconds between two looks that both read the place. Longer counts as out of sight. Today's limits are 1.25 seconds for values and 10 for the character. N for names is measured in step 4; until then it is 2.
-- **A share that stands still is no gap** as long as the browser says that it is live. One that is paused or lost is.
+- **Time unseen has a limit,** for names N seconds between two looks that both read the place. Longer counts as out of sight. N is measured in step 4; until then it is 2. Values keep today's 1.25 seconds, and the character 10.
+- **The same picture again, or the word "still",** carries "seen until" forward. It is no second look and confirms nothing. Whether a browser tells a still window from one that it stopped sending is tried in step 2; if not, quiet time counts as unseen.
 - **A count, a price or mesos is "was" as soon as it is not seen.**
 
 **How a value is replaced**
@@ -61,7 +61,7 @@ One function for each list: **where does this look stand in it?** Certain, likel
 | NPC's shop, both sides | the same, once its bar is read |
 | Player's shop | whole pages. Certain with up to 4 pages once their number is known, or by a row in common that stands once. Else likely |
 
-- **The length of a tab is forgotten** after the Cash Shop, at a new `stint`, and when a look contradicts the known rows in more than one place. Then there are parts again, and nothing is laid on wrong slots.
+- **The length of a tab is learned** once the looks at its parts allow one length only, mostly after one scroll from top to bottom. It **is forgotten** after the Cash Shop, at a new `stint`, and when a look contradicts the known rows in more than one place. Then there are parts again, and nothing is laid on wrong slots.
 - **Bar not read:** the look is kept **apart**, one for each list, with what was pointed at in it. It joins when its place is certain and no row contradicts. It ends when one does, or when the list leaves sight.
 - **Fitting by content** counts only with something that stands once in the list.
 - **One opening of a shop** ends with its window, another seller, another title, or a page certain to be the same with no row in common. Nothing in a shop is sure once it is not seen, the seller too.
@@ -83,31 +83,32 @@ A scroll's picture says "one of 52"; the mouse says which. The name then belongs
 | What happened | Becomes |
 |---|---|
 | 1. Another picture in the place | section 3: being checked, then gone |
-| 2. Two look-alikes with different or missing names changed at times that overlap. A place not read since the change began counts as changed | both "was, could be exchanged". If the unread one then reads unchanged within N seconds, sure again |
+| 2. Two look-alikes with different or missing names changed at times that overlap. A place not read since the change began counts as changed | both "was, could be exchanged". If the unread one then reads unchanged, and was unread for less than N seconds in all, sure again |
 | 3. An equal stack (same picture, same count) whose name is different or missing | "was, could be exchanged" |
 | 4. Not read for more than N seconds, or the tab out of sight | "was" |
 | 5. A description names another item, by the four conditions | the new name is sure; the old one's look-alikes are "was" |
 
 - **Changes that only touch in time do not overlap.**
-- **"Was" stays until the place is pointed at again.** No rule makes it sure but the one in row 2.
+- **"Was" stays until the place is pointed at again.** Only two things end a doubt without that: row 2's, and the old picture back at the second look.
+- **A stack that moved** takes its name along as "was": one place emptied, one other filled, with the same picture and count.
 - **Look-alikes with one and the same sure name** never cost each other anything. Merging two of them keeps the name.
-- **No name is thrown away for doubt.** It is shown as "was", and goes only when another picture stands there.
+- **No name is thrown away for doubt.** It is shown as "was". It goes when another picture stands there, with another `stint`, and with a look kept apart that ends.
 - **Equipment:** the stats that the mouse told are kept by place in the same way, with pieces of one name as look-alikes.
 
 ## 6. Applying
 
 ```
-1 time         endings by time. The same picture again confirms nothing and ends nothing
+1 time         what ends by the clock: waits, a window not seen for 2 seconds
 2 values       accepted in groups, as today, or being checked
 3 who, where   from 2 and the screen: character, channel, map. A doubt withholds; decided, it comes back or goes
-4 openings     which windows are open, and which opening it is (seller, title)
-5 lists        where the look stands, what changed, what is new
+4 openings     which windows are open; another seller or title is another opening
+5 lists        where the look stands, what changed, what is new; no row in common ends the opening too
 6 the mouse    a description names a place; a drag
 7 what happened   from the changes, each with the time it can lie in
-8 sure, was, missing   worked out last, from all of the above
+8 sure, was, missing   worked out last, from all of the above, with N
 ```
 
-A picture between two looks is applied to a copy, which is only drawn.
+A picture between two looks, which only draws, is applied to a copy. It gives `game` with `on_screen` of that picture, and no events.
 
 **Whoever adds a reader declares beside it:** where its values live (character, map, one opening), what tells a part, what changes without a sign, what needs two looks, what becomes of it when its window closes, and its public type. A list adds its one function.
 
@@ -146,6 +147,22 @@ All of it is in [game.ts](interface/game.ts). What it rests on:
 
 **Versions:** `game` comes beside `values` under kit 1, marked as unfinished. It is finished once LeafPeek's four plugins live on it, and then only grows. Kit 2 takes `values` away and refuses a plugin of kit 1 in a clear sentence; its data stay.
 
+### Where today's values and events go
+
+| Today | In `game` |
+|---|---|
+| level, job, name, EXP, HP, MP; server, channel, map | `character`, `where` |
+| `inventory`, `inventory_part`; `shop`; `player_shop` | `inventory`, `npc_shop`, `player_shop` |
+| `descriptions`, `equipment_numbers` | `pointed_at`, and `piece` of a row |
+| `to_sell`, `dragged_item` | `to_sell`, `dragged` |
+| `character_info`, `seller_letters`, `seller_info` | the core uses them for `seller`; nobody else needs them |
+| `gain_lines`, `gain_unread`, `minimap_edge`, `text_in_view` and other marks | `newest` |
+| `value_changed`, `whereabouts_changed` | `value` |
+| `exp_received`, `mesos_gained`, `item_gained`, `item_not_in_table` | `gained` |
+| `death_updated` | `amended` |
+| `capture_…`, `game_window_…` | `pictures_stopped`, `pictures_back`, and `game.pictures` |
+| `identity_check_…` | "missing, who plays is unsure" |
+
 ## 9. What goes from the plugins
 
 | Plugin | Goes | Stays |
@@ -155,7 +172,7 @@ All of it is in [game.ts](interface/game.ts). What it rests on:
 | Progression Tracker | its comparison of bags, its guess whether a shop is open | sessions; which changes count as used, sold or gained |
 | Market Analyzer | remembered rows, pages, hovers, the seller's letters | visits, which row is the one of yesterday, checks, prices |
 
-**"Was" is shown plainly,** with a small sign and the reason on request. On an ordinary evening most names of scrolls are "was" once the tab was closed, as in Party Quester today. A plugin that hid them would show less than now.
+**"Was" is shown plainly,** with a small sign and the reason on request. **On an ordinary evening nearly every name of a scroll is "was":** once the tab was closed, once a description lay over it for 2 seconds, or while the tab was not seen whole. Party Quester is as careful today. A plugin that hid such names would show less than now.
 
 ## 10. The cases
 
@@ -175,11 +192,11 @@ All of it is in [game.ts](interface/game.ts). What it rests on:
 
 ## 11. The way there
 
-1. **The interface whole,** marked as unfinished: all types, the message, the way in for a plugin and for a web page, and a builder that makes sequences for tests. **The core fills all of `game` from today's values, without remembering:** in sight is sure, all else missing. HP, MP and EXP with their changes. Size and time are measured with four plugins at once. **From here on plugins and applications wait for nothing;** the later steps only make LeafPeek know more.
+1. **The interface whole,** marked as unfinished: all types, the message, the way in for a plugin and for a web page, and a builder that makes sequences for tests. **The core fills all of `game` from today's values, without remembering:** in sight is sure, all else missing. HP, MP and EXP with their changes. Size and time are measured with four plugins at once. **From here on every plugin and application can be written and tested,** against the builder. With the running game they work as far as the core fills it: a character and what is in sight at once; slots, totals and the exact place of the mouse from step 4; shops from step 5.
 2. **The snapshot whole,** with the test of two orders.
 3. **`rust/known`** with today's rules for values behind `apply`.
 4. **The inventory,** with names, totals and changes. N is measured. Debugger and Party Quester move.
-5. **Shops and the mouse.** The Progression Tracker moves.
+5. **Shops and the mouse.** The Progression Tracker moves. Before it a collection task finds out how many pages a player's shop can have.
 6. **The Market Analyzer** moves, after its own move to TypeScript has ended.
 7. **Kit 2.**
 
@@ -193,3 +210,4 @@ Each step is merged alone. For each of the four plugins one recorded evening is 
 4. **Messages grow** to 200 KB in the worst case. If step 1 shows that as too slow, only what changed goes over the line, and the kit puts it together. Nobody's program changes.
 5. **A wrong rule is wrong for all.** So each rule has its written sequences; the reviews' come first.
 6. **Two forms side by side** until step 7.
+7. **An enlarged tab** has to be scrolled through once in each session before its slots have their places.

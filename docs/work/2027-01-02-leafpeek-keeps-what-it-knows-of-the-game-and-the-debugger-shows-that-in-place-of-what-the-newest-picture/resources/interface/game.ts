@@ -52,10 +52,12 @@ export interface Game {
   player_shop: PlayerShop;
   /** The window in which an offer is put into the player's own shop. */
   to_sell: { window: Opening; by_bundle: Known<boolean> };
-  /** What the mouse points at. */
-  pointed_at: Known<Pointed>;
-  /** What the mouse drags. */
-  dragged: Known<{ item: Known<Item>; from: SlotRef | null }>;
+  /** What the mouse points at. A value of null: surely nothing. */
+  pointed_at: Known<Pointed | null>;
+  /** What the mouse drags. A value of null: surely nothing. */
+  dragged: Known<{ item: Known<Item>; from: SlotRef | null } | null>;
+  /** Items that look the same, by the name of their group. Only the groups that a slot above names. */
+  look_alikes: Readonly<Record<string, readonly Item[]>>;
 }
 
 export interface Character {
@@ -84,7 +86,7 @@ export interface Opening {
   seen_at: Seconds | null;
 }
 
-/** Ready to draw: in the units of a plugin's shapes, in the newest picture alone. Null: it is not to be seen there. */
+/** In pixels of the newest picture, from its top left corner. A plugin's shapes take the same. Null: it is not to be seen there. */
 export type OnScreen = { x: number; y: number; width: number; height: number } | null;
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -126,10 +128,11 @@ export interface Slot {
   /** What the newest picture shows of it. */
   look: "item" | "empty" | "in_no_table" | "covered" | "does_not_read" | "not_in_sight";
   item: Known<Item | null>; // null: surely empty
-  /** What it can be, while `item` is not sure. Null: no idea. */
-  one_of: readonly Item[] | null;
+  /** While `item` is not sure: the group in `look_alikes` that it is one of. Null: no idea. */
+  one_of: string | null;
   /** When the mouse last said what it is; null: never, or its picture says it alone. */
   named_at: Seconds | null;
+  /** 0 for an empty slot, 1 for a piece of equipment. */
   count: Known<number>;
   on_screen: OnScreen;
 }
@@ -162,7 +165,7 @@ export interface PlayerRow extends Row {
   category: Known<Word<"equip" | "use" | "setup" | "etc" | "cash">>;
   /** For one bundle. */
   price: Known<number>;
-  /** Bundles in stock; 0 when sold. */
+  /** Bundles in stock; 0 when sold, and `sold` is true then. */
   bundles: Known<number>;
   per_bundle: Known<number>;
   sold: Known<boolean>;
@@ -173,14 +176,14 @@ export interface PlayerRow extends Row {
 export interface Row {
   /** In the whole list, from 0; null while not known. */
   row: number | null;
-  /** A page that is likely and not certain gives likely rows. */
-  row_is: "certain" | "likely" | "unknown";
+  /** False: the page is likely and not certain. Two such rows can be one and the same. */
+  row_certain: boolean;
   look: "item" | "sold" | "in_no_table" | "covered" | "does_not_read" | "not_in_sight";
   item: Known<Item>;
   on_screen: OnScreen;
 }
 /** All rows that were seen in this opening. `length` is missing until the list's end is known. */
-export interface Listing<R extends Row> { rows: readonly R[]; length: Known<number>; page: Known<number> }
+export interface Listing<R extends Row> { rows: readonly R[]; length: Known<number> }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The mouse, and a piece's stats
@@ -191,7 +194,7 @@ export interface Pointed {
   /** What it lies in: null when LeafPeek does not know, and `why_no_place` says why. */
   place: { in: "inventory"; slot: SlotRef } | { in: "npc_shop" | "player_shop"; row: number } | null;
   why_no_place: Word<"row_covered" | "page_not_known" | "several_rows_fit" | "mouse_moved" | "too_far_at_the_edge" | "not_in_the_list"> | null;
-  /** The rows or slots that it could be, when there are several. */
+  /** The rows, or the slots of the open tab, that it could be when there are several. */
   could_be: readonly number[];
   on_screen: OnScreen;
 }
@@ -199,6 +202,8 @@ export interface Pointed {
 export interface Piece {
   type: Known<string>;
   improved: Known<number>;
+  gender: Known<"F" | "M" | null>;
+  attack_speed: Known<string | null>;
   /** How many scrolls can still be used on it. */
   scrolls_left: Known<number>;
   stats: readonly { name: string; total: Known<number>; added: Known<number> }[];
@@ -222,18 +227,30 @@ interface Happened {
   cause: number | null;
 }
 
-/** A change says all that it is about, so you need no `game` to understand it. */
+/**
+ * A change says all that it is about, so you need no `game` to understand it.
+ *
+ * An event is told only when something changed in the game. That LeafPeek learned a name, lost one or came to doubt it changes `game` alone.
+ */
 export type Event =
   | (Happened & { kind: "value"; of: "level" | "exp" | "hp" | "mp" | "mesos" | "map" | "world" | "channel" | "job"; before: Json | null; after: Json | null })
-  | (Happened & { kind: "slot"; tab: Tab; slot: number; before: Stack | null; after: Stack | null })
-  | (Happened & { kind: "total"; item: Item; before: number; after: number })
+  /** `slot` is null in a part whose place in the tab is not known. `before` or `after` null: empty. */
+  | (Happened & { kind: "slot"; tab: Tab; slot: number | null; before: Stack | null; after: Stack | null })
+  /**
+   * How many there are of an item, by `likely`. None while the tab is in parts. A stack that only moved gives none.
+   * `shop`: whether a shop was open at any time in between, so that it may have been sold or bought. Fewer can also mean: dropped.
+   */
+  | (Happened & { kind: "total"; tab: Tab; item: Item; before: number; after: number; shop: "no" | "yes" | "unknown" })
   | (Happened & { kind: "row"; shop: "npc_shop" | "player_shop"; opening: number; row: number; item: Item; what: Word<"sold" | "count" | "price" | "put_in" | "taken_out"> })
+  /** `item` is null for what is no item, and for a name that is in no table. */
   | (Happened & { kind: "gained"; what: "exp" | "party_exp" | "mesos" | "item"; amount: number; item: Item | null })
   | (Happened & { kind: "level_up"; level: number })
   | (Happened & { kind: "died"; exp_lost: number | null })
   /** More became known of an earlier event, such as the EXP lost by a death. */
   | (Happened & { kind: "amended"; earlier: number; exp_lost: number })
-  | (Happened & { kind: "stint_started" | "stint_ended" | "pictures_stopped" | "pictures_back" })
+  | (Happened & { kind: "revived" | "stint_started" | "stint_ended" | "pictures_stopped" | "pictures_back" })
+  /** In plain words, such as a missing permission. */
+  | (Happened & { kind: "problem" | "problem_ended"; text: string })
   | (Happened & { kind: "window"; window: "inventory" | "npc_shop" | "player_shop"; state: "opened" | "closed"; opening: number });
 
 /** `item` is null for a stack that was seen and whose item is not known. */
@@ -260,6 +277,8 @@ export interface Core {
   onUpdate(listener: (update: Update) => void, asked?: { reads: readonly Panel[] }): () => void;
   /** The application's own pictures, or the player's shared window. */
   picture(picture: ImageBitmap | VideoFrame, taken: Seconds): void;
+  /** What no picture can say. `still`: the source lives and has nothing new. Without it a quiet stretch counts as time unseen. */
+  pictures(state: "still" | "paused" | "lost", at: Seconds): void;
   end(): void;
 }
 export type Panel = "status" | "map" | "gains" | "inventory" | "npc_shop" | "player_shop" | "pointed_at" | "to_sell" | "dragged";
@@ -267,8 +286,8 @@ export type Panel = "status" | "map" | "gains" | "inventory" | "npc_shop" | "pla
 // ---------------------------------------------------------------------------------------------------------------------
 // Two helpers
 
-/** The value, if it is sure. */
-export const sure = <T>(known: Known<T>): T | null => (known.is === "sure" ? known.value : null);
+/** The value, if it is sure, else undefined. A sure 0 or null is a value: compare with `=== undefined`. */
+export const sure = <T>(known: Known<T>): T | undefined => (known.is === "sure" ? known.value : undefined);
 
 /** The value with its doubt, to be shown to a player. Not for a decision. */
 export const shown = <T>(known: Known<T>): { value: T; old: boolean; seen_at: Seconds } | null =>
