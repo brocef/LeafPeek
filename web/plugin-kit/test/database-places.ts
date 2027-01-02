@@ -102,7 +102,7 @@ export function inTheReader(): End & { touch(name: string): Promise<void>; anew(
       waits.shift()!.comes({ told: JSON.parse(all.toString("utf8", 8, 8 + text)), bytes: new Uint8Array(all.subarray(8 + text, whole)) });
     }
   });
-  child.on("close", () => { over = new Error("the reader has ended"); for (const { fails } of waits.splice(0)) fails(over); });
+  child.on("close", (code, signal) => { over = new Error(`the reader has ended, with ${signal ?? code}`); for (const { fails } of waits.splice(0)) fails(over); });
   child.stdin.on("error", () => undefined); // `close` tells it
   function ask(what: object, bytes: Uint8Array = new Uint8Array()): Promise<{ told: any; bytes: Uint8Array }> {
     if (over) return Promise.reject(over);
