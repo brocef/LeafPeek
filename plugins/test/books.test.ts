@@ -8,7 +8,7 @@ import { textForChecksum } from "../../web/plugin-kit/src/book.js";
 import { withoutOldRows } from "../../web/plugin-kit/src/old-rows.js";
 import quester from "../party_quester/index.js";
 import tracker from "../progression_tracker/index.js";
-import { BOOK as TRACKERS, type Line, bookOf, wholeRun } from "./trackers-book.js";
+import { BOOK as TRACKERS, type Line, NOT_AWAY, bookOf, wholeRun } from "./trackers-book.js";
 
 /** A line of the Tracker's book where it answers otherwise. */
 interface Otherwise {
@@ -92,6 +92,7 @@ describe.each([
    * book's own lines, so that only what the reason names may differ.
    */
   const TRACKER_OTHERWISE = JSON.parse(read("plugins/test/tracker-otherwise.json")) as Otherwise[];
+  const AWAY = [...new Set(NOT_AWAY.lines.map(({ run }) => run))];
   const RUNS = [...new Set(TRACKER_OTHERWISE.map(({ run }) => run))];
   const played = (lines: readonly Line[]) => playedBook(bookOf(lines));
   const entryOf = (line: number): Otherwise => TRACKER_OTHERWISE.find((one) => one.line === line)!;
@@ -108,14 +109,22 @@ describe.each([
     });
   }
 
-  test("has 491 runs with 19,744 messages, and every answer is the book's, but for those that are named", async () => {
+  test("has 491 runs with 19,744 messages, and in the 479 without a long silence every answer is the book's, but for those that are named", async () => {
     expect([TRACKERS.head.runs, TRACKERS.head.messages]).toEqual([491, 19_744]);
-    const { leftOut, ...found } = await played([...TRACKERS.lines.filter(({ run }) => !RUNS.includes(run)), ...RUNS.flatMap((run) => mended(run))]);
-    expect(found).toEqual({ runs: 491, messages: 19_744, different: [] });
+    const { leftOut, ...found } = await played([...TRACKERS.lines.filter(({ run }) => !RUNS.includes(run) && !AWAY.includes(run)), ...RUNS.flatMap((run) => mended(run))]);
+    expect(found).toEqual({ runs: 479, messages: 15_280, different: [] });
     // What the system said in Rust, where the kit has words of its own. Each tells what really happened: in the one run a folder lies in the place of current.json, and in the other in the place of both files
     const words = (run: string): string[] => [...new Set(leftOut.filter((one) => one.run === run).map(({ now }) => now))];
     expect([...new Set(leftOut.map(({ run }) => run))].sort()).toEqual(["a kept session that cannot be opened", "a session that cannot be saved"]);
     expect([words("a kept session that cannot be opened"), words("a session that cannot be saved")]).toEqual([["LeafPeek could not read the file"], ["LeafPeek could not write the file"]]);
+  }, 60_000);
+
+  test("the 12 others have a book of their own, and each of them is otherwise than in the old one", async () => {
+    expect([NOT_AWAY.head.runs, NOT_AWAY.head.messages]).toEqual([12, 4464]);
+    const { leftOut: _, ...found } = await played(NOT_AWAY.lines);
+    expect(found).toEqual({ runs: 12, messages: 4464, different: [] });
+    const { different } = await played(TRACKERS.lines.filter(({ run }) => AWAY.includes(run)));
+    expect(different.map(({ run }) => run)).toEqual(TRACKERS.lines.map(({ run }) => run).filter((run, at, all) => AWAY.includes(run) && all.indexOf(run) === at));
   }, 60_000);
 
   test.each(TRACKER_OTHERWISE)("line $line is still otherwise than in the book: $reason", async ({ line, run }) => {

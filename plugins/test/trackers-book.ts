@@ -28,6 +28,11 @@ function numberOf(value: unknown): number | undefined {
   return isFields(value) && typeof value.f64 === "string" ? Buffer.from(value.f64, "hex").readDoubleBE() : undefined;
 }
 
+/** The message with the tracker's own pause turned off. The book is of version 0.3, which took a player to be away after two minutes without a sign. Without that, all else is answered as it was. */
+function withoutPauses(given: unknown): unknown {
+  return isFields(given) && isFields(given.settings) ? { ...given, settings: { pause_when_away: false } } : given;
+}
+
 export interface Line {
   run: string;
   given: unknown;
@@ -38,7 +43,7 @@ export interface Line {
 /** The lines after the first, which has the numbers of runs and messages. `packed`: a whole book, as it lies in the folder. */
 export function linesOf(packed: Uint8Array): { head: Record<string, unknown>; lines: Line[] } {
   const [head = "", ...lines] = gunzipSync(packed).toString("utf8").split("\n").filter((line) => line !== "");
-  return { head: JSON.parse(head), lines: lines.map((line) => { const one = JSON.parse(line) as Line; return { ...one, given: onLeafPeeksClock(one.given) }; }) };
+  return { head: JSON.parse(head), lines: lines.map((line) => { const one = JSON.parse(line) as Line; return { ...one, given: withoutPauses(onLeafPeeksClock(one.given)) }; }) };
 }
 
 /** The lines of one run, each with its whole answer and not only with what has changed since the one before. So a test can put another answer in the place of one, and the lines after it stay as they are. */
@@ -55,3 +60,9 @@ export const bookOf = (lines: readonly Line[]): string =>
   [{ format: 1, runs: new Set(lines.map(({ run }) => run)).size, messages: lines.length }, ...lines].map((line) => JSON.stringify(line)).join("\n");
 
 export const BOOK = linesOf(readFileSync(new URL("../../rust/books/tracker-played.jsonl.gz", import.meta.url)));
+
+/**
+ * The runs of the book in which the player was taken to be away, or a line in the log told of a long silence. So their answers are not in the book, but in one of their own: what the plugin answered without its own pause just before that rule went
+ * (2 January 2027), to the same messages. Never change a line of it either.
+ */
+export const NOT_AWAY = linesOf(readFileSync(new URL("./tracker-not-away.jsonl.gz", import.meta.url)));
