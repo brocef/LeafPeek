@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use files::{Files, Memory};
 use host::plugins::room::Room;
+use host::plugins::write_whole;
 use types::{Json, Object};
 use web::shut_in::own_files::Folder;
 
@@ -92,9 +93,8 @@ pub fn run(mut input: impl Read, mut output: impl Write) -> Result<bool, String>
     while let Some(Question { text, bytes }) = question(&mut input)? {
         let (told, read) = reader.answer(&text, &bytes)?;
         let sizes = [told.len(), read.len()].map(|size| u32::try_from(size).unwrap_or(u32::MAX).to_le_bytes());
-        // On Windows a write here failed once, on 1 January 2027, and nobody could say which
         for (what, bytes) in [("the sizes", sizes.as_flattened()), ("the answer", told.as_bytes()), ("the file", &read)] {
-            output.write_all(bytes).map_err(|error| format!("{what} of {} bytes could not be written: {error}", bytes.len()))?;
+            write_whole(&mut output, bytes).map_err(|error| format!("{what} of {} bytes could not be written: {error}", bytes.len()))?;
         }
         output.flush().map_err(|error| format!("an answer of {} and {} bytes could not be sent off: {error}", told.len(), read.len()))?;
     }
