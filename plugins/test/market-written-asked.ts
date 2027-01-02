@@ -70,13 +70,13 @@ export function writtenRun(db: Database, parts: () => void = () => undefined): P
     return Object.fromEntries(its);
   };
   let isParted = false;
-  /** Rust's answer, where all but that one thing is as here: the rows of `counted` are the same but for visits that are still there and had one here until now. */
-  function partedBy(then: Record<string, Rows>, its: Record<string, Rows>, had: Rows): boolean {
-    const visitOf = (row: unknown[]): unknown => row[1], now = its.counted ?? had, kept = (then.counted ?? had).filter((row) => !now.some((one) => visitOf(one) === visitOf(row)));
-    const without = (rows: Rows): Rows => rows.filter((row) => !kept.includes(row)).map((row) => row.slice(1)), bare = (rows: Rows): Rows => rows.map((row) => row.slice(1)); // the first is the place among them
-    const isThere = db.ask<{ id: number }>("select id from visit").map(({ id }) => id as unknown);
-    return kept.length > 0 && kept.every((row) => had.some((one) => visitOf(one) === visitOf(row)) && isThere.includes(visitOf(row))) && JSON.stringify(without(then.counted ?? had)) === JSON.stringify(bare(now))
-      && JSON.stringify({ ...its, counted: null }) === JSON.stringify({ ...Object.fromEntries(Object.keys(its).map((table) => [table, then[table]])), counted: null });
+  /** Whether Rust's answer differs in that one thing alone: one visit has another world than before this step, its row of `counted` is the only one that is gone here, and all else is the same. */
+  function partedBy(then: Record<string, Rows>, its: Record<string, Rows>, old: Record<string, Rows>): boolean {
+    const visits = old.visits ?? [], moved = (its.visits ?? []).filter(([row, , , server]) => visits.some((was) => was[0] === row && was[3] !== server)).map(([row]) => row);
+    const had = old.counted ?? [], now = its.counted ?? had, theirs = then.counted ?? had, gone = theirs.filter(([row]) => !now.some(([its]) => its === row));
+    const isSame = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other);
+    return moved.length === 1 && gone.length === 1 && gone[0]![0] === moved[0] && had.some((row) => isSame(row, gone[0])) && isSame(theirs.filter((row) => row !== gone[0]), now)
+      && Object.keys(its).every((table) => table === "counted" || isSame(its[table], then[table])) && Object.keys(then).every((table) => table in its);
   }
   const does: Readonly<Record<string, (line: Given) => object>> = {
     begin({ goodbye }) {
@@ -108,8 +108,8 @@ export function writtenRun(db: Database, parts: () => void = () => undefined): P
       const { do: what, visit, then } = line as Given, step = does[what];
       if (isParted) return line.then;
       if (step) {
-        const had = before.counted ?? [], gave = step(line), tables = changed(then.tables);
-        if (!partedBy(then.tables, tables, had)) return { ...gave, tables };
+        const old = before, gave = step(line), tables = changed(then.tables);
+        if (!partedBy(then.tables, tables, old)) return { ...gave, tables };
         isParted = true;
         parts();
         return { ...gave, tables: then.tables };

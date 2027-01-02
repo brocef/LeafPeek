@@ -315,6 +315,8 @@ describe("one visit alone is refused", () => {
     visit.seen += 1;
     game.records.take([[visit, false]], null, game.now);
     await game.passes(1);
+    expect(await folder.asked("select finished from visit")).toEqual([[1]]); // it counts as ended, and nothing else is another
+    before.visits![0]![9] = 1;
     expect([visit.number, game.records.lost, await folder.tables()]).toEqual([1, 1, before]);
     visit.channel = 1;
     game.records.take([[visit, false]], null, game.now);
@@ -332,7 +334,7 @@ describe("the store is opened", () => {
       await game.look(other(7), 2);
       await game.goodbye();
       expect([await folder.visits(), folder.files.size, folder.files.get(aside)]).toEqual([[[OTHER, 1]], 1 + number, damaged]);
-      expect([game.log.length, game.log[0]]).toEqual([1, expect.stringContaining(`${FILE} is damaged, so a new one is begun. The old one is kept as ${aside}. What was wrong: `)]);
+      expect([game.log.length, game.log[0]]).toEqual([1, expect.stringContaining(`${FILE} is damaged. It is kept as ${aside}, and a new one is begun. What was wrong: `)]);
     }
   });
 
@@ -1109,5 +1111,125 @@ describe("an answer of a database that is over comes late, when another is open 
     }
     expect([(await folder.visits()).length, game.records.unsaved, game.log]).toEqual([1, 0, []]);
     expect(game.openings).toBe(2);
+  });
+});
+
+describe("a visit is given up, or dropped for an error of its own", () => {
+  const WHY = ["too much", "too long", "refused"] as const, Large = (shown: Shown): Shown => ({ ...shown, title: "Large" });
+  const refused = (game: Game, what: (typeof WHY)[number] | null): void => { game.refusesTitle = what && { title: "Large", what }; };
+  const waits = async (game: Game): Promise<void> => { for (let n = 0; n < 6; n += 1) await game.show(null, AGAIN); };
+
+  test.each(WHY)("an earlier version of it is stored: the next visit is compared with that one. %s", async (what) => {
+    const folder = new Folder(), game = await Game.start(folder);
+    await game.look(other(10), 4);
+    await game.close(ANOTHER);
+    await game.look(other(6), 30); // 4 sold, and stored
+    refused(game, what);
+    await game.look(Large(other(6)), 30);
+    await game.close(ANOTHER);
+    await game.look(other(6), 4);
+    await game.close(ANOTHER);
+    await waits(game);
+    await game.goodbye();
+    expect([await folder.sold(), await folder.asked("select finished, title from visit"), game.records.lost]).toEqual([[["Opal", 4]], [[1, "Wares"], [1, "Wares"], [1, "Wares"]], 1]);
+  });
+
+  /** Yesterday 100. Today the shop opens with 60, which is refused. */
+  async function evening(what: (typeof WHY)[number], ...shown: readonly Shown[]): Promise<{ game: Game; folder: Folder }> {
+    const folder = new Folder(), game = await Game.start(folder);
+    await game.look(own(100), 4);
+    await game.close(80_000);
+    await game.look(own(60, "stocking"), 4);
+    game.refusesTitle = { title: game.now, what }; // its record has the time of the opening, and no other part's
+    await game.look(own(60), 8);
+    for (const one of shown) await game.look(one, 60);
+    return { game, folder };
+  }
+
+  test.each(WHY)("it was the own shop's opening: no sale is found against yesterday's shop. %s", async (what) => {
+    const { game, folder } = await evening(what, own(59), own(58));
+    await game.close(ANOTHER);
+    await game.goodbye();
+    expect([await folder.sold(), await folder.asked("select * from stocked"), await folder.asked("select count(*) from counted"), game.records.lost]).toEqual([[["Opal", 1]], [], [[2]], 1]);
+  });
+
+  test("the same after a new start, which has only the note that the shop is being stocked", async () => {
+    const { game, folder } = await evening("too much");
+    await game.goodbye();
+    expect(await folder.asked("select seller from stocked")).toEqual([[ME]]);
+    const again = await Game.start(folder, game.now + ANOTHER);
+    for (const count of [59, 58]) await again.look(own(count), 60);
+    await again.goodbye();
+    expect(await folder.sold()).toEqual([["Opal", 1]]);
+  });
+
+  test("the part after it that saw no place does not lead back to yesterday's shop either", async () => {
+    const { game, folder } = await evening("refused", own(59));
+    await game.close(ANOTHER);
+    await game.goodbye();
+    await folder.change("update place set shown = '[]' where visit = (select max(id) from visit)");
+    const again = await Game.start(folder, game.now + ANOTHER);
+    await again.look(own(58), 4);
+    await again.goodbye();
+    expect(await folder.sold()).toEqual([]);
+  });
+
+  test("it can be written in the end: the part after it is compared with it", async () => {
+    const { game, folder } = await evening("too much");
+    game.refuses = "too much"; // from here on nothing can be written, so nothing is given up
+    for (const one of [own(59), own(58)]) await game.look(one, 60);
+    [game.refuses, game.refusesTitle] = [null, null];
+    await game.look(own(58), 30);
+    await game.goodbye();
+    expect([await folder.sold(), await folder.asked("select * from stocked"), game.records.lost]).toEqual([[["Opal", 1], ["Opal", 1]], [], 0]);
+  });
+
+  test("what was given up is not written any more, and the next visit to the shop is", async () => {
+    const folder = new Folder(), game = await Game.start(folder);
+    refused(game, "too much");
+    await game.look(Large(other(10)), 2);
+    const visit = game.visits.open!;
+    await game.look(shop("Seller C", [["Garnet", 5]]), 2);
+    await game.close(ANOTHER);
+    await waits(game);
+    expect([(await folder.visits()).map(([seller]) => seller), game.records.lost]).toEqual([["Seller C"], 1]);
+    refused(game, null);
+    game.records.take([[visit, true]], null, game.now);
+    await game.passes(AGAIN);
+    expect([(await folder.visits()).map(([seller]) => seller), game.records.lost, game.records.unsaved]).toEqual([["Seller C"], 1, 0]);
+    await game.look(other(9), 4);
+    await game.goodbye();
+    expect((await folder.visits()).map(([seller]) => seller)).toEqual(["Seller C", OTHER]);
+  });
+
+  test("the note that the own shop is being stocked is given up: its opening is written all the same", async () => {
+    const folder = new Folder(), game = await Game.start(folder);
+    game.refusesAt = { sql: "insert into stocked", what: "too much" };
+    await game.look(own(60, "stocking"), 2);
+    await game.look(shop("Seller C", [["Garnet", 5]]), 2);
+    for (let n = 0; n < 4; n += 1) await game.show(null, AGAIN); // and then the same shop goes on
+    expect([(await folder.visits()).length, await folder.asked("select * from stocked")]).toEqual([1, []]);
+    await game.look(own(60, "stocking"), 2);
+    await game.look(own(60), 30);
+    await game.goodbye();
+    expect((await folder.visits()).map(([seller]) => seller)).toEqual(["Seller C", ME]);
+  });
+
+  test.each(["full", "too much"] as const)("what is stored of it cannot be ended now (%s): nothing behind it is written before", async (why) => {
+    const folder = new Folder(), game = await Game.start(folder);
+    await game.look(other(10), 4);
+    await game.close(ANOTHER);
+    await game.look(other(6), 30);
+    refused(game, "refused");
+    game.refusesAt = { sql: "set finished = 1", what: why };
+    await game.look(Large(other(6)), 30);
+    await game.close(ANOTHER);
+    await game.look(other(6), 4);
+    await game.close(ANOTHER);
+    expect([(await folder.visits()).length, game.records.trouble, game.records.lost]).toEqual([2, why, 0]);
+    game.refusesAt = null;
+    await waits(game);
+    await game.goodbye();
+    expect([await folder.sold(), (await folder.visits()).length]).toEqual([[["Opal", 4]], 3]);
   });
 });

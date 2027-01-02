@@ -20,19 +20,21 @@ function nameBeside(taken: ReadonlySet<string>): string {
 
 /** No store comes near this number of a row. SQLite gives the next row the highest number plus one, and the kit gives none beyond 2 to the power of 53. */
 const HIGHEST = 2 ** 52;
+/** The same for the count that SQLite goes on from. Between the two there is more room than all visits need, so the plugin's own numbers never make a file count as damaged. */
+const HIGHEST_COUNT = 2 ** 51;
 /** The tables whose rows get their numbers from SQLite. With a damaged one nothing more could be written into its table. */
-const NUMBERED = ["item", "world", "seller", "visit", "unnamed"];
+const NUMBERED = ["item", "world", "seller", "visit", "unnamed", "stats", "totals"];
 /** By table, where else its highest number can stand: those of rows that were summed up, and those that came from an old store. */
 const IN_USE = {
-  visit: ["select last from world", "select visit from own_price", "select first / 1000 from item", "select visit from came"],
-  unnamed: ["select unnamed from came"],
+  visit: ["select last as id from world", "select visit from own_price", "select first / 1000 from item", "select visit from came"],
+  unnamed: ["select unnamed as id from came"],
 };
 
 /** Sets right what SQLite keeps as the highest number that it ever gave, where that is damaged or lower than one in use. No row of the player's changes. */
 function countOn(db: Database): void {
   for (const [table, others] of Object.entries(IN_USE)) {
-    const [{ most } = { most: 0 }] = db.ask<{ most: number }>(`select ifnull(max(id), 0) as most from (select id from ${table} union all ${others.join(" union all ")}) where typeof(id) = 'integer' and id between 0 and ?`, [HIGHEST]);
-    const [{ all, sound } = { all: 0, sound: 0 }] = db.ask<{ all: number; sound: number }>("select count(*) as 'all', ifnull(sum(typeof(seq) = 'integer' and seq between ? and ?), 0) as sound from sqlite_sequence where name = ?", [most, HIGHEST, table]);
+    const [{ most } = { most: 0 }] = db.ask<{ most: number }>(`select ifnull(max(id), 0) as most from (select id from ${table} union all select * from (${others.join(" union all ")}) where typeof(id) = 'integer' and id between 0 and ?)`, [HIGHEST_COUNT]);
+    const [{ all, sound } = { all: 0, sound: 0 }] = db.ask<{ all: number; sound: number }>("select count(*) as 'all', ifnull(sum(typeof(seq) = 'integer' and seq between ?1 and max(?1, ?2)), 0) as sound from sqlite_sequence where name = ?3", [most, HIGHEST_COUNT, table]);
     if (all === sound && (all === 1 || most === 0)) continue;
     db.change("delete from sqlite_sequence where name = ?", [table]);
     db.change("insert into sqlite_sequence(name, seq) values (?, ?)", [table, most]);
@@ -78,13 +80,14 @@ export async function openStore(of: Pick<LeafPeek, "database" | "files">, log: (
     return await opens(of);
   } catch (error) {
     if (problemOf(error) !== "damaged") throw error;
+    let aside: string;
     try {
-      const aside = nameBeside(new Set((await of.files.list()).map(({ name }) => name)));
+      aside = nameBeside(new Set((await of.files.list()).map(({ name }) => name)));
       await of.files.move(FILE, aside);
-      log(`${FILE} is damaged, so a new one is begun. The old one is kept as ${aside}. What was wrong: ${String(error)}`);
-      return await opens(of);
     } catch (why) {
       throw new Error(`${String(error)}. No new file was begun: ${String(why)}`, { cause: why }); // why it began is not hidden by what came of it
     }
+    log(`${FILE} is damaged. It is kept as ${aside}, and a new one is begun. What was wrong: ${String(error)}`);
+    return opens(of); // should that fail, the file is set aside all the same, and the next try begins a new one
   }
 }

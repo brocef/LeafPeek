@@ -801,6 +801,10 @@ The two answers are proven, 10,000 steps are answered without a difference that 
 - **One write takes 0.4 milliseconds** on the Mac, and 95 of 100 take less than 0.6. That is without the hand-over to LeafPeek.
 - **No damaged value in a stored record stops a later visit.** Every column of every table that is read was given 13 such values, one at a time. In Rust some are an error each time, and no later visit to that shop can be written. That is a fourth difference on purpose.
 - **A file with a row whose own number is damaged is set aside whole** (decided 2027-01-02), as any damaged file is. SQLite gives the next row the highest number plus one, and the kit gives none beyond 2 to the power of 53. The kit has no way to copy a database, so taking out the row alone would have changed a player's only file.
+- **Rows under a number that no visit has yet** go when a visit or look gets that number. One damaged `place.visit` would else have kept every later visit from being written.
+- **Known, and not built:**
+  - A damaged `visit.finished` or `visit.world` makes its visit invisible. So its sales are found and stored a second time, once for each such visit.
+  - At the goodbye, what stands behind a visit that had fewer than four tries is lost with it.
 - **Known limit:** "too long" means 5 seconds for a statement. Two visits that both take too long, tried in one go, can take 10 seconds, after which a plugin is turned off. Nothing like it was ever seen.
 - **A damaged row of `counted` is not a missing one** (decided 2027-01-02):
   - It still marks an opening. Nothing passes over it into the evening before.

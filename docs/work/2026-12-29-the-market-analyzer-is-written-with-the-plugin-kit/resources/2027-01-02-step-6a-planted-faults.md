@@ -32,6 +32,8 @@ Lines are those of `plugins/market_analyzer/` after the mends that followed the 
 | A channel goes to its own seller's visit | the seller is not looked at | rules |
 | One that waits keeps its place | it goes to the end | rules |
 | One thing that is refused for its own sake | one try less; also for "full"; also by a channel behind it; only the first of two is given up; the tries are not counted anew after a write | rules |
+| Rows under a number that no visit has yet go | they stay | damaged |
+| A visit that is given up | what is stored of it does not count as ended; the opening is not remembered, or not noted; it can come again; a note stays given up with its visit | rules |
 | Both errors are told | the second alone | rules |
 | A late answer of a database that was given up | `close` and `saved()` do not look which one it was | rules |
 

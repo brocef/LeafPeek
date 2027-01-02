@@ -14,9 +14,9 @@ import type { Database, LeafPeek } from "@leafpeek/plugin-kit";
 import type { OneLook } from "./looks.js";
 import { openStore } from "./store/opening.js";
 import { problemOf } from "./store/problem.js";
-import { type Items, writeChannel, writeLook, writeStocked, writeVisit } from "./store/writing.js";
+import { type Items, leaveVisit, writeChannel, writeLook, writeStocked, writeVisit } from "./store/writing.js";
 import type { Visit } from "./visit.js";
-import type { Shop, ToWrite } from "./visits.js";
+import { type Shop, type ToWrite, isShop } from "./visits.js";
 
 /** Seconds after which it is tried again, by the computer's clock. */
 export const AGAIN = 10;
@@ -72,6 +72,10 @@ export class Records {
   readonly #tries = new Map<One["what"], number>();
   /** What was dropped and did not come again. */
   #lost: One["what"][] = [];
+  /** What was passed over and given up. It is not written any more, or it would get a number after later ones. */
+  readonly #gone = new WeakSet<One["what"]>();
+  /** The openings of the own shop that have no record, since they could not be written. */
+  #openings: Visit[] = [];
   #isClosed = false;
   /** The newest time that it was told. */
   #now = 0;
@@ -156,6 +160,7 @@ export class Records {
    * the end: its record begins only then.
    */
   #wait(one: One): void {
+    if (this.#gone.has(one.what)) return;
     const at = this.#waits.findIndex((other) => isSame(one, other));
     if (at >= 0 && this.#waits[at]!.does === one.does) this.#waits[at] = one;
     else this.#waits = [...this.#waits.filter((_, place) => place !== at), one];
@@ -187,23 +192,43 @@ export class Records {
       } catch (error) {
         const why = problemOf(error);
         if (why === "over") return this.#ends();
-        if (why === "full" || why === "too long" || why === "too much") {
+        const isForNow = why === "full" || why === "too long" || why === "too much";
+        if (isForNow) {
           this.#refused = { when: this.#now, why };
           if (why === "full" || !this.#isStuck(one)) return;
-          passed.push(one);
-          continue;
         }
-        this.#drops(one, String(error));
+        // Before those behind it are written: they are compared with what is stored of it
+        if (one.does === "visit" && !this.#leaves(db, one.what)) return;
+        if (isForNow) passed.push(one);
+        else this.#drops(one, String(error));
         continue;
       }
       this.#waits = this.#waits.filter((other) => other !== one);
       // A note or a channel is so small that it says nothing of the rest
       if (one.does === "note" || one.does === "channel") continue;
       // Later ones are there now. Those that are passed over cannot wait on: with a higher number they would be compared with a visit that came after them, and sales would be stored twice
-      for (const its of passed.splice(0)) this.#drops(its, `it takes too long or too much memory, and one after it did not: "${this.#refused?.why ?? ""}"`);
+      for (const its of passed.splice(0)) {
+        if (its.does !== "note") this.#gone.add(its.what); // the shop's opening is still to come
+        this.#drops(its, `it takes too long or too much memory, and one after it did not: "${this.#refused?.why ?? ""}"`);
+      }
       this.#refused = null;
       this.#tries.clear();
     }
+  }
+
+  /** Readies the store for what comes after a visit that cannot be written. False: nothing can be written now. */
+  #leaves(db: Database, visit: Visit): boolean {
+    try {
+      if (leaveVisit(db, visit) && !this.#openings.includes(visit)) this.#openings.push(visit);
+      this.#made += 1; // so that it is saved
+    } catch (error) {
+      const why = problemOf(error);
+      if (why === "over") this.#ends();
+      else if (why === "full" || why === "too long" || why === "too much") this.#refused = { when: this.#now, why };
+      else return true;
+      return false;
+    }
+    return true;
   }
 
   /** Counts one more try, and says whether there were enough. */
@@ -222,7 +247,7 @@ export class Records {
   #write(db: Database, one: One): void {
     const { items } = this.#of;
     switch (one.does) {
-      case "visit": writeVisit(db, items, one.what, one.ended); break;
+      case "visit": this.#writeVisit(db, one.what, one.ended); break;
       case "note": writeStocked(db, one.what); break;
       case "look": writeLook(db, items, one.what); break;
       case "channel": writeChannel(db, one.what);
@@ -231,6 +256,19 @@ export class Records {
     // It keeps its place, but for a shop that was stocked and is open now: its record comes after all that was written since the note
     if (at >= 0 && this.#written[at]!.one.does === one.does) this.#written[at] = its;
     else this.#written = [...this.#written.filter((_, place) => place !== at), its];
+  }
+
+  /** After an opening without a record the shop's next part is compared with nothing (`Visit.missed`), and not with the shop before. */
+  #writeVisit(db: Database, visit: Visit, ended: boolean): void {
+    const { missed, compared, opened } = visit;
+    if (!opened && this.#openings.some((one) => one !== visit && isShop(one, visit))) [visit.missed, visit.compared] = [true, false];
+    try {
+      writeVisit(db, this.#of.items, visit, ended);
+    } catch (error) {
+      [visit.missed, visit.compared] = [missed, compared]; // the opening can still be written
+      throw error;
+    }
+    this.#openings = this.#openings.filter((one) => !isShop(one, visit));
   }
 
   /** Asks LeafPeek to have all that was written so far. */

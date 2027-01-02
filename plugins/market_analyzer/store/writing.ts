@@ -145,6 +145,25 @@ function numbered(db: Writing, its: { number: number | null }, does: () => numbe
   }
 }
 
+const ROWS_OF_VISIT = ["offer", "sale", "looked", "slot", "place", "counted"];
+
+/** What stands under the number of a visit or look goes. Under a new number that is what a damaged row says: it belongs to nothing, and would keep this one and every later one from being written. */
+function clear(db: Writing, tables: readonly string[], column: "visit" | "unnamed", number: number): void {
+  for (const table of tables) db.change(`delete from ${table} where ${column} = ?`, [number]);
+}
+
+/**
+ * A visit is given up. What is stored of it counts as ended, so that the shop's next visit is compared with that and not with an older one.
+ *
+ * @returns whether it is the own shop's opening and has no record. The next part must not be compared with the shop before then. The shop is noted as being stocked again, so that this holds after a new start too
+ */
+export function leaveVisit(db: Writing, visit: Visit): boolean {
+  const isStored = isStill(db, "visit", visit.number, visit.started, OF_SELLER(visit.seller)), isOpening = visit.opened || visit.missed;
+  if (isStored) db.change("update visit set finished = 1 where id = ?", [visit.number]);
+  else if (isOpening) writeStocked(db, visit);
+  return !isStored && isOpening;
+}
+
 /**
  * Writes a visit with all its rows, in the place of what was written of it before.
  *
@@ -162,7 +181,7 @@ export function writeVisit(db: Writing, items: Items, visit: Visit, ended: boole
     const { sales, since } = soldIn(db, shop, visit, found, record);
 
     // Then what was written of it goes, so that its rows have that room again
-    if (visit.number !== null) for (const table of ["offer", "sale", "looked", "slot", "place", "counted"]) db.change(`delete from ${table} where visit = ?`, [visit.number]);
+    if (visit.number !== null) clear(db, ROWS_OF_VISIT, "visit", visit.number);
     if (visit.opened || visit.missed) opensNow(db, visit);
 
     const { checks } = visit, slots = checks.slots(), sight = visit.sight(), seller = named(db, "seller", visit.seller), world = worldOf(db, visit.server);
@@ -173,6 +192,7 @@ export function writeVisit(db: Writing, items: Items, visit: Visit, ended: boole
     const names = Object.keys(fields), values: DatabaseValue[] = Object.values(fields);
     let { number } = visit;
     if (number === null) number = db.change(`insert into visit(${names.join(", ")}) values (${names.map(() => "?").join(", ")})`, values).last!;
+    if (visit.number === null) clear(db, ROWS_OF_VISIT, "visit", number);
     else db.change(`update visit set ${names.map((name) => `${name} = ?`).join(", ")} where id = ?`, [...values, number]);
     if (world !== null) db.change("insert or ignore into seller_world values (?, ?)", [seller, world]);
 
@@ -193,6 +213,8 @@ function soldIn(db: Writing, shop: StoredShop | null, visit: Visit, found: numbe
     const sales = visit.seenSold();
     return { sales, since: { opened: visit.started, sold: new Counts().and(Counts.sold(sales)) } };
   }
+  // What sold since the opening is not known. So this part begins the evening
+  if (visit.missed) return { sales: [], since: { opened: visit.started, sold: new Counts() } };
   const sales = soldSince(record, visit), last = found === null ? null : sinceOpening(db, found);
   return shop && found !== null && last ? laterInEvening(db, shop, visit, { number: found, since: last }, sales) : { sales, since: null };
 }
@@ -214,11 +236,12 @@ export function writeChannel(db: Writing, { number, seller, started, channel }: 
 export function writeLook(db: Writing, items: Items, look: OneLook): void {
   numbered(db, look, () => {
     if (!isStill(db, "unnamed", look.number, look.started, ["title = ?", look.title])) look.number = null;
-    if (look.number !== null) db.change("delete from unnamed_offer where unnamed = ?", [look.number]);
+    if (look.number !== null) clear(db, ["unnamed_offer"], "unnamed", look.number);
     const values = [worldOf(db, look.server), look.channel, look.map, look.title, look.started, look.seen];
     let { number } = look;
     if (number === null) number = db.change("insert into unnamed(world, channel, map, title, started, seen) values (?, ?, ?, ?, ?, ?)", values).last!;
     else db.change("update unnamed set world = ?, channel = ?, map = ?, title = ?, started = ?, seen = ? where id = ?", [...values, number]);
+    if (look.number === null) clear(db, ["unnamed_offer"], "unnamed", number);
     const its = new ItemNumbers(db, items), id = number;
     into(db, "unnamed_offer", look.rows.entries().map(([row, times], at) => [its.of(row), id, at + 1, row.price, row.perBundle, row.count, row.sold, times]));
     return id;

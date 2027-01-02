@@ -44,6 +44,8 @@ export class Folder {
   folders = new Set<string>();
   /** Whether no file can be given another name. */
   failsToMove = false;
+  /** Called once a file has another name. */
+  onMoved: (() => void) | null = null;
   /** Called at each hand-over, with whether it is taken already. */
   onHandOver: ((isTaken: boolean) => void) | null = null;
   /** How many hand-overs there were. */
@@ -56,6 +58,14 @@ export class Folder {
   async tables(): Promise<ReturnType<typeof tablesOf>> {
     const { db } = await opened({ file: this.files.get(FILE)! });
     try { return tablesOf(db); } finally { await db.close(); }
+  }
+
+  /** Somebody else changes what lies there. */
+  async change(sql: string): Promise<void> {
+    const { db, bytes } = await opened({ file: this.files.get(FILE)! });
+    db.run(sql);
+    this.files.set(FILE, await bytes());
+    await db.close();
   }
 
   /** What a question gives of the file, each row as a list. */
@@ -92,10 +102,14 @@ export class Game {
   /** How many calls of the database there were. */
   calls = 0;
   fault: Fault | null = null;
+  /** Whether no database can be opened. */
+  failsToOpen = false;
   /** What every change is answered with, in place of being made. */
   refuses: DatabaseProblem | null = null;
-  /** The same for the visit alone that has this title. */
-  refusesTitle: { readonly title: string; readonly what: DatabaseProblem } | null = null;
+  /** The same for the visit alone that has this title, or this start. */
+  refusesTitle: { readonly title: string | number; readonly what: DatabaseProblem } | null = null;
+  /** The same for every change whose SQL has this in it. */
+  refusesAt: { readonly sql: string; readonly what: DatabaseProblem } | null = null;
   /** What `saved()` and `close()` of a database wait for before they say what came of them. `savedLater`: `saved()` of every one but the first. */
   holds: { readonly saved?: Promise<void>; readonly savedLater?: Promise<void>; readonly close?: Promise<void> } = {};
   /** The calls after a whole is kept: there SQLite can only be over, or the program. */
@@ -112,7 +126,7 @@ export class Game {
   private constructor(readonly folder: Folder, public now: number) {
     const { log } = this, files = filesIn(inMemory(folder.files, folder.folders));
     this.records = new Records({
-      database: this.#databases(files), files: { ...files.files, move: async (from, to) => { if (folder.failsToMove) throw new Error("made up: it cannot be moved"); return files.files.move(from, to); } }, items: LEAFPEEK.items, log: (line) => { log.push(line); },
+      database: this.#databases(files), files: { ...files.files, move: async (from, to) => { if (folder.failsToMove) throw new Error("made up: it cannot be moved"); await files.files.move(from, to); folder.onMoved?.(); } }, items: LEAFPEEK.items, log: (line) => { log.push(line); },
       opened: (stocked, unsaved) => { this.openings += 1; this.visits.toldLate(stocked, unsaved); },
     });
   }
@@ -152,6 +166,7 @@ export class Game {
       open: async (name) => {
         if (this.isGone) throw new Error("the program is gone");
         this.tries += 1;
+        if (this.failsToOpen) throw databaseError("full", "made up: it cannot be opened");
         await state.closes; // the kit has let go of a real one already when it says that it is over
         const its: State = { over: null, closes: null }, db = await kit.databases.open(name);
         state = its;
@@ -191,7 +206,7 @@ export class Game {
     };
     return {
       ask: (sql, values) => call(() => db.ask(sql, values)), 
-      change: (sql, values) => call(() => { if (this.refuses) throw databaseError(this.refuses, "made up, for every change"); if (this.refusesTitle && values?.includes(this.refusesTitle.title)) throw databaseError(this.refusesTitle.what, "made up, for this visit"); return db.change(sql, values); }), run: (sql) => { call(() => { db.run(sql); }); },
+      change: (sql, values) => call(() => { if (this.refuses) throw databaseError(this.refuses, "made up, for every change"); if (this.refusesTitle && values?.includes(this.refusesTitle.title)) throw databaseError(this.refusesTitle.what, "made up, for this visit"); if (this.refusesAt && sql.includes(this.refusesAt.sql)) throw databaseError(this.refusesAt.what, "made up, for this change"); return db.change(sql, values); }), run: (sql) => { call(() => { db.run(sql); }); },
       // Its end is two calls more, just before SQLite keeps all of it and just after
       whole: (does) => {
         const gave = db.whole((() => { const its = (does as () => unknown)(); call(() => undefined); return its; }) as never);
