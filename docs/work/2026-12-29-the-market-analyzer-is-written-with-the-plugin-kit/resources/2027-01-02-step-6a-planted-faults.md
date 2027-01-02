@@ -111,6 +111,18 @@ A visit's columns `last`, `reads` and `certain`, which no answer of Rust's shows
 - **`problem.ts` 7:** every error of the kit is an `Error` with a word.
 
 
+## After the second review
+
+156 faults by the script for the lines that changed since the 708, lines as in the commit that adds this part: rules 111, damaged 27, nothing 18. Nine more were unnoticed at first. They led to five tests, and to one needless line that went.
+
+Why the 18 are not noticed:
+
+- **`store.ts` 212, 214:** the words in the log, and a 0 in the place of null, which the next lines read alike.
+- **`opening.ts` 36, 37, 49:** both questions always give a row, a row with the number 0 adds nothing to a highest number, and only whether a row comes counts. Without a row the sum is null, and then the count alone decides.
+- **`opening.ts` 37, the larger of the two limits:** it matters only where a visit has a number beyond 2 to the power of 51. The count is then set to that number at each start.
+- **`opening.ts` 50:** the sentence of an error.
+- **`writing.ts` 184, 239, 244, a 0 in the place of null, or the question left out:** `delete` with `= null` finds no row, and a look's rows can be cleared twice.
+
 ## What was never asked
 
 - **Rust has no store that refuses for a while, is over, or has summed up days.** So no kept question has one. Rules and ends hold these to what the store has without it.
