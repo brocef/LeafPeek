@@ -15,6 +15,7 @@ use types::Gender;
 
 use super::Arguments;
 use super::arrays::Array;
+use super::newer;
 
 type Answer = Result<Value, String>;
 
@@ -275,7 +276,9 @@ fn table(given: &Arguments) -> Answer {
             let pairs = names.into_iter().flat_map(|name| tabs.map(|tab| (name, tab)));
             checksum(pairs.map(|(name, tab)| json!([icons::name_in_tab(name, tab), icons::could_be(name, tab)])))
         }
-        "pictures" => checksum(items::fingerprints().map(|one| json!([one.to_string(), items::pictured(one), items::has_picture(one), items::shipped(one)]))),
+        "pictures" => {
+            checksum(items::fingerprints().map(|one| json!([one.to_string(), items::pictured(one), items::has_picture(one), newer::python_shipped(one, items::shipped(one))])))
+        }
         other => return Err(format!("no table {other}")),
     })
 }
