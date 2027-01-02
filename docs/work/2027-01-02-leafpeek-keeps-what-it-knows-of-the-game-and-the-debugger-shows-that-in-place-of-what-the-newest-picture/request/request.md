@@ -46,3 +46,22 @@ Decided with it:
 
 - **By default** the Debugger shows what is known: the remembered values, brought into agreement with what is visible now. Where the two disagree, what is visible now counts, and the remembered value goes.
 - **A setting of the Debugger** shows only what reading the newest picture gives, with nothing remembered. Then it also leaves out what the Debugger remembers today under the mouse.
+
+## Added 2027-01-02: the architecture
+
+The owner: "I think we should just be careful about the architecture and design of the solution, in that the game screen analysis is stateless, but the core can have a non-stateless component of it. Perhaps the core itself is stateful, and we simply apply a new stateless game snapshot to the already stateful core to resolve the current state of the game."
+
+So the spec keeps to this:
+
+1. **Reading the screen remembers nothing.** One picture gives one snapshot: what is seen, what is covered, what does not read. The same picture gives the same snapshot, whatever came before. Kept answers that only save time are no state, since they are what would be worked out again.
+2. **The core has the state.** `new state = apply(old state, snapshot, time)`: one step, at one place, that can be tested without pictures by a list of snapshots. Nothing else changes the state.
+3. **Plugins get the resolved state, and can get the snapshot beside it.** The Debugger's setting chooses between the two, and nothing is worked out twice.
+
+What is there already: the engine's state layer (docs/design.md, section 7; `rust/engine/src/state.rs`) takes in each look this way, but by whole values. An inventory with one slot covered is one new value, so nothing in it is held slot by slot. The work is to let lists such as the inventory and shops be resolved by their parts there.
+
+What does not keep to it today, and is to be looked at in the spec:
+
+- The reader is told where the player's shop was in the picture before (`shop_was`, `rust/engine/src/engine.rs`), to tell a hidden coin from a closed shop. That is a question for the state.
+- A description's edge is judged by an earlier picture that is nearly alike (`while_alike`, `rust/reader/src/kept.rs`).
+- The name of a slot under the mouse is worked out from several pictures beside the state (`Pointing`, `rust/engine/src/learning.rs`).
+- Each of LeafPeek's plugins remembers lists by rules of its own, with a helper of the plugin kit (`covered.remember`).
