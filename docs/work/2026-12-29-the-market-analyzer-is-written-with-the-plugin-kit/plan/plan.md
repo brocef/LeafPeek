@@ -2,7 +2,7 @@
 
 1 January 2027. What and why stand in [the-move.md](../spec/the-move.md) ("the move") and [spec.md](../spec/spec.md) ("the records"). [The lists for builders](../resources/2027-01-01-the-move-for-builders.md) ("the lists") have the details.
 
-Steps 1, 2, 3 and 4a are written out. The others are outlines: each is written out here when the one before it is merged.
+Steps 1, 2, 3, 4a and 4b are written out. The others are outlines: each is written out here when the one before it is merged.
 
 ## Order
 
@@ -440,16 +440,91 @@ The book and 10,000 questions are answered without a difference, the ten faults 
 
 **Windows:** the full run, and the questions with another seed.
 
-## Steps 4b to 13, in outline
+## Step 4b: hovers, and the item under the mouse
+
+When the player points at a piece of equipment, the game opens a box with its description, and the box covers the row that it belongs to. This step says which row that is, and what the player is told while that is not certain or something does not read. A wrong row gives one piece's stats to another, and so a wrong price without any error.
+
+**Read first:** `hovers.rs`, `under_mouse.rs` and `pairing.rs`, whole; what plays them in `proof.rs`; who calls them (`analyzer/checking.rs`, with `sight`, `checked_already` and `tell_under`); `rust/market/tests/unread_parts.rs`; `REASONS` in `rust/telling/src/readings_file.rs`; `rust/books/faults-market.md`, the lines on these files; the kit's `EquipmentNumbers`, `Unread` and `equipment.ts`.
+
+### Files
+
+**New in `plugins/market_analyzer/`,** in this order:
+
+| File | What to know |
+|---|---|
+| `hovers.ts`, first half | the numbers of a description: whether they fit a piece, need a check, can be a row's, or speak against a check. Then the reasons, each as its code |
+| `hovers.ts`, second half | a `Sight` (one description over the list), what two pictures did not show, the class for one hover, and the class `Places` |
+| `under-mouse.ts` | what of a description did not read, in words and as codes; the class `UnderMouse` |
+
+`slotOf` is not needed. The tables of items and equipment are handed in, as in 4a: `new Places(leafpeek)`, `new UnderMouse(leafpeek)`.
+
+**New elsewhere:** `plugins/test/market-hovers.test.ts`, `market-hovers-rules.test.ts`, `market-hovers-asked.ts`, `market-hovers-cases.jsonl.gz`; `rust/market/src/proof/hovered.rs`; `rust/dev/src/market_questions/hovers.rs`.
+
+**Changed:** `rust/dev/src/market_questions.rs` (`market-questions hovers <seed> <how many> <file>`; a run that has no fields of its own, as in the book), `rust/market/src/proof.rs` (the names of questions that no book asks), `plugins/market_analyzer/rows.ts` (its readers of damaged values are shared), `plugins/test/market-listed.test.ts` (its list `later` names the test that has 4b), `CONTRIBUTING.md`.
+
+### Tests, in the order in which they are written
+
+1. **The Rust tests beside the code,** in `market-hovers-rules.test.ts`: `hovers` 3, `under_mouse` 1, and the 2 of `unread_parts.rs`.
+2. **The reasons:** the codes here are those of `readings_file.rs`, read from that file, no more and no fewer.
+3. **The functions of the book,** never fewer than: `stats_text` 4, `not_read` 18, `every_code` 11, `unread_box` 15, `name_covered` 8.
+4. **The 154 runs `hovers`,** with at least 2,261 steps `look over` and 388 `forget hovers`. Each answer has the checks that were made, the reason, the row found, the page, what a report says, and the five questions that only the telling asks.
+5. **The 110 runs `under`,** with at least 670 steps `see under`, 662 `follow under`, 876 `miss`, 263 `forget under`, 32 `see box`, 30 `speaks against` and 26 `pause`. Each answer has the words and all that is kept.
+6. **Questions by chance,** below.
+7. **Planted faults,** below.
+
+`checked_already` and `tell_under` put both files together with the checks of a visit. They stand in `analyzer/checking.rs`, and come in 10a.
+
+### Questions by chance
+
+**10,000 answers, of them:**
+
+- **3,600 steps `look over`.** A made-up shop as in 4a, where many rows look alike: same name and price, the same name at another price, names cut short with "..." (no such row can be a piece's: the equipment table has no such name). The mouse rests on a row, goes to its right end, to the next row, or between two. The box says where it is by the hand, by itself, or moved by the screen's edge, and covers rows. While it is open the list is scrolled, a row sells or goes, the bar stops to read, another window lies over some rows, or another shop is opened. The same box stays when the page was turned.
+- **2,400 steps of `under`.** An item stays for some pictures, reads in part, closes, comes back within and after two seconds, and is followed by another one or a box of which nothing reads. Reasons, rows and slots come from a few, so that the same ones meet again.
+- **4,000 of the functions:** those of the book, and those that no book asks: `numbers` (what a value of the reader becomes, whether it fits, needs a check and can be called so), `agree`, `two_sights`, `codes`, and `one_named` of 4a asked with names cut short and with numbers without a name.
+- **Two steps that no book has,** `ask hovers` and `ask under`: what the other questions do not say, such as `row_at`, `waits` for another hover, `told_of`, `is_of`, `name` and `spoke_against`.
+
+**Nothing is tidied first:** rows and places of unequal length, rows in view that are not there, times that are equal, go back or have no end, a gender that is none, and a page that changes without the bar.
+
+### The ten planted faults
+
+1. `Hover.row`: two rows that look alike are told apart by their price, and not by their place.
+2. `Hover.row`: with the hand known, nobody asks whether another window may lie over the list.
+3. `#follow`: a hover goes on although the rows under it changed between its two pictures. (`look` asks the same again, and there nothing can notice it.)
+4. `look`: while the page is not known, a row counts that only one of the two pictures read.
+5. `see`: a hover still waits for its row after the page was turned.
+6. `look`: a description that was there before the page was turned belongs to a row.
+7. `look`: a hover still waits although the page has fewer rows than it seemed to have.
+8. `over`: a row that was known before the hover is waited for only from that hover's own last picture.
+9. `andIn`: a row that only one of two pictures read counts as in plain view.
+10. `off`: a slot on another page counts as the one under the mouse.
+
+**Open in `faults-market.md`** are 15 changes in `hovers.rs` and 7 in `under_mouse.rs` that could be seen and that no question noticed, and some limits moved a little. Each is planted in the TypeScript too, and gets a question or a reason: `resources/2027-01-02-step-4b-planted-faults.md`.
+
+### Traps
+
+- **Clocks.** Every time is LeafPeek's, but for the dates inside a check that `speaksAgainst` is given. They are compared with each other alone.
+- **A hover is one object in two places:** the one in the last picture, and in the list of those that wait. What changes in one has to change in the other. All else that Rust copies is put in the place of the one before here, and never changed: rows, sets, and what two pictures did not show.
+- **Sets in order.** Rust goes through rows by number. The first unread row decides in `no_cover_above`, the first and last row in question in `row`, and lists of rows are part of what is told.
+- **Two sights are the same** without `place`, and a hover that goes on keeps its first `place`.
+- **A row that is not known** is for sale, and a piece of equipment, for `pair` (`unreadPlace`).
+- **The kit's table refuses** a gender that is neither "F" nor "M".
+- **Lists of unequal length:** rows, places, rows in view. A row without a place has no top, and nothing is above, below or over it.
+- **Letters** are counted as Rust's `chars`, not as JavaScript's units.
+- **An empty name** is a name for some questions and none for others, as in Rust.
+
+### What it must not touch
+
+The kit, `checks.ts` and `later.ts` (4a's author mends them), `plugins/market_analyzer/store/`, `rust/market/src/proof/year.rs` and `same.rs` (step 2), and what the Rust plugin does. No `plugin.yaml`.
+
+### Done when
+
+The book and 10,000 questions are answered without a difference, the ten faults and the open ones are dealt with, what the questions by chance never make is written down and was looked at by reading, and the checks pass.
+
+**Windows:** the full run, and the questions with another seed.
+
+## Steps 5 to 13, in outline
 
 What each waits for stands in the table above, and the criteria that it covers in the one below.
-
-### 4b. Hovers, and the item under the mouse
-
-- **Files:** `hovers.ts` (1,010), `under-mouse.ts` (543).
-- **Book:** 154 runs `hovers`, 110 `under`; `stats_text`, `not_read`, `every_code`, `unread_box`, `name_covered`. Questions by chance: hovers while the list is scrolled, and parts that do not read.
-- **Rust tests:** `unread_parts.rs`.
-- **Traps:** every time here is LeafPeek's, so a mix-up with 4a's clock is likely. The reason codes have to be those of `rust/telling/src/readings_file.rs`; a test compares both lists.
 
 ### 5. Visits, and looks at shops without a name
 

@@ -3,6 +3,7 @@
 mod checked;
 pub mod evening;
 pub mod folder;
+mod hovered;
 mod listed;
 pub mod same;
 pub mod store;
@@ -714,6 +715,8 @@ impl Run {
                 Ok(Object::new())
             }
             "look over" | "forget hovers" => self.play_hovers(what, step),
+            // No book has these two
+            "ask hovers" | "ask under" => Ok(Object::new().with("found", self.ask_of_the_mouse(step)?)),
             "see under" | "follow under" | "speaks against" | "see box" | "miss" | "pause" | "forget under" => self.play_under(what, step),
             "see" | "still" | "told" | "told_late" | "place" => self.play_visits(what, step),
             "set" | "seen before" => {
