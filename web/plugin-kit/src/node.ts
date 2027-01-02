@@ -4,12 +4,14 @@
 // The plugin is not shut in here: loading.ts takes the names away that a web page does not have either, and that is no protection.
 import { COMPUTERS_CLOCK } from "./computers-clock.js";
 import { DatabasesOfPlugin } from "./database.js";
+import { databasesOnDisk } from "./databases-on-disk.js";
 import { Errors, errorRow } from "./errors.js";
 import { type Disk, onDisk } from "./files-on-disk.js";
 import { Running } from "./kit.js";
 import { bytesOf, loadedFrom, textOf, withoutMark } from "./loading.js";
 import { LONGEST_FILE, manifestOf } from "./manifest.js";
 import type { Draw, Hello, ToPlugin } from "./protocol.js";
+import { storeInNode } from "./store-in-node.js";
 import { tableTexts } from "./tables.js";
 
 /** What LeafPeek's core read in the manifest, and where things lie (rust/leafpeek/src/with_node.rs). */
@@ -18,6 +20,8 @@ interface Given {
   events: string[];
   reads: string[];
   local_settings: string[];
+  /** Bytes that the databases of a plugin that comes with LeafPeek may have beside its small files. Null for any other plugin. */
+  room_for_databases: number | null;
   /** Whether the plugin keeps a database. */
   database: boolean;
   tables: string[];
@@ -49,6 +53,8 @@ declare const process: {
   on(event: "uncaughtException" | "unhandledRejection", does: (error: unknown) => void): void;
   stdin: AsyncIterable<string> & { setEncoding(encoding: "utf8"): void };
 };
+/** A clock that never goes back. */
+declare const performance: { now(): number };
 declare const setImmediate: (does: () => void) => void;
 
 const [OUTPUT, ERRORS] = [1, 2];
@@ -94,11 +100,13 @@ async function start(hello: Hello): Promise<void> {
     const text = textOf(href);
     const manifest = process.getBuiltinModule("node:crypto").createHash("sha256").update(manifestOf(text) ?? "").digest("hex");
     if (manifest !== given.manifest) log("the manifest has changed since LeafPeek started. Start LeafPeek again, so that it reads the new one");
-    const { events, reads, local_settings: localSettings, database } = given;
+    const { events, reads, local_settings: localSettings, database, room_for_databases: room } = given;
     const [fs, path] = [process.getBuiltinModule("node:fs"), process.getBuiltinModule("node:path")];
     const tables = tableTexts(given.tables, (file) => fs.readFileSync(path.join(given.tables_folder, file), "utf8"));
-    const files = hello.data_folder ? onDisk({ fs, path, windows: process.platform === "win32" }, hello.data_folder, setTimeout) : undefined;
-    const its = new Running(loadedFrom(href, text, log), hello, { where: "program", clock: COMPUTERS_CLOCK, manifest: { events, reads, localSettings, database }, tables, files, databases: (needs) => new DatabasesOfPlugin({ ...needs, place: undefined }), log });
+    const disk: Disk = { fs, path, windows: process.platform === "win32" }, folder = hello.data_folder;
+    const files = folder ? onDisk(disk, folder, setTimeout, room !== null) : undefined;
+    const place = folder ? databasesOnDisk({ disk, folder, after: setTimeout, now: () => performance.now(), program: storeInNode, room }) : undefined;
+    const its = new Running(loadedFrom(href, text, log), hello, { where: "program", clock: COMPUTERS_CLOCK, manifest: { events, reads, localSettings, database }, tables, files, databases: (needs) => new DatabasesOfPlugin({ ...needs, place }), log });
     await its.starting;
     running = its;
   } catch (error) {

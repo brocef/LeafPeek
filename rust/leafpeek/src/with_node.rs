@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Once, OnceLock};
 use std::time::Duration;
 
-use host::plugins::Manifest;
+use host::plugins::{Manifest, room};
 use host::settings;
 use system::{CommandLine, Input, Output, Processes, Program, System};
 use telling::logs::shown;
@@ -105,6 +105,7 @@ impl WithNode {
             .with("events", list(&mut manifest.events.iter().map(String::as_str)))
             .with("reads", list(&mut manifest.names.iter().flatten().map(String::as_str)))
             .with("local_settings", list(&mut settings.iter().filter(|setting| setting.local).map(|setting| setting.name.as_str())))
+            .with("room_for_databases", manifest.own.then(|| room::Row::Databases.most().bytes as i64))
             .with("database", package.database)
             .with("tables", list(&mut package.tables.iter().map(String::as_str)))
             .with("tables_folder", tables.to_string_lossy().into_owned())

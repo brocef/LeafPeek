@@ -398,8 +398,10 @@ Lost are at most the changes of the last second, and with a page that closes tho
 
 **With Node** the whole file is written: to a new file, flushed to the disk, then renamed over the old one, as the kit writes its other files (`web/plugin-kit/src/files-on-disk.ts`).
 
-- At most every 5 seconds, and not before ten times the length of the last write has passed.
-- Before each write it looks whether the file's size and time are still those it knows. If not, it writes nothing and closes with `"over"`.
+- **What goes by itself:** a second after a change, at most every 5 seconds, and not before ten times the length of the last write has passed. `saved()` and `close()` do not wait for that, as in the browser: who awaits `saved()` wants to go on, and the plugin's end has 2 seconds.
+- **Only the changed parts are written where the disk can copy a file without writing it** (built on 1 January 2027): the new file begins as such a copy of the old one. Elsewhere the whole of it is written.
+- **The room** is that of section 6, as far as the plugin's own folder goes: 5 MB with its small files, and 180 MB for one of LeafPeek's own. What other plugins have is not counted there.
+- Before each write, and once more right before the new file gets its name, it looks whether the file's size and time are still those it knows. If not, it writes nothing and closes with `"over"`.
 - It looks at the new file's size and time before it renames it. So after an error while renaming it knows its own file again, which is here what the number is in the browser.
 - A journal of our own would save writes, but has to be right after every power cut, and Node is for who develops a plugin.
 

@@ -422,6 +422,30 @@ So a player without such a plugin loads about 2,600 bytes less than after step 5
 - **C13** is looked at here, at the end: a comparison with `main` of the three files that it names.
 - **On Windows:** the same. The rename over an open file is the place to look at.
 
+#### As it was built
+
+1 January 2027. `web/plugin-kit/src/databases-on-disk.ts` is new. It shares what it does in the folder with `files-on-disk.ts` (`folderOnDisk` there).
+
+**What is otherwise than planned**
+
+- **The new file begins as a copy of the old one,** and gets the changed parts. The kit hands over parts alone, so the rest has to come from the file itself. Where the disk can copy without writing (APFS on a Mac, ReFS on Windows), only the parts are written.
+- **`saved()` and `close()` do not wait for the pace** of 5 seconds (the spec's section 4 says why). For it `DatabasePlace` has `every`, which a place may leave out.
+- **The file is looked at once more right before each try to give the new one its name.** A look at the beginning alone would write over what somebody changes while the new one is made, or while it is waited for.
+- **`leafpeek run` tells the kit the room for databases** (`room_for_databases`, `rust/leafpeek/src/with_node.rs`), which only LeafPeek's own plugins have. So their small files are no longer refused beside a large store.
+- **The player's page says nothing of missing room under `leafpeek run`.** In Node LeafPeek hears nothing of a plugin's files. The plugin's log says it.
+- **A plugin that gets no folder** has no database either, and the error says so.
+
+**Tests**
+
+- All tests of a database at LeafPeek's reader run on a disk too, those by chance as well (`database.test.ts`, `database-orders.test.ts`). By hand 1,302 other orders ran in 40 seconds, with 10,192 hand-overs taken. All were right.
+- `tests/node/plugin-in-node.test.mjs`: a plugin that is ended by force in the middle of its changes, five times.
+- `rust/leafpeek/tests/with_node.rs`: the same rows after a new start of LeafPeek itself.
+
+**For Windows**
+
+- **The rename while somebody has the file open:** Windows refuses it, unless whoever opened it allows that. It is tried for 2 seconds, and then the kit tries again after 10. No test there has a real program holding the file: the tests play the refusal.
+- **The time of a file's last change** is how the kit knows its own file. Look whether the time from `lstat` after closing is the one that `lstat` gives after the rename. If it were not, each `saved()` would end with `"over"`, and nearly all tests on the disk would fail.
+
 ## Files that others touch too
 
 The Progression Tracker's plan is on the branch `tracker-in-typescript`. The Debugger's was not there to read, so its column is assumed.

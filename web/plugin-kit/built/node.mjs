@@ -11,15 +11,16 @@
 // e5322a6387c010d1137b99ba075297015c5f3a30c1ffb4300351b9e9e6070d75 web/plugin-kit/src/database-error.ts
 // 48849066b9eb55ede85987681e5df5935683bde0afb1a43fc0b17bdb70fa4002 web/plugin-kit/src/database-opening.ts
 // c9faaf627a2aebebb02b40c400f3faafed6bd313b460fb17b219889e469eec9a web/plugin-kit/src/database-program.ts
-// 794a803444a905d0f2451cbfd243760eff9196f55941689acbace65b8e479291 web/plugin-kit/src/database-saving.ts
-// 80654d3e66b2bd015e8345fee955e1dc272b76238384f6070b8ff212dd4a4ddc web/plugin-kit/src/database.ts
+// 857c15ecc9256544c4018f66129308d151501eeb9c503b3be4b34d62103c485d web/plugin-kit/src/database-saving.ts
+// f2a6884a375c3fad92da3ff7aa3d44e32958742011fb9b6a9cfa69078362ea6b web/plugin-kit/src/database.ts
+// bd944118adfe208ce1a06eaad9763323ac3e0ae87397b7eba1e800553b307c0e web/plugin-kit/src/databases-on-disk.ts
 // 9de99af92fb9a0b2c137794633e29b51ea8564877dbfcb69a40fc111d474dca8 web/plugin-kit/src/described.ts
 // 4427d354d7f85b087f08caa9c558e1377fbab9c8f19e5d65b71a78effa29d3ac web/plugin-kit/src/equipment.ts
 // e376062a49601221bea35677387f7ec1be413994fa4a4a0a8f94501ea4206228 web/plugin-kit/src/errors.ts
 // 34efd61bb7f65fe54de4e2a1a73e777a87751438535f5d2ae69f6b2e00bfaf3c web/plugin-kit/src/events.ts
 // dc14f47b0b711701f297b7ffb453099c14cb92d172155b136b13f119ba5ed0b3 web/plugin-kit/src/fields.ts
-// f5b0ebf7d573b4383394f2a16f6fc2f3d20f4603e22298ff65f88c07ddc091af web/plugin-kit/src/files-on-disk.ts
-// e4f449008146acdb50eba4a482aa6e86ebc7433854e4da46a7f8c92fd669fa87 web/plugin-kit/src/files.ts
+// d7d8ed56f08aac98a7e10ac0aacbcd5e8ebc985faf00895c323d4ed6ac5b3a4a web/plugin-kit/src/files-on-disk.ts
+// 733701559a40aee2debfcc5d023fbada2530aee2810ec135a7dac29bb9ca1c70 web/plugin-kit/src/files.ts
 // 0436789dd5a736cb16e4e2c40f83dfff50d794eba15700a45180acec97b312f6 web/plugin-kit/src/format.ts
 // 3a98ef5de5b3cd93198207a5ab84f83cb21c484ea5e1eeef9068ce400bfd7f94 web/plugin-kit/src/helpers/common.ts
 // bd12549e3047343fd95860a7f34a56325c7806f22a9697ba099f7c2eb7b99143 web/plugin-kit/src/helpers/covered.ts
@@ -44,15 +45,16 @@
 // 93b762fbffc6238189f7f944f77a658f1a83079a1fde53cf6cd330eacc0779fc web/plugin-kit/src/maps.ts
 // feb825cb5f2190803243f9941aa66621562839495d25ce5d406038282a61e1e0 web/plugin-kit/src/missing.ts
 // a310d3783c9a073ed8aa2409f8f9dbeb04761c444eb26e284e758d815fa182cb web/plugin-kit/src/no-databases.ts
-// 2e2edc41d2f51e440bdbe91422db1e61da243cfc9f8cf8124b0539c626ef8900 web/plugin-kit/src/node.ts
+// 8a40aa67a0aec7f971d5f406e49b7bf9225a55148b70a7d11219a54f927b1f8c web/plugin-kit/src/node.ts
 // 52f0158d5fade7bd3c4863441152b14d6d889401703a2c5a96df95c032b04009 web/plugin-kit/src/panels.ts
 // e2cc42af4ad97a3ddfafc143f0ab843f0bdf2db288ac4c58f2d813dd84fa8680 web/plugin-kit/src/place.ts
 // ac1150ebc1fbf561eae28e7fcfec94d1f33e31471f7d0af3a900d0808f5993cb web/plugin-kit/src/room.ts
 // 6a33eabd2abc7b383c19c1f6d293345a7ce031601af4c4527fe936b2a1c1f5f6 web/plugin-kit/src/settings.ts
+// 2bf1bf32c4515062b004b6b50131e745989ad6944f64463ffbd17867bc509314 web/plugin-kit/src/store-in-node.ts
 // 4ba5389d762303848cf0b593a0b5357896f12d14fc4a559eb7ff6a397b2ba943 web/plugin-kit/src/tables.ts
 // 34493536168ed3ea45962b79806be21e3e1c26d0b89e8b9cd9cce152dfde8831 web/plugin-kit/src/words.ts
 // 7db674f6efe7cc9f5823240c8c62ab424bc70f6ef7f00b69765cfa5207b25496 web/plugin-kit/vite.node.config.ts
-// 69b7c7049369f9148921e56ab5c2c53ae98d76bd78549ef554eb809aba2749a7 the rest of this file
+// b00b553f0b76cd7710d49ed8ab46fc34630f12c213be61c1622bf4d9d84462d2 the rest of this file
 // src/computers-clock.ts
 var two$1 = (number) => String(number).padStart(2, "0");
 /** This moment, in seconds since 1970, in a zone that is so many minutes ahead of UTC. @internal */
@@ -395,7 +397,7 @@ function opened(module, { bytes, mayBecome }, now) {
 	return program;
 }
 // src/database-saving.ts
-/** Milliseconds from a change, or from the last hand-over, to the next one. */
+/** Milliseconds from a change, or from the last hand-over, to the next one, where the place says nothing else. */
 var EVERY = 1e3;
 /** Milliseconds until it is tried again after one that was refused. A change that is made meanwhile, and `saved()`, do not wait for it. */
 var AGAIN = 1e4;
@@ -451,7 +453,7 @@ var Saving = class {
 	/** Something was changed, and is committed. */
 	changed() {
 		this.#made += 1;
-		if (!this.#goes && !this.#timer?.soon) this.#plan(EVERY);
+		if (!this.#goes && !this.#timer?.soon) this.#plan(this.#every(), true);
 	}
 	/** Is kept once LeafPeek has all that was changed so far. */
 	saved() {
@@ -496,8 +498,12 @@ var Saving = class {
 		this.#over = true;
 		for (const { fails } of this.#waits.splice(0)) fails(error);
 	}
-	#plan(milliseconds) {
-		const mine = this.#timer = { soon: milliseconds <= EVERY };
+	#every() {
+		return this.#of.place.every?.() ?? EVERY;
+	}
+	/** @param soon whether this is the usual time. A change does not wait for any other */
+	#plan(milliseconds, soon) {
+		const mine = this.#timer = { soon };
 		this.#of.place.after(() => {
 			if (this.#timer === mine) this.#go();
 		}, milliseconds);
@@ -509,7 +515,7 @@ var Saving = class {
 		let well = await this.#once();
 		while (!this.#over && this.#waits.length > 0) well = await this.#once();
 		this.#goes = false;
-		if (!this.#over && this.hasUnsaved) this.#plan(well ? EVERY : AGAIN);
+		if (!this.#over && this.hasUnsaved) this.#plan(well ? this.#every() : AGAIN, well);
 	}
 	/** One hand-over, or the question what became of the last. False when LeafPeek did not take it. Whoever waited when it began is told of that. */
 	async #once() {
@@ -1396,7 +1402,7 @@ var DatabasesOfPlugin = class {
 	async #open(name) {
 		const { place } = this.#of;
 		const refuses = (why) => databaseError("refused", `leafpeek.database.open: ${why}`);
-		if (!place) throw refuses("there are no databases here yet. In a test a plugin can have one, with playInTurn");
+		if (!place) throw refuses("the plugin has no place for files here, and so none for a database");
 		const wrong = wrongName(name);
 		if (wrong) throw refuses(sentenceOn(wrong));
 		if (!name.endsWith(".sqlite3")) throw refuses("the name of a database ends in \".sqlite3\", as in \"scans.sqlite3\"");
@@ -1449,6 +1455,7 @@ var DatabasesOfPlugin = class {
 			allKept: () => looksAtMemory(),
 			place: {
 				after: (call, milliseconds) => place.after(call, milliseconds),
+				every: place.every?.bind(place),
 				change: (piece) => inTurn(() => place.change(piece)),
 				stands: (its, wants) => inTurn(() => place.stands(its, wants))
 			}
@@ -1631,6 +1638,339 @@ function rowsOf({ columns, values }) {
 		rows.push(row);
 	}
 	return rows;
+}
+// src/files-on-disk.ts
+/** What stands behind a file's name while it is written. No file of a plugin's can be called so. A "~" alone would be the copy that some editors leave beside a file. */
+var NEW = "~new";
+/** A virus scanner or an editor can hold a file for a moment, on Windows above all. Nobody tells when it lets go, so it is tried again, in milliseconds. */
+var [TRIES, PAUSE] = [40, 50];
+var codeOf = (error) => String(error?.code ?? "");
+var HELD = ["EBUSY"];
+/** With these Windows says the same. Elsewhere they say that the computer's user may not do it, and no waiting helps there. */
+var HELD_ON_WINDOWS = [
+	...HELD,
+	"EPERM",
+	"EACCES"
+];
+/** The disk is full, or what the computer's user may have of it. */
+var FULL = ["ENOSPC", "EDQUOT"];
+/** What lies in a file's place. */
+var inTheWay = (about) => about.isDirectory() ? Object.assign(/* @__PURE__ */ new Error("a folder has this name"), { code: "EISDIR" }) : fileError("leafpeek.files: a link or something else that is no file has this name. Nothing has changed", "failed");
+/** What the plugin's small files and its databases (databases-on-disk.ts) do alike in the plugin's folder.
+* @param after calls it so many milliseconds later */
+function folderOnDisk({ fs, path, windows }, folder, after) {
+	const at = (name) => path.join(folder, name);
+	const held = windows ? HELD_ON_WINDOWS : HELD;
+	/** What lies there, and nothing that a link leads to. Null for nothing. */
+	function aboutOf(place) {
+		try {
+			return fs.lstatSync(place);
+		} catch (error) {
+			if (codeOf(error) === "ENOENT") return null;
+			throw error;
+		}
+	}
+	/** All names in the folder, and what lies at those that a plugin can give. A person can have put others there. */
+	function look() {
+		let names;
+		try {
+			names = fs.readdirSync(folder);
+		} catch (error) {
+			if (codeOf(error) !== "ENOENT") throw error;
+			if (aboutOf(folder)?.isDirectory() === false) throw fileError("leafpeek.files: the plugin's folder is a link to nothing. Nothing has changed", "failed");
+			return {
+				names: [],
+				lies: []
+			};
+		}
+		const lies = names.filter((name) => !wrongName(name)).sort().flatMap((name) => {
+			const about = aboutOf(at(name));
+			return about ? [{
+				name,
+				about
+			}] : [];
+		});
+		return {
+			names,
+			lies
+		};
+	}
+	async function patiently(does) {
+		for (let tried = 1;; tried += 1) {
+			try {
+				return does();
+			} catch (error) {
+				if (tried === TRIES || !held.includes(codeOf(error))) throw error;
+			}
+			await new Promise((over) => after(over, PAUSE));
+		}
+	}
+	return {
+		at,
+		aboutOf,
+		look,
+		patiently
+	};
+}
+/**
+* The plugin's small files.
+* @param apart whether the plugin's databases have a room of their own, and take nothing from that of its small files
+*/
+function onDisk(disk, folder, after, apart = false) {
+	const { fs } = disk, { at, aboutOf, look, patiently } = folderOnDisk(disk, folder, after);
+	/** Windows says of a folder in the way what it says of a file that somebody holds, and no waiting helps there. */
+	const rename = (from, to) => patiently(() => {
+		try {
+			fs.renameSync(at(from), at(to));
+		} catch (error) {
+			const about = aboutOf(at(to));
+			throw about?.isDirectory() ? inTheWay(about) : error;
+		}
+	});
+	/**
+	* The bytes of a file. Since the look a link can have been put in its place, which leads to somebody else's file: it is not followed, and nothing else but a file is read. O_NONBLOCK is for a pipe, which would keep whoever opens it waiting.
+	* **Windows cannot be told so.** There a link that comes in the moment between the look and the opening is followed. Only some accounts may make one there, and who can do so in this folder can read the file without LeafPeek.
+	*/
+	const read = (name) => patiently(() => {
+		const { O_RDONLY, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = fs.constants, file = fs.openSync(at(name), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+		try {
+			const about = fs.fstatSync(file);
+			if (!about.isFile()) throw inTheWay(about);
+			return new Uint8Array(fs.readFileSync(file));
+		} finally {
+			fs.closeSync(file);
+		}
+	});
+	/** What a program left that was ended in the middle of a write. */
+	function clear() {
+		try {
+			for (const name of fs.readdirSync(folder)) if (name.endsWith("~new") && !wrongName(name.slice(0, -4))) fs.rmSync(at(name), { force: true });
+		} catch {}
+	}
+	async function replace(name, bytes) {
+		fs.mkdirSync(folder, { recursive: true });
+		await patiently(() => fs.rmSync(at(name + NEW), { force: true }));
+		try {
+			fs.writeFileSync(at(name + NEW), bytes, {
+				flag: "wx",
+				flush: true
+			});
+			await rename(name + NEW, name);
+		} catch (error) {
+			fs.rmSync(at(name + NEW), { force: true });
+			throw error;
+		}
+	}
+	clear();
+	return async (wanted) => {
+		try {
+			const { names, lies } = await patiently(look), there = lies.filter(({ about }) => about.isFile()).map(({ name, about: { size } }) => ({
+				name,
+				size
+			}));
+			const strange = lies.find(({ name, about }) => !about.isFile() && wanted.does !== "list" && (name === wanted.name || wanted.does === "move" && name === wanted.to));
+			if (strange) throw inTheWay(strange.about);
+			const refused = refusal(wanted, apart && "bytes" in wanted ? there.filter(({ name }) => !isKeptForDatabases(name)) : there);
+			if (refused) return { refused };
+			const makes = wanted.does === "move" ? wanted.to : wanted.does === "write" || wanted.does === "append" ? wanted.name : null;
+			if (makes !== null && names.some((other) => other !== makes && other.toLowerCase() === makes)) return { refused: "other capitals" };
+			const isThere = (name) => there.some((one) => one.name === name);
+			switch (wanted.does) {
+				case "list": return { files: there };
+				case "read": return { bytes: isThere(wanted.name) ? await read(wanted.name) : null };
+				case "write":
+					await replace(wanted.name, wanted.bytes);
+					break;
+				case "append": {
+					const old = isThere(wanted.name) ? await read(wanted.name) : /* @__PURE__ */ new Uint8Array(), bytes = new Uint8Array(old.length + wanted.bytes.length);
+					bytes.set(old);
+					bytes.set(wanted.bytes, old.length);
+					await replace(wanted.name, bytes);
+					break;
+				}
+				case "move":
+					await rename(wanted.name, wanted.to);
+					break;
+				case "remove": if (isThere(wanted.name)) await patiently(() => fs.rmSync(at(wanted.name), { force: true }));
+			}
+			return {};
+		} catch (error) {
+			const code = codeOf(error);
+			if (!code) throw error;
+			throw fileError(`leafpeek.files: the disk refuses it (${code}). Nothing has changed`, FULL.includes(code) ? "no room" : "failed");
+		}
+	};
+}
+// src/databases-on-disk.ts
+var MOST_FILES = 200;
+/** Milliseconds from one write to the next one that goes by itself: each writes the whole file. And so many times as long as the last one took, so that a slow disk is not kept busy. */
+var [BETWEEN$1, TIMES_AS_LONG] = [5e3, 10];
+/** Milliseconds from a change to its write, when there was none for a while. */
+var SOON = 1e3;
+function databasesOnDisk({ disk, folder, after, now, program, room }) {
+	const { fs } = disk, { at, aboutOf, look, patiently } = folderOnDisk(disk, folder, after);
+	const { O_RDONLY, O_RDWR, O_CREAT, O_EXCL, O_NOFOLLOW = 0, O_NONBLOCK = 0, COPYFILE_EXCL, COPYFILE_FICLONE } = fs.constants;
+	const seen = /* @__PURE__ */ new Map(), taken = /* @__PURE__ */ new Map();
+	/** The file of the last hand-over, from the moment before it gets its name. If that ends with an error, it is known by this whether it has it all the same. */
+	let made = null;
+	let last = 0, gathers = null;
+	let wrote = null;
+	const isSame = (about, one) => about.size === one.size && about.mtimeMs === one.changed;
+	/** The version of what lies there, which is a new one where it is not the one that was seen last. */
+	function versionOf(name, about) {
+		if (!about) return null;
+		const before = seen.get(name);
+		if (before && isSame(about, before)) return before.version;
+		if (made?.name === name && isSame(about, made)) {
+			seen.set(name, made);
+			taken.set(name, {
+				number: made.number,
+				version: made.version
+			});
+			return made.version;
+		}
+		seen.set(name, {
+			size: about.size,
+			changed: about.mtimeMs,
+			version: last += 1
+		});
+		return last;
+	}
+	/** What lies at the name, and what the file may become. */
+	async function lies(name) {
+		const { names, lies: all } = await patiently(look), about = all.find((one) => one.name === name)?.about;
+		if (about && !about.isFile()) throw inTheWay(about);
+		if (!about && names.some((other) => other.toLowerCase() === name)) throw new Error(sentenceOn("other capitals"));
+		const files = all.filter((one) => one.about.isFile()), others = files.reduce((sum, one) => one.name === name ? sum : sum + one.about.size, 0);
+		return {
+			about,
+			mayBecome: !about && files.length >= MOST_FILES ? 0 : Math.max((room ?? 5e6) - others, about?.size ?? 0)
+		};
+	}
+	async function stands(name) {
+		const { about, mayBecome } = await lies(name), version = versionOf(name, about), its = taken.get(name);
+		return {
+			version,
+			mayBecome,
+			...its && { taken: its }
+		};
+	}
+	/** The parts of these pieces, each at its place in the file. */
+	function putIn(file, { size }, pieces) {
+		fs.ftruncateSync(file, size);
+		for (const piece of pieces) {
+			const number = (place) => new DataView(piece.buffer, piece.byteOffset).getUint32(place * 4, true), many = number(0), first = 4 + many * 4;
+			for (let part = 0; part < many; part += 1) {
+				const from = first + part * PART, until = Math.min(from + PART, piece.length), to = number(part + 1) * PART;
+				for (let done = from; done < until;) done += fs.writeSync(file, piece, done, until - done, to + done - from);
+			}
+		}
+	}
+	/** Writes the new file beside the old one, and gives it its name. */
+	async function writes(piece, pieces) {
+		const { name, number, version } = piece, fresh = at(name + NEW);
+		fs.mkdirSync(folder, { recursive: true });
+		await patiently(() => fs.rmSync(fresh, { force: true }));
+		try {
+			if (version !== null) await patiently(() => fs.copyFileSync(at(name), fresh, COPYFILE_EXCL | COPYFILE_FICLONE));
+			const file = fs.openSync(fresh, O_RDWR | O_NOFOLLOW | (version === null ? O_CREAT | O_EXCL : 0));
+			try {
+				putIn(file, piece, pieces);
+				fs.fsyncSync(file);
+			} finally {
+				fs.closeSync(file);
+			}
+			const about = aboutOf(fresh);
+			if (!about) return { refused: "failed" };
+			made = {
+				name,
+				number,
+				version: last += 1,
+				size: about.size,
+				changed: about.mtimeMs
+			};
+			if (!await patiently(() => {
+				if (versionOf(name, aboutOf(at(name))) !== version) return false;
+				fs.renameSync(fresh, at(name));
+				return true;
+			})) return { refused: "another version" };
+			const { version: is, mayBecome } = await stands(name);
+			return {
+				...is !== null && { version: is },
+				mayBecome
+			};
+		} finally {
+			fs.rmSync(fresh, { force: true });
+		}
+	}
+	return {
+		program,
+		after,
+		stands,
+		every: () => wrote ? Math.max(SOON, wrote.at + Math.max(BETWEEN$1, TIMES_AS_LONG * wrote.took) - now()) : SOON,
+		async read(name) {
+			const { about, mayBecome } = await lies(name);
+			if (!about) return {
+				bytes: null,
+				version: null,
+				mayBecome
+			};
+			return patiently(() => {
+				const file = fs.openSync(at(name), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+				try {
+					const before = fs.fstatSync(file);
+					if (!before.isFile()) throw inTheWay(before);
+					const bytes = fs.readFileSync(file);
+					if (!isSame(fs.fstatSync(file), {
+						size: bytes.length,
+						changed: before.mtimeMs
+					})) throw new Error("another program is writing this file");
+					return {
+						bytes,
+						version: versionOf(name, before),
+						mayBecome: Math.max(mayBecome, bytes.length)
+					};
+				} finally {
+					fs.closeSync(file);
+				}
+			});
+		},
+		async change(piece) {
+			const { name, number, version, size, parts, before, bytes } = piece, begun = gathers;
+			gathers = null;
+			if (before === 0) {
+				const is = await stands(name);
+				if (version !== is.version) return { refused: "another version" };
+				if (size > is.mayBecome) return { refused: "no room" };
+				if (number <= (is.taken?.number ?? 0)) return { refused: "failed" };
+			} else if (begun?.came !== before || begun.first.number !== number || begun.first.name !== name) return { refused: "failed" };
+			const all = before === 0 ? {
+				first: piece,
+				pieces: [],
+				came: 0
+			} : begun;
+			all.pieces.push(bytes);
+			all.came += new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true);
+			if (all.came < parts) {
+				gathers = all;
+				return {};
+			}
+			const from = now();
+			try {
+				return await writes(all.first, all.pieces);
+			} catch (error) {
+				const code = codeOf(error);
+				return { refused: FULL.includes(code) ? "no room" : code ? `the disk refuses it: ${code}` : "failed" };
+			} finally {
+				wrote = {
+					at: now(),
+					took: now() - from
+				};
+			}
+		},
+		gaveUp: async () => void 0,
+		startAnew: async () => false
+	};
 }
 // src/in-words.ts
 /** Letters of one such text that are looked at. A plugin's own error can hold hundreds of millions, and going through those would hold it up, or fill the memory that all plugins share. */
@@ -1832,154 +2172,6 @@ var Errors = class {
 		for (const its of this.#all.values()) its.flush();
 	}
 };
-// src/files-on-disk.ts
-/** What stands behind a file's name while it is written. No file of a plugin's can be called so. A "~" alone would be the copy that some editors leave beside a file. */
-var NEW = "~new";
-/** A virus scanner or an editor can hold a file for a moment, on Windows above all. Nobody tells when it lets go, so it is tried again, in milliseconds. */
-var [TRIES, PAUSE] = [40, 50];
-var codeOf = (error) => String(error?.code ?? "");
-var HELD = ["EBUSY"];
-/** With these Windows says the same. Elsewhere they say that the computer's user may not do it, and no waiting helps there. */
-var HELD_ON_WINDOWS = [
-	...HELD,
-	"EPERM",
-	"EACCES"
-];
-/** The disk is full, or what the computer's user may have of it. */
-var FULL = ["ENOSPC", "EDQUOT"];
-/** What lies in a file's place. */
-var inTheWay = (about) => about.isDirectory() ? Object.assign(/* @__PURE__ */ new Error("a folder has this name"), { code: "EISDIR" }) : fileError("leafpeek.files: a link or something else that is no file has this name. Nothing has changed", "failed");
-/** @param after calls it so many milliseconds later */
-function onDisk({ fs, path, windows }, folder, after) {
-	const at = (name) => path.join(folder, name);
-	const held = windows ? HELD_ON_WINDOWS : HELD;
-	/** What lies there, and nothing that a link leads to. Null for nothing. */
-	function aboutOf(place) {
-		try {
-			return fs.lstatSync(place);
-		} catch (error) {
-			if (codeOf(error) === "ENOENT") return null;
-			throw error;
-		}
-	}
-	/** All names in the folder, and what lies at those that a plugin can give. A person can have put others there. */
-	function look() {
-		let names;
-		try {
-			names = fs.readdirSync(folder);
-		} catch (error) {
-			if (codeOf(error) !== "ENOENT") throw error;
-			if (aboutOf(folder)?.isDirectory() === false) throw fileError("leafpeek.files: the plugin's folder is a link to nothing. Nothing has changed", "failed");
-			return {
-				names: [],
-				lies: []
-			};
-		}
-		const lies = names.filter((name) => !wrongName(name)).sort().flatMap((name) => {
-			const about = aboutOf(at(name));
-			return about ? [{
-				name,
-				about
-			}] : [];
-		});
-		return {
-			names,
-			lies
-		};
-	}
-	async function patiently(does) {
-		for (let tried = 1;; tried += 1) {
-			try {
-				return does();
-			} catch (error) {
-				if (tried === TRIES || !held.includes(codeOf(error))) throw error;
-			}
-			await new Promise((over) => after(over, PAUSE));
-		}
-	}
-	/** Windows says of a folder in the way what it says of a file that somebody holds, and no waiting helps there. */
-	const rename = (from, to) => patiently(() => {
-		try {
-			fs.renameSync(at(from), at(to));
-		} catch (error) {
-			const about = aboutOf(at(to));
-			throw about?.isDirectory() ? inTheWay(about) : error;
-		}
-	});
-	/**
-	* The bytes of a file. Since the look a link can have been put in its place, which leads to somebody else's file: it is not followed, and nothing else but a file is read. O_NONBLOCK is for a pipe, which would keep whoever opens it waiting.
-	* **Windows cannot be told so.** There a link that comes in the moment between the look and the opening is followed. Only some accounts may make one there, and who can do so in this folder can read the file without LeafPeek.
-	*/
-	const read = (name) => patiently(() => {
-		const { O_RDONLY, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = fs.constants, file = fs.openSync(at(name), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
-		try {
-			const about = fs.fstatSync(file);
-			if (!about.isFile()) throw inTheWay(about);
-			return new Uint8Array(fs.readFileSync(file));
-		} finally {
-			fs.closeSync(file);
-		}
-	});
-	/** What a program left that was ended in the middle of a write. */
-	function clear() {
-		try {
-			for (const name of fs.readdirSync(folder)) if (name.endsWith(NEW) && !wrongName(name.slice(0, -4))) fs.rmSync(at(name), { force: true });
-		} catch {}
-	}
-	async function replace(name, bytes) {
-		fs.mkdirSync(folder, { recursive: true });
-		await patiently(() => fs.rmSync(at(name + NEW), { force: true }));
-		try {
-			fs.writeFileSync(at(name + NEW), bytes, {
-				flag: "wx",
-				flush: true
-			});
-			await rename(name + NEW, name);
-		} catch (error) {
-			fs.rmSync(at(name + NEW), { force: true });
-			throw error;
-		}
-	}
-	clear();
-	return async (wanted) => {
-		try {
-			const { names, lies } = await patiently(look), there = lies.filter(({ about }) => about.isFile()).map(({ name, about: { size } }) => ({
-				name,
-				size
-			}));
-			const strange = lies.find(({ name, about }) => !about.isFile() && wanted.does !== "list" && (name === wanted.name || wanted.does === "move" && name === wanted.to));
-			if (strange) throw inTheWay(strange.about);
-			const refused = refusal(wanted, there);
-			if (refused) return { refused };
-			const makes = wanted.does === "move" ? wanted.to : wanted.does === "write" || wanted.does === "append" ? wanted.name : null;
-			if (makes !== null && names.some((other) => other !== makes && other.toLowerCase() === makes)) return { refused: "other capitals" };
-			const isThere = (name) => there.some((one) => one.name === name);
-			switch (wanted.does) {
-				case "list": return { files: there };
-				case "read": return { bytes: isThere(wanted.name) ? await read(wanted.name) : null };
-				case "write":
-					await replace(wanted.name, wanted.bytes);
-					break;
-				case "append": {
-					const old = isThere(wanted.name) ? await read(wanted.name) : /* @__PURE__ */ new Uint8Array(), bytes = new Uint8Array(old.length + wanted.bytes.length);
-					bytes.set(old);
-					bytes.set(wanted.bytes, old.length);
-					await replace(wanted.name, bytes);
-					break;
-				}
-				case "move":
-					await rename(wanted.name, wanted.to);
-					break;
-				case "remove": if (isThere(wanted.name)) await patiently(() => fs.rmSync(at(wanted.name), { force: true }));
-			}
-			return {};
-		} catch (error) {
-			const code = codeOf(error);
-			if (!code) throw error;
-			throw fileError(`leafpeek.files: the disk refuses it (${code}). Nothing has changed`, FULL.includes(code) ? "no room" : "failed");
-		}
-	};
-}
 // src/described.ts
 var DESCRIBED = {
 	parts: {
@@ -5963,6 +6155,17 @@ function loadedFrom(address, text, log) {
 }
 /** A line of the log with the plugin's file named as it is called. */
 var withoutMark = (line) => line.replace(new RegExp(`${MARK}\\d+/`, "g"), "");
+// src/store-in-node.ts
+/** As seen from src/ and from dist/, which lie beside it. Where this stands in the call itself, Vite puts the whole file into what it builds. */
+var STORE = "../built/plugin-store.wasm";
+async function storeInNode() {
+	const at = new URL(STORE, import.meta.url);
+	try {
+		return process.getBuiltinModule("node:fs").readFileSync(at);
+	} catch (error) {
+		throw databaseError("refused", "SQLite's program is not there. `npm run build:store`, at the top of LeafPeek's repository, makes it", error);
+	}
+}
 // src/node.ts
 var [OUTPUT, ERRORS] = [1, 2];
 /** How long the plugin has to end when LeafPeek is gone, in milliseconds. While LeafPeek runs, it is LeafPeek that ends the program. */
@@ -6005,14 +6208,23 @@ async function start(hello) {
 		if (bytesOf(href) > 2e6) throw new Error(`the plugin's file has more than ${LONGEST_FILE / 1e6} MB`);
 		const text = textOf(href);
 		if (process.getBuiltinModule("node:crypto").createHash("sha256").update(manifestOf(text) ?? "").digest("hex") !== given.manifest) log("the manifest has changed since LeafPeek started. Start LeafPeek again, so that it reads the new one");
-		const { events, reads, local_settings: localSettings, database } = given;
+		const { events, reads, local_settings: localSettings, database, room_for_databases: room } = given;
 		const [fs, path] = [process.getBuiltinModule("node:fs"), process.getBuiltinModule("node:path")];
 		const tables = tableTexts(given.tables, (file) => fs.readFileSync(path.join(given.tables_folder, file), "utf8"));
-		const files = hello.data_folder ? onDisk({
+		const disk = {
 			fs,
 			path,
 			windows: process.platform === "win32"
-		}, hello.data_folder, setTimeout) : void 0;
+		}, folder = hello.data_folder;
+		const files = folder ? onDisk(disk, folder, setTimeout, room !== null) : void 0;
+		const place = folder ? databasesOnDisk({
+			disk,
+			folder,
+			after: setTimeout,
+			now: () => performance.now(),
+			program: storeInNode,
+			room
+		}) : void 0;
 		const its = new Running(loadedFrom(href, text, log), hello, {
 			where: "program",
 			clock: COMPUTERS_CLOCK,
@@ -6026,7 +6238,7 @@ async function start(hello) {
 			files,
 			databases: (needs) => new DatabasesOfPlugin({
 				...needs,
-				place: void 0
+				place
 			}),
 			log
 		});

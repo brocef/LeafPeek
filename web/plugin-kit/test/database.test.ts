@@ -1,11 +1,12 @@
-// `leafpeek.database`: what a plugin calls, what opens, and what is handed over, in the memory and with LeafPeek's own reader at the other end. Orders by chance are in database-orders.test.ts.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// `leafpeek.database`: what a plugin calls, what opens, and what is handed over, in the memory, on a disk and with LeafPeek's own reader at the other end. Orders by chance are in database-orders.test.ts.
+import * as fs from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { playCase } from "../../../tests/plugin-database.mjs";
 import type { Piece } from "../src/database-place.js";
 import { Program, moduleOf } from "../src/database-program.js";
@@ -15,7 +16,7 @@ import { inMemory } from "../src/files-in-memory.js";
 import type { Database, DatabaseError, LeafPeek } from "../src/index.js";
 import { Running } from "../src/kit.js";
 import { type With, event, playInTurn, state } from "../src/testing.js";
-import { type End, NO_CARGO, NO_STORE, buildReader, hasCargo, inTheMemory, inTheReader, kitAt, store } from "./database-places.js";
+import { type End, NO_CARGO, NO_STORE, buildReader, hasCargo, inTheMemory, inTheReader, kitAt, onTheDisk, store } from "./database-places.js";
 import { manifest } from "./given.js";
 
 interface Case { what: string; room?: number; clock?: "runs"; steps: object[] }
@@ -62,8 +63,18 @@ beforeAll(() => {
 }, 900_000);
 afterAll(() => reader?.stop());
 
+const disks: { stop(): void }[] = [];
+afterEach(() => { for (const disk of disks.splice(0)) disk.stop(); });
+/** It is gone after the test. */
+function aDisk(its?: Parameters<typeof onTheDisk>[0]): ReturnType<typeof onTheDisk> {
+  const disk = onTheDisk(its);
+  disks.push(disk);
+  return disk;
+}
+
 const ENDS: [string, boolean, string, (room?: number) => End][] = [
   ["in the memory", true, "", inTheMemory],
+  ["on a disk", true, "", () => aDisk()],
   ["with LeafPeek's reader", hasCargo, `: ${NO_CARGO}`, () => reader!],
 ];
 
@@ -73,7 +84,7 @@ describe.runIf(store).each(ENDS)("a database %s", (where, isThere, why, made) =>
   const its = test.skipIf(!isThere);
   if (!isThere) test.skip(`is looked at nowhere${why}`, () => undefined);
   let end: End;
-  beforeEach(async () => { if (isThere && where !== "in the memory") await reader!.anew(); end = made(); });
+  beforeEach(async () => { if (isThere && where === "with LeafPeek's reader") await reader!.anew(); end = made(); });
 
   /** Takes room away until so many bytes are left for all of the plugin's files. */
   async function roomFor(bytes: number): Promise<void> {
@@ -141,6 +152,23 @@ describe.runIf(store).each(ENDS)("a database %s", (where, isThere, why, made) =>
     await kindOf(() => next.databases.databases.open(DB));
     await next.files.files.move(DB, "made-up-damaged.sqlite3");
     if (!beside) await (await next.databases.databases.open(DB)).close();
+  });
+
+  its("a file from elsewhere that becomes shorter with each deletion is as short in LeafPeek", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "leafpeek-kit-database-")), file = join(folder, "made.sqlite3");
+    try {
+      const theirs = new DatabaseSync(file);
+      theirs.exec("pragma auto_vacuum = full; create table a (b); insert into a values (1), (hex(zeroblob(50000)))");
+      theirs.close();
+      await end.write(DB, readFileSync(file));
+    } finally {
+      rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
+    }
+    const before = (await end.look(DB))!.length, db = await kitAt(end).databases.databases.open(DB);
+    db.change("delete from a where b != 1");
+    const { size } = db;
+    await db.close();
+    expect([size < before - 90_000, (await end.look(DB))!.length, await numbersAt(end)]).toEqual([true, size, [1]]);
   });
 
   its("the first hand-over goes a second after the first change, and the next a second after it", async () => {
@@ -617,6 +645,169 @@ describe.runIf(store).each(ENDS)("a database %s", (where, isThere, why, made) =>
   });
 });
 
+describe.runIf(store)("a database on a disk", () => {
+  /** A disk whose functions a test can change, and a plugin whose database has one row there. */
+  async function withRow(its: Parameters<typeof onTheDisk>[0] = {}) {
+    const end = aDisk(its), kit = kitAt(end), db = await kit.databases.databases.open(DB);
+    db.run("create table a (b); insert into a values (1)");
+    await db.saved();
+    return { end, kit, db, old: (await end.look(DB))!, names: () => readdirSync(end.at).sort() };
+  }
+  const broken = (code: string): never => { throw Object.assign(new Error(`${code}: /a/whole/path`), { code }); };
+  const isOld = async (end: End, old: Uint8Array): Promise<boolean> => Buffer.from((await end.look(DB))!).equals(old);
+
+  test.each([["ENOSPC", "full"], ["EIO", "not saved"]] as const)("a write that fails (%s) leaves the old file and nothing else, and the changes go with the next one", async (code, kind) => {
+    for (const name of ["copyFileSync", "openSync", "writeSync", "fsyncSync", "renameSync"] as const) {
+      let breaks = false;
+      const { end, kit, db, old, names } = await withRow({ fs: { [name]: (...given: unknown[]) => (breaks ? broken(code) : (fs[name] as (...given: unknown[]) => unknown)(...given)) } });
+      breaks = true;
+      db.change("insert into a values (2)");
+      expect(await kindOf(() => db.saved()), name).toBe(kind);
+      expect([await isOld(end, old), names(), kit.log.join().includes("/a/whole/path")], name).toEqual([true, [DB], false]);
+      breaks = false;
+      db.change("insert into a values (3)");
+      await db.saved();
+      expect([await numbersAt(end), names()], name).toEqual([[1, 2, 3], [DB]]);
+    }
+  });
+
+  test("a disk that says nothing of a part of the bytes gets the rest as well", async () => {
+    const { end, db } = await withRow({ fs: { writeSync: (file: number, bytes: Uint8Array, from: number, length: number, at: number) => fs.writeSync(file, bytes, from, Math.min(length, 1000), at) } });
+    db.change("insert into a values (?)", ["x".repeat(20_000)]);
+    await db.close();
+    expect(await numbersAt(end)).toEqual([1, "x".repeat(20_000)]);
+  });
+
+  test("an error after the new file has got its name loses nothing, and the kit knows its own file again", async () => {
+    let lies = false;
+    const { end, kit, db, names } = await withRow({ fs: { renameSync: (from: string, to: string) => { fs.renameSync(from, to); if (lies) broken("EIO"); } } });
+    lies = true;
+    db.change("insert into a values (2)");
+    await db.saved();
+    lies = false;
+    db.change("insert into a values (3)");
+    await db.close();
+    expect([await numbersAt(end), names(), kit.log]).toEqual([[1, 2, 3], [DB], []]);
+  });
+
+  test("the same when the system says that somebody holds the file, and it has its name all the same", async () => {
+    let lies = false;
+    const { end, kit, db } = await withRow({ windows: true, fs: { renameSync: (from: string, to: string) => { fs.renameSync(from, to); if (lies) broken("EPERM"); } } });
+    lies = true;
+    db.change("insert into a values (2)");
+    await db.saved();
+    expect([await numbersAt(end), kit.log]).toEqual([[1, 2], []]);
+  });
+
+  test("a file that somebody holds for a moment is waited for, and looked at anew before each try", async () => {
+    let held = 0, meanwhile = (): void => undefined;
+    const { end, db } = await withRow({ windows: true, fs: { renameSync: (from: string, to: string) => { if ((held -= 1) >= 0) { meanwhile(); broken("EPERM"); } fs.renameSync(from, to); } } });
+    held = 3;
+    db.change("insert into a values (2)");
+    await db.saved();
+    expect(await numbersAt(end)).toEqual([1, 2]);
+    held = 3;
+    meanwhile = () => writeFileSync(join(end.at, DB), OLD); // whoever held it has changed it
+    db.change("insert into a values (3)");
+    expect(await kindOf(() => db.saved())).toBe("over");
+    expect(await isOld(end, OLD)).toBe(true);
+  });
+
+  test("what somebody else writes while the new file is made is not written over, and nothing is left of the new one", async () => {
+    for (const name of ["copyFileSync", "fsyncSync"] as const) {
+      let somebody = false;
+      const disk: { at?: string } = {}, { end, db, names } = await withRow({ fs: { [name]: (...given: unknown[]) => { if (somebody) writeFileSync(join(disk.at!, DB), OLD); (fs[name] as (...given: unknown[]) => unknown)(...given); } } });
+      disk.at = end.at;
+      somebody = true;
+      db.change("insert into a values (2)");
+      expect(await kindOf(() => db.saved()), name).toBe("over");
+      expect([await isOld(end, OLD), names()], name).toEqual([true, [DB]]);
+    }
+  });
+
+  /** Windows may refuse the new name while somebody has the file open. */
+  test.skipIf(process.platform === "win32")("who has the old file open goes on reading the old one, whole", async () => {
+    const { end, db, old } = await withRow(), file = fs.openSync(join(end.at, DB), "r");
+    try {
+      db.change("insert into a values (2)");
+      await db.saved();
+      expect([Buffer.from(fs.readFileSync(file)).equals(old), await numbersAt(end)]).toEqual([true, [1, 2]]);
+    } finally {
+      fs.closeSync(file);
+    }
+  });
+
+  test("somebody else's change shows also where the file has the same size as before", async () => {
+    const { end, db, old } = await withRow();
+    fs.utimesSync(join(end.at, DB), new Date(0), new Date(0));
+    db.change("insert into a values (2)");
+    expect(await kindOf(() => db.saved())).toBe("over");
+    expect(await isOld(end, old)).toBe(true);
+  });
+
+  test("a file that is being written while it is read is not opened", async () => {
+    let writes = false;
+    const { end, kit, db } = await withRow({ fs: { readFileSync: (file: number) => { const bytes = fs.readFileSync(file); if (writes) fs.appendFileSync(file, "more"); return bytes; }, openSync: (at: string, how: number) => fs.openSync(at, writes ? "r+" : how) } });
+    await db.close();
+    writes = true;
+    expect(await failing(() => kit.databases.databases.open(DB))).toEqual(["refused", "leafpeek.database.open: LeafPeek could not read made-up.sqlite3. It was not opened, and stays as it is"]);
+    expect((await end.look(DB))!.length).toBe(8196);
+  });
+
+  test("what a program left that was ended in the middle of a write is gone at the next start, and the old file is there", async () => {
+    const { end, old, names } = await withRow();
+    writeFileSync(join(end.at, `${DB}~new`), old.subarray(0, 5000));
+    await end.nextRun();
+    expect([names(), await numbersAt(end)]).toEqual([[DB], [1]]);
+  });
+
+  test("a folder in the file's place, and a person's file whose name differs in capital letters, are left alone", async () => {
+    const end = aDisk();
+    fs.mkdirSync(join(end.at, DB), { recursive: true });
+    await end.write("Other.sqlite3", OLD);
+    for (const name of [DB, "other.sqlite3"]) expect(await kindOf(() => kitAt(end).databases.databases.open(name))).toBe("refused");
+    expect([readdirSync(end.at).sort(), Buffer.from((await end.look("Other.sqlite3"))!).equals(OLD)]).toEqual([["Other.sqlite3", DB], true]);
+  });
+
+  test("the file goes by itself a second after a change, then not before 5 seconds, nor before ten times as long as the last write took; `saved` does not wait", async () => {
+    let now = 1000, takes = 20;
+    const end = aDisk({ now: () => now, fs: { fsyncSync: (file: number) => { fs.fsyncSync(file); now += takes; } } }), kit = kitAt(end, { every: () => end.place.every!() }), db = await kit.databases.databases.open(DB);
+    db.run("create table a (b)");
+    expect(kit.waits()).toEqual([1000]);
+    kit.timeIsOver();
+    await settled(kit);
+    expect([kit.waits(), await numbersAt(end)]).toEqual([[], []]);
+    now += 1500;
+    db.change("insert into a values (1)");
+    expect(kit.waits()).toEqual([3500]);
+    takes = 2000;
+    kit.timeIsOver();
+    await settled(kit);
+    expect(await numbersAt(end)).toEqual([1]);
+    db.change("insert into a values (2)");
+    expect(kit.waits()).toEqual([20_000]);
+    await db.saved();
+    expect(await numbersAt(end)).toEqual([1, 2]);
+    now += 60_000;
+    db.change("insert into a values (3)");
+    expect(kit.waits().at(-1)).toBe(1000);
+    await db.close();
+  });
+
+  test("a plugin from elsewhere has 5 MB for all its files, and one of LeafPeek's own a room for databases beside that of its small files", async () => {
+    const more = "insert into a values (hex(zeroblob(400000)))", fills = async (room?: number): Promise<[unknown, string[]]> => {
+      const end = aDisk({ room }), kit = kitAt(end), db = await kit.databases.databases.open(DB), said: string[] = [];
+      db.run("create table a (b)");
+      for (let time = 0; time < 7; time += 1) said.push(await Promise.resolve().then(() => void db.change(more)).then(() => "kept", (error: DatabaseError) => error.kind));
+      await db.saved();
+      said.push(await kit.files.files.write("small.txt", new Uint8Array(1_000_000)).then(() => "kept", (error) => error.reason));
+      return [db.most, said];
+    };
+    expect(await fills()).toEqual([5_000_000, [...Array(6).fill("kept"), "full", "no room"]]);
+    expect(await fills(180_000_000)).toEqual([180_000_000, Array(8).fill("kept")]);
+  });
+});
+
 describe.runIf(store)("a database", () => {
   const opened = async (more: Parameters<typeof kitAt>[1] = {}) => {
     const end = inTheMemory(), kit = kitAt(end, more), db = await kit.databases.databases.open(DB);
@@ -845,10 +1036,10 @@ describe.runIf(store)("a plugin with a database", () => {
     expect(await numbersAt(end)).toEqual([1, 2, 3]);
   });
 
-  test("without the line in its manifest it is told of it, and where there are no databases yet of that", async () => {
+  test("without the line in its manifest it is told of it, and one that has no folder of that", async () => {
     await expect(playInTurn(counts, [], { manifest: manifest("events: [died]", "reads: []") })).rejects.toThrow('leafpeek.database.open: the manifest does not say that the plugin keeps a database. Add the line "database: true" to it');
     const kit = kitAt(inTheMemory(), { place: undefined });
-    expect(await failing(() => kit.databases.databases.open(DB))).toEqual(["refused", "leafpeek.database.open: there are no databases here yet. In a test a plugin can have one, with playInTurn"]);
+    expect(await failing(() => kit.databases.databases.open(DB))).toEqual(["refused", "leafpeek.database.open: the plugin has no place for files here, and so none for a database"]);
   });
 
   test("the time of SQL in a test is the test's", async () => {

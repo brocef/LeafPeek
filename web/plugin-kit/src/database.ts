@@ -40,7 +40,7 @@ interface Current {
 }
 
 export interface OfDatabases extends ForDatabases {
-  /** Without it the plugin runs where there are no databases yet. */
+  /** Without it the plugin has no folder for its files, and so no databases. */
   place: DatabasePlace | undefined;
 }
 
@@ -76,7 +76,7 @@ export class DatabasesOfPlugin implements Databases {
   async #open(name: string): Promise<Database> {
     const { place } = this.#of;
     const refuses = (why: string): DatabaseError => databaseError("refused", `leafpeek.database.open: ${why}`);
-    if (!place) throw refuses("there are no databases here yet. In a test a plugin can have one, with playInTurn");
+    if (!place) throw refuses("the plugin has no place for files here, and so none for a database");
     const wrong = wrongName(name);
     if (wrong) throw refuses(sentenceOn(wrong));
     if (!name.endsWith(".sqlite3")) throw refuses('the name of a database ends in ".sqlite3", as in "scans.sqlite3"');
@@ -123,7 +123,7 @@ export class DatabasesOfPlugin implements Databases {
     };
     const saving = new Saving({
       name, program, version, mayBecome, next: () => (this.#number += 1), log, over: ends, allKept: () => looksAtMemory(),
-      place: { after: (call, milliseconds) => place.after(call, milliseconds), change: (piece) => inTurn(() => place.change(piece)), stands: (its, wants) => inTurn(() => place.stands(its, wants)) },
+      place: { after: (call, milliseconds) => place.after(call, milliseconds), every: place.every?.bind(place), change: (piece) => inTurn(() => place.change(piece)), stands: (its, wants) => inTurn(() => place.stands(its, wants)) },
     });
 
     /** Whether LeafPeek was told that the plugin has too much memory, since the last change: each hand-over takes that back. "never": it has started it anew before, and does so once. */

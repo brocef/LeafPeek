@@ -3,14 +3,16 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { manifestOf } from "@leafpeek/plugin-kit/running";
 import { event, play, state } from "@leafpeek/plugin-kit/testing";
+import { notForTests } from "../../tools/build-store.mjs";
 
 const TREE = join(import.meta.dirname, "..", "..");
 const KIT = join(TREE, "web", "plugin-kit", "built", "node.mjs");
@@ -24,7 +26,7 @@ const code = (body, manifest = "") => `/* leafpeek-plugin\nname: made_up\ntitle:
 /** Starts a plugin's file. `given`: what LeafPeek read in the manifest, where it is more than nothing. */
 function started(t, file, given = {}) {
   const manifest = createHash("sha256").update(manifestOf(readFileSync(file, "utf8")) ?? "").digest("hex");
-  const words = { file, events: [], reads: [], local_settings: [], database: false, tables: [], tables_folder: TABLES, manifest, ...given };
+  const words = { file, events: [], reads: [], local_settings: [], database: false, room_for_databases: null, tables: [], tables_folder: TABLES, manifest, ...given };
   const child = spawn(process.execPath, [KIT, JSON.stringify(words)], { stdio: "pipe", timeout: LIMIT, killSignal: "SIGKILL" });
   t.after(() => child.kill("SIGKILL"));
   const log = [];
@@ -88,10 +90,10 @@ test("a plugin has what it has in a test, and nothing else of Node's", async (t)
 });
 
 test("whoever asks for a database learns whether it is the manifest's line that is missing", async (t) => {
-  const opens = `export default (leafpeek) => { let why; leafpeek.database.open("a.sqlite3").catch((error) => { why = error.message; }); leafpeek.draw(() => [{ type: "notice", text: why }]); }`;
-  for (const [database, why] of [[false, /Add the line "database: true" to it$/], [true, /^leafpeek\.database\.open: there are no databases here yet/]]) {
+  const opens = `export default async (leafpeek) => { let why; await leafpeek.database.open("a.sqlite3").catch((error) => { why = error.message; }); leafpeek.draw(() => [{ type: "notice", text: why }]); }`;
+  for (const [database, why] of [[false, /Add the line "database: true" to it$/], [true, /^leafpeek\.database\.open: the plugin has no place for files here/]]) {
     const run = started(t, plugin(t, opens), { database });
-    run.say(HELLO, state());
+    run.say({ ...HELLO, data_folder: undefined }, state());
     assert.match((await run.drawing()).panel[0].text, why);
   }
 });
@@ -177,6 +179,86 @@ test("its files lie in its folder, are read before anything is drawn, and are sa
   assert.deepEqual(readdirSync(data_folder).sort().map((name) => [name, readFileSync(join(data_folder, name), "utf8").length]), [["a.txt", 1_000_000], ["b.txt", 8]]);
 });
 
+const noStore = notForTests() ?? false;
+/** What another SQLite finds in the file. */
+function rowsAt(file) {
+  const database = new DatabaseSync(file, { readOnly: true });
+  try {
+    assert.equal(database.prepare("pragma integrity_check").get().integrity_check, "ok");
+    return database.prepare("select b from made order by rowid").all().map(({ b }) => b);
+  } finally {
+    database.close();
+  }
+}
+
+test("its database lies in its folder, is there the next time, and has what the plugin changed at its very end", { skip: noStore }, async (t) => {
+  const file = plugin(t, `export default async ({ database, draw, end }) => {
+  const db = await database.open("made.sqlite3");
+  db.run("create table if not exists made (b integer)");
+  db.change("insert into made values (1)");
+  draw(() => [{ type: "notice", text: String(db.ask("select count(*) as n from made")[0].n) + " " + db.most }]);
+  end(() => { db.change("insert into made values (2)"); });
+};`, "database: true\n"), data_folder = join(folder(t), "plugin-data", "made_up");
+  for (const [room_for_databases, shown] of [[null, "1 5000000"], [180_000_000, "3 180000000"]]) {
+    const run = started(t, file, { database: true, room_for_databases });
+    run.say({ ...HELLO, data_folder }, state(), GOODBYE);
+    assert.equal((await run.drawing()).panel[0].text, shown);
+    assert.deepEqual([await run.ended, run.log], [0, []]);
+  }
+  assert.deepEqual([readdirSync(data_folder), rowsAt(join(data_folder, "made.sqlite3"))], [["made.sqlite3"], [1, 2, 1, 2]]);
+});
+
+test("the store of version 0.4.0 opens, and one with a journal beside it does not", { skip: noStore }, async (t) => {
+  const old = readFileSync(join(TREE, "tests", "from_0_4_0", "folder", "plugin-data", "market_analyzer", "scans.sqlite3")), data_folder = join(folder(t), "its own"), at = join(data_folder, "scans.sqlite3");
+  const file = plugin(t, `export default async ({ database, draw }) => {
+  const said = await database.open("scans.sqlite3").then((db) => db.ask("select count(*) as n from visits")[0].n, ({ kind }) => kind);
+  draw(() => [{ type: "notice", text: String(said) }]);
+};`, "database: true\n");
+  mkdirSync(data_folder);
+  writeFileSync(at, old);
+  for (const shown of ["8", "journal"]) {
+    const run = started(t, file, { database: true });
+    run.say({ ...HELLO, data_folder }, state(), GOODBYE);
+    assert.equal((await run.drawing()).panel[0].text, shown);
+    assert.deepEqual([await run.ended, readFileSync(at).equals(old)], [0, true]);
+    writeFileSync(`${at}-journal`, "x");
+  }
+});
+
+test("a plugin that is ended by force in the middle of its changes has a whole database afterwards, with all that was saved", { skip: noStore }, async (t) => {
+  // It changes and saves without a pause, so that the end comes at any moment of a write
+  const file = plugin(t, `export default async ({ database, draw }) => {
+  const db = await database.open("made.sqlite3"), last = () => db.ask("select coalesce(max(b), 0) as b from made")[0].b;
+  db.run("create table if not exists made (b integer, filling text)");
+  let saved = last();
+  const begun = saved;
+  void (async () => { for (;;) { const next = saved + 1; db.change("insert into made values (?, hex(zeroblob(5000)))", [next]); await db.saved(); saved = next; await new Promise((over) => setTimeout(over, 0)); } })();
+  draw(() => [{ type: "notice", text: begun + " " + saved }]);
+};`, "database: true\n"), data_folder = join(folder(t), "its own"), at = join(data_folder, "made.sqlite3");
+  let told = 0;
+  for (let round = 0; round < 5; round += 1) {
+    const run = started(t, file, { database: true });
+    run.say({ ...HELLO, data_folder });
+    let begun, saved;
+    do {
+      run.say(state());
+      [begun, saved] = (await run.drawing()).panel[0].text.split(" ").map(Number);
+      assert.ok(begun >= told, `${begun} rows are there, and ${told} were saved`);
+    } while (saved < begun + 3 + round);
+    told = saved;
+    run.child.kill("SIGKILL");
+    await run.ended;
+    const rows = rowsAt(at);
+    assert.ok(rows.length >= told);
+    assert.deepEqual(rows, rows.map((_, number) => number + 1));
+  }
+  const run = started(t, file, { database: true });
+  run.say({ ...HELLO, data_folder }, state(), GOODBYE);
+  await run.drawing();
+  await run.ended;
+  assert.deepEqual(readdirSync(data_folder), ["made.sqlite3"]); // and nothing of a write that was broken off
+});
+
 test("it waits for the plugin's end, and for nothing else of it", async (t) => {
   const run = started(t, plugin(t, `export default ({ end }) => {
   setInterval(() => {}, 1000);
@@ -212,7 +294,7 @@ test("the data are asked for with the state that is drawn, and one that takes no
 test("it ends when LeafPeek is gone, also while the plugin never gives way", { skip: process.platform === "win32" && "Windows itself ends a plugin with LeafPeek" }, async (t) => {
   for (const body of [`console.log("loops"); for (;;) ;`, `export default ({ draw }) => draw(() => { console.log("loops"); for (;;) ; });`, `export default ({ end }) => end(() => { console.log("loops"); for (;;) ; });`]) {
     const file = plugin(t, body);
-    const words = { file, events: [], reads: [], local_settings: [], database: false, tables: [], tables_folder: TABLES, manifest: "" };
+    const words = { file, events: [], reads: [], local_settings: [], database: false, room_for_databases: null, tables: [], tables_folder: TABLES, manifest: "" };
     // In LeafPeek's place: it starts the kit's program, tells its number and what the plugin prints, and is then ended without a word
     const code = `const { spawn } = require("node:child_process");
 const child = spawn(process.execPath, ${JSON.stringify([KIT, JSON.stringify(words)])}, { stdio: ["pipe", "ignore", "inherit"] });

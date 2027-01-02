@@ -1,14 +1,18 @@
-// Where the tests of a plugin's database put the other end: in memory, as in a developer's tests, and in LeafPeek's own reader (`leafpeek-dev kit-reader`), which is asked as a page asks it.
+// Where the tests of a plugin's database put the other end: in memory, as in a developer's tests, in a folder of the disk, as with Node, and in LeafPeek's own reader (`leafpeek-dev kit-reader`), which is asked as a page asks it.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeSync } from "node:fs";
-import { homedir } from "node:os";
+import * as fs from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import * as path from "node:path";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { notForTests } from "../../../tools/build-store.mjs";
 import { type OfDatabases, DatabasesOfPlugin } from "../src/database.js";
 import type { DatabasePlace, Piece, PieceCame } from "../src/database-place.js";
 import { databasesInMemory } from "../src/databases-in-memory.js";
+import { databasesOnDisk } from "../src/databases-on-disk.js";
 import { inMemory } from "../src/files-in-memory.js";
+import { type Disk, onDisk } from "../src/files-on-disk.js";
 import { type FilesInTurn, type Folder, filesIn } from "../src/files.js";
 
 const TREE = fileURLToPath(new URL("../../..", import.meta.url)), STORE = join(TREE, "web", "plugin-kit", "built", "plugin-store.wasm");
@@ -42,6 +46,25 @@ export function inTheMemory(room?: number): End {
     remove: async (name) => void files.delete(name),
     look: async (name) => files.get(name)?.slice() ?? null,
     nextRun: async () => void (end.place = made()),
+  };
+  return end;
+}
+
+/** A folder of the disk, as with Node.
+ * @param its what stands in the place of Node's own functions for files, whether it is Windows, a clock for the pace, and the room that a plugin of LeafPeek's own has for its databases */
+export function onTheDisk(its: { fs?: object; windows?: boolean; now?: () => number; room?: number } = {}): End & { at: string; stop(): void } {
+  const around = mkdtempSync(join(tmpdir(), "leafpeek-kit-databases-")), at = join(around, "its own");
+  const disk = { fs: { ...fs, ...its.fs }, path, windows: its.windows ?? process.platform === "win32" } as unknown as Disk, room = its.room ?? null;
+  // A file that somebody holds is waited for, and here that is over at once
+  const after = (does: () => void): void => does();
+  const made = () => ({ folder: onDisk(disk, at, after, room !== null), place: databasesOnDisk({ disk, folder: at, after, now: its.now ?? (() => 0), program: never, room }) });
+  const end = {
+    at, ...made(),
+    write: async (name: string, bytes: Uint8Array) => { fs.mkdirSync(at, { recursive: true }); fs.writeFileSync(join(at, name), bytes); },
+    remove: async (name: string) => rmSync(join(at, name), { force: true }),
+    look: async (name: string) => (existsSync(join(at, name)) ? new Uint8Array(readFileSync(join(at, name))) : null),
+    nextRun: async () => void Object.assign(end, made()),
+    stop: () => rmSync(around, { recursive: true, force: true, maxRetries: 10 }),
   };
   return end;
 }
@@ -133,14 +156,15 @@ export interface Kit {
 }
 
 /** The kit as it runs in a plugin. `change`: what becomes of each piece in place of handing it over, which `hands` does. */
-export function kitAt(end: End, { now = () => 1_800_000_000_000, change, stands, ...more }: {
-  now?: () => number; change?: (piece: Piece, hands: () => Promise<PieceCame>) => Promise<PieceCame>; stands?: DatabasePlace["stands"];
+export function kitAt(end: End, { now = () => 1_800_000_000_000, change, stands, every, ...more }: {
+  now?: () => number; change?: (piece: Piece, hands: () => Promise<PieceCame>) => Promise<PieceCame>; stands?: DatabasePlace["stands"]; every?: DatabasePlace["every"];
 } & Partial<OfDatabases> = {}): Kit {
   let later: { does: () => void; milliseconds: number }[] = [];
   const log: string[] = [];
   const place: DatabasePlace = {
     program: async () => store!,
     after: (does, milliseconds) => void later.push({ does, milliseconds }),
+    ...(every && { every }),
     read: (name) => end.place.read(name),
     change: (piece) => (change ? change(piece, () => end.place.change(piece)) : end.place.change(piece)),
     stands: (name, wants) => (stands ?? end.place.stands)(name, wants),

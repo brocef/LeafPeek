@@ -1,15 +1,18 @@
 // A plugin's files under `leafpeek run`, where the kit writes into the plugin's folder by itself: messages there are lines of text, and LeafPeek takes no files through them.
-import { type Folder, fileError, refusal, wrongName } from "./files.js";
+import { type Folder, fileError, isKeptForDatabases, refusal, wrongName } from "./files.js";
 import type { FileRecord } from "./own-files.js";
 
-interface About { isFile(): boolean; isDirectory(): boolean; size: number }
+export interface About { isFile(): boolean; isDirectory(): boolean; size: number; mtimeMs: number }
 /** What is used of Node's `fs` and `path`. */
 export interface Disk {
   fs: {
     closeSync(file: number): void;
-    /** Windows has none of them. */
-    constants: { O_RDONLY: number; O_NOFOLLOW?: number; O_NONBLOCK?: number };
+    /** Windows has neither O_NOFOLLOW nor O_NONBLOCK. */
+    constants: { O_RDONLY: number; O_RDWR: number; O_CREAT: number; O_EXCL: number; O_NOFOLLOW?: number; O_NONBLOCK?: number; COPYFILE_EXCL: number; COPYFILE_FICLONE: number };
+    copyFileSync(from: string, to: string, how: number): void;
     fstatSync(file: number): About;
+    fsyncSync(file: number): void;
+    ftruncateSync(file: number, size: number): void;
     lstatSync(path: string): About;
     mkdirSync(path: string, how: { recursive: true }): void;
     readdirSync(path: string): string[];
@@ -18,26 +21,30 @@ export interface Disk {
     renameSync(from: string, to: string): void;
     rmSync(path: string, how: { force: true }): void;
     writeFileSync(path: string, bytes: Uint8Array, how: { flag: "wx"; flush: true }): void;
+    writeSync(file: number, bytes: Uint8Array, from: number, length: number, at: number): number;
   };
   path: { join(...parts: string[]): string };
   windows: boolean;
 }
 
 /** What stands behind a file's name while it is written. No file of a plugin's can be called so. A "~" alone would be the copy that some editors leave beside a file. */
-const NEW = "~new";
+export const NEW = "~new";
 /** A virus scanner or an editor can hold a file for a moment, on Windows above all. Nobody tells when it lets go, so it is tried again, in milliseconds. */
 const [TRIES, PAUSE] = [40, 50];
-const codeOf = (error: unknown): string => String((error as { code?: unknown } | null)?.code ?? "");
+export const codeOf = (error: unknown): string => String((error as { code?: unknown } | null)?.code ?? "");
 const HELD = ["EBUSY"];
 /** With these Windows says the same. Elsewhere they say that the computer's user may not do it, and no waiting helps there. */
 const HELD_ON_WINDOWS = [...HELD, "EPERM", "EACCES"];
 /** The disk is full, or what the computer's user may have of it. */
-const FULL = ["ENOSPC", "EDQUOT"];
+export const FULL = ["ENOSPC", "EDQUOT"];
 /** What lies in a file's place. */
-const inTheWay = (about: About): Error => (about.isDirectory() ? Object.assign(new Error("a folder has this name"), { code: "EISDIR" }) : fileError("leafpeek.files: a link or something else that is no file has this name. Nothing has changed", "failed"));
+export const inTheWay = (about: About): Error => (about.isDirectory() ? Object.assign(new Error("a folder has this name"), { code: "EISDIR" }) : fileError("leafpeek.files: a link or something else that is no file has this name. Nothing has changed", "failed"));
 
-/** @param after calls it so many milliseconds later */
-export function onDisk({ fs, path, windows }: Disk, folder: string, after: (does: () => void, milliseconds: number) => void): Folder {
+export type After = (does: () => void, milliseconds: number) => void;
+
+/** What the plugin's small files and its databases (databases-on-disk.ts) do alike in the plugin's folder.
+ * @param after calls it so many milliseconds later */
+export function folderOnDisk({ fs, path, windows }: Disk, folder: string, after: After) {
   const at = (name: string): string => path.join(folder, name);
   const held = windows ? HELD_ON_WINDOWS : HELD;
 
@@ -79,6 +86,16 @@ export function onDisk({ fs, path, windows }: Disk, folder: string, after: (does
       await new Promise<void>((over) => after(over, PAUSE));
     }
   }
+
+  return { at, aboutOf, look, patiently };
+}
+
+/**
+ * The plugin's small files.
+ * @param apart whether the plugin's databases have a room of their own, and take nothing from that of its small files
+ */
+export function onDisk(disk: Disk, folder: string, after: After, apart = false): Folder {
+  const { fs } = disk, { at, aboutOf, look, patiently } = folderOnDisk(disk, folder, after);
 
   /** Windows says of a folder in the way what it says of a file that somebody holds, and no waiting helps there. */
   const rename = (from: string, to: string): Promise<void> => patiently(() => {
@@ -134,7 +151,7 @@ export function onDisk({ fs, path, windows }: Disk, folder: string, after: (does
       // Not one that is missing: a plugin would take what it kept for gone. One with other capital letters is another name, also where the disk does not tell them apart
       const strange = lies.find(({ name, about }) => !about.isFile() && wanted.does !== "list" && (name === wanted.name || (wanted.does === "move" && name === wanted.to)));
       if (strange) throw inTheWay(strange.about);
-      const refused = refusal(wanted, there);
+      const refused = refusal(wanted, apart && "bytes" in wanted ? there.filter(({ name }) => !isKeptForDatabases(name)) : there);
       if (refused) return { refused };
       const makes = wanted.does === "move" ? wanted.to : wanted.does === "write" || wanted.does === "append" ? wanted.name : null;
       // Something of a person's perhaps, that Windows and a Mac take for a file of this name. It would be written over
