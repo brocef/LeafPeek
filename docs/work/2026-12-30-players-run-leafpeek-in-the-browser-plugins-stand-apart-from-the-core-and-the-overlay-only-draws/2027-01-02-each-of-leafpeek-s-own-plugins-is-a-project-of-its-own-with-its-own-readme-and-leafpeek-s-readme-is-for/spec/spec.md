@@ -31,7 +31,7 @@ Lines are those of commit 290ac815d. Every place where a plugin needs more than 
 - **The core's knowledge of LeafPeek's own plugins** (`KEEP_DATA`, `own.ts`, the special field `without_game`): `leafpeek.work/2026-12-29-nothing-in-the-core-knows-leafpeek-s-own-plugins`. Here only paths change there.
 - **Loading plugins on the site and from the command line:** `leafpeek.work/2026-12-29-players-load-plugins-from-files-on-the-official-site`.
 - **Publishing.** Nothing goes to npm. All packages stay `"private": true`.
-- **The kit says which row of a database's answer cannot be given.** It belongs to an item of its own: it changes SQLite's program in Rust (`rust/kit-store/src/answers.rs:59-71`) and what a plugin gets while it runs, and no project needs it to stand alone. My proposal there is the small form: the error names the row's number and the column. Leaving rows out by itself would hide damage from a plugin that does not ask.
+- **The kit says which row and column of a database's answer cannot be given:** `leafpeek.work/2027-01-02-the-plugin-kit-s-database-says-which-row-and-column-it-cannot-give-in-place-of-refusing-the-whole-answer`. It changes what a plugin gets while it runs, and no project needs it to stand alone.
 - No change in what a plugin does, draws or saves.
 
 ## Design
@@ -89,14 +89,15 @@ All in `@leafpeek/plugin-kit/testing`, described in `docs/plugins.md`, for every
 | `VALUES` and `READERS`: the names a state and `reads` can have; `UNREAD`: the codes of each reader's reasons; `REPORT_REASONS`: the reasons that a report takes | `panels.ts`, `leafpeek/reasons.yaml`, the text of `readings_file.rs` |
 
 - `UNREAD` and `REPORT_REASONS` are lists in the kit's sources. A test of the repository holds them to `leafpeek/reasons.yaml` and to `rust/telling/src/readings_file.rs`. So a plugin need not.
+- **What `docs/plugins.md` says of `VALUES`, `READERS`, `UNREAD` and `REPORT_REASONS`:** they serve to show and to test. They can grow and change with LeafPeek's readers, also while the kit's number stays, so a plugin decides nothing by them. A code that a plugin does not know is an ordinary case. The Debugger is the exception that shows them all.
 - `/running` stays what it is, and no project may use it.
 - **What a plugin sees while it runs does not change,** and the kit's number stays `1`.
 
 **What leaves the kit:** `turned` and `leftOut` of `playBook` with the list `NOTICES` (`web/plugin-kit/src/book.ts:131-176`). The Debugger and the Tracker change those lines of their books themselves with `readBook` and `writeBook`. Nothing of the two was ever described in `docs/plugins.md`.
 
-**What stays though one plugin alone uses it:** the helpers. Each is described with an example for everybody, holds knowledge of the game and not of a plugin, and taking one away raises the kit's number. `asks` and `made` of `playBook` stay too, for the same reason.
+**What stays though one plugin alone uses it:** the helpers. Each is described with an example for everybody, holds knowledge of the game and not of a plugin, and taking one away raises the kit's number. `asks` and `made` of `playBook` stay too, for the same reason. **But the guide and the README do not advertise `covered`, `RememberedShop`, `ShopSlots` and the points of the mouse:** with the new interface they become needless, and go with kit 2. `docs/plugins.md` keeps describing them as long as they are there.
 
-**Special treatment:** `report` and `without_game` are open to LeafPeek's own plugins alone (`docs/plugins.md:77`, `:591`). That is a difference in shape, and the item on the core's side decides it. Only the Market Analyzer's manifest has `without_game`, and the kit refuses the field to everybody (`tests/plugin-manifests.json:85`). So that project cannot be cut before the decision. My proposal there: the field is open to everybody, since a page that is of use without a game is nothing special.
+**Special treatment:** `report` and `without_game` are open to LeafPeek's own plugins alone (`docs/plugins.md:77`, `:591`). That is a difference in shape. `leafpeek.work/2026-12-29-nothing-in-the-core-knows-leafpeek-s-own-plugins` opens the fields of the manifest to every plugin. Only the Market Analyzer's manifest has `without_game`, and the kit refuses the field to everybody today (`tests/plugin-manifests.json:85`), so that project is cut after that item has changed it.
 
 ### 4. The books
 
@@ -124,7 +125,7 @@ Each rule has planted breaks beside it, as the test has them now.
 3. runs the project's `typecheck`, `build` and `test` there;
 4. compares the built file with the committed one.
 
-It needs no network. **Tried on 2027-01-02 with Party Quester,** tables put into the package by hand: its five tests, both type checks and the build passed there, and its book of 4,473 messages was played, all in about a second. Two lines of the book differed, both of them among the three that `plugins/test/quester-otherwise.json` names; that file was not brought along in the trial, so the first step of the plan has to show the book's own test passing there. The plugins' tests take about 29 s of a whole `npm test` today (Party Quester with the Tracker's second book 17, the Debugger 5, the Tracker 8). They run twice then, once in place and once alone, and the projects one after the other. That is the price of the simplest form; if it hurts, the run in place leaves `test:within`, and nothing else changes.
+It needs no network. **Tried on 2027-01-02 with Party Quester,** tables put into the package by hand: its five tests, both type checks and the build passed there, and its book of 4,473 messages was played, all in about a second. The book has three lines that are known to differ (`plugins/test/quester-otherwise.json`: 1754, 1763, 2333). `playBook` names only the first difference of each run (`web/plugin-kit/src/book.ts:213`), and 1754 and 1763 are of one run, so it told of two. With a fraction in the place of the three whole numbers, as the repository's own test has it, the whole book agreed there. The plugins' tests take about 29 s of a whole `npm test` today (Party Quester with the Tracker's second book 17, the Debugger 5, the Tracker 8). They run twice then, once in place and once alone, and the projects one after the other. That is the price of the simplest form; if it hurts, the run in place leaves `test:within`, and nothing else changes.
 
 ### 6. One shape for LeafPeek's plugins and for others
 
@@ -172,7 +173,7 @@ It needs no network. **Tried on 2027-01-02 with Party Quester,** tables put into
 
 1. What you need, and what a plugin may never do.
 2. The first plugin, one file, and how to see it in a browser.
-3. Reading a value and showing it. **The one section that the new interface for plugins will change.**
+3. Reading a value and showing it. **The one section that the new interface for plugins will change,** so it keeps to single values whose shape changes least, such as level, EXP and HP.
 4. Marking something on the game.
 5. A setting, and something that is kept for the next time.
 6. Testing it without the game.

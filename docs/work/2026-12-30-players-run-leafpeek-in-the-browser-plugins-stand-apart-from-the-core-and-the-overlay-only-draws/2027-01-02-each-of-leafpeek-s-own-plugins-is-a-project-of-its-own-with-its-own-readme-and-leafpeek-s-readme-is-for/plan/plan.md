@@ -55,7 +55,7 @@ Lines are those of commit 290ac815d. Criteria are those of the [spec](../spec/sp
 
 **3b. The check and the proof.**
 - **Changed:** `tests/node/plugins-use-the-kit.test.mjs` (spec, section 5). **New:** `tests/node/plugins-stand-alone.test.mjs`, which takes every `plugins/<name>/` with a `package.json`. It lists the files with `git ls-files --cached --others --exclude-standard`, so that one works before it is committed too. It links the four outside packages as junctions, which needs no rights on Windows.
-- **First of all** the book's own test has to pass in the folder outside: the trial of the spec left that open.
+- **Each test of a book has to name its known lines one by one,** as `books.test.ts` does today: `playBook` tells only the first difference of each run.
 - **Planted faults:** those of criteria 2 and 3, each by itself.
 
 **Proof:** the tests counted before and after, in the commit. The built file before and after, without head and path comments, is equal.
