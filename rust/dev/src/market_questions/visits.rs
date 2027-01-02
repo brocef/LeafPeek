@@ -121,7 +121,7 @@ struct Shown {
     page: Value,
 }
 
-struct Street {
+pub(super) struct Street {
     stalls: [Stall; 3],
     here: usize,
     /// How many pictures more no shop is in sight, and how long it takes until the next one comes.
@@ -157,10 +157,14 @@ struct Street {
     not_asked: bool,
     /// Steps that are still to come after a picture.
     after: Vec<Value>,
+    /// Seconds between two pictures, beside what chance gives.
+    pub(super) goes_by: f64,
+    /// As `is_busy` sets it: a shop is away for so long that it comes back as another visit, and mostly something was sold then.
+    busy: bool,
 }
 
 impl Street {
-    fn new(chance: &mut Chance, looks: bool) -> Self {
+    pub(super) fn new(chance: &mut Chance, looks: bool) -> Self {
         let sellers = if looks { [ME, "Somebody", "Nobody"] } else { [ME, "Somebody", of(chance, &["Nobody", "Somebody"])] };
         let stalls = sellers.map(|seller| Stall::new(chance, seller));
         let mut street = Self {
@@ -193,6 +197,8 @@ impl Street {
             covers_buy: 8,
             not_asked: chance.percent(8),
             after: Vec::new(),
+            goes_by: 0.0,
+            busy: false,
         };
         if !looks && chance.percent(50) {
             // An evening beside the own shop, of which most is read
@@ -228,7 +234,19 @@ impl Street {
         }
     }
 
-    fn now(&self) -> f64 {
+    /// Shops that are seen again and again, of which most is read and more is sold: so a visit has one before it that says what sold.
+    pub(super) fn is_busy(&mut self, chance: &mut Chance) {
+        (self.here, self.learns, self.not_asked, self.timed) = (of(chance, &[0, 1, 1]), of(chance, &[0, 0, 1]), false, true);
+        (self.unread, self.no_bar, self.odd, self.covers, self.hides) = (of(chance, &[0, 0, 3, 10]), of(chance, &[0, 0, 5]), 0, 0, 0);
+        (self.closes, self.happens, self.turns) = (of(chance, &[4, 10, 20]), of(chance, &[10, 25, 40]), of(chance, &[0, 20, 40]));
+        self.busy = true;
+        for stall in &mut self.stalls {
+            stall.rows.iter_mut().for_each(|row| row.sold = false);
+            stall.stocking = chance.percent(20);
+        }
+    }
+
+    pub(super) fn now(&self) -> f64 {
         self.time + self.ahead
     }
 
@@ -247,7 +265,7 @@ impl Street {
 
     /// Time goes on until the next picture.
     fn passes(&mut self, chance: &mut Chance) {
-        self.time += of(chance, &[0.25, 0.25, 0.25, 0.5, 0.5, 1.0, 1.0, 2.0]);
+        self.time += self.goes_by + of(chance, &[0.25, 0.25, 0.25, 0.5, 0.5, 1.0, 1.0, 2.0]);
         if chance.percent(3) {
             self.time += of(chance, &[0.0, 3.0, 9.0, 10.0, 20.0, 30.0, 59.75, 60.0, -0.25, -3.0]);
         }
@@ -282,12 +300,20 @@ impl Street {
             // The window closes. The next one comes at once, or after some pictures without one
             self.pause = of(chance, &[0.0, 0.0, 0.5, 1.0, 1.5, 4.0, 20.0, 28.0, 30.0, 100.0, 150.0]);
             self.away = chance.below(4);
+            if self.busy {
+                (self.pause, self.away) = (of(chance, &[30.0, 70.0, 150.0, 4000.0]), 2 + chance.below(3));
+            }
             if chance.percent(45) {
                 self.here = of(chance, &[0, 0, 1, 2]);
             }
-            let (happens, page) = (of(chance, &[0, 0, 1, 1, 2, 5]), chance.below(3));
+            let (happens, page, busy) = (of(chance, &[0, 0, 1, 1, 2, 5]), chance.below(3), self.busy);
             let stall = self.stall();
-            (0..happens).for_each(|_| stall.happens(chance));
+            if busy && !stall.rows.is_empty() && chance.percent(75) {
+                let at = chance.below(stall.rows.len() as u64);
+                stall.rows.iter_mut().skip(at).take(2).for_each(|row| row.sells(chance));
+            } else {
+                (0..happens).for_each(|_| stall.happens(chance));
+            }
             stall.page = page;
             stall.between.clear();
             stall.number += 1;
@@ -402,7 +428,7 @@ impl Street {
     }
 
     /// The next step of a run of visits.
-    fn step(&mut self, chance: &mut Chance, answering: &Answering, is_first: bool) -> Value {
+    pub(super) fn step(&mut self, chance: &mut Chance, answering: &Answering, is_first: bool) -> Value {
         if is_first {
             return json!({"do": "told", "stocked": if chance.percent(25) { self.some_shops(chance) } else { Vec::new() }, "now": self.now()});
         }

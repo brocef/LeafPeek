@@ -153,8 +153,6 @@ export class Visit {
   checks: Checks;
   /** When the first picture of it was taken, by LeafPeek's clock, the pictures' own. */
   began: number | null = null;
-  /** When the first of the own shop's parts that this one follows started, if there are any, by the computer's clock: it has places as they saw them. */
-  first: number | null = null;
   /** How many rows the whole list had when this part of the own shop began, where that is known: the rows after these were put up since. */
   length: number | null = null;
   /** Whether the rows of the last picture were taken; not while the own shop's button does not read. */

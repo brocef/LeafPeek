@@ -23,3 +23,12 @@ export const OLD_ROWS: Readonly<Record<string, string>> = {
   unnamed: `select u.id as row, u.id, ${worldOf("u")}, u.channel, u.map, u.title, u.started, u.seen from unnamed u left join world w on w.id = u.world order by u.id`,
   unnamed_rows: `select l.unnamed, ${its("l")}, i.category, l.price, l.per_bundle, l.count, l.sold, l.rows from unnamed_offer l left join item i on i.id = l.item order by l.unnamed, l.n`,
 };
+
+const WIDE: Readonly<Record<string, number>> = { visits: 11, listings: 10, sales: 7, checks: 14, slots: 11, stocked: 2, counted: 3, places: 3, unnamed: 7, unnamed_rows: 9 };
+
+/** The rows of an old table, each with its own number first, as the question for it gives them: by what stands first after that number, and else in their order. The columns that an older file lacks are null. */
+export function asAsked(table: string, rows: readonly (readonly unknown[])[]): unknown[][] {
+  const isNumbered = / as row, /.test(OLD_ROWS[table]!), its = [...rows].sort(([one], [other]) => Number(one) - Number(other));
+  const all = its.map((row) => [...row, ...Array<null>(WIDE[table]! + 1 - row.length).fill(null)]).map((row) => (isNumbered ? row : row.slice(1)));
+  return isNumbered ? all : all.sort(([one], [other]) => (one === other ? 0 : (one as number) < (other as number) ? -1 : 1));
+}
