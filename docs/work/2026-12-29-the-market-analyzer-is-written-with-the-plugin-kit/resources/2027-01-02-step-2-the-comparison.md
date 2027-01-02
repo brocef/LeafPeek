@@ -10,6 +10,8 @@ Made by `node tools/market-year.mjs <folder>` with the two stores of `rust/marke
 | 1 beside a row, 30 days, sold | 2,649 | 0 | 2,634 | 0 |
 | 1 beside a row, 7 days, listed | 1,821 | 0 | 1,845 | 0 |
 | 1 beside a row, 7 days, sold | 415 | 0 | 416 | 0 |
+| 10 own shops: sold since the opening | 120 | 0 | 120 | 0 |
+| 10b own shops: being stocked | 0 | 0 | 6 | 0 |
 | 2 equipment by its stats, listed | 1,921 | 0 | 1,865 | 0 |
 | 2 equipment by its stats, sold | 643 | 0 | 544 | 0 |
 | 2b equipment, the few prices there are | 25,182 | 0 | 24,660 | 0 |
@@ -25,13 +27,14 @@ Made by `node tools/market-year.mjs <folder>` with the two stores of `rust/marke
 | 9 the newest listings | 120,000 | 0 | 120,000 | 0 |
 | **All prices** (1, 2 and 4) | 23,407 | 0 | 23,514 | 0 |
 
-**46,921 prices were compared, and none differs.** Nor does any other answer. All twelve days took 64 seconds on the Mac, five side by side.
+**46,921 prices were compared, and none differs.** Nor does any other answer. All twelve days took 70 seconds on the Mac, five side by side.
 
 - **The made-up year** has 36,683 visits, 412,632 offers, 46,056 sales and 128,651 checks, as in the trial, and the same 23,407 prices.
 - **The second store** has 23,514 prices, where the trial had 23,667. It also has what the trial's lacked: old prices, checks that ended, and places that are uncertain or did not read.
-- **Visits, offers, rows and sales** are as many in both, kept and summed up together.
+- **Visits, offers, rows and sales** are as many in both: the old store's count against what is kept and what stands in `total` together.
+- **What is stored of the own shops beside their visits** is the same too: what each has sold since it opened (`counted`), and which are being stocked. In these stores no own shop has sold anything since its opening, so `counted.sold` is empty everywhere. `market-new-form.test.ts` has one with a sale.
 - **18 more days** (16 of the second store between 41 and 345, and days 90 and 210 of the year) did not differ either.
-- **"Newest listings"** is asked no further back than visits are whole. That is the first of the spec's seven exceptions. None of the other six shows in these stores.
+- **"Newest listings"** is asked no further back than visits are whole. That is the first of the spec's seven exceptions. Openings of own shops are compared as far back too, by the sixth. None of the other five shows in these stores.
 
 **The checksums** are the same on every computer, as long as the game's tables have the same items:
 
@@ -56,7 +59,7 @@ Each with the second store on day 240, of 43,506 answers:
 | `own_price` is emptied | 1,334 |
 | shops without a seller are left out | 494 |
 
-A look at only the next 7 days, in place of all later ones, is noticed by five tests in `plugins/test/market-days.test.ts`. `npm test` plants six faults in the small store each time.
+A look at only the next 7 days, in place of all later ones, is noticed by five tests in `plugins/test/market-days.test.ts`. `npm test` plants thirteen faults in the small store each time, at least one of them in each of `counted`, `stocked` and the four numbers of `total`.
 
 ## The size
 

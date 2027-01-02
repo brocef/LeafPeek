@@ -28,6 +28,8 @@ insert into checks (visit, name, item_id, price, per_bundle, stats, slots, impro
   select c.visit, i.name, i.number, c.price, c.per_bundle, t.text, c.left, c.improved, c.gender, c.type, c.read, c.ended, c.sold, c.slot from new.looked c join new.item i on i.id = c.item join new.stats t on t.id = c.stats order by c.visit, c.n;
 insert into slots (visit, slot, certain, name, item_id, price, per_bundle, count, sold, seen, read)
   select s.visit, s.slot, s.certain, i.name, i.number, s.price, s.per_bundle, s.count, s.sold, s.seen, s.read from new.slot s left join new.item i on i.id = s.item;
+insert into counted (visit, opened, sold) select visit, opened, sold from new.counted;
+insert into stocked (seller, server) select seller, world from new.stocked order by rowid;
 insert into places (visit, pages, shown) select visit, pages, shown from new.place;
 insert into unnamed (id, server, channel, map, title, started, seen) select u.id, w.name, u.channel, u.map, u.title, u.started, u.seen from new.unnamed u left join new.world w on w.id = u.world;
 insert into unnamed_rows (rowid, unnamed, name, item_id, category, price, per_bundle, count, sold, rows)

@@ -99,9 +99,9 @@ export async function compareAt(folder, store, day, { days, into, keep = 40, fau
     comeOver(old, db, { items, placesSince: first * DAY });
     const summed = daysBefore(db, first);
     for (const one of summed) sumUp(db, one, now);
+    for (const sql of fault?.split(";").filter((one) => one.trim()) ?? []) db.change(sql);
     const counts = counted(old, db);
     old.close();
-    for (const sql of fault?.split(";").filter((one) => one.trim()) ?? []) db.change(sql);
     writeFileSync(newFile, await bytes());
     const kinds = JSON.parse(await rust("market-same", oldFile, newFile, resolve(folder, "names.txt"), String(now), String(first * DAY)));
     return { store, day, summed: summed.length, counts, kinds };

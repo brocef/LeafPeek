@@ -104,6 +104,19 @@ test("an old store with one of everything comes back row by row, in the order wi
   expect(gives("select count(*) as stats, count(distinct totals) as totals from stats")).toEqual([[2, 1]]);
 });
 
+test.each([
+  ["item", ["listings", "sales", "checks", "slots", "unnamed_rows"]], ["stats", ["checks"]], ["seller", ["visits"]], ["world", ["visits", "unnamed"]],
+])("a row whose %s is missing does not fall out, and says so", (table, shows) => {
+  const before = back(oldRows());
+  db.change(`delete from ${table}`);
+  for (const [name, question] of Object.entries(OLD_ROWS)) {
+    const [then, now] = [before[name] as unknown[][], gives(question)];
+    expect(now.length, name).toBe(then.length);
+    expect(new RegExp(`"${table} \\d+ is missing"`).test(JSON.stringify(now)), name).toBe(shows.includes(name));
+    if (!shows.includes(name)) expect(now, name).toEqual(then);
+  }
+});
+
 test("an older file lacks tables and columns, and a visit that is not there brings nothing", () => {
   const schema = [SCHEMA[0]!.replace(", own integer, pages integer", ""), SCHEMA[1]!, SCHEMA[2]!, SCHEMA[3]!.replace(", slot integer", "")];
   const rows = { visits: [[1, 1, "Hero A", null, 1, "m", "t", 5, 6, 1]], listings: [[1, 1, "Apple", 2010000, "Use", 5, 1, 1, 0, 1, null]], checks: [[1, 1, "Cap", 5, 5, 1, "[]", 0, 0, null, null, 5, null, 0]] };

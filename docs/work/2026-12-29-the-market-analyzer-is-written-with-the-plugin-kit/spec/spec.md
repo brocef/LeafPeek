@@ -94,7 +94,7 @@ One row for each item, world and day (UTC).
 | `day_sale` | the middle of the prices at which it sold | how many shops, and sold rows at least; the pieces of noticed sales; the lowest, middle and highest |
 | `day_piece` | its lowest, for pieces with the same stats and enhancements left, for sale and sold apart | how many shops and rows; the lowest, middle and highest |
 
-- **The rules of today's values hold** for spots, throwing stars and worlds. A shop without a seller counts by its title, unless a seller had the item under that title on that day.
+- **The rules of today's values hold** for spots, throwing stars and worlds. A shop without a seller counts by its title, unless a seller had the item under that title on that day. The player's own shop takes none away, as today (`rust/market/src/prices.rs`, `Recorded`): others' shops can have its title, and a shop without a seller is never the own one, since its rows count only from pictures with "BUY ITEM", which the own shop never shows.
 - **`day_piece` stays though nothing shows it:** `day_offer` has clean and scrolled gloves in one price, and that mix would say nothing later.
 - **Market values are never made from sums,** since a sum no longer knows its shops, and a shop of five days would count five times.
 

@@ -118,6 +118,31 @@ fn of_equipment(store: &Store, name: &str, now: f64, world: Option<&str>, key: &
     Ok(())
 }
 
+/// What is stored of the player's own shops beside their visits: what each one has sold since it opened, as far back as visits are whole (an opening before that is forgotten, the spec's sixth
+/// exception), and which are being stocked. No answer shows it, but without it the next visit would count sales twice, or none.
+fn of_own_shops(store: &Store, whole: f64, out: &mut Found) -> Result<(), Wrong> {
+    let openings =
+        "select c.visit, quote(v.seller) || ' ' || quote(v.server), c.opened, c.sold from counted c left join visits v on v.id = c.visit where c.opened >= ? order by c.visit";
+    let stocked = "select quote(seller) || ' ' || quote(server) from stocked order by 1";
+    store.connection(|db| {
+        let mut asked = db.prepare(openings).map_err(refused)?;
+        let mut rows = asked.query([whole]).map_err(refused)?;
+        while let Some(row) = rows.next().map_err(refused)? {
+            let visit: i64 = row.get(0).map_err(refused)?;
+            let (shop, opened, sold): (Option<String>, f64, String) = (row.get(1).map_err(refused)?, row.get(2).map_err(refused)?, row.get(3).map_err(refused)?);
+            says(out, format!("10 own shops: sold since the opening|{visit}"), format!("{shop:?} {opened:?} {sold}"));
+        }
+        let mut asked = db.prepare(stocked).map_err(refused)?;
+        let mut rows = asked.query([]).map_err(refused)?;
+        let mut at = 0;
+        while let Some(row) = rows.next().map_err(refused)? {
+            says(out, format!("10b own shops: being stocked|{at}"), row.get(0).map_err(refused)?);
+            at += 1;
+        }
+        Ok(())
+    })
+}
+
 /// Everything that a player is told of these items at this moment. `whole`: from when on visits are not summed up. "Newest listings" goes back no further, which the spec wants so (its first exception).
 fn all(store: &Store, now: f64, whole: f64, names: &[String]) -> Result<Found, Trouble> {
     let mut out = Found::new();
@@ -144,6 +169,13 @@ fn all(store: &Store, now: f64, whole: f64, names: &[String]) -> Result<Found, T
     for one in store.items(now - prices::WEEK)? {
         says(&mut out, format!("6 page: the list of items|{}", one.name), format!("{one:?}"));
     }
+    Ok(out)
+}
+
+/// The same, and what is stored of the own shops.
+fn everything(store: &Store, now: f64, whole: f64, names: &[String]) -> Result<Found, Wrong> {
+    let mut out = all(store, now, whole, names).map_err(troubled)?;
+    of_own_shops(store, whole, &mut out)?;
     Ok(out)
 }
 
@@ -191,8 +223,8 @@ fn compared(old: &Found, new: &Found) -> BTreeMap<String, Kind> {
 /// Compares what both stores say at this moment of these items: for each kind of question how many answers there are and how many differ.
 pub fn same(old: &Path, new: &Path, now: f64, whole: f64, names: &[String]) -> Result<Json, Wrong> {
     let (old, new) = std::thread::scope(|scope| {
-        let old = scope.spawn(move || all(&old_store(old, now)?, now, whole, names).map_err(troubled));
-        let new = scope.spawn(move || all(&new_store(new, now)?, now, whole, names).map_err(troubled));
+        let old = scope.spawn(move || everything(&old_store(old, now)?, now, whole, names));
+        let new = scope.spawn(move || everything(&new_store(new, now)?, now, whole, names));
         let found = |one: std::thread::ScopedJoinHandle<'_, Result<Found, Wrong>>| one.join().unwrap_or_else(|_| Err("a question to a store ended the program".to_owned()));
         (found(old), found(new))
     });

@@ -12,6 +12,8 @@ const LEAST = 40;
 
 /** In which day (UTC, counted from 1970) a moment lies. */
 export const dayOf = (seconds: number): number => Math.floor(seconds / DAY);
+/** The same of `seen`: `cast` alone cuts towards 0, so a visit from before 1970 would be due on a day that does not have it, at every start for good. */
+const ITS_DAY = "cast(seen / 86400 as integer) - (seen < cast(seen / 86400 as integer) * 86400.0)";
 
 /** What is seen on the day ?1, and what is seen after it. Written so that SQLite finds it by the index on `seen`. */
 const onDay = (table: string): string => `${table}.seen >= ?1 * 86400.0 and ${table}.seen < (?1 + 1) * 86400.0`;
@@ -24,7 +26,8 @@ const MIDDLE = "avg(case when at in ((n + 1) / 2, n / 2 + 1) then each end)";
 /**
  * Visits without a world whose seller was seen in several count in no sum (`world` is -1), as they count for no price of a world.
  *
- * What was for sale: one price for each shop, its lowest. A shop without a seller is its title, and gives way to a seller who had the item under that title on that day.
+ * What was for sale: one price for each shop, its lowest. A shop without a seller is its title, and gives way to a seller who had the item under that title on that day. Only the player's own shop takes no such look away, here and in
+ * the other sums: others' shops can have its title, and a look is never of the own shop, since its rows come only from pictures with "BUY ITEM", the button that only another player's shop has.
  */
 const OFFERS = `insert into day_offer
 with o as (
@@ -151,7 +154,7 @@ const GOES: readonly string[] = [
 
 /** All days before this one that have visits, the oldest first. */
 export const daysBefore = (db: Pick<Database, "ask">, day: number): number[] =>
-  db.ask<{ day: number }>("select cast(seen / 86400 as integer) as day from visit where seen < ?1 * 86400.0 union select cast(seen / 86400 as integer) from unnamed where seen < ?1 * 86400.0 order by day", [day]).map((one) => one.day);
+  db.ask<{ day: number }>(`select ${ITS_DAY} as day from visit where seen < ?1 * 86400.0 union select ${ITS_DAY} from unnamed where seen < ?1 * 86400.0 order by day`, [day]).map((one) => one.day);
 
 /**
  * The days that are to be summed up, the oldest first: those of which every moment is so many days old. One has to be done before the next, or a sold row could count twice.
@@ -160,7 +163,7 @@ export const daysBefore = (db: Pick<Database, "ask">, day: number): number[] =>
  * @param keep for how many days each visit is kept whole
  */
 export function due(db: Pick<Database, "ask">, now: number, keep: number): number[] {
-  const dates = db.ask<{ day: number }>(`select distinct cast(seen / 86400 as integer) as day from visit order by day desc limit ${DATES}`);
+  const dates = db.ask<{ day: number }>(`select distinct ${ITS_DAY} as day from visit order by day desc limit ${DATES}`);
   return dates.length < DATES ? [] : daysBefore(db, Math.min(dayOf(now), dates.at(-1)!.day) - keep);
 }
 

@@ -10,7 +10,7 @@ import { SMALL, STORES, compareAt, faultsOf, hasCargo, makeStores } from "../../
 
 const skip = hasCargo() ? (notForTests() ?? false) : "there is no cargo on this computer, which builds the Rust side of the comparison (CONTRIBUTING.md)";
 /** How many answers of a kind each store gives on both days together, at least. */
-const LEAST = { "1 beside a row, 30 days, listed": 200, "1 beside a row, 30 days, sold": 20, "2b equipment, the few prices there are": 500, "3 page: an item in full, 7 days": 2000, "5 your last price": 3000, "9 the newest listings": 5000 };
+const LEAST = { "1 beside a row, 30 days, listed": 200, "1 beside a row, 30 days, sold": 20, "2b equipment, the few prices there are": 500, "3 page: an item in full, 7 days": 2000, "5 your last price": 3000, "9 the newest listings": 5000, "10 own shops: sold since the opening": 1 };
 let folder, sums;
 
 before(async () => {
@@ -40,6 +40,10 @@ const PLANTED = {
   "the player's own last prices are left out": [{ fault: "delete from own_price" }, /your last price/],
   "shops without a seller are left out": [{ fault: "delete from unnamed; delete from unnamed_offer" }, /an item in full/],
   "an item's last sight is left out": [{ fault: "update item set seen = null" }, /the list of items/],
+  "what the own shops had sold since they opened is left out": [{ fault: "delete from counted" }, /sold since the opening/],
+  "what they had sold is another number": [{ fault: "update counted set sold = '[[\"Silver Ore\", 90, 20]]'" }, /sold since the opening/],
+  "the own shops being stocked are left out": [{ fault: "delete from stocked" }, /being stocked/],
+  ...Object.fromEntries(["visits", "offers", "rows", "sales"].map((what) => [`one of the ${what} that were summed up is not counted`, [{ fault: `update total set many = many - 1 where what = '${what}'` }, new RegExp(`\\d ${what} before`)]])),
   "a visit is lost": [{ fault: "delete from offer where visit = (select max(id) from visit)" }, /newest listings/],
 };
 test("faults are noticed", { skip, timeout: 120_000, concurrency: 3 }, async (t) => {

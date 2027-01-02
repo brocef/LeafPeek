@@ -467,6 +467,30 @@ describe("which days are due", () => {
     for (const day of [10, 11, 51, 52, 53]) store.visit(1, day, [], { hour: 23 });
     expect(due(db, at(1000), 40)).toEqual([10]);
   });
+  test.each([[-DAY - 1, -2], [-DAY, -1], [-1, -1], [0, 0], [5, 0], [DAY - 1, 0], [20_600 * DAY - 1e-3, 20_599], [20_600 * DAY, 20_600]])("the moment %d lies in the day %d, for a visit and for a look", (at, day) => {
+    expect(dayOf(at)).toBe(day);
+    store.visit(1, at / DAY, [], { hour: 0 });
+    db.change("update visit set seen = ?", [at]);
+    expect(daysBefore(db, 30_000)).toEqual([day]);
+    db.change("delete from visit");
+    db.change("insert into unnamed values (1, null, 1, 'm', 'x', ?, ?)", [at, at]);
+    expect(daysBefore(db, 30_000)).toEqual([day]);
+  });
+
+  test("a moment before 1970, and the last one before a midnight, are due on the day that has them, and go with it", () => {
+    const today = 20_600, moments = [-DAY - 1, -DAY, -1, today * DAY - 2 ** -22], days = [-2, -1, -1, today - 1];
+    expect(moments.map(dayOf)).toEqual(days);
+    for (const at of moments) {
+      store.visit(1, at / DAY, [], { hour: 0 });
+      db.change("update visit set seen = ?, started = ? where id = (select max(id) from visit)", [at, at]);
+      db.change("insert into unnamed values ((select max(id) from visit), null, 1, 'm', 'x', ?, ?)", [at, at]);
+    }
+    for (const day of [51, 52, 53]) store.visit(1, today + day, []);
+    expect(due(db, (today + 53) * DAY, 40)).toEqual([-2, -1, today - 1]);
+    for (const day of due(db, (today + 53) * DAY, 40)) sumUp(db, day, NOW);
+    expect([due(db, (today + 53) * DAY, 40), store.rows("select count(*) as visits from visit"), store.rows("select * from unnamed")]).toEqual([[], [[3]], []]);
+  });
+
   test("many visits on the newest date are one date", () => {
     for (const day of [10, 11, 12, 51, 52, 53, 53, 53]) store.visit(1, day, []);
     expect(due(db, 53 * DAY + 5, 40)).toEqual([10]);
